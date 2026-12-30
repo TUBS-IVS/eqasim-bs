@@ -197,6 +197,8 @@ def test_prepare_runs_only_when_every_file_is_there_and_without_a_shell(server, 
     data = tmp_path / "data"
     record = _record(url=f"{server.base}/ok.zip", prepare=command)
     _patch_context(monkeypatch, [record])
+    _default_data_path(monkeypatch, data)
+    prepare = ["--data-path", str(data), "--only", "demo", "--prepare"]
     # Without --prepare the command is only shown.
     (data / "demo").mkdir(parents=True)
     (data / "demo" / "ok.zip").write_bytes(PAYLOAD)
@@ -204,12 +206,12 @@ def test_prepare_runs_only_when_every_file_is_there_and_without_a_shell(server, 
     assert "&& b" in capsys.readouterr().out and not marker.exists()
     # A missing file: not run either, and the output says why.
     (data / "demo" / "ok.zip").unlink()
-    assert fetch.main(["--data-path", str(data), "--prepare", "--dry-run"]) == 0
+    assert fetch.main([*prepare, "--dry-run"]) == 0
     assert not marker.exists()
     # All files there: the command is shown first, then run; "&&" is an argument, not an operator.
     (data / "demo" / "ok.zip").write_bytes(PAYLOAD)
     capsys.readouterr()
-    assert fetch.main(["--data-path", str(data), "--prepare"]) == 0
+    assert fetch.main(prepare) == 0
     shown = capsys.readouterr().out
     assert "python -c" in shown
     assert marker.read_text() == "['a', '&&', 'b']"
@@ -221,10 +223,102 @@ def test_a_failing_prepare_command_fails_the_run(tmp_path, monkeypatch):
     target.write_bytes(PAYLOAD)
     record = _record(url="http://127.0.0.1:9/ok.zip", prepare='python -c "raise SystemExit(3)"')
     _patch_context(monkeypatch, [record])
-    assert fetch.main(["--data-path", str(tmp_path), "--prepare"]) == 1
+    _default_data_path(monkeypatch, tmp_path)
+    assert fetch.main(["--data-path", str(tmp_path), "--only", "demo", "--prepare"]) == 1
+
+
+@pytest.mark.parametrize("arguments,message", [
+    (["--prepare"], "--only"),
+    (["--prepare", "--only", "demo", "--data-path", "somewhere/else"], "--data-path"),
+])
+def test_prepare_needs_named_datasets_and_the_default_data_folder(monkeypatch, capsys, arguments, message):
+    _patch_context(monkeypatch, [_record(prepare='python -c "raise SystemExit(3)"')])
+    with pytest.raises(SystemExit) as stopped:
+        fetch.main(arguments)
+    assert stopped.value.code == 2 and message in capsys.readouterr().err
+
+
+def test_prepare_does_not_overwrite_a_recorded_result_unless_forced(server, tmp_path, monkeypatch, capsys):
+    # The record lists the result of the command next to the download; with both as recorded nothing is to do.
+    record = _record(url=f"{server.base}/ok.zip", prepare='python -c "raise SystemExit(3)"')
+    record["distribution"]["version_used"]["files"].append(
+        {"path": "eqasim-data/data/demo/built.csv", "sha256": PAYLOAD_SHA, "bytes": len(PAYLOAD)})
+    (tmp_path / "demo").mkdir()
+    (tmp_path / "demo" / "ok.zip").write_bytes(PAYLOAD)
+    (tmp_path / "demo" / "built.csv").write_bytes(PAYLOAD)
+    _patch_context(monkeypatch, [record])
+    _default_data_path(monkeypatch, tmp_path)
+    arguments = ["--data-path", str(tmp_path), "--only", "demo", "--prepare"]
+    assert fetch.main(arguments) == 0
+    shown = capsys.readouterr().out
+    assert "not run" in shown and "demo/built.csv" in shown
+    assert fetch.main([*arguments, "--force"]) == 1  # run, and the command fails
+    # A result of another version is not the recorded one: the command runs.
+    (tmp_path / "demo" / "built.csv").write_bytes(b"older")
+    assert fetch.main(arguments) == 1
+
+
+def test_no_download_when_the_recorded_result_is_there(server, tmp_path):
+    # The recorded files are not what the step saves (a dated feed, a ring cut from a larger file).
+    record = _record(url=f"{server.base}/ok.zip", save_as="eqasim-data/data/demo/source.zip", sha=None)
+    record["distribution"]["version_used"] = {"label": "demo 2026", "files": [
+        {"path": f"eqasim-data/data/demo/{name}", "sha256": PAYLOAD_SHA, "bytes": len(PAYLOAD)}
+        for name in ("result.a", "result.b")]}
+    (tmp_path / "demo").mkdir()
+    (tmp_path / "demo" / "result.a").write_bytes(PAYLOAD)
+    [incomplete] = fetch.fetch_record(record, tmp_path, dry_run=True)
+    assert incomplete.status == "downloaded"  # one recorded file is missing, so the source is needed
+    (tmp_path / "demo" / "result.b").write_bytes(PAYLOAD)
+    for dry_run in (True, False):
+        [result] = fetch.fetch_record(record, tmp_path, dry_run=dry_run)
+        assert result.status == "present"
+        assert "result.a" in result.detail and "result.b" in result.detail
+    assert server.requests == []
+    [forced] = fetch.fetch_record(record, tmp_path, force=True)
+    assert forced.status == "downloaded" and (tmp_path / "demo" / "source.zip").read_bytes() == PAYLOAD
+
+
+def test_a_second_file_of_the_same_suffix_stops_the_download_of_a_single_file_folder(server, tmp_path):
+    record = _record(url=f"{server.base}/ok.zip", save_as="eqasim-data/data/gtfs/new.zip", sha=None)
+    record["distribution"]["steps"][0]["only_file_in_folder"] = True
+    record["distribution"]["version_used"] = {"label": "demo 2026", "files": [
+        {"path": "eqasim-data/data/gtfs/dated.zip", "sha256": PAYLOAD_SHA, "bytes": len(PAYLOAD)}]}
+    folder = tmp_path / "gtfs"
+    folder.mkdir()
+    (folder / "notes.txt").write_bytes(b"not read by the pipeline")
+    # The recorded feed alone is the recorded result.
+    (folder / "dated.zip").write_bytes(PAYLOAD)
+    [recorded] = fetch.fetch_record(record, tmp_path)
+    assert recorded.status == "present" and "dated.zip" in recorded.detail
+    # Another feed next to it: the pipeline would merge both, also with --force.
+    (folder / "other.ZIP").write_bytes(b"another feed")
+    for options in ({}, {"force": True}, {"dry_run": True}):
+        [result] = fetch.fetch_record(record, tmp_path, **options)
+        assert result.status == "other_version" and "other.ZIP" in result.detail and "remove" in result.detail
+    assert server.requests == [] and not (folder / "new.zip").exists()
+    (folder / "other.ZIP").unlink()
+    (folder / "dated.zip").unlink()
+    [downloaded] = fetch.fetch_record(record, tmp_path)
+    assert downloaded.status == "downloaded"
+    [kept] = fetch.fetch_record(record, tmp_path)  # the target itself does not count as another file
+    assert kept.status == "present"
+
+
+def test_an_http_address_gets_the_certificate_context_too(server, tmp_path, monkeypatch):
+    # A redirect may lead from http to https; the handler for it must already hold the readable certificates.
+    used = []
+    real = fetch.tls_context()
+    monkeypatch.setattr(fetch, "tls_context", lambda: used.append(True) or real)
+    fetch.download(f"{server.base}/ok.zip", tmp_path / "ok.zip")
+    assert used
 
 
 # ---------------------------------------------------------------------------------------------- helpers
+
+def _default_data_path(monkeypatch, data):
+    """``--prepare`` accepts only the default data folder; let ``data`` be that folder."""
+    monkeypatch.setattr(fetch, "DEFAULT_DATA_PATH", str(data))
+
 
 def _fetch_all(record, data):
     return fetch.fetch_record(record, data)

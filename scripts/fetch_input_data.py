@@ -10,10 +10,11 @@ Typical calls::
 
     python scripts/fetch_input_data.py --pipeline simple_ipf_open --dry-run
     python scripts/fetch_input_data.py --pipeline popsim_open --only regiostar
-    python scripts/fetch_input_data.py --prepare
+    python scripts/fetch_input_data.py --only regiostar --prepare
 
 ``--prepare`` runs the committed ``prepare`` command of a record once all files of the record are there. It
-shows the command first and runs it without a shell. Without ``--prepare`` the command is only shown.
+needs ``--only`` and the default data folder, which the commands name. It shows the command first and runs it
+without a shell. Without ``--prepare`` the command is only shown.
 The exit code is 1 when something failed, otherwise 0. Standard library, PyYAML and the documentation
 package only; certifi is used where Python cannot read the certificates of the system.
 """
@@ -110,9 +111,8 @@ def download(url: str, target: Path) -> tuple:
     try:
         _require_web_address(url)
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        handlers = [_WebOnlyRedirects]
-        if url.lower().startswith("https:"):
-            handlers.append(urllib.request.HTTPSHandler(context=tls_context()))
+        # The https handler is there for an http address too: a redirect may lead to https.
+        handlers = [_WebOnlyRedirects, urllib.request.HTTPSHandler(context=tls_context())]
         with urllib.request.build_opener(*handlers).open(request, timeout=TIMEOUT_SECONDS) as response:
             content_type = response.headers.get_content_type()
             if content_type in _WEB_PAGE_TYPES and target.suffix.lower() not in _PAGE_SUFFIXES:
@@ -163,6 +163,22 @@ def _by_hand_detail(step: dict, target: Optional[str]) -> str:
     return " | ".join(parts)
 
 
+def _recorded_result(save_as: str, expected_files: dict, data_path: Path) -> List[Path]:
+    """The recorded files, when ``save_as`` is not one of them and all of them are there; otherwise none."""
+    if save_as in expected_files:
+        return []
+    paths = [distribution.local_path(path, data_path) for path in expected_files]
+    return paths if all(path.is_file() for path in paths) else []
+
+
+def _other_files(target: Path) -> List[Path]:
+    """The files in the folder of ``target`` that have its suffix, without ``target`` itself."""
+    if not target.parent.is_dir():
+        return []
+    return sorted(path for path in target.parent.iterdir()
+                  if path.is_file() and path.suffix.lower() == target.suffix.lower() and path != target)
+
+
 def _fetch_step(dataset: str, step: dict, expected_files: dict, label: str, newest_only: bool,
                 data_path: Path, force: bool, dry_run: bool) -> Result:
     save_as, url = step.get("save_as"), step.get("file")
@@ -181,6 +197,20 @@ def _fetch_step(dataset: str, step: dict, expected_files: dict, label: str, newe
         return Result(dataset, shown, FAILED, f"{dataset}: {url}: {error}")
     if target.is_dir():
         return Result(dataset, shown, FAILED, f"{dataset}: {url}: the target is a folder, not a file")
+
+    try:
+        recorded = [] if force or target.exists() else _recorded_result(save_as, expected_files, data_path)
+    except ValueError as error:
+        return Result(dataset, shown, FAILED, f"{dataset}: {url}: {error}")
+    others = _other_files(target) if step.get("only_file_in_folder") else []
+    if recorded and all(other in recorded for other in others):
+        names = ", ".join(path.as_posix() for path in recorded)
+        return Result(dataset, shown, PRESENT, f"not downloaded, the recorded result is there: {names}")
+    if others:  # also with --force: replacing the target would not remove the other file
+        names = ", ".join(path.name for path in others)
+        return Result(dataset, shown, OTHER_VERSION,
+                      f"not downloaded: {names} lies in the folder, and the pipeline reads every "
+                      f"{target.suffix} file there; remove one first")
 
     expected = expected_files.get(save_as)
     replacing = False
@@ -217,8 +247,10 @@ def fetch_record(record: dict, data_path: Path, *, force: bool = False, dry_run:
     """Handle every step of the ``distribution`` block of ``record``; one ``Result`` per step.
 
     A step with a ``file`` address is downloaded to ``save_as`` below ``data_path`` (a present file is kept when
-    it is the recorded version, or when no hash is recorded; ``force`` replaces it). A step without an address is
-    ``by_hand``. Nothing is written with ``dry_run``.
+    it is the recorded version, or when no hash is recorded; ``force`` replaces it). It is not downloaded when
+    ``save_as`` is none of the recorded files and all of those are there (``force`` overrides this), or when the
+    step says ``only_file_in_folder`` and another file of its suffix lies in the folder (``force`` does not). A
+    step without an address is ``by_hand``. Nothing is written with ``dry_run``.
     """
     dataset = record["dataset"]
     block = record.get("distribution") or {}
@@ -239,17 +271,43 @@ def _missing_files(record: dict, data_path: Path) -> List[str]:
     return missing
 
 
-def _run_prepare(record: dict, data_path: Path, run: bool, dry_run: bool) -> Optional[Result]:
-    """Show the ``prepare`` command of the record; with ``run`` and all files there, also run it."""
+def _recorded_output(record: dict, data_path: Path) -> List[str]:
+    """The recorded files, when the ``prepare`` command has nothing to do; otherwise none.
+
+    That is the case when every file of ``version_used`` is there with its recorded hash and at least one of them
+    is not what a download step saves. A record that lists only its downloads says nothing about the output of the
+    command.
+    """
+    block = record.get("distribution") or {}
+    files = (block.get("version_used") or {}).get("files") or []
+    downloads = {step.get("save_as") for step in block.get("steps") or [] if step.get("file")}
+    if all(entry["path"] in downloads for entry in files):
+        return []
+    for entry in files:
+        if distribution.version_status(distribution.local_path(entry["path"], data_path), entry) != "same":
+            return []
+    return [entry["path"] for entry in files]
+
+
+def _run_prepare(record: dict, data_path: Path, run: bool, force: bool, dry_run: bool) -> Optional[Result]:
+    """Show the ``prepare`` command of the record; with ``run`` and all files there, also run it.
+
+    It is not run when the recorded result is there already (``_recorded_output``), unless ``force``.
+    """
     dataset = record["dataset"]
     command = (record.get("distribution") or {}).get("prepare")
     if not command:
         return None
     print(f"[{dataset}] prepare command: {command}")
     if not run:
-        print(f"[{dataset}] not run; use --prepare once all files of the record are there")
+        print(f"[{dataset}] not run; use --only {dataset} --prepare once all files of the record are there")
         return None
     try:
+        recorded = [] if force else _recorded_output(record, data_path)
+        if recorded:
+            print(f"[{dataset}] not run, the recorded result is there: {', '.join(recorded)}; "
+                  "use --force to run the command")
+            return None
         missing = _missing_files(record, data_path)
     except ValueError as error:
         return Result(dataset, "", FAILED, f"{dataset}: prepare: {error}")
@@ -299,9 +357,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="write nothing, show what would happen")
     parser.add_argument("--force", action="store_true", help="replace files that are present")
     parser.add_argument("--prepare", action="store_true",
-                        help="run the prepare command of a record once all its files are there")
+                        help="run the prepare command of the datasets of --only once all their files are there")
     args = parser.parse_args(argv)
     data_path = Path(args.data_path)
+    if args.prepare and not args.only:
+        parser.error("--prepare needs --only: name the datasets whose command is to run")
+    if args.prepare and data_path.resolve() != (REPO_ROOT / DEFAULT_DATA_PATH).resolve():
+        parser.error(f"--prepare cannot be used with another --data-path: the commands name {DEFAULT_DATA_PATH} "
+                     "(run it from the repository root)")
 
     try:
         context = load_context()
@@ -330,7 +393,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             continue
         results.extend(fetch_record(record, data_path, force=args.force, dry_run=args.dry_run))
         failed_here = any(result.status == FAILED and result.dataset == dataset for result in results)
-        prepared = None if failed_here else _run_prepare(record, data_path, args.prepare, args.dry_run)
+        prepared = None if failed_here else _run_prepare(record, data_path, args.prepare, args.force, args.dry_run)
         if prepared is not None:
             results.append(prepared)
 
