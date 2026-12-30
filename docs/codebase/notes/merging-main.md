@@ -40,6 +40,7 @@ At the end it says whether the merge changed the regression inputs (CI then runs
   updates the bot PR from `bot/generated-views`, runs its checks and merges it when they have passed
   ([ADR-0302](../../decisions/ADR-0302-the-views-workflow-starts-its-own-checks-and-merges.md)). Nobody has to approve or merge it. Never edit the bot branch.
 - **The bot PR stays open.** The newest run of the generated-views workflow names the reason.
+  - It was skipped: the regression run on `main` was not green. Fix that first; the next green run rebuilds the views.
   - A check failed or the rebuild broke: fix the cause, then dispatch the generated-views workflow on `main`.
   - The checks passed, but GitHub refused the merge: select **Approve workflows to run** in the PR's merge box and
     merge it once the current Windows, Linux and documentation checks pass.

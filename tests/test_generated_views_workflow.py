@@ -73,7 +73,7 @@ def test_the_rebuilt_tree_is_checked_then_pushed_then_landed():
     order = [script.index(part) for part in (
         "documentation check --quiet --no-dag --strict-views", "git push --force", "scripts/land_generated_views.py")]
     assert order == sorted(order)
-    assert "gh pr merge" not in script  # only the script merges, after it has read the results
+    assert "gh pr merge" not in script and "/merge" not in script  # only the script merges, after it has read the results
 
 
 def test_the_job_may_take_as_long_as_the_wait_for_the_checks():

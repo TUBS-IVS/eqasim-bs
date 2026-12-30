@@ -37,6 +37,8 @@ POLL_SECONDS = 15
 APPEAR_SECONDS = 300
 #: Covers a full regression run, for the case that main's green result cannot be reused (ADR-0165).
 FINISH_SECONDS = 75 * 60
+#: So many failed reads in a row end the wait; a single one is a passing fault of the network.
+READ_ERRORS = 5
 #: GitHub may need a moment to see the new statuses before it allows the merge.
 MERGE_ATTEMPTS = 6
 
@@ -50,27 +52,45 @@ class NotLanded(RuntimeError):
 def gh(*args: str) -> str:
     result = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
     if result.returncode != 0:
-        raise NotLanded(f"gh {' '.join(args[:3])} failed ({result.returncode}): {result.stderr.strip()}")
+        # For a refused REST call the reason is in the answer, which gh prints to the standard output.
+        reason = " ".join((result.stderr + " " + result.stdout).split())
+        raise NotLanded(f"gh {' '.join(args[:4])} failed ({result.returncode}): {reason}")
     return result.stdout
 
 
-def wait_for_run(run: Run, repo: str, workflow: str, branch: str, sha: str,
-                 sleep=time.sleep, clock=time.monotonic) -> dict:
-    """The completed run of ``workflow`` that was started by hand on ``branch`` for exactly ``sha``."""
-    path = (f"repos/{repo}/actions/workflows/{workflow}/runs"
-            f"?event=workflow_dispatch&branch={branch}&head_sha={sha}&per_page=20")
-    start = clock()
+def wait_for_runs(run: Run, repo: str, branch: str, sha: str,
+                  sleep=time.sleep, clock=time.monotonic) -> List[dict]:
+    """The completed run of every check workflow, started by hand on ``branch`` for exactly ``sha``.
+
+    All workflows share one time limit, so the wait ends before the job that contains it is stopped.
+    """
+    start, finished, errors = clock(), {}, 0
     while True:
-        runs = [found for found in json.loads(run("api", path))["workflow_runs"]
-                if found["head_sha"] == sha and found["event"] == "workflow_dispatch"]
-        newest = max(runs, key=lambda found: found["id"], default=None)
-        if newest is not None and newest["status"] == "completed":
-            return newest
-        waited = clock() - start
-        if newest is None and waited > APPEAR_SECONDS:
-            raise NotLanded(f"{workflow}: no started run for {sha} after {APPEAR_SECONDS} s")
-        if waited > FINISH_SECONDS:
-            raise NotLanded(f"{workflow}: {newest['html_url']} did not finish within {FINISH_SECONDS} s")
+        for workflow in CHECK_WORKFLOWS:
+            if workflow in finished:
+                continue
+            path = (f"repos/{repo}/actions/workflows/{workflow}/runs"
+                    f"?event=workflow_dispatch&branch={branch}&head_sha={sha}&per_page=20")
+            try:
+                listed = json.loads(run("api", path))["workflow_runs"]
+            except NotLanded as error:
+                errors += 1
+                if errors >= READ_ERRORS:
+                    raise
+                print(f"[generated-views] read error {errors}, trying again: {error}")
+                continue
+            errors = 0
+            newest = max((found for found in listed if found["head_sha"] == sha), key=lambda found: found["id"],
+                         default=None)
+            if newest is not None and newest["status"] == "completed":
+                finished[workflow] = newest
+            elif newest is None and clock() - start > APPEAR_SECONDS:
+                raise NotLanded(f"{workflow}: no started run for {sha} after {APPEAR_SECONDS} s")
+        missing = [workflow for workflow in CHECK_WORKFLOWS if workflow not in finished]
+        if not missing:
+            return [finished[workflow] for workflow in CHECK_WORKFLOWS]
+        if clock() - start > FINISH_SECONDS:
+            raise NotLanded(f"{', '.join(missing)} did not finish within {FINISH_SECONDS} s")
         sleep(POLL_SECONDS)
 
 
@@ -95,14 +115,20 @@ def passed_checks(run: Run, repo: str, finished: List[dict], required: List[str]
     return {name: results[name][0]["html_url"] for name in required}
 
 
-def merge(run: Run, pull_request: str, sha: str, sleep=time.sleep) -> None:
-    """Merge the pull request if its head is still ``sha``."""
+def merge(run: Run, repo: str, pull_request: str, sha: str, sleep=time.sleep) -> None:
+    """Merge the pull request if its head is still ``sha``.
+
+    The REST call returns GitHub's own reason for a refusal; ``gh pr merge`` replaces it with a fixed text.
+    """
+    path = f"repos/{repo}/pulls/{pull_request.rstrip('/').rsplit('/', 1)[-1]}"
     for attempt in range(1, MERGE_ATTEMPTS + 1):
         try:
-            run("pr", "merge", pull_request, "--merge", "--match-head-commit", sha)
+            run("api", "--method", "PUT", f"{path}/merge", "-f", f"sha={sha}", "-f", "merge_method=merge")
+            print(f"[generated-views] merged {pull_request} at {sha}")
             return
         except NotLanded as error:
-            if json.loads(run("pr", "view", pull_request, "--json", "state"))["state"] == "MERGED":
+            if json.loads(run("api", path))["merged"]:
+                print(f"[generated-views] {pull_request} is already merged")
                 return
             if attempt == MERGE_ATTEMPTS:
                 raise NotLanded(f"every required check passed and was reported, but GitHub refused the merge: {error}")
@@ -114,13 +140,12 @@ def land(run: Run, repo: str, branch: str, sha: str, pull_request: str,
     required = merge_gate.load_config()["required_checks"]
     for workflow in CHECK_WORKFLOWS:
         run("workflow", "run", workflow, "--repo", repo, "--ref", branch)
-    finished = [wait_for_run(run, repo, workflow, branch, sha, sleep, clock) for workflow in CHECK_WORKFLOWS]
+    finished = wait_for_runs(run, repo, branch, sha, sleep, clock)
     for name, address in passed_checks(run, repo, finished, required).items():
         run("api", "--method", "POST", f"repos/{repo}/statuses/{sha}", "-f", "state=success", "-f", f"context={name}",
             "-f", f"target_url={address}", "-f", "description=Passed in the run started by the views workflow")
         print(f"[generated-views] passed: {name} ({address})")
-    merge(run, pull_request, sha, sleep)
-    print(f"[generated-views] merged {pull_request} at {sha}")
+    merge(run, repo, pull_request, sha, sleep)
 
 
 def main(argv=None) -> int:

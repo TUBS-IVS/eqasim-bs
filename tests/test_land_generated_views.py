@@ -18,14 +18,17 @@ PULL_REQUEST = "https://github.com/o/r/pull/1"
 class GitHub:
     """Answers the calls of the script; ``conclusions`` maps a job name to its result."""
 
-    def __init__(self, conclusions=None, run_sha=SHA, polls_until_done=1, refused_merges=0):
+    def __init__(self, conclusions=None, run_sha=SHA, done_after=None, read_errors=0, refused_merges=0,
+                 merged_by_a_person=False):
         self.conclusions = {
             "tests.yml": {"plan": "success", "regression (ubuntu-24.04)": "success",
                           "regression (windows-latest)": "success", "Linux shard": "skipped"},
             "docs.yml": {"documentation-check": "success"}}
         for workflow in self.conclusions.values():
             workflow.update({name: result for name, result in (conclusions or {}).items() if name in workflow})
-        self.run_sha, self.polls_left, self.refused_merges = run_sha, polls_until_done, refused_merges
+        self.run_sha, self.read_errors, self.refused_merges = run_sha, read_errors, refused_merges
+        self.done_after = {"tests.yml": 60, "docs.yml": 60, **(done_after or {})}  # seconds
+        self.merged_by_a_person = merged_by_a_person
         self.started, self.statuses, self.merges, self.now = [], {}, [], 0.0
 
     def clock(self):
@@ -38,14 +41,14 @@ class GitHub:
         if args[:2] == ("workflow", "run"):
             self.started.append((args[2], args[args.index("--ref") + 1]))
             return ""
-        if args[:2] == ("pr", "merge"):
+        if args[:3] == ("api", "--method", "PUT"):
             if self.refused_merges:
                 self.refused_merges -= 1
-                raise lander.NotLanded("the base branch policy prohibits the merge")
-            self.merges.append(args[2:])
+                raise lander.NotLanded("Repository rule violations found")
+            self.merges.append(args[3:])
             return ""
-        if args[:2] == ("pr", "view"):
-            return json.dumps({"state": "OPEN"})
+        if args[1] == "repos/o/r/pulls/1":
+            return json.dumps({"merged": self.merged_by_a_person})
         if args[:3] == ("api", "--method", "POST"):
             fields = dict(value.split("=", 1) for flag, value in zip(args[4:], args[5:]) if flag == "-f")
             assert args[3] == f"repos/o/r/statuses/{SHA}" and fields["state"] == "success"
@@ -54,11 +57,13 @@ class GitHub:
         path = args[1]
         if "/workflows/" in path:
             workflow = path.split("/workflows/")[1].split("/")[0]
-            self.polls_left -= 1
+            if self.read_errors:
+                self.read_errors -= 1
+                raise lander.NotLanded("HTTP 502")
             passed = all(result in ("success", "skipped") for result in self.conclusions[workflow].values())
             return json.dumps({"workflow_runs": [{
                 "id": list(self.conclusions).index(workflow), "head_sha": self.run_sha, "event": "workflow_dispatch",
-                "status": "completed" if self.polls_left < 0 else "in_progress", "html_url": f"run/{workflow}",
+                "status": "completed" if self.now >= self.done_after[workflow] else "in_progress", "html_url": f"run/{workflow}",
                 "conclusion": "success" if passed else "failure"}]})
         workflow = list(self.conclusions)[int(path.split("/runs/")[1].split("/")[0])]
         return json.dumps({"jobs": [{"name": name, "conclusion": result, "html_url": f"job/{name}"}
@@ -73,7 +78,7 @@ def test_passed_checks_are_reported_and_the_checked_commit_is_merged():
     github.land()
     assert github.started == [("tests.yml", "bot/generated-views"), ("docs.yml", "bot/generated-views")]
     assert github.statuses == {name: f"job/{name}" for name in merge_gate.load_config()["required_checks"]}
-    assert github.merges == [(PULL_REQUEST, "--merge", "--match-head-commit", SHA)]
+    assert github.merges == [("repos/o/r/pulls/1/merge", "-f", f"sha={SHA}", "-f", "merge_method=merge")]
 
 
 @pytest.mark.parametrize("result", ["failure", "cancelled", "skipped", None])
@@ -100,9 +105,20 @@ def test_a_run_for_another_commit_does_not_count():
     assert not github.statuses and not github.merges
 
 
-def test_a_run_that_never_finishes_ends_the_wait():
-    github = GitHub(polls_until_done=10**6)
-    with pytest.raises(lander.NotLanded, match="did not finish"):
+def test_late_tests_and_a_hanging_documentation_check_share_one_time_limit():
+    github = GitHub(done_after={"tests.yml": lander.FINISH_SECONDS - 60, "docs.yml": float("inf")})
+    with pytest.raises(lander.NotLanded, match="docs.yml did not finish"):
+        github.land()
+    assert github.now <= lander.FINISH_SECONDS + 2 * lander.POLL_SECONDS
+    assert not github.statuses and not github.merges
+
+
+def test_a_passing_read_error_is_survived_and_a_lasting_one_ends_the_wait():
+    github = GitHub(read_errors=lander.READ_ERRORS - 1)
+    github.land()
+    assert len(github.merges) == 1
+    github = GitHub(read_errors=lander.READ_ERRORS)
+    with pytest.raises(lander.NotLanded, match="502"):
         github.land()
     assert not github.statuses and not github.merges
 
@@ -112,6 +128,12 @@ def test_the_merge_is_tried_again_and_a_lasting_refusal_is_an_error():
     github.land()
     assert len(github.merges) == 1
     github = GitHub(refused_merges=lander.MERGE_ATTEMPTS)
-    with pytest.raises(lander.NotLanded, match="GitHub refused the merge"):
+    with pytest.raises(lander.NotLanded, match="GitHub refused the merge: Repository rule violations found"):
         github.land()
+    assert not github.merges
+
+
+def test_a_pull_request_that_a_person_merged_meanwhile_is_no_error():
+    github = GitHub(refused_merges=1, merged_by_a_person=True)
+    github.land()
     assert not github.merges

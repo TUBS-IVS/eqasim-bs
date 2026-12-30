@@ -25,7 +25,7 @@
    starts the real workflows, waits for them and reads the result of each required check from the runs of exactly the
    commit it pushed. Only if all passed does it set one commit status per check, under the name of the check and with a
    link to the job.
-2. **It then merges directly,** bound to that commit (`--match-head-commit`). It leaves no standing merge request, so a
+2. **It then merges directly,** bound to that commit. It leaves no standing merge request, so a
    later push to the branch cannot be merged by it.
 3. **It runs after a green regression run on `main`,** not at the push. The suite then finds main's green result for
    the same inputs (ADR-0165) and is not computed again for the bot branch.
