@@ -17,7 +17,7 @@ Use the project environment and run the preparation command on the machine that 
 the scenario. The two paths in the generated configuration are absolute.
 
 ```bash
-python -m braunschweig.data.census.estimation --year 2025 --source /data/estimates/2025/region --overlay configs/overlays/test_100pct.yml --output eqasim-data/annual/bs-2025
+python -m braunschweig.data.census.estimation --year 2025 --source /data/estimates/2025/region --reference /data/census/region_100m.parquet --overlay configs/overlays/test_100pct.yml --output eqasim-data/annual/bs-2025
 python scripts/run_synpp.py eqasim-data/annual/bs-2025/run.yml
 ```
 
@@ -30,14 +30,19 @@ for every new input or overlay. Keep the report and the original manifest togeth
 - `private_100m.parquet` supplies private residents, age by sex, household counts,
   tenure and building attributes to the existing cell reader and home assignment.
   The annual source keeps residents outside households in a separate balance. The
-  household pipeline does not generate them. Dwelling composition is a census reference.
+  household pipeline does not generate them. Pass the harmonized 100 m census extract
+  for the same geography in `--reference`. The importer checks cell coverage and restores
+  missing building counts, floor area, occupancy and rent signals by ID. These retain
+  their census date. All 43,597 original cells match. The 1,762 new cells have no
+  historical observations and keep missing reference signals.
 - `families_1km.parquet` is a projection for the existing child controls. Each control
   contributes its size-compatible households with minors once to its parent square.
   The family table provides relative weights for the one-adult and multi-adult targets.
   Where it has no counts, the importer uses the regional distribution. These weights
   are estimates. In the 2025 run this affected about 1,735 of 109,151 weighted households
   with minors. Inspect `report.json` for fallback counts and missing optional income inputs.
-  The annual cells do not supply a new rent survey. The optional rent signal is absent.
+  Household size and private minor counts bound the split before it reaches the 1 km reader.
+  The two adult classes together retain the full size-compatible child-household total.
 - Ten groups covering 296 cells in the 2025 input were checked jointly for household
   feasibility. The 100 m file retains individual cell weights for homes. The group checks
   do not prove integer feasibility for each cell. The adapter leaves donor selection

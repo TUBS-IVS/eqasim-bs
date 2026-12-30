@@ -10,6 +10,7 @@ import tempfile
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 import yaml
 
 from braunschweig import config_compose
@@ -18,6 +19,7 @@ from braunschweig.popsim import minor_child_targets as children
 from braunschweig.popsim.prepared_cells import clean_col_name
 from braunschweig.popsim.stage.config_keys import KEY_KREISE, KEY_WORK_DIR, KEY_FAMILY_CONTROLS
 from braunschweig.popsim.stage.tilt_columns import tilt_extra_load_columns
+from braunschweig.synthesis.locations.cell_building_signals import HOME_READ_COLUMNS
 
 CELL = "GITTER_ID_100m"
 PARENT = "GITTER_ID_1km"
@@ -75,13 +77,56 @@ def private_grid(frame: pd.DataFrame) -> pd.DataFrame:
     return pd.concat([result, pd.DataFrame(values, index=frame.index)], axis=1)
 
 
+def add_reference(grid, cells, reference):
+    """Keep annual columns and restore only missing census-date building and rent signals."""
+    wanted = set(HOME_READ_COLUMNS).union(tilt_extra_load_columns(True, []))
+    missing = wanted.difference(grid.columns.map(clean_col_name))
+    raw = {clean_col_name(c): c for c in pq.ParquetFile(reference).schema.names}
+    if not missing.issubset(raw):
+        raise ValueError(f"Incomplete 100 m reference, missing {sorted(missing.difference(raw))}")
+    columns = [raw[name] for name in sorted(missing)]
+    source = pd.read_parquet(reference, columns=[CELL, *columns], filters=[(CELL, "in", cells[CELL].tolist())])
+    index = source.set_index(CELL, verify_integrity=True)
+    observed = cells.has_reference_2022
+    if not cells[CELL].isin(index.index).equals(observed):
+        raise ValueError("Reference coverage differs from the annual 100 m grid")
+    restored = index.reindex(cells[CELL]).set_axis(grid.index)
+    # Cells added after the census keep unknown historical signals. No neighbour imputation.
+    return pd.concat([grid, restored], axis=1)
+
+
+def multi_bounds(controls, target):
+    """Feasible two-or-more-adult counts given sizes, minors and households with minors."""
+    sizes = controls[["hh_2", "hh_3", "hh_4", "hh_5", "hh_6plus"]].to_numpy()
+    members = controls.size_6plus_members.to_numpy()
+    young = (controls.private_estimate - controls.adults).to_numpy()
+    k = target.to_numpy()
+    extra = np.broadcast_to(np.arange(5, dtype=float), sizes.shape).copy()
+    extra[:, -1] = np.maximum(4., np.divide(members, sizes[:, -1],
+                                           out=np.zeros(len(k)), where=sizes[:, -1] > 0) - 2)
+    # One-adult households consume n - 2 additional minors, smallest sizes first.
+    cost = sizes * extra
+    spare = (young - k)[:, None] - (cost.cumsum(1) - cost)
+    single = np.minimum(sizes, np.divide(spare.clip(min=0), extra,
+                                         out=sizes.copy(), where=extra > 0)).sum(1)
+    # The largest k households can accommodate the most minors. A second adult costs one place.
+    larger = sizes[:, ::-1].cumsum(1)[:, ::-1] - sizes
+    capacity = (np.minimum(sizes, (k[:, None] - larger).clip(min=0)) * (extra + 1)).sum(1)
+    lower = np.maximum(k - single, 0)
+    upper = np.minimum.reduce([k, sizes[:, 1:].sum(1), capacity - young])
+    if (not np.isfinite(upper).all() or (lower > upper + 1e-6).any() or (young + 1e-6 < k).any()):
+        raise ValueError("No compatible household split for private minors")
+    return lower, np.maximum(lower, upper)
+
+
 def family_grid(squares, controls, minors):
     """Keep annual child-household totals, with the original split as a soft prior."""
     if not controls.index.is_unique or not minors.index.equals(controls.index):
         raise ValueError("Misaligned child-household controls")
     table = squares.rename(columns=clean_col_name).set_index(PARENT, verify_integrity=True)
-    by_square = controls.assign(target=minors.with_minors_by_size).groupby("parent")
-    total = by_square[["households", "target"]].sum()
+    lower, upper = multi_bounds(controls, minors.with_minors_by_size)
+    by_square = controls.assign(target=minors.with_minors_by_size, lower=lower, upper=upper).groupby("parent")
+    total = by_square[["households", "target", "lower", "upper"]].sum()
     if (set(total.index) != set(table.index) or not np.isfinite(minors.with_minors_by_size).all()
             or (minors.with_minors_by_size < -1e-7).any()
             or (minors.with_minors_by_size > controls.households + 1e-7).any()):
@@ -97,15 +142,26 @@ def family_grid(squares, controls, minors):
     shares = counts.div(available.where(available > 0), axis=0)
     # When a square has no family reference, use the regional composition explicitly.
     shares = shares.fillna(counts.sum() / max(available.sum(), 1e-12))
-    result = shares.mul(total.target, axis=0)
+    multi = shares[list(children.COUPLE_SOURCES)].sum(axis=1) * total.target
+    feasible = multi.clip(lower=total.lower, upper=total.upper)
+    result = counts.copy()
+    for fields, target in [(children.LONE_PARENT_SOURCES, total.target - feasible),
+                           (children.COUPLE_SOURCES, feasible)]:
+        part = counts[list(fields)]
+        if part.sum().sum() <= 0 and target.max() > 1e-7:
+            raise ValueError("No regional reference for a required family type")
+        within = part.div(part.sum(axis=1).replace(0, np.nan), axis=0)
+        ratio = within.fillna(part.sum() / max(part.sum().sum(), 1e-12))
+        result[list(fields)] = ratio.mul(target.clip(lower=0.), axis=0)
     result[children.FAMILY_TABLE_HOUSEHOLDS] = total.households
     report = {"regional_split_squares": int(missing.sum()),
               "regional_split_households": float(total.target[missing].sum()),
+              "bounded_squares": int(((feasible - multi).abs() > 1e-7).sum()),
               "with_minors": float(total.target.sum())}
     return result.rename_axis(PARENT).reset_index(), report
 
 
-def prepare(source: Path, output: Path, year: int, config: dict) -> dict:
+def prepare(source: Path, output: Path, year: int, config: dict, reference: Path) -> dict:
     """Materialize an isolated run config without editing the project defaults."""
     if output.exists():
         raise FileExistsError(output)
@@ -124,7 +180,7 @@ def prepare(source: Path, output: Path, year: int, config: dict) -> dict:
             or not keys.control_id.map(units.parent).equals(keys.parent)
             or not keys.control_id.map(units.ars).equals(keys.ars)):
         raise ValueError("Region, year or control geography differs from the requested run")
-    households = private_grid(cells)
+    households = add_reference(private_grid(cells), cells, reference)
     families, report = family_grid(data["cells_1km"], units, data["with_minors_soft"])
     population = manifest["population"]
     if not np.allclose([households.POP_TOTAL_100m_adj.sum(), cells.outside_estimate.sum(),
@@ -134,6 +190,8 @@ def prepare(source: Path, output: Path, year: int, config: dict) -> dict:
     tilt = tilt_extra_load_columns(True, [])
     missing = sorted(set(tilt) - set(households.columns.map(clean_col_name)))
     report.update(year=year, source_manifest_sha256=digest(source / "manifest.json"),
+                  reference_sha256=digest(reference),
+                  cells_without_reference=int((~cells.has_reference_2022).sum()),
                   missing_optional_income_columns=missing,
                   population=population, controls=len(units),
                   pooled_cells=int(keys.resolution.ne("100m").sum()),
@@ -162,13 +220,14 @@ def prepare(source: Path, output: Path, year: int, config: dict) -> dict:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--reference", type=Path, required=True, help="Harmonized 100 m census extract")
     parser.add_argument("--year", type=int, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--base", type=Path, default=Path("configs/base_bs.yml"))
     parser.add_argument("--overlay", type=Path, required=True)
     args = parser.parse_args()
     run = config_compose.compose(args.base, args.overlay)
-    print(json.dumps(prepare(args.source, args.output, args.year, run), indent=2))
+    print(json.dumps(prepare(args.source, args.output, args.year, run, args.reference), indent=2))
 
 
 if __name__ == "__main__":
