@@ -60,11 +60,13 @@ def limit_shares(shares: np.ndarray, registered: np.ndarray, max_ratio: float | 
     return result
 
 
-def registered_cars(data_path: str, kba_ages: Mapping[str, np.ndarray]) -> dict[tuple[str, str], np.ndarray]:
+def registered_cars(data_path: str, kba_ages: Mapping[str, np.ndarray], unassigned: bool = True,
+                    ) -> dict[tuple[str, str], np.ndarray]:
     """Cars of Germany per ``(segment, drive type)`` and age band.
 
     The years of the vehicle types give the proportions (:func:`fleet_tables.load_segment_age`). They are scaled to the KBA
     counts per segment and drive type and to the KBA ages of the drive type, because not every type has known years.
+    Without ``unassigned``, the cars that the KBA assigns to no segment are left out, and their old cars go to the others.
     """
     from braunschweig.synthesis.vehicles.fleet_sampling_de import scale_joint  # it imports this module
 
@@ -75,7 +77,8 @@ def registered_cars(data_path: str, kba_ages: Mapping[str, np.ndarray]) -> dict[
     table = table.reindex(columns=ft.AGE_BAND_LABELS).fillna(0.0)
     result = {}
     for powertrain, rows in table.groupby(level="powertrain"):
-        segments = [s for s in rows.index.get_level_values("segment") if counted[s, powertrain] > 0]
+        segments = [s for s in rows.index.get_level_values("segment")
+                    if counted[s, powertrain] > 0 and (unassigned or s != ft.UNASSIGNED_SEGMENT)]
         cars = np.array([counted[s, powertrain] for s in segments])
         scaled = scale_joint(rows.loc[powertrain].loc[segments].to_numpy(), cars, kba_ages[powertrain] * cars.sum(), 5000, 1e-6)
         result.update(((segment, powertrain), row) for segment, row in zip(segments, scaled) if row.sum() > 0)
@@ -125,9 +128,9 @@ class RegisteredAges:
 
     @classmethod
     def from_data_path(cls, data_path: str, kba_ages: Mapping[str, np.ndarray], survey: Optional[AgeIncomeModel],
-                       max_ratio: float) -> "RegisteredAges":
-        """Read the committed tables; a missing one raises ``FileNotFoundError``."""
-        cars = registered_cars(data_path, kba_ages)
+                       max_ratio: float, unassigned: bool = True) -> "RegisteredAges":
+        """Read the committed tables; a missing one raises ``FileNotFoundError``. ``unassigned``: :func:`registered_cars`."""
+        cars = registered_cars(data_path, kba_ages, unassigned)
         surveyed = ft.load_mid_age_by_segment_status(data_path).groupby(["segment", "status"]).base_weighted.first()
         surveyed = surveyed.unstack(fill_value=0.0).reindex(columns=ft.STATUS_LABELS, fill_value=0.0)
         # ASSUMPTION: a segment the survey lacks has the statuses of all cars.

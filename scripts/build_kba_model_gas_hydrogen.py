@@ -26,6 +26,7 @@ import argparse
 import logging
 import sys
 from pathlib import Path
+from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -109,19 +110,34 @@ def gas_cars(series: pd.DataFrame, marque_gas: pd.Series, segment_gas: pd.Series
     return gas
 
 
-def cars_built_for_gas(models, data_path: str, stock: dict) -> pd.Series:
-    """Registered cars of the vehicle types built for gas, per model series. A type of several series counts in equal parts."""
+def dated_catalogue(data_path: str, vehicle_types: Optional[pd.DataFrame] = None):
+    """The type catalogue, the registered types with their years and the emission codes, as in the engine step of the model.
+    ``vehicle_types``: see :func:`~braunschweig.data.kba.catalogue_additions.read`."""
     folder = Path(data_path) / ft.KBA_SUBDIR
     emissions = vehicle_emissions.read(folder / vehicle_emissions.TABLE)
-    additions, targets = catalogue_additions.read(data_path).with_registrations(
+    additions, targets = catalogue_additions.read(data_path, vehicle_types=vehicle_types).with_registrations(
         emissions, VariantTargets.read(folder / MODEL_TABLE, model_age=True),
         vehicle_type_codes.read(folder / vehicle_type_codes.TABLE))
     lookup = hsn_tsn.HsnTsnLookup.from_data_path(data_path, fuel_codes=targets.fuel_codes, emissions=emissions, additions=additions)
-    fuels = [fuel for fuel, powertrain in FUEL_STRING_TO_POWERTRAIN.items() if powertrain == "gas"]
+    return lookup, targets, emissions
+
+
+def types_of_series(lookup, model: str, powertrain: str, segment: Optional[str] = None) -> Optional[hsn_tsn.VariantPool]:
+    """The types that the engine step gives the cars of a KBA entry with this drive type, ``None`` without one of its own."""
+    fuels = [fuel for fuel, name in FUEL_STRING_TO_POWERTRAIN.items() if name == powertrain]
+    if not fuels:
+        return None
+    pool, tier = lookup._strict_pool(hsn_tsn.canonical_brand(model.split(" ", 1)[0]), model, powertrain, fuels, segment)
+    return pool if tier == "exact" else None
+
+
+def cars_built_for_gas(models, data_path: str, stock: dict) -> pd.Series:
+    """Registered cars of the vehicle types built for gas, per model series. A type of several series counts in equal parts."""
+    lookup, _, emissions = dated_catalogue(data_path)
     types = {}
     for model in models:
-        pool, tier = lookup._strict_pool(hsn_tsn.canonical_brand(model.split(" ", 1)[0]), model, "gas", fuels, None)
-        if tier == "exact":
+        pool = types_of_series(lookup, model, "gas")
+        if pool is not None:
             types[model] = {key[:2] for key in zip(pool.hsn, pool.tsn, pool.power_kw)
                             if not set(catalogue_additions.GAS_CODES).isdisjoint(emissions.get(key, ()))}
     owners = pd.Series([code for codes in types.values() for code in codes], dtype=object).value_counts()

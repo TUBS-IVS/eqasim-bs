@@ -1070,7 +1070,7 @@ def execute(context):
             # names the catalogue lacks. The order before keeps the catalogue as scraped (byte-identical).
             additions = None
             if strict and consistency_v2 and context.config("fleet_powertrain_first_enabled"):
-                additions = catalogue_additions.read(fleet_data_path)
+                additions = catalogue_additions.read(fleet_data_path, unassigned=max_ratio is not None)
                 report["type_catalogue"] = additions.counts
             if context.config("fleet_power_conditioning_enabled"):
                 use_variants = strict and context.config("fleet_variant_age_power_enabled")

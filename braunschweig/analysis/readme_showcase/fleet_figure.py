@@ -30,6 +30,7 @@ SEGMENTS = {  # key in the car table -> name, in the order of the bar
     "wohnmobile": "Motorhome",
     "sportwagen": "Sports car",
     "oberklasse": "Luxury",
+    "sonstige": "No segment",
 }
 DRIVE_TYPES = {  # key -> name and colour, in the order of the bar
     "petrol": ("Petrol", kit.HOME),

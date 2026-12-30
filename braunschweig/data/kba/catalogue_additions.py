@@ -37,7 +37,7 @@ import pandas as pd
 from braunschweig.data.kba import fleet_tables as ft
 from braunschweig.data.kba.feasible_fuels import FUEL_STRING_TO_POWERTRAIN
 from braunschweig.data.kba.hsn_tsn import (
-    FLEET_BRAND_TO_HSN_TSN, OFFICIAL_FUELS, _model_tail, _technical_family, canonical_brand,
+    FLEET_BRAND_TO_HSN_TSN, OFFICIAL_FUELS, _model_tail, _technical_family, canonical_brand, marques_of_series,
 )
 from braunschweig.data.kba.vehicle_type_codes import EDITION_YEAR, TypeCode
 from braunschweig.synthesis.vehicles.power import KW_PER_METRIC_HP
@@ -278,7 +278,6 @@ SERIES_NAMES: dict[str, tuple[str, ...]] = {
     "RENAULT ESPACE": ("grand espace", "3333/BPV"),
     "RENAULT MEGANE": ("3333/BPN",),
     "RENAULT R19": ("r 19",),
-    "RENAULT R4": ("r 4",),
     "RENAULT R5": ("r 5",),
     "RENAULT RAFALE": ("3333/BPV",),
     "RENAULT SCENIC": ("megane scenic", "3333/BPN"),
@@ -332,11 +331,14 @@ SERIES_NAMES: dict[str, tuple[str, ...]] = {
 }
 
 #: First word of a KBA series -> names of models that the KBA counts in no series, only in its collective entries, although a
-#: series has the same family name: the Citroen Xsara Picasso is not in CITROEN XSARA. No series gets their types.
+#: series has the same family name: the Citroen Xsara Picasso is not in CITROEN XSARA, and the series FORD CAPRI and RENAULT R4
+#: are the electric cars of today. No series gets their types.
 WITHOUT_SERIES: dict[str, tuple[str, ...]] = {
     "ALFA": ("gt 1300 junior", "gt 1600 junior"),
     "CITROEN": ("xsara picasso",),
+    "FORD": ("0928/capri", "1005/capri"),
     "MITSUBISHI": ("space gear", "space runner", "space wagon"),
+    "RENAULT": ("r 4",),
 }
 
 _MOTORHOMES = "wohnmobile"
@@ -576,7 +578,8 @@ class CatalogueAdditions:
             claim = claims[None, series] = claim_by_names(series, names)
             own = canonical_brand(series.split(" ", 1)[0])
             if own is not None:  # the family name of a series counts less than any listed name
-                claim[(claim == 0) & (brands == own) & (families == _technical_family(own, series))] = 1
+                own_marques = np.isin(brands, marques_of_series(own))
+                claim[(claim == 0) & own_marques & (families == _technical_family(own, series))] = 1
             best = np.maximum(best, claim)
         found_by_name, rows_of = int((best > 1).sum()) - kept_out, pd.Series(codes).groupby(codes).indices
         for (segment, series), types in self.vehicle_types.groupby(["segment", "model"]):
@@ -787,13 +790,24 @@ def read_displacements(data_path: str) -> dict[tuple[str, str], int]:
     return dict(zip(zip(types.hsn, types.tsn), displacement.astype(int)))
 
 
-def read(data_path: str) -> CatalogueAdditions:
-    """The committed additions; an unusable table raises."""
+def read(data_path: str, *, unassigned: bool = True, vehicle_types: Optional[pd.DataFrame] = None) -> CatalogueAdditions:
+    """The committed additions; an unusable table raises.
+
+    ``unassigned``: the types of the cars that the KBA assigns to no segment belong to these cars alone, also those with the
+    name of a series. A fleet without a group for these cars (ADR-0300) switches it off. It must not have their other types,
+    because a type also counts for the cars whose series has none. ``vehicle_types`` replaces the committed table, for the
+    script that builds it.
+    """
     types, displacements = read_supplement(data_path), read_displacements(data_path)
+    if vehicle_types is None:
+        vehicle_types = ft.load_vehicle_types(data_path)
+    group, codes = vehicle_types.segment.eq(ft.UNASSIGNED_SEGMENT), vehicle_types.hsn + vehicle_types.tsn
+    kept = group | ~codes.isin(codes[group]) if unassigned else ~group
+    vehicle_types = vehicle_types[kept].reset_index(drop=True)
     cars_by_age = ft.load_age_fuel(data_path).pivot(index="age_band", columns="fuel", values="pkw_count")
     stock = ft.load_segment_model(data_path).merge(ft.load_model_fuel(data_path), on=["segment", "model"], validate="one_to_one")
     stock = stock[stock.segment.eq(_MOTORHOMES)].set_index("model")
     drives = ["petrol", "diesel", "hybrid", "phev", "bev"]
     motorhomes = stock[[f"{drive}_share" for drive in drives]].mul(stock["count"], axis=0).set_axis(drives, axis=1)
     return CatalogueAdditions(types, SERIES_NAMES, WITHOUT_SERIES, cars_by_age.loc[list(ft.AGE_BAND_LABELS), ["petrol", "gas"]],
-                              ft.load_vehicle_types(data_path), motorhomes, displacements_by_hand=displacements)
+                              vehicle_types, motorhomes, displacements_by_hand=displacements)

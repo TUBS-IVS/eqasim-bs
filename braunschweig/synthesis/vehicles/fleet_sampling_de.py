@@ -3516,7 +3516,9 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         orders the economic statuses, and none of them gets more than this multiple of the registered
         share of an age band
         (:class:`~braunschweig.synthesis.vehicles.registered_proportions.RegisteredAges`; a missing
-        table raises). ``None`` (default) leaves the ages of a segment to the survey effect, too.
+        table raises). With ``powertrain_first``, too, the cars that the KBA assigns to no segment
+        keep the segment ``"sonstige"``, with ages and vehicle types of their own.
+        ``None`` (default) leaves the ages of a segment to the survey effect, too.
         Both stages pass the config key
         ``fleet_registered_proportions_max_ratio`` if ``fleet_registered_proportions_enabled``
         (default on; ADR-0300).
@@ -3526,7 +3528,8 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         (cars with and without a model series) and ``ages`` with ``max_ratio_to_registered``
         (cars per source of their ages, gap of Germany to the KBA ages).
     consistency_v2 : when ``True`` (default), vehicles whose segment draw lands on
-        ``"sonstige"`` are redistributed: a replacement segment is redrawn from
+        ``"sonstige"`` are redistributed, unless ``max_ratio_to_registered`` and
+        ``powertrain_first`` keep them: a replacement segment is redrawn from
         the KBA segment marginal restricted to the modelled (model-bearing)
         segments, proportional to ``segment_share``. This ensures no emitted
         vehicle carries the ``"sonstige"`` segment (F11: an empty brand is NOT
@@ -3681,7 +3684,10 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     # consistency_v2 relies on drawing brand/model; disable it when model_brands=False.
     if consistency_v2 and not model_brands:
         consistency_v2 = False
-    if consistency_v2:
+    # ADR-0300: with the ages of the registered cars, the cars the KBA assigns to no segment stay a group of their own. Only
+    # the series drawn after the drive type, and the engine step that goes with it, know their types.
+    keep_unassigned = powertrain_first and max_ratio_to_registered is not None
+    if consistency_v2 and not keep_unassigned:
         df_seg_share = ft.load_segment_powertrain(data_path)
         seg_share_map = (
             df_seg_share.set_index("segment")["segment_share"]
@@ -3726,7 +3732,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     registered_ages: Optional[RegisteredAges] = None
     if consistency_v2 and max_ratio_to_registered is not None:
         registered_ages = RegisteredAges.from_data_path(
-            data_path, sampler.age_given_powertrain, age_model, max_ratio_to_registered)
+            data_path, sampler.age_given_powertrain, age_model, max_ratio_to_registered, keep_unassigned)
 
     # Issue #315: wohnmobile holder-age tilt (consistency_v2 path only). MUST
     # sit AFTER the model_brands downgrade above so it keys on the EFFECTIVE

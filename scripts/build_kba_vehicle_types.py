@@ -13,6 +13,9 @@ registered types:
 * **Models of the collective entries.** The KBA moves a series with fewer than about 1,000 cars into the entry "Sonstige" of
   its segment. :data:`COLLECTIVE_MODELS` lists the models found there: series of earlier KBA tables that have disappeared, and
   models whose registered cars fit the drive types of the entry.
+* **Types without a segment.** The KBA assigns two of 100 cars to no segment (ADR-0300). ASSUMPTION: their types are all those
+  that belong to no series and no collective entry of another segment, mostly vintage cars such as the VW Kaefer, and the
+  old types that :func:`old_types_outside_their_series` finds.
 
 The table holds names and registered cars only. The model reads the rating, the fuel and the emission codes from the local
 KBA data at run time.
@@ -22,13 +25,14 @@ Usage (writes to ``kba/derived``, overwriting the committed table; run ``build_k
     python scripts/build_kba_vehicle_types.py
 
 Needs the workbook FZ 6 of 1 January 2026 in ``kba/raw`` and the local type data ``hsn_tsn_lookup.csv``,
-``fleet_model_age.json`` and ``fleet_emissions.json`` (docs/registry/data).
+``fleet_model_age.json``, ``fleet_emissions.json`` and ``fleet_type_codes.json`` (docs/registry/data).
 """
 from __future__ import annotations
 
 import argparse
 import logging
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import Optional
 
@@ -41,11 +45,14 @@ from braunschweig.data.kba import catalogue_additions, fleet_tables as ft, vehic
 from braunschweig.data.kba.hsn_tsn import HSN_TSN_RELATIVE_PATH, OFFICIAL_FUELS
 from braunschweig.synthesis.vehicles.variant_power import MODEL_TABLE, VariantTargets
 from scripts.build_fleet_variant_power import registered_types
-from scripts.build_kba_model_gas_hydrogen import WORKBOOK, write
+from scripts.build_kba_model_gas_hydrogen import WORKBOOK, dated_catalogue, types_of_series, write
 
 LOG = logging.getLogger("build_kba_vehicle_types")
 
 COLLECTIVE = ft.COLLECTIVE_ENTRY
+
+#: First year of the youngest types that :func:`old_types_outside_their_series` may find: 20 years before the KBA list.
+LAST_OLD_YEAR = 2005
 
 _FIAT = {"": "FIAT DUCATO", "unbekannt": "FIAT SONSTIGE", "alfa romeo": None, "500 hybrid": None, "panda": None}
 _MERCEDES = {"": "MERCEDES SPRINTER", "marco polo": "MERCEDES V-KLASSE", "viano": "MERCEDES VIANO",
@@ -234,9 +241,8 @@ def series_of_types(catalogue: pd.DataFrame, missing: pd.DataFrame, series: pd.D
 
     Args:
         catalogue: Types of the catalogue, ``brand, hsn, tsn, model, undated``. The model needs a row for one without a year
-            (``undated``) and for one in a collective entry, not for the others.
-        missing: Registered types that the catalogue lacks, ``hsn, tsn, trade_name, registered_cars``. Those without a place are
-            logged and left out.
+            (``undated``), for one in a collective entry and for one without a series, not for the others.
+        missing: Registered types that the catalogue lacks, ``hsn, tsn, trade_name, registered_cars``.
         series: Rows ``segment, model`` of the national stock of model series.
     """
     given = [_series_by_maker(hsn, name) for hsn, name in zip(missing.hsn, missing.trade_name)]
@@ -246,18 +252,72 @@ def series_of_types(catalogue: pd.DataFrame, missing: pd.DataFrame, series: pd.D
     others = missing[[model is None for model in given]]
     types = pd.concat([catalogue, pd.concat([others, _catalogue_names(catalogue, others)], axis=1).assign(undated=True)],
                       ignore_index=True)
-    left_out = []
+    placed = {(hsn, tsn) for hsn, tsn, *_ in rows}
     for row, places in zip(types.itertuples(), _segment_and_series_by_name(types, dict.fromkeys(series.model))):
         segments = {segment for segment, _ in places}
         if len(segments) > 1:
             raise ValueError(f"{row.hsn}/{row.tsn} {row.model} is in a collective entry and elsewhere: {sorted(places)}")
-        if not places and row.Index >= len(catalogue):
-            left_out.append((int(row.registered_cars), f"{row.trade_name} ({row.hsn})"))
+        if places:
+            placed.add((row.hsn, row.tsn))
         rows += [(row.hsn, row.tsn, segment, model) for segment, model in places if segment or row.undated]
-    LOG.info("%d of %d missing types have a place. Left out: %d types, %d cars: %s", len(missing) - len(left_out), len(missing),
-             len(left_out), sum(cars for cars, _ in left_out),
-             "; ".join(f"{name} {cars}" for cars, name in sorted(left_out, reverse=True)))
+    rows += [(*code, ft.UNASSIGNED_SEGMENT, COLLECTIVE) for code in zip(types.hsn, types.tsn) if code not in placed]
     return pd.DataFrame(rows, columns=["hsn", "tsn", "segment", "model"]).drop_duplicates(ignore_index=True)
+
+
+def oldest_surplus(counted: pd.Series, types: dict[str, set], periods: dict) -> dict[str, list]:
+    """The oldest types for which the KBA count of their model series has no room, as ``{series: [type, ...]}``.
+
+    Args:
+        counted: Cars of every series by the KBA.
+        types: Keys in ``periods`` of the types with the name of the series. Series that share a type are compared together.
+        periods: Registered cars and years of every type (:class:`~braunschweig.synthesis.vehicles.variant_power.Period`).
+    """
+    left, found = {model: set(types[model]) for model in counted.index}, {}
+    while left:
+        model, keys = left.popitem()
+        models = [model]
+        while sharing := [other for other, others in left.items() if others & keys]:
+            keys = keys.union(*map(left.pop, sharing))
+            models += sharing
+        surplus = sum(periods[key].stock for key in keys) - counted[models].sum()
+        for key in sorted(keys, key=lambda key: (periods[key].start, key)):
+            cars = periods[key].stock
+            if periods[key].start > LAST_OLD_YEAR or surplus < cars / 2:  # a type moves if at least half of its cars have to
+                break
+            surplus -= cars
+            found.setdefault(" + ".join(sorted(models)), []).append(key)
+    return found
+
+
+def old_types_outside_their_series(data_path: str, table: pd.DataFrame) -> set[tuple[str, str]]:
+    """Type codes with the name of a model series whose cars the KBA does not count there.
+
+    The KBA counts only the newer generations of some series: the BMW 7 Series from 2002 on, the Fiat 500 from 2007 on. The
+    types with the name of such a series have more registered cars than the series. ASSUMPTION: the oldest types up to
+    :data:`LAST_OLD_YEAR` are the surplus, and the KBA assigns them to no segment, because the collective entries of the
+    segments have no room for them.
+
+    Args:
+        data_path: Folder of the model data.
+        table: The other rows of the table (:func:`vehicle_types`).
+    """
+    lookup, targets, _ = dated_catalogue(data_path, table)
+    stock = ft.load_segment_model(data_path).merge(ft.load_model_fuel(data_path), on=["segment", "model"], validate="one_to_one")
+    stock = stock[~stock.segment.isin(("wohnmobile", ft.UNASSIGNED_SEGMENT)) & ~stock.model.str.endswith("SONSTIGE")]
+    found, cars = set(), Counter()
+    for drive, powertrains in (("petrol", ("petrol", "gas")), ("diesel", ("diesel",))):  # the KBA counts gas cars as petrol cars
+        counted = (stock["count"] * stock[f"{drive}_share"]).groupby(stock.model).sum()
+        types = {}
+        for model in counted.index:
+            pools = [types_of_series(lookup, model, powertrain) for powertrain in powertrains]
+            types[model] = {key for pool in pools if pool is not None
+                            for key in zip(pool.hsn, pool.tsn, pool.power_kw) if key in targets.periods}
+        for name, keys in oldest_surplus(counted[counted > 0], types, targets.periods).items():
+            found |= {key[:2] for key in keys}
+            cars[name] += sum(targets.periods[key].stock for key in keys)
+    LOG.info("%d old types with %d cars have the name of a series but no room in it: %s", len(found), sum(cars.values()),
+             "; ".join(f"{name} {number}" for name, number in cars.most_common(40)))
+    return found
 
 
 def vehicle_types(data_path: str, workbook: Path) -> pd.DataFrame:
@@ -283,6 +343,12 @@ def vehicle_types(data_path: str, workbook: Path) -> pd.DataFrame:
     table = series_of_types(catalogue, missing, ft.load_segment_model(data_path)).merge(
         registered, on=["hsn", "tsn"], validate="many_to_one")
     table = table[["hsn", "tsn", "trade_name", "registered_cars", "segment", "model"]]
+    old = old_types_outside_their_series(data_path, table)
+    old = registered[[code in old for code in codes]].assign(segment=ft.UNASSIGNED_SEGMENT, model=COLLECTIVE)
+    table = pd.concat([table, old[table.columns]], ignore_index=True)
+    without = table[table.segment.eq(ft.UNASSIGNED_SEGMENT)]
+    LOG.info("%d types with %d cars belong to no segment, the most frequent: %s", len(without), without.registered_cars.sum(),
+             "; ".join(f"{row.trade_name} {row.registered_cars}" for row in without.nlargest(20, "registered_cars").itertuples()))
     return table.sort_values(["model", "segment", "hsn", "tsn"], ignore_index=True)
 
 

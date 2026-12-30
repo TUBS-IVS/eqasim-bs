@@ -18,7 +18,7 @@ from braunschweig.data.kba import fleet_tables as ft, hsn_tsn, vehicle_emissions
 from braunschweig.synthesis.vehicles import adac
 from braunschweig.synthesis.vehicles import fleet_sampling_de as fs
 from braunschweig.synthesis.vehicles.age_income import AgeIncomeModel
-from braunschweig.synthesis.vehicles.registered_proportions import RegisteredAges, limit_or_none, limit_shares
+from braunschweig.synthesis.vehicles.registered_proportions import RegisteredAges, limit_or_none, limit_shares, registered_cars
 from braunschweig.synthesis.vehicles.variant_power import MODEL_TABLE
 from tests.fleet_frames import make_fleet_cars
 
@@ -90,6 +90,35 @@ def test_a_draw_near_the_registered_ages():
     # Two in five of the registered diesel motorhomes are younger than five years, and one in seven of all diesel cars.
     motorhomes = cars[cars.segment.eq("wohnmobile") & cars.powertrain.eq("diesel")]
     assert motorhomes.age_band.eq("under_5").mean() > 0.25
+
+
+def test_the_cars_without_a_segment_stay_a_group_of_vintage_cars(committed_fleet_sampler):
+    """The KBA assigns 2.3 % of all cars to no segment, among them most cars of 30 years and more. Spread over the
+    segments, they made every second Porsche 911 a vintage car."""
+    old = {}
+    for limit in (LIMIT, None):
+        cars, _, summary = fs.sample_fleet(make_fleet_cars(2000), DATA_PATH, random_seed=5, sampler=committed_fleet_sampler,
+                                           powertrain_first=True, max_ratio_to_registered=limit)
+        assert not summary["any_flagged"]  # neither the segments nor the drive types nor the ages of the KBA
+        group = cars[cars.segment.eq(ft.UNASSIGNED_SEGMENT)]
+        old[limit] = cars.age_band.eq("30_plus").groupby(cars.segment.eq(ft.UNASSIGNED_SEGMENT)).mean()
+        if limit is None:
+            assert group.empty
+            continue
+        assert len(group) > 200 and set(group.model) == {ft.COLLECTIVE_ENTRY}
+        assert set(group.powertrain) <= {"petrol", "diesel", "gas", "other"}  # hardly any type of an electrified car is known
+    assert old[LIMIT][True] > 0.6 and old[LIMIT][False] < 0.7 * old[None][False]
+
+
+def test_the_old_cars_of_the_kba_go_to_the_segments_only_without_the_group(committed_fleet_sampler):
+    kba_ages = committed_fleet_sampler.age_given_powertrain
+    with_group, without = (registered_cars(DATA_PATH, kba_ages, unassigned) for unassigned in (True, False))
+    assert with_group.keys() - without.keys() == {(ft.UNASSIGNED_SEGMENT, drive) for drive in ("petrol", "diesel", "gas")}
+    for cars in (with_group, without):
+        petrol = sum(ages for (_, drive), ages in cars.items() if drive == "petrol")
+        assert petrol / petrol.sum() == pytest.approx(kba_ages["petrol"], abs=1e-5)
+    old = [cars["mittelklasse", "petrol"][-1] / cars["mittelklasse", "petrol"].sum() for cars in (with_group, without)]
+    assert old[1] > 2 * old[0]
 
 
 @_needs_local_types

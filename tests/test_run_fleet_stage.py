@@ -504,14 +504,19 @@ def test_only_the_new_order_adds_to_the_type_catalogue(tmp_path, monkeypatch, _s
 
 def test_the_engine_step_gets_the_limit_and_the_fuels_of_types_without_a_code(tmp_path, monkeypatch, _synthetic_b29_fleet):
     received, evidence = [], hh.emission_evidence.Evidence
+    added, build = [], hh.hsn_tsn.HsnTsnLookup.from_data_path
+    monkeypatch.setattr(hh.hsn_tsn.HsnTsnLookup, "from_data_path",
+                        lambda *a, **k: added.append(k.get("additions")) or build(*a, **k))
     monkeypatch.setattr(hh.emission_evidence, "Evidence", lambda codes, targets, **k: (
         received.append((targets.max_ratio, k["catalogue_fuels"])) or evidence(codes, targets, **k)))
-    fuels = hh.hsn_tsn.HsnTsnLookup.from_data_path(DATA_PATH).original_fuels
+    fuels = build(DATA_PATH).original_fuels
     on = {"fleet_registered_proportions_enabled": True, "fleet_registered_proportions_max_ratio": 3,
           "fleet_euro_by_registration_year_enabled": True}
     for config in (on, {}):
         hh.execute(_stub({**_synthetic_b29_fleet, **config}, path=tmp_path))
     assert received == [(3, fuels), (None, None)]
+    # Only a fleet that keeps the cars without a segment gets their types.
+    assert [additions.vehicle_types.segment.eq(ft.UNASSIGNED_SEGMENT).any() for additions in added] == [True, False]
 
 
 @pytest.mark.parametrize("bypass", ["fleet_kba_emissions_enabled", "fleet_consistency_v2",

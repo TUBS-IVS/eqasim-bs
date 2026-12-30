@@ -267,6 +267,11 @@ def _model_tail(brand: str, model: str) -> str:
     return text
 
 
+def marques_of_series(brand: str) -> tuple[str, ...]:
+    """Marques whose types the KBA files under the series of ``brand``: it groups Cupra under SEAT."""
+    return ("Seat", "Cupra") if brand == "Seat" else (brand,)
+
+
 def _technical_family(brand: str, model: str) -> str:
     """Resolve catalogue spelling and family collisions only for engine matching."""
     text = _model_tail(brand, model)
@@ -857,9 +862,8 @@ class HsnTsnLookup:
             if segment:
                 families.insert(0, (segment, model))
         elif brand:
-            # KBA groups Cupra under SEAT. Cross marques only for a matching family.
             family = _technical_family(brand, model)
-            families = [(marque, family) for marque in (("Seat", "Cupra") if brand == "Seat" else (brand,))]
+            families = [(marque, family) for marque in marques_of_series(brand)]
         else:
             families = []
 

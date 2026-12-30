@@ -356,6 +356,25 @@ def test_only_marques_without_a_type_are_reported_as_unmapped(lookups, caplog):
     assert "SONSTIGE=1" in caplog.text and "MG=" not in caplog.text
 
 
+def test_an_old_type_leaves_its_series_only_for_a_group_of_its_own(tmp_path):
+    """The KBA counts the first Golf in no segment, although it has the name of a series. A fleet without a group for such cars
+    (``fleet_registered_proportions_enabled`` off) still has it as a Golf."""
+    _write_catalogue(tmp_path, [("VW", "0600/X30", "VW Golf I 1.6", "Benzin", 55), ("VW", "0603/X31", "VW Golf VIII 1.5", "Benzin", 96)])
+    table = pd.DataFrame([("0600", "X30", "", "VW GOLF"), ("0600", "X30", ft.UNASSIGNED_SEGMENT, ft.COLLECTIVE_ENTRY)],
+                         columns=["hsn", "tsn", "segment", "model"]).assign(trade_name="GOLF", registered_cars=9_364)
+
+    def types(unassigned, model, segment):
+        additions = catalogue_additions.read(DATA_PATH, unassigned=unassigned, vehicle_types=table)
+        lookup = hsn_tsn.HsnTsnLookup.from_data_path(str(tmp_path), additions=additions)
+        pool, tier = lookup._strict_pool(hsn_tsn.canonical_brand(model.split()[0]), model, "petrol", ["Benzin"], segment)
+        return tier, set(pool.tsn)
+
+    assert types(True, "VW GOLF", "kompaktklasse") == ("exact", {"X31"})
+    assert types(True, ft.COLLECTIVE_ENTRY, ft.UNASSIGNED_SEGMENT) == ("exact", {"X30"})
+    assert types(False, "VW GOLF", "kompaktklasse") == ("exact", {"X30", "X31"})
+    assert types(False, ft.COLLECTIVE_ENTRY, ft.UNASSIGNED_SEGMENT)[0] == "global"
+
+
 def test_every_addition_belongs_to_a_registered_series():
     additions = catalogue_additions.read(DATA_PATH)
     fuel = ft.load_model_fuel(DATA_PATH)
@@ -469,8 +488,10 @@ def test_the_registered_cars_find_the_types_of_their_series(caplog):
     # 95.5 % of the cars are in a series whose types have within 10 % as many cars (85 % without the additions). The rest are
     # mostly types that several series share, and types without a published rating.
     assert near / large > 0.95
-    # A name that is too short or missing moves types to a sibling series. That hardly shows in the total.
-    for key in (("AUDI A7", "diesel"), ("CITROEN C4 CACTUS", "petrol"), ("CITROEN XSARA", "petrol"),
+    # A name that is too short or missing moves types to a sibling series. That hardly shows in the total. The old types of the
+    # Golf, the 7 Series and the Fiat 500 are among the cars without a segment.
+    for key in (("AUDI A7", "diesel"), ("BMW 7ER", "petrol"), ("CITROEN C4 CACTUS", "petrol"), ("CITROEN XSARA", "petrol"),
+                ("FIAT 500", "petrol"), ("VW GOLF", "petrol"),
                 ("MITSUBISHI SPACE STAR", "petrol"), ("PEUGEOT 2008", "petrol"), ("PEUGEOT 308", "phev"),
                 ("RENAULT MEGANE", "petrol"), ("RENAULT SCENIC", "petrol"), ("TOYOTA COROLLA", "hybrid")):
         assert ratio[key] == pytest.approx(1, abs=0.02), key

@@ -58,6 +58,8 @@ MODEL_GAS_HYDROGEN_TABLE = "kba_model_gas_hydrogen.csv"
 MODEL_SERIES_TABLES: tuple[str, ...] = (SEGMENT_MODEL_TABLE, MODEL_FUEL_TABLE, MODEL_GAS_HYDROGEN_TABLE)
 #: Entry of a segment in these tables for the cars of small series of all marques.
 COLLECTIVE_ENTRY = "SONSTIGE SONSTIGE"
+#: Segment of the cars that the KBA assigns to no other one, most of them vintage cars. All are in the collective entry.
+UNASSIGNED_SEGMENT = "sonstige"
 
 #: Registered vehicle types with their series, where the type catalogue of the engine step is not enough.
 VEHICLE_TYPES_TABLE = "kba_vehicle_types.csv"
@@ -526,8 +528,9 @@ def load_vehicle_types(data_path: str) -> pd.DataFrame:
 
     Columns: the type code ``hsn`` and ``tsn``, ``trade_name``, ``registered_cars`` and the KBA series ``model`` as in
     :func:`load_segment_model`. ``segment`` is empty for a type of the series in all its segments and ``wohnmobile`` for one
-    that only its motorhomes have. The series "SONSTIGE SONSTIGE" is the collective entry of the ``segment``. A type of
-    several series has a row for each. Written by ``scripts/build_kba_vehicle_types.py``.
+    that only its motorhomes have. The series "SONSTIGE SONSTIGE" is the collective entry of the ``segment``. In the segment
+    ``sonstige`` it has every type without a series. A type of several series has a row for each. Written by
+    ``scripts/build_kba_vehicle_types.py``.
     """
     filename = VEHICLE_TYPES_TABLE
     df = pd.read_csv(_existing_path(data_path, filename), comment="#", dtype={"hsn": str, "tsn": str}, keep_default_na=False)

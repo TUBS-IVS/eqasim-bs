@@ -31,6 +31,10 @@ COUNTED_POWERTRAINS: tuple[str, ...] = ("petrol", "diesel", "hybrid", "phev", "b
 SEGMENT_OF_THE_SHARES: dict[str, str] = {
     "DACIA SANDERO": "kompaktklasse", "MITSUBISHI GRANDIS": "grossraum_vans", "TOYOTA URBAN CRUISER": "mini_vans"}
 
+#: Drive types of the cars that the KBA assigns to no segment. ASSUMPTION: the hybrid, electric and hydrogen cars it counts
+#: there, 15,500 in Germany, belong to the other segments, because it names types for only one in seven of them (ADR-0300).
+UNASSIGNED_POWERTRAINS: tuple[str, ...] = ("petrol", "diesel", "gas", "other")
+
 _COUNTED = [ft.POWERTRAIN_LABELS.index(name) for name in COUNTED_POWERTRAINS]
 _PETROL, _DIESEL, _BEV, _GAS, _HYDROGEN, _OTHER = (
     ft.POWERTRAIN_LABELS.index(name) for name in ("petrol", "diesel", "bev", "gas", "hydrogen", "other"))
@@ -96,6 +100,7 @@ class ModelGivenPowertrain:
         logger.info("[model_given_powertrain] %d series, %d cars. Of %d counted as petrol, %d run on gas and %d on hydrogen.",
                     len(series), int(numbers[:, 0].sum()), *(int(n) for n in (counted_as_petrol.sum(), *split_off.sum(axis=0))))
         series["segment"] = series.model.map(SEGMENT_OF_THE_SHARES).fillna(series.segment)
+        cars[np.ix_(series.segment.eq(ft.UNASSIGNED_SEGMENT), ~np.isin(ft.POWERTRAIN_LABELS, UNASSIGNED_POWERTRAINS))] = 0.0
         return cls(series, cars)
 
     def registered(self) -> Iterator[tuple[str, str, str, float]]:
