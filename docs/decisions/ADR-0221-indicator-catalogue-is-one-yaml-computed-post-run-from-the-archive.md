@@ -53,6 +53,7 @@
   (a BISKO comparison ratio); CI07 = the residents' own footprint (headline per capita, needs per-vehicle events).
 - **D9. No annual values in the stages.** Annualisation is class-specific (cars vs trucks) and documented in the
   catalogue settings (BASt count-station ratios to be committed; Berlin 0.91 / 0.82 as transferred ASSUMPTION).
+  (Ratios committed 2026-12-25, see "Decisions of 2026-12-25 (annual values)".)
 - **D10. SDG 11.2.1 distances, straight line, with a detour bracket** (radius / 1.3, ASSUMPTION); the indicator name
   says it is not the SDG network method.
 - **D11. EU AC.1 by line and access node** (GTFS stop id; per-link schedule copies merged), both readings of "in
@@ -457,6 +458,7 @@ only: no simulation stage changes. Numbers: measured on prod100_cold_20261205 (1
 
 ## Open points (owner)
 
+
 - (2026-12-18.) The selection is now the four tiers of "Decisions of 2026-12-18" (it amends E1). Open for the
   owner: the GWP set (proposal: AR5 and AR6 side by side); in TS06 the rule for cordon agents (open) and the
   freight reading (awaits the check of the extraction polygon); and whether the tier assignment fits the milestone
@@ -489,3 +491,51 @@ only: no simulation stage changes. Numbers: measured on prod100_cold_20261205 (1
   for the HBEFA 5.1 tables; the climate-stage gradient check; the unit guard; US13, CI16, the frame and the export
   proposal in the catalogue.
 
+## Decisions of 2026-12-25 (annual values)
+
+Set by the implementing session (Claude) for issue #838; not owner decisions. D9 stays: no stage computes an annual
+value. This section holds the reasons only. The measured values, methods and exclusions are in the data records
+`bast_annual_factors_2024` and `mid2023_annual_person_factors`; the recommended value, its range and the rule per
+indicator, with the list of what cannot be annualised yet, are in the catalogue setting `annualisation`.
+
+- **Regional factors replace the Berlin assumption.** Ratio of all-days traffic to Monday-to-Friday traffic (the
+  working-day column of the count comparison of issue #693) at the BASt stations of the study area, 2024. The Berlin pair
+  stays as a comparison only; no source for it is on record.
+- **One value per vehicle class; for cars the station median** (a judgement, ASSUMPTION). The median is the same on both
+  road types, the weighted means are not, and weighting by the model's own road split puts the federal-road stations in
+  place of all state, municipal and city roads, which have no station. The value may be slightly too low, so a report
+  states the range. For heavy vehicles the weighted mean is kept, because the modelled truck traffic is mostly on
+  motorways.
+- **The modelled day, and the day of each factor** (the one statement of it; ADR-0106, "Universe statement"). The plans
+  are drawn from MiD diaries of Monday to Friday without public holidays; school holidays are among them and MiD does not
+  mark them. The controls steer participation to Tuesday to Thursday outside school holidays, so the modelled day is a
+  normal weekday by construction for public holidays and only in expectation for school holidays. No source has exactly
+  this day: the BASt working day is Monday to Friday outside school holidays, the MiD working day holds them. Both
+  tables carry the other day as a variant.
+- **Per-resident travel has its own factors, from MiD 2023** (`scripts/extract_mid_annual_person_factors.py`): all
+  reporting days over the MiD working day above, with the legs of the plans (leg repairs of ADR-0279, no regular
+  professional trips) and their treatment of unusable diaries on both sides.
+  - *Why a range:* the model cuts a long trip at its border and keeps the inner part, which MiD cannot show. The lower end
+    leaves trips over 100 km out, the upper end counts them whole. The centre counts each with its first 100 km, because
+    that is the only one of the three readings that keeps a part; the 100 km are an ASSUMPTION.
+  - *Why Germany:* the intervals of Lower Saxony are much wider, and all Germany values lie inside them.
+  - *Strolls (review of 2026-12-31):* the model keeps a stroll that is not out-and-back at its start (ADR-0207), and the
+    indicators sum the distances and times of the run archive, where its trip has none. For distances and times the factors
+    therefore come from the readings that count such a stroll as a trip without km and minutes, by the model's own rules
+    for legs with and without a detail code. If the indicators apply
+    the stroll lengths one day (`docs/codebase/notes/leisure-loops.md`, "Loop lengths for analyses"), the readings with
+    the full stroll length are the right ones.
+  - *Known bias:* the model counts walks to stops and parked cars as walking, MiD does not. The factors for walk km (MB04)
+    and active minutes (MB07) are therefore too high.
+  - *Reverse:* take the other rows, or delete the table, its record, script and test and the paragraph in the setting
+    `annualisation`.
+- **Stations with fewer than 90 completely counted days are left out** (ASSUMPTION). The rule was set after looking at the
+  day counts; the record shows that the weighted means hardly depend on it.
+- **Rejected:** the weighted mean for cars (its weights are the station sites, and the model's weights lean on
+  stations that do not stand for city streets; kept as the upper end of the range); a factor for all motor vehicles
+  applied to cars (it mixes in the trucks' weekend drop); a factor per road type (the difference lies
+  between the A2 and the other motorways, which TS01 does not separate, and most other roads have no station); the
+  BASt working day with school holidays as denominator (the count comparison uses the one without; kept as a variant).
+- **Effect on outputs:** none; only text and two reference tables. Reverse: restore the former text of the setting
+  `annualisation` and delete the data record `bast_annual_factors_2024`, the three `bast_dz_2024_annual_factors_*` files
+  and `scripts/build_bast_annual_factors.py` with its test.
