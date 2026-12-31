@@ -8,6 +8,7 @@ roles:
 - reference_table
 used_by:
 - braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
 acquisition:
   method: committed
   source: |
@@ -45,6 +46,8 @@ notes: |
   one to three fully observed active cars for the latter. The JSON stores
   coverage, disjoint residual targets, registration rates, household counts
   and the support and holdout diagnostics described in ADR-0250.
+  The company shares are also an input of scripts/build_household_fleet_margins.py (ADR-0290).
+  braunschweig.synthesis.incommuters reads this file together with mid2023_holder.csv and uses no value of it.
 distribution:
   route: provided
   recompute: not_possible

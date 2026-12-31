@@ -1,0 +1,23 @@
+26.12. 19:21:37 queue starts, 88.82 63.27 61.20
+26.12. 19:21:37 sha256 popsim-cell-file-v8-100pct-2026-12-26.yml a062f6588f2f6f41725a48882544d35f53cfac0c4608da8a5ee0f8aebac59402
+26.12. 19:21:37 sha256 evaluate_arms.py 5be1d82f13ef0e448c27cfe50f6594e9ca03fd9cb0e27b536be5929918de0e2f
+26.12. 19:21:37 sha256 small_cells_population.py a43a02a69ff2f7310967a88b77279c59ac174bf3737de63c10ee1492c0158c31
+26.12. 19:21:37 sha256 export_exact_targets.py 0874fe45c8c6f8c4c341f80004e0483ea46decd5cbbeaa4a9812e2a26d6d9f12
+26.12. 19:21:37 sha256 setup_runs.sh 17a4a755e22dcf9426848a5ec22a6ea6c0b84edaba8fb7a5134ebd7263fe9b49
+26.12. 19:21:37 sha256 run_queue.sh 59565fa8a7e40cef11ed48ea41d8c8e9d5679068e2b717307138daebb3dda42b
+26.12. 19:22:38 exact targets prev_off, attempt 1, 47 GB free
+26.12. 19:56:46 exact targets prev_off done
+26.12. 19:57:46 exact targets new_off, attempt 1, 73 GB free
+26.12. 19:59:05 exact targets new_off done
+26.12. 20:00:18 launch prev_off, attempt 1, 73 GB free, budget 52G
+26.12. 21:52:25 prev_off done
+26.12. 21:54:17 launch prev_on, attempt 1, 65 GB free, budget 51G
+26.12. 22:34:51 prev_on done
+26.12. 22:36:05 launch new_off, attempt 1, 73 GB free, budget 52G
+27.12. 00:22:12 new_off done
+27.12. 00:23:40 launch new_on, attempt 1, 72 GB free, budget 52G
+27.12. 00:59:59 new_on done
+27.12. 00:59:59 checksums of the cell files
+27.12. 01:05:48 evaluation
+27.12. 01:13:16 all done
+queue.exit: 0

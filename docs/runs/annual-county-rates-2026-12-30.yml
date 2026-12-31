@@ -1,0 +1,104 @@
+id: annual-county-rates-2026-12-30
+date: '2026-12-30'
+repository:
+  commit: 5c6e6b350
+  branch: fix/annual-import-census-rates
+  notes: >-
+    The commit holds the previous method, which the script reads from git. The new
+    method is braunschweig/data/census/estimation.py of the working copy,
+    committed together with this record (SHA-256 with LF line ends
+    7893107f8ee9a3ba71e325e832528949859a0d9c43c6003e37a3e4852b855cea).
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    No model configuration. Only the county targets of the annual import were
+    computed, with the employment grid, the student deduction and the age source
+    zensus2022_kreis_by_sex, as in the base configuration.
+sampling:
+  rate: 1.0
+  scope: Eight counties of the region, target date 2025-12-31
+  notes: Expected counts of the county tables, no synthetic population.
+pipeline:
+  targets: []
+  notes: >-
+    No stage and no model run. The script calls county_targets of both versions on
+    the same inputs and compares the results.
+classification: [ab_test]
+status:
+  execution: completed
+  notes: >-
+    The profile of the annual grid served all eight counties for employment and
+    for education, so the fallback did not fire. Of 136 rates, one was limited to
+    the residents left by the assignment of squares to counties (Gifhorn,
+    vocational degrees, 96 persons or 0.07 percent of the count). The estimate of
+    private residents falls below zero in two single ages (men aged 99 and 100 in
+    Salzgitter, 0.62 persons together), which no rate uses alone. Source of these
+    figures: import_checks.csv.
+environment: Windows, Python 3.10.10, pandas 1.5.3, numpy 1.23.5, pyarrow 16.1.0
+source: >-
+  docs/runs/artifacts/annual-county-rates-2026-12-30 (measure_county_rates.py,
+  target_changes.csv, table_population.csv, outside_share_by_age.csv,
+  import_checks.csv)
+validation:
+- metric: >-
+    Change of the annual targets from the previous to the new method, before the
+    student deduction, in percent
+  reference: >-
+    None. This compares two methods on the same inputs, not a target with an
+    observation. Inputs: regional CleanCensus export for 2025-12-31, a draft
+    (SHA-256 of its manifest.json
+    1e0d9d2ddd07e49ea8f106f5e3a3367ff37a296764383a2e3bdc561cbb8f2e95). Regional cut
+    of the national census grid zensus2022_grid_100m_de_v10_midctrl_dn (SHA-256 of
+    the cut 8e36e03ce347fde9743d005c7798cdcc7b10177f9b677f7830460448620f3c29), not
+    the version 8 file of the base configuration. County tables and employment by
+    age as recorded in cleancensus_kreis_controls and
+    zensus2022_employed_by_age_kreis (same checksums). School degrees by age and
+    student table as committed.
+  result: >-
+    Region: employed persons +1.63, of which +1.38 from the denominator and +0.25
+    from the published classes. School degrees +1.14 at ages 20 to 69 and +4.23 at
+    the remaining ages. Vocational degrees +1.87. Employed persons by county +1.17
+    to +2.44. Employed persons from age 60: men +5.22 and women +6.87 in the region,
+    +3.09 to +8.42 by county and sex. Three of the 80 employment targets by county,
+    sex and age group fall, all at ages 16 to 29: men in Goslar -1.07, men in
+    Gifhorn -0.23, women in Helmstedt -0.01.
+  artifact: docs/runs/artifacts/annual-county-rates-2026-12-30/target_changes.csv
+  notes: >-
+    Relative changes only. The table of employed persons by age is not cleared for
+    the repository. The two parts of a change multiply.
+- metric: >-
+    Population of the county tables: totals of the employment status table (all
+    ages), the vocational and the school degree table (ages from 15) as percent of
+    the census grid residents of the same ages, by county
+  reference: >-
+    Census grid as above, by county of the cell. All residents, and residents of
+    private households. The latter are a total of the grid for all ages and an
+    estimate by the method of ADR-0307 for the ages from 15.
+  result: >-
+    Employment status: 97.3 to 98.6 percent of all residents, 99.5 to 99.9 percent
+    of the residents of private households. Vocational and school degrees, with the
+    same totals: 97.0 to 98.5 percent of all residents, 99.4 to 99.9 percent of the
+    residents of private households. No table reaches 100 percent in any county.
+  artifact: docs/runs/artifacts/annual-county-rates-2026-12-30/table_population.csv
+- metric: >-
+    Share of residents outside private households by sex and age class, region, in
+    percent
+  reference: >-
+    Annual grid (all minus private residents) and the estimate for the census date,
+    which takes its profile by age from the annual grid. The two are not
+    independent.
+  result: >-
+    Census date: 4.12 for men and 4.70 for women from age 68, at most 1.31 in every
+    other class.
+  artifact: docs/runs/artifacts/annual-county-rates-2026-12-30/outside_share_by_age.csv
+artifacts:
+- docs/runs/artifacts/annual-county-rates-2026-12-30/measure_county_rates.py
+- docs/runs/artifacts/annual-county-rates-2026-12-30/target_changes.csv
+- docs/runs/artifacts/annual-county-rates-2026-12-30/table_population.csv
+- docs/runs/artifacts/annual-county-rates-2026-12-30/outside_share_by_age.csv
+- docs/runs/artifacts/annual-county-rates-2026-12-30/import_checks.csv
+decisions:
+- ADR-0307
+notes: >-
+  Shows the size of the change, not that the new targets match the year 2025. Not a
+  validation.

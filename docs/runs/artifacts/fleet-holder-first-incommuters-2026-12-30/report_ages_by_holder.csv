@@ -1,0 +1,8 @@
+arm,holder,cars,under_5_years_pct,mean_age_years
+off,all,58312,22.855,10.666
+on_no_age_step,all,58312,24.065,10.497
+on_no_age_step,private,47881,21.313,10.873
+on_no_age_step,company,10110,37.132,8.6988
+on,all,58312,24.065,10.497
+on,private,47881,17.988,11.303
+on,company,10110,53.027,6.6568

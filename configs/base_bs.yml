@@ -297,12 +297,12 @@ config:
   # others get a home-office day without a work leg; persons with escort duty and the last adult of a
   # child under 14 are never absent. Needs commute_day_state_enabled, commute_day_shift_home_targets_enabled
   # and day_absence_joint_far_enabled. While it is on, commute_day_absent_share_far is unused.
-  # false = the donor's day decides, as above (byte-identical).
-  commute_day_far_no_travel_enabled: false
-  # Share (0..1) of those persons who are absent. Source: mid2023_workday_location_by_commute_distance.csv,
-  # row 100_200, at the workplace (0.316) plus elsewhere (0.081). ASSUMPTION: the row also holds beyond
-  # 200 km (MiD top-codes there), and who works there that day stays there overnight.
-  commute_day_far_no_travel_absent_share: 0.397
+  # false = the donor's day decides, as above (byte-identical). ON since the owner's decision of 2026-12-26 (ADR-0292).
+  commute_day_far_no_travel_enabled: true
+  # Share (0..1) of those persons who are absent. Calibrated: about 1 % of the employed are then absent for the
+  # distance, the share with a second home near work (Microcensus 2008, ADR-0292). The MiD row 100_200 states 0.397
+  # (at the workplace plus elsewhere). Check it again when the number of workplaces beyond the threshold changes.
+  commute_day_far_no_travel_absent_share: 0.30
   # Guard (share of those at home, 0..1): without a matching home-office day a person becomes absent and is
   # counted; above this share the state stage raises. ASSUMPTION.
   commute_day_far_no_travel_max_without_donor_share: 0.02
@@ -812,9 +812,9 @@ config:
   mid_passenger_availability: true
 
   # popsim_mid inputs (relative to repo root; synced into eqasim-data/data).
-  # Denoised cell files (ADR-0293); they carry the owner correction, so tenure_owner_limited_to_dwellings is off.
-  braunschweig.population.popsim.cells_1km_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_1km_de_v6_denoised.parquet
-  braunschweig.population.popsim.cells_100m_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_v6_denoised.parquet
+  # Denoised cell files (ADR-0293; build: ADR-0298); they carry the owner correction, so tenure_owner_limited_to_dwellings is off.
+  braunschweig.population.popsim.cells_1km_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_1km_de_v8_denoised.parquet
+  braunschweig.population.popsim.cells_100m_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_v8_denoised.parquet
   # mid_raw_path (the popsim producer, the completed-donor stage and the cordon in-commuter donor pool)
   # and mid_dir (the trips, distance-distribution, home-office donor and chain-solver stages) are two keys
   # for two stage families; they point at the same directory.
@@ -838,7 +838,7 @@ config:
   # uv is found on the PATH (see "External tools" below).
   braunschweig.population.popsim.uv_path: uv
   # Required PopulationSim version (meaning and format: KEY_POPSIM_VERSION in config_keys.py).
-  braunschweig.population.popsim.populationsim_version: "0.10.0+bs.3"
+  braunschweig.population.popsim.populationsim_version: "0.10.0+bs.4"
   # Tracked PopulationSim integerizer options (meaning: KEY_KEEP_FRACTIONAL_SAMPLE_WEIGHTS,
   # KEY_INTEGERIZER_DRAW, KEY_INTEGERIZER_TIMEOUT_S in config_keys.py); written into every
   # batch settings.yaml, so the settings file must not set them. Evidence for the
@@ -854,6 +854,9 @@ config:
   # populationsim_version 0.10.0+bs.2 or later. The penalty values are the code defaults and only
   # read with "controlled".
   braunschweig.population.popsim.integerizer_rounding: "controlled"
+  # Preserve the integer household count of each 100 m cell and each selected parent row.
+  # Check the cell counts before and after the swap, before home placement (ADR-0301).
+  braunschweig.population.popsim.enforce_household_margins: true
   braunschweig.population.popsim.integerizer_penalty_floor: 100.0
   braunschweig.population.popsim.integerizer_penalty_cap: 100000.0
   braunschweig.population.popsim.integerizer_parent_total_factor: 10.0
@@ -1064,8 +1067,9 @@ config:
   braunschweig.shift_days.site_floors_max_iterations: 1000
   # Register of regular work locations (issue #203; stage braunschweig.synthesis.regular_locations.stage, written by
   # synthesis.output as <prefix>regular_locations.parquet and .json): every employed resident with a fixed workplace
-  # and every modelled in-commuter gets one regular work location, kept apart from the model day. A sink: false = the
-  # stage is not requested and every other output is byte-identical. Needs work_building_potentials: true.
+  # and every modelled in-commuter gets one regular work location, kept apart from the model day. It changes no
+  # day. Needs work_building_potentials: true. false = the stage is not requested, and fleet_holder_first_enabled and
+  # fleet_site_marques_enabled, which read it, must be false as well.
   braunschweig.regular_locations.enabled: true
   # Include regular education memberships when the routed day and student flow inputs are active.
   braunschweig.regular_locations.education_enabled: true
@@ -1148,8 +1152,49 @@ config:
   vehicles_method: household
   fleet_model_enabled: true
   fleet_model_brands: true
-  # Only BEV if the KBA BEV count equals the complete model-series stock.
+  # Only BEV if the KBA BEV count equals the complete model-series stock. No effect with
+  # fleet_powertrain_first_enabled, where such a series is never drawn for another drive type.
   fleet_kba_bev_only_enabled: true
+  # Drive type and Euro class of household and in-commuter cars from the household cars per district (private cars plus
+  # the company cars households use) and the electric tilt per municipality from its private cars (ADR-0290).
+  # false: all registered cars, company fleets included.
+  fleet_household_margins_enabled: true
+  # The drive type of a car comes first, from the shares of its place and household; the model series follows from the
+  # national stock of its segment and drive type (ADR-0291). false: series first, which then restricts the drive type.
+  # With fleet_strict_engine_matching_enabled it also adds the vehicle types that the type catalogue lacks (ADR-0295).
+  fleet_powertrain_first_enabled: true
+  # Every district keeps its own drive type shares; the electric factors of the municipality and of the 5 km grid cell only
+  # move electric cars between its places (issue #913). Needs fleet_powertrain_first_enabled, without effect otherwise.
+  # false: a district whose cells differ much gets fewer electric cars than its table has.
+  fleet_district_shares_after_place_factors_enabled: true
+  # Euro class and part of Euro 6 from the years in which the class could be registered, so the KBA counts by age and by Euro
+  # class both hold. Petrol and diesel types without a KBA emission code have the classes of their years (ADR-0299).
+  # false: a class is only excluded if it came after the oldest year of the age band.
+  fleet_euro_by_registration_year_enabled: true
+  # Keep the fleet near the cars registered in Germany (ADR-0300): segments and model series have their registered ages, and
+  # the survey and the Euro classes lift no age band, power class or vehicle type to more than max_ratio times its registered
+  # share. false: the ages follow the survey, a model series changes them only where none of its types was on sale, no bound.
+  fleet_registered_proportions_enabled: true
+  # At least 1, no unit. ASSUMPTION, not calibrated: a lower value keeps rare types rarer, but fits the power classes of the
+  # survey and the Euro classes less closely.
+  fleet_registered_proportions_max_ratio: 5
+  # Draw the holder of a household car (private, company, other) before the car, from the workplaces, the economic status and
+  # the home of the household (rule of SrV 2023). Company cars go to the licensed workers of the household, and private and
+  # company cars are drawn from tables of their own (issue #910). Needs the register of regular work locations,
+  # taz_work_location_choice: false and fleet_holder_enabled, fleet_household_margins_enabled, fleet_powertrain_first_enabled,
+  # fleet_consistency_v2 and fleet_model_brands. false: the holder follows from the finished car.
+  fleet_holder_first_enabled: true
+  # Company cars of owners at a work site of fleet_site_marques.csv have a marque of that site. ASSUMPTION: no survey knows the
+  # employer and the marque of a car. Needs fleet_holder_first_enabled, so switch both off together.
+  fleet_site_marques_enabled: true
+  # Share of these company cars that has a marque of the site, in (0, 1], no unit. ASSUMPTION, not calibrated.
+  fleet_site_marque_share: 1.0
+  # Draw the holder of a car of a commuter from outside the region before the car, too, from the economic status, the work
+  # town and the length of the commute (issue #917). Private and company cars then have tables of their own, the marques of
+  # the work sites and the ages of their holder by the residents' switches fleet_site_marques_enabled,
+  # fleet_site_marque_share and fleet_area_age_enabled. ASSUMPTION: no survey covers these commuters. Needs
+  # fleet_household_margins_enabled and fleet_powertrain_first_enabled. false: one draw without a holder.
+  fleet_holder_first_incommuters_enabled: true
   fleet_hsn_tsn_attributes: true
   # Fleet realism upgrade (issue #277, ADR-0081..ADR-0086). Stated explicitly here
   # even though configure() registers the same defaults: the resolved canonical
@@ -1200,12 +1245,17 @@ config:
   # ADR-0086 had to tilt both electric powertrains by one factor; this restores
   # the spatial BEV-vs-PHEV structure from the FZ 27.17 composition while the
   # combined share keeps supplying the level. Rescaled per Gemeinde so the
-  # electric TOTAL is untouched.
+  # electric TOTAL is untouched. No effect with fleet_household_margins_enabled:
+  # there BEV and PHEV have their own factor from the private cars (ADR-0290).
   fleet_gemeinde_bev_composition_tilt: true
   # Grid mode adds the sub-communal 5 km EV tilt on top of the Gemeinde tilt; its
   # input kba_ev_grid.csv (714 cells) is committed since #277. Falls back to
   # Gemeinde-only (logged) if the CSV or the home-location geometry is missing.
   fleet_electric_calibration: kreis_mix_gemeinde_grid_bev_tilt
+  # No factor of the 5 km grid for homes in Braunschweig and Wolfsburg (issue #913). ASSUMPTION: the registrations of these two
+  # cities describe company fleets, and the grid counts all registrations without a split by holder, so its pattern there is
+  # that of the company sites and not of the homes. false: the factor applies there as everywhere else.
+  fleet_grid_tilt_skips_company_fleet_cities_enabled: true
 
   # --- Parking costs (ADR-0139, issue #436) ---
   # Zone-based parking costs replace the legacy 8 km ring (ADR-0039). The two flags are mutually

@@ -7,6 +7,14 @@ description: Regionalises the household fleet's powertrain and Euro-class refere
   EV tilt with a 5 km grid refinement, and a logging-only RegioStaR-7 EV cross-check.
   The shared draw constrains model series with exactly 100% registered BEVs
   before the district rake, including brands absent from HSN/TSN (ADR-0085).
+  This record describes fleet_household_margins_enabled and fleet_powertrain_first_enabled off. With the
+  first on (production) the district fuel and Euro margins are the household cars and the municipal factors
+  follow the private cars (ADR-0290). With the second on (production) the drive type is drawn before the model
+  series, so the per-model fuel weights and the constraint on BEV-only series have no effect (ADR-0291).
+  With fleet_euro_by_registration_year_enabled on (production) the Euro-6 substage follows the age, too (ADR-0299).
+  With fleet_district_shares_after_place_factors_enabled on (production) the municipal and the grid factor no longer
+  move the shares of a household car's district, and with fleet_grid_tilt_skips_company_fleet_cities_enabled on
+  (production) homes in Braunschweig and Wolfsburg get no grid factor (ADR-0304).
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 - braunschweig.synthesis.incommuters

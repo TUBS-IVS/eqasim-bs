@@ -1,0 +1,47 @@
+dataset: kba_segment_age
+title: Ages of the registered cars per segment and drive type
+provider: derived in-repo from KBA FZ 6.1, SV 4.2 and the KBA table of model series
+vintage: '2025-01-01'
+geography: Germany
+crs: null
+roles:
+- derived_input
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
+acquisition:
+  method: derived
+  source: |
+    Committed tables of kba_fleet_derived, kba_vehicle_types, kba_model_gas_hydrogen and type_catalogue_supplement and
+    the local datasets hsn_tsn_lookup, fleet_model_age, fleet_emissions, fleet_type_codes and adac_catalogue. Run
+    the builders of these tables before.
+  script: scripts/build_kba_segment_age.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/kba_segment_age.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B41
+  notes: |
+    tests/test_fleet_registered_proportions.py builds the table again from the local types and compares it. Ages of the
+    fleet against the table: docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/age_by_segment.csv
+requirements:
+  synthesis: required
+  matsim: not_needed
+  production: required
+licensing:
+  license: dl-de/by-2-0
+  restricted: false
+  redistribution: allowed
+  notes: |
+    Attribution Kraftfahrt-Bundesamt, Flensburg. The table holds sums per segment, drive type and age band. It names no
+    vehicle type and holds no data of the scraped catalogue.
+limitations: |
+  An estimate, no count: the KBA publishes no ages per segment. The method and its assumptions are in the docstring of the
+  builder and in ADR-0300. Cars without a dated type are missing, so use the proportions, not the level.
+notes: |
+  Read with fleet_registered_proportions_enabled and fleet_consistency_v2 on. A missing table raises. Build it again after a
+  change of one of its sources.
+distribution:
+  route: provided
+  recompute: public_sources

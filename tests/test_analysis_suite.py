@@ -197,6 +197,21 @@ def test_popsim_and_integerizer_run_when_ready(tmp_path, monkeypatch):
     assert len(iq_calls) == 1 and "--work-dir" in iq_calls[0] and "--mid-dir" in iq_calls[0]
 
 
+def test_control_validation_uses_the_grids_and_county_targets_selected_for_synthesis(tmp_path, monkeypatch):
+    validation = pytest.importorskip("braunschweig.analysis.popsim_validation.run_popsim_control_validation")
+    _write_min_output(tmp_path)
+    _install_pop_spy(monkeypatch, [])
+    seen = []
+    monkeypatch.setattr(validation, "run", lambda ns: seen.append(
+        (ns.cells_100m, ns.cells_1km, ns.kreis_controls_dir)))
+    small, large = tmp_path / "private.parquet", tmp_path / "families.parquet"
+    ctx = _execute_context(tmp_path, **{AS.KEY_METHOD: "popsim_mid",
+                                       AS.KEY_KREIS_CONTROLS: str(tmp_path / "county"),
+                                       AS.KEY_CELLS_100M: str(small), AS.KEY_CELLS_1KM: str(large)})
+    AS.execute(ctx)
+    assert seen == [(small, large, tmp_path / "county")]
+
+
 @pytest.mark.parametrize("to_households, expected", [(True, "households"), (False, "dwellings")])
 def test_popsim_validation_receives_the_runs_building_type_basis(
         tmp_path, monkeypatch, to_households, expected):

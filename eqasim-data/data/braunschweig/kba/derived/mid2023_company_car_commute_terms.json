@@ -1,0 +1,402 @@
+{
+  "length_from_km": {
+    "under_75_km": 0,
+    "from_75_km": 75
+  },
+  "terms": {
+    "intercept": -2.766567,
+    "status": {
+      "very_low": 0.30995,
+      "low": -0.151257,
+      "medium": 0.0,
+      "high": 0.527541,
+      "very_high": 1.235389
+    },
+    "length": {
+      "under_75_km": 0.0,
+      "from_75_km": 1.070557
+    }
+  },
+  "standard_errors": {
+    "intercept": 0.181974,
+    "status": {
+      "very_low": 0.820771,
+      "low": 0.372657,
+      "medium": 0.0,
+      "high": 0.202079,
+      "very_high": 0.200571
+    },
+    "length": {
+      "under_75_km": 0.0,
+      "from_75_km": 0.332106
+    }
+  },
+  "margins": {
+    "length": [
+      {
+        "length": "under_75_km",
+        "share": 0.105096,
+        "se": 0.005409,
+        "n_hh": 9141,
+        "n_eff_hh": 2424.3
+      },
+      {
+        "length": "from_75_km",
+        "share": 0.275003,
+        "se": 0.063358,
+        "n_hh": 202,
+        "n_eff_hh": 33.1
+      }
+    ],
+    "status": [
+      {
+        "status": "very_low",
+        "share": 0.078956,
+        "se": 0.058199,
+        "n_hh": 94,
+        "n_eff_hh": 36.1
+      },
+      {
+        "status": "low",
+        "share": 0.051914,
+        "se": 0.016033,
+        "n_hh": 322,
+        "n_eff_hh": 75.9
+      },
+      {
+        "status": "medium",
+        "share": 0.060392,
+        "se": 0.010359,
+        "n_hh": 1604,
+        "n_eff_hh": 463.7
+      },
+      {
+        "status": "high",
+        "share": 0.100058,
+        "se": 0.007734,
+        "n_hh": 4405,
+        "n_eff_hh": 1189.2
+      },
+      {
+        "status": "very_high",
+        "share": 0.184321,
+        "se": 0.012344,
+        "n_hh": 2873,
+        "n_eff_hh": 716.1
+      }
+    ]
+  },
+  "holdout": {
+    "weight": {
+      "status": {
+        "against": "common_share",
+        "brier_change": -0.00193176,
+        "ci95": [
+          -0.0030182,
+          -0.00092054
+        ],
+        "supported": true
+      },
+      "length": {
+        "against": "status",
+        "brier_change": -0.00022224,
+        "ci95": [
+          -0.00114434,
+          0.00064626
+        ],
+        "supported": false
+      }
+    },
+    "no_weight": {
+      "status": {
+        "against": "common_share",
+        "brier_change": -0.00190588,
+        "ci95": [
+          -0.00246695,
+          -0.00132923
+        ],
+        "supported": true
+      },
+      "length": {
+        "against": "status",
+        "brier_change": -0.00042416,
+        "ci95": [
+          -0.00080745,
+          -2.807e-05
+        ],
+        "supported": true
+      }
+    }
+  },
+  "shape": [
+    {
+      "from_km": 0,
+      "share": 0.120004,
+      "se": 0.01488,
+      "n_hh": 1756,
+      "n_eff_hh": 381.8
+    },
+    {
+      "from_km": 5,
+      "share": 0.08231,
+      "se": 0.009019,
+      "n_hh": 2069,
+      "n_eff_hh": 568.3
+    },
+    {
+      "from_km": 10,
+      "share": 0.106245,
+      "se": 0.010281,
+      "n_hh": 2967,
+      "n_eff_hh": 826.7
+    },
+    {
+      "from_km": 20,
+      "share": 0.079428,
+      "se": 0.012107,
+      "n_hh": 1592,
+      "n_eff_hh": 424.3
+    },
+    {
+      "from_km": 30,
+      "share": 0.107606,
+      "se": 0.015183,
+      "n_hh": 871,
+      "n_eff_hh": 280.4
+    },
+    {
+      "from_km": 40,
+      "share": 0.175151,
+      "se": 0.036399,
+      "n_hh": 442,
+      "n_eff_hh": 113.4
+    },
+    {
+      "from_km": 50,
+      "share": 0.161182,
+      "se": 0.032196,
+      "n_hh": 381,
+      "n_eff_hh": 116.9
+    },
+    {
+      "from_km": 75,
+      "share": 0.275003,
+      "se": 0.063358,
+      "n_hh": 202,
+      "n_eff_hh": 33.1
+    }
+  ],
+  "sensitivity": {
+    "trip_weight": {
+      "length_from_km": {
+        "under_75_km": 0,
+        "from_75_km": 75
+      },
+      "intercept": -2.830583,
+      "length": {
+        "under_75_km": 0.0,
+        "from_75_km": 1.682029
+      },
+      "standard_errors": {
+        "under_75_km": 0.0,
+        "from_75_km": 0.487573
+      },
+      "n_eff_hh": {
+        "under_75_km": 1783.4,
+        "from_75_km": 25.3
+      }
+    },
+    "no_weight": {
+      "length_from_km": {
+        "under_75_km": 0,
+        "from_75_km": 75
+      },
+      "intercept": -2.609671,
+      "length": {
+        "under_75_km": 0.0,
+        "from_75_km": 1.064421
+      },
+      "standard_errors": {
+        "under_75_km": 0.0,
+        "from_75_km": 0.162651
+      }
+    },
+    "any_start": {
+      "length_from_km": {
+        "under_75_km": 0,
+        "from_75_km": 75
+      },
+      "intercept": -2.678272,
+      "length": {
+        "under_75_km": 0.0,
+        "from_75_km": 0.91251
+      },
+      "standard_errors": {
+        "under_75_km": 0.0,
+        "from_75_km": 0.302425
+      },
+      "n_eff_hh": {
+        "under_75_km": 2756.9,
+        "from_75_km": 41.0
+      }
+    },
+    "every_day": {
+      "length_from_km": {
+        "under_75_km": 0,
+        "from_75_km": 75
+      },
+      "intercept": -2.802794,
+      "length": {
+        "under_75_km": 0.0,
+        "from_75_km": 1.044397
+      },
+      "standard_errors": {
+        "under_75_km": 0.0,
+        "from_75_km": 0.325244
+      },
+      "n_eff_hh": {
+        "under_75_km": 2498.2,
+        "from_75_km": 35.5
+      }
+    },
+    "all_household_cars": {
+      "length_from_km": {
+        "under_75_km": 0,
+        "from_75_km": 75
+      },
+      "intercept": -2.723025,
+      "length": {
+        "under_75_km": 0.0,
+        "from_75_km": 0.686536
+      },
+      "standard_errors": {
+        "under_75_km": 0.0,
+        "from_75_km": 0.292034
+      },
+      "n_eff_hh": {
+        "under_75_km": 2469.7,
+        "from_75_km": 40.2
+      }
+    },
+    "limits_40_and_75_km": {
+      "length_from_km": {
+        "under_40_km": 0,
+        "from_40_km": 40,
+        "from_75_km": 75
+      },
+      "intercept": -2.814353,
+      "length": {
+        "under_40_km": 0.0,
+        "from_40_km": 0.533831,
+        "from_75_km": 1.133829
+      },
+      "standard_errors": {
+        "under_40_km": 0.0,
+        "from_40_km": 0.181979,
+        "from_75_km": 0.33338
+      },
+      "n_eff_hh": {
+        "under_40_km": 2293.5,
+        "from_40_km": 225.5,
+        "from_75_km": 33.1
+      }
+    },
+    "limits_20_and_50_km": {
+      "length_from_km": {
+        "under_20_km": 0,
+        "from_20_km": 20,
+        "from_50_km": 50
+      },
+      "intercept": -2.770673,
+      "length": {
+        "under_20_km": 0.0,
+        "from_20_km": -0.01749,
+        "from_50_km": 0.681003
+      },
+      "standard_errors": {
+        "under_20_km": 0.0,
+        "from_20_km": 0.130782,
+        "from_50_km": 0.198975
+      },
+      "n_eff_hh": {
+        "under_20_km": 1679.5,
+        "from_20_km": 788.5,
+        "from_50_km": 134.1
+      }
+    }
+  },
+  "region": {
+    "length": {
+      "under_75_km": 0.0,
+      "from_75_km": 0.641623
+    },
+    "standard_errors": {
+      "under_75_km": 0.0,
+      "from_75_km": 0.315289
+    },
+    "group_change": {
+      "wob": -0.01668,
+      "bs": -0.003262,
+      "sz": -0.001214,
+      "other": -0.064695
+    },
+    "shape": [
+      {
+        "from_km": 0,
+        "share": 0.095546,
+        "se": 0.005275,
+        "n_hh": 3264,
+        "n_eff_hh": 1862.1
+      },
+      {
+        "from_km": 40,
+        "share": 0.076809,
+        "se": 0.012807,
+        "n_hh": 354,
+        "n_eff_hh": 201.1
+      },
+      {
+        "from_km": 75,
+        "share": 0.160776,
+        "se": 0.041799,
+        "n_hh": 59,
+        "n_eff_hh": 38.9
+      }
+    ]
+  },
+  "audit": {
+    "release": "MiD 2023 B1 v1.1",
+    "region_release": "SrV 2023 Braunschweig + RGB SciUse v4",
+    "script": "scripts/build_mid_commute_company_car_terms.py",
+    "sha256": {
+      "MiD2023_Wege.csv": "78be5d58354cb88b04906a03856a7c1df9745fd67036abb3c4f5e83e4e5fa0b6",
+      "MiD2023_Autos.csv": "e36130ba56bc717e8d73aa7af23caef59cb4fc863fc4d8bd20d52a9dd4a257c4",
+      "SrV2023_Haushalte.csv": "2bdd366abf28bce70ce498fd7835e6d1f1a4c09debfa3bb767101b1fd467ddad",
+      "SrV2023_Personen.csv": "493126982719bbe4a8dafe3ea00cbfadcb4871b1e3f2f2f3d45a23254b4e01c9",
+      "SrV2023_Wege.csv": "f5b6e97513fc4f616f6da342b602965c5cb0403c9a48993d59ca8cc5076dfcdd"
+    },
+    "weight": "A_GEW",
+    "region_weight": "GEWICHT_HH_ZENSUS",
+    "seed": 1234,
+    "weekday_codes": [
+      1,
+      2,
+      3
+    ],
+    "home_to_work": {
+      "persons": 35423,
+      "other_vehicle": 1083,
+      "car_not_asked_or_not_answered": 12201,
+      "household_car": 22139,
+      "without_private_or_company_holder_or_status": 11447,
+      "retained": 10692
+    },
+    "region": {
+      "trips_to_the_own_workplace": 6253,
+      "with_a_routed_length": 5213,
+      "with_a_stated_length_only": 785,
+      "cars_of_the_residents_rule": 11662,
+      "cars_without_a_length_of_the_way": 213
+    }
+  }
+}

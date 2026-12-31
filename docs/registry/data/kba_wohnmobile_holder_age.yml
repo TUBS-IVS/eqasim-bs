@@ -8,6 +8,7 @@ roles:
 - reference_table
 used_by:
 - braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
 acquisition:
   method: committed
   source: |

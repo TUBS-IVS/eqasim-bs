@@ -1,0 +1,19 @@
+check against METHOD.md: true 3 published as 0 14.7 %, as 3 51.1 %, as 4 25.5 % (14.7, 51.1, 25.5); true 4 as 0 4.6 % (4.6)
+expected absolute shift by true count 0..7+: [0.    1.333 1.333 0.885 1.007 1.117 1.093 1.079] | given a published number: [0.    2.    1.    0.519 0.864 1.117 1.093 1.079] | squared: [0.   2.   2.   2.   2.   2.   2.   1.99]
+arm      phase    sizes  sizes_floor  sizes_excess  residents  residents_floor  residents_excess
+ v8 population 171495.0     167784.0        3711.0    86477.0          45248.0           41229.0
+ v8      homes 176554.0     166849.0        9705.0    79970.0          44847.0           35123.0
+v10 population 180257.0     165415.0       14842.0    68906.0          45274.0           23632.0
+v10      homes 185275.0     164442.0       20833.0    62704.0          44870.0           17834.0
+population: excess over the floor, sizes v8 3,711 -> v10 14,842; residents v8 41,229 -> v10 23,632; both v8 44,940 -> v10 38,474
+homes: excess over the floor, sizes v8 9,705 -> v10 20,833; residents v8 35,123 -> v10 17,834; both v8 44,828 -> v10 38,667
+
+Do the published tables agree with each other in sum? (cells with a published household row and published residents)
+   cells 38090: residents 1,100,267 | persons the published sizes need at least 1,040,456 (94.6 %) | published households 552,483 | sum of the six published sizes 526,790
+   share of cells where the published sizes need more persons than published: 40.8 %
+
+Published mean household size against three ways to compute it (mean absolute difference in persons per household, weighted by households)
+   all cells with a published mean (31790 cells): | published residents / published households 0.112 | minimum from the published sizes 0.243 | minimum from the v8 sizes 0.156 | minimum from the v10 sizes 0.100
+   at least 15 published households (10853 cells): | published residents / published households 0.054 | minimum from the published sizes 0.152 | minimum from the v8 sizes 0.098 | minimum from the v10 sizes 0.052
+   v10 changes 0.5 and more households (16091 cells): | published residents / published households 0.110 | minimum from the published sizes 0.247 | minimum from the v8 sizes 0.180 | minimum from the v10 sizes 0.090
+   v10 changes 2 and more households (2049 cells): | published residents / published households 0.099 | minimum from the published sizes 0.251 | minimum from the v8 sizes 0.243 | minimum from the v10 sizes 0.074

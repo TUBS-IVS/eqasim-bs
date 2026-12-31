@@ -1,0 +1,14 @@
+30.12. 21:49:14 probe starts, load 34.39 33.48 32.02, 49 GB free
+30.12. 21:49:14 sha256 plan.yml c6f391b9ced3a3d47940cecc749d9d48ad73d8d16307255e550bb2617eacb4b6
+30.12. 21:49:14 sha256 swap_probe_stage.py 711a41eea7ea5afc0d93ce332f4d001c8dc8dccf2024507b6861933bf378b1db
+30.12. 21:49:14 sha256 compare_population.py 9269f46e74926a764ee360d0bdc5c3e3700fc742387c9de05f946904dccdfc63
+30.12. 21:49:14 sha256 run_probe.sh 5591ab32f0105788d58eed97d1987183a032f8e2ba9ebd4ad478fd70308feaf7
+30.12. 21:50:19 a28 launched with age weight 2.8, session 1263807, 50 GB free
+30.12. 21:51:19 a42 launched with age weight 4.2, session 1264248, 42 GB free
+30.12. 22:13:49 a28: all 60 solved batches are reused
+30.12. 22:29:51 a28 done: [swap probe] age weight 2.8: moved 275258, objective after 1113293.7249
+30.12. 22:29:51 a42: all 60 solved batches are reused
+30.12. 22:29:51 a42 done: [swap probe] age weight 4.2: moved 286320, objective after 1374720.8567
+30.12. 22:29:51 both runs done, evaluation starts
+30.12. 22:31:01 compare done
+30.12. 22:37:09 all done

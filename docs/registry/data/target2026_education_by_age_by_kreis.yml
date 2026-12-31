@@ -36,8 +36,7 @@ verification:
     the same guards into three files. Each file is addressed separately by its own registry entry
     (kreis_attribute_control.EDUCATION_AGE_BOUNDS -> target_csv_relpath), which is what a consumer
     resolves.
-    Not listed in scripts/verify_braunschweig_inputs.py and not in the README data-setup tables
-    (which list the REGENERATE command instead): the files ship committed, so a production run
+    Not listed in scripts/verify_braunschweig_inputs.py: the files ship committed, so a production run
     needs no acquisition step, and no target2026_* or srv2023_* file is listed in the verifier at
     all. requirements.production is "optional" following the target2026_* family convention
     recorded in the umbrella record blended_kreis_targets - although the popsim stage DOES read all

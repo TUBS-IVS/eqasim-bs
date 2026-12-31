@@ -33,9 +33,18 @@ notes: Attraction mass of the work gravity model; the building potentials only d
   svb_workplace_suppressed_cell_priors).
 distribution:
   route: download
+  account: "None expected: GENESIS-Online of the statistical offices is free. The portal did not answer on 2026-12-24, so this was not checked."
+  steps:
+  - action: "Open the table 13111-01-03-5 in the Regionalstatistik GENESIS-Online (statistics 13111, see the source of this record). No address was opened for this guide: the portal did not answer from the machine that wrote it."
+    page: "https://www.regionalstatistik.de/genesis/online"
+  - action: "Choose the Stichtag 30.06.2025 (the recorded file) and keep all Gemeinden, nationality (insgesamt, auslaendisch) and sex (insgesamt, maennlich, weiblich)."
+  - action: "Download the table as Excel (xlsx), the classic table layout with the title in the first row, not the flat file. Save it as 13111-01-03-5.xlsx. The year is not part of the name."
+    save_as: "eqasim-data/data/braunschweig/13111-01-03-5.xlsx"
   version_used:
     label: "GENESIS table 13111-01-03-5 (employees at workplace by municipality, reference day 30 June); file dated 2026-06-06, the year is not part of the file name."
+    newest_only: true
     files:
     - path: "eqasim-data/data/braunschweig/13111-01-03-5.xlsx"
       sha256: 045932305a5d58492a5b777b2db16559849e6600ccfd93bcad45954853598076
       bytes: 673894
+  verified: "unverified: the portal did not answer on 2026-12-24"

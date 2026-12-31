@@ -1,6 +1,6 @@
 # ADR-0293 · 2026-12-24 · Denoised census cells and the household swap become the default together
 
-- **Status:** accepted (owner decision of 2026-12-23, confirmed on 2026-12-24 after the control run). Production values: `configs/base_bs.yml`.
+- **Status:** accepted (owner decision of 2026-12-23, confirmed on 2026-12-24 after the control run). Production values: `configs/base_bs.yml`. The cell files of point 1 are replaced by those of [ADR-0298](ADR-0298-the-cell-file-with-corrected-small-cells-becomes-the-source.md); the other points stay.
 - **Numbering:** ADR-0290 and ADR-0291 are taken by a fleet branch, ADR-0292 by main (checked across all branches and worktrees on 2026-12-24).
 - **Issue:** #864.
 - **Related:** [ADR-0282](ADR-0282-swap-whole-households-between-100-m-cells-after-populationsim.md) (the swap itself), [ADR-0202](ADR-0202-owner-targets-are-limited-to-the-dwellings-the-owner-quote-covers.md) (owner limit, now off), [ADR-0204](ADR-0204-household-targets-use-the-universes-and-definitions-the-seed-can-match.md) (person move, unchanged).
@@ -39,7 +39,7 @@ The previous files stay where they are under their old names.
 - PopulationSim solves all batches again, and every stage after it recomputes.
 - The two new files must lie in `popsim/cells/` before a run. `scripts/verify_braunschweig_inputs.py` checks for them and names a missing one.
 - The control-fit validation (`braunschweig.analysis.popsim_validation`) reads the new files and expects the owner limit off. A run made with the previous files has to be validated with a checkout from before this change.
-- In the first production run, compare `home_cell_report.json` and the fallback rates of the home placement with the previous run.
+- In the first production run, compare `home_cell_report.json` and the fallback rates of the home placement with the previous run. **Done on 2026-12-26** on a full population without MATSim: none of the compared rates got worse (run [`far-commuter-factors-100pct-2026-12-26`](../runs/far-commuter-factors-100pct-2026-12-26.yml)).
 - The rule of ADR-0202 stays in the code for a cell file without the correction.
 - CleanCensus is being extended further. A later file gets its own version name, its own control run and a new entry in the data record.
 

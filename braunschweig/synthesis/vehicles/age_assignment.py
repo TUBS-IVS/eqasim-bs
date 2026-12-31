@@ -123,8 +123,13 @@ def _increments(stock, area, holder, ratios, selected, stats, n):
     return factors
 
 
-def apply_area_age(df_cars: pd.DataFrame, data_path, random_seed: int, *, report=None) -> pd.DataFrame:
-    """Assign whole sampled packets before engine matching, retaining the original row order."""
+def apply_area_age(df_cars: pd.DataFrame, data_path, random_seed: int, *, report=None,
+                   expect_area: bool = True) -> pd.DataFrame:
+    """Assign whole sampled packets before engine matching, retaining the original row order.
+
+    ``expect_area=False``: the cars belong to homes outside the region, which have no RegioStaR code. Cars without an area
+    are then still counted in ``report`` and in the log, but they are no warning.
+    """
     ratios, selected = _load(data_path)
     packet = ["age_band", "age", "euro_class", *TYPE]
     if "euro6_substage" in df_cars:
@@ -199,7 +204,8 @@ def apply_area_age(df_cars: pd.DataFrame, data_path, random_seed: int, *, report
         report.update({key: int(count) for key, count in stats.items()})
     # As in the fleet sampler, flag a majority fallback. A rejected refinement
     # or intentionally absent holder module is a model choice, not missing data.
-    majority_fallback = any(stats[key] > n / 2 for key in ("missing_area", "holder_neutral", "area_unsupported"))
+    fallbacks = ("holder_neutral", *(("missing_area", "area_unsupported") if expect_area else ()))
+    majority_fallback = any(stats[key] > n / 2 for key in fallbacks)
     log = LOG.warning if majority_fallback else LOG.info
     log("[area_age] cars=%d selected=%s %s", n, sorted(selected), " ".join(
         f"{key}={value} ({value / max(n, 1):.2%})" for key, value in sorted(stats.items())))

@@ -5,7 +5,109 @@ workflows selected via `population.method`
 (`simple_ipf_open` / `popsim_open` / `popsim_mid`). This file is **tracked**; the
 data files it describes are **not** (they live under the gitignored
 `eqasim-data/` tree). It mirrors the discipline of
-[`eqasim-data/DOWNLOAD_CHECKLIST_BS.md`](../../eqasim-data/DOWNLOAD_CHECKLIST_BS.md).
+the [download guide](../generated/DOWNLOADS.md).
+
+## Optional annual estimates
+
+The default configurations read the original census grids. For an annual MiD run, use
+the **regional** export from [CleanCensus](https://github.com/TUBS-IVS/cleancensus/pull/27).
+Pass the directory containing its manifest, both grids, household controls, control keys
+and minor targets. The import needs the same eight county codes as the selected run.
+Use the project environment and run the preparation command on the machine that will run
+the scenario. The prepared input paths in the generated configuration are absolute.
+
+```bash
+python -m braunschweig.data.census.estimation --year 2025 --source /data/estimates/2025/region --reference /data/census/region_100m.parquet --overlay configs/overlays/test_100pct.yml --output eqasim-data/annual/bs-2025
+python scripts/run_synpp.py eqasim-data/annual/bs-2025/run.yml
+```
+
+The first command verifies the source checksums and prepares a **new** directory.
+The second runs the selected scenario and requires the normal MiD and model inputs.
+Omit preparation and run the regular base and overlay to keep the census-date inputs.
+The prepared configuration disables shared stage reuse and export. Use a fresh directory
+for every new input or overlay. Keep the report and the original manifest together.
+
+### Population and housing
+
+The annual household model uses only residents of private households. The default assigns
+all census residents to households. For example, the regional 2025 study places about
+1,114,380 of 1,133,421 residents in the private grid. The other 19,041 remain in the
+balance. A comparison with the default combines year, population definition and grid
+version. To isolate time effects, use the same grid version and household definition
+in both runs. The 2025 study is a draft with external preprocessing. Importing it
+does not clear its release blockers. Check the source status at the top of `report.json`.
+Missing status fields mean that release has not been demonstrated.
+
+- `private_100m.parquet` supplies annual private ages by sex and weighted households.
+  Pass the harmonized census baseline of the annual export as `--reference`. The loader
+  matches IDs against `has_reference_2022` and restores historical home signals, including
+  the raw dwelling count needed at 100% sampling with home residuals enabled. New sites
+  retain missing historical values. The ownership and income controls require a valid
+  `RegioStaR7` code even there.
+- The configured census grid can differ from this baseline. In the first 2025 pilot,
+  43,597 IDs matched among 43,598 production cells. The sum of absolute differences
+  in two-person households between the v8 production grid and the v9 baseline was
+  about 19,149 across shared cells. The importer recomputes these comparisons by ID
+  for each input pair under `population_basis`.
+- Dwellings by building type retain their census values. In the study these total
+  about 609,938, whereas the annual stock in `dwellings` is 617,926. Building counts,
+  floor areas, occupancy and rent signals restored from the reference are historical.
+
+### County controls
+
+Preparation reads both original grids, all three county tables and the age references
+from the selected base and overlay. It writes separate `kreis_controls/` tables. For
+each group it divides the 2022 count by the eligible residents of private households in the
+complete configured 100 m census grid, then multiplies by the corresponding annual private
+population. A census cell missing from the annual file still contributes to the denominator.
+[ADR-0307](../decisions/ADR-0307-annual-county-targets-use-rates-of-private-households.md)
+holds the reasons, the assumptions and the checks that stop preparation. The configured census
+grid needs the column `Pers_ausserhalb_HH_100m-Gitter`, the export the ages of all residents
+next to the private ages.
+
+Missing groups, invalid rates, jointly impossible classes and negative targets after the
+student adjustment also stop preparation. Inspect in `report.json`:
+
+- `county_rates`: populations, rates and counts. `residents_2022` counts all residents,
+  `private_residents_2022` is the denominator of `rate_2022`.
+- `population_basis.outside_private_households_2022`: the counties whose denominator uses the
+  fallback of ADR-0307 (`fallback_counties`) and the estimates below zero.
+- `population_basis.counts_limited_to_residents`: census counts that were lowered.
+
+The controls differ in geography and age ranges:
+
+- Employment uses cell county, sex and the seven published age classes. The county totals
+  by sex are split using `zensus2022_employed_by_age_kreis.csv`. Every county requires
+  a complete distribution for both sexes. The rows of `county_rates` hold the five age bands
+  of the grid with their classes under `published_classes` (ages of the class 15-19:
+  ADR-0307). The existing student correction follows projection once, for 16-39 only.
+  The prepared age shares use the gross counts and the validation total uses the net grid.
+- Education uses the population-dominant county of each 1 km square, resolved separately
+  for each grid by the same crosswalk as the batch controls. Zensus 2000S-2038 pools both
+  sexes. The high and other completed school degrees share one population limit per
+  ten-year band from 20 to 69. The balance of the 15+ counts uses ages 15-19 and 70+
+  together. The original proportions within other completed degrees split that group
+  across the remaining school categories. The three vocational education classes
+  (none, vocational, tertiary) are checked together and projected over ages 15 and up.
+  School and vocational qualifications can refer to the same person.
+
+### Households with minors
+
+Each control contributes its size-compatible households with minors once to
+`families_1km.parquet`. The split uses the **configured 2022** family table, matched
+to annual square IDs. Among families with minors, lone parents provide the one-adult
+weight and couples the multi-adult weight. Families and households are different units.
+Only these relative weights carry over. Household sizes and private minors bound
+the split (decision and assumption: ADR-0307). Both classes sum to the annual household
+target, which the reader distributes over cells using annual household weights. Joint checks of pooled cells do not
+establish integer feasibility in each cell.
+
+Squares with no reference or zero families with minors use the regional composition
+over matched squares. The report distinguishes absent squares, regional splits,
+regional proportions within a class and bounded squares. The warning uses the existing
+5% threshold on the share of affected households with minors. Automatic validation
+reads the prepared grids and county tables. It measures agreement with model targets,
+not independent predictive accuracy.
 
 ## Data-protection policy (unchanged, restated)
 
@@ -24,8 +126,8 @@ workflows get a dedicated `popsim/` home so the data tree stays übersichtlich:
 eqasim-data/data/braunschweig/
   popsim/                         <-- all NEW PopulationSim-workflow inputs (local-only)
     cells/                        <-- preprocessed Zensus 2022 INSPIRE grid (open data, but large)
-      zensus2022_grid_1km_de_v6_denoised.parquet
-      zensus2022_grid_100m_de_v6_denoised.parquet   <-- complete: control columns + _agg age bands + RegioStaR
+      zensus2022_grid_1km_de_v8_denoised.parquet
+      zensus2022_grid_100m_de_v8_denoised.parquet   <-- complete: control columns + _agg age bands + RegioStaR
     mid2023_raw/                  <-- RESTRICTED MiD 2023 scientific-use microdata (popsim_mid only)
       MiD2023_Haushalte.csv
       MiD2023_Personen.csv
@@ -56,10 +158,11 @@ built from it (documented + reproducible, never restricted).
 
 | Original (cleancensus output) | Canonical (eqasim-bs) | Notes |
 |---|---|---|
-| `zensus2022_grid_1km_de_v6_midctrl_dn.parquet` | `popsim/cells/zensus2022_grid_1km_de_v6_denoised.parquet` | current 1 km file (ADR-0293); CleanCensus commit, profile and checksum: data record [`zensus2022_grid_cells`](../registry/data/zensus2022_grid_cells.yml) |
-| `zensus2022_grid_100m_de_v6_midctrl_dn.parquet` | `popsim/cells/zensus2022_grid_100m_de_v6_denoised.parquet` | current 100 m file (ADR-0293), from the same build. It carries the owner correction itself, so `tenure_owner_limited_to_dwellings` must be off |
-| `zensus2022_grid_1km_de_v3_midctrl.parquet` | `popsim/cells/zensus2022_grid_1km_de_binned.parquet` | *(superseded 2026-12-24)* previous 1 km file (imported 2026-06-14), kept under its old name |
-| `zensus2022_grid_100m_de_v3_midctrl.parquet` | `popsim/cells/zensus2022_grid_100m_de_prepared.parquet` | *(superseded 2026-12-24)* previous 100 m file (imported 2026-06-14), kept under its old name; needs `tenure_owner_limited_to_dwellings` on |
+| `zensus2022_grid_1km_de_v8_midctrl_dn.parquet` | `popsim/cells/zensus2022_grid_1km_de_v8_denoised.parquet` | current 1 km file (ADR-0298); CleanCensus commit, profile and checksum: data record [`zensus2022_grid_cells`](../registry/data/zensus2022_grid_cells.yml) |
+| `zensus2022_grid_100m_de_v8_midctrl_dn.parquet` | `popsim/cells/zensus2022_grid_100m_de_v8_denoised.parquet` | current 100 m file (ADR-0298), from the same build. It carries the owner correction itself, so `tenure_owner_limited_to_dwellings` must be off |
+| `zensus2022_grid_{1km,100m}_de_v6_midctrl_dn.parquet` | `popsim/cells/zensus2022_grid_{1km,100m}_de_v6_denoised.parquet` | *(superseded by ADR-0298)* previous files (ADR-0293), kept under their old names; owner limit off as well |
+| `zensus2022_grid_1km_de_v3_midctrl.parquet` | `popsim/cells/zensus2022_grid_1km_de_binned.parquet` | *(superseded 2026-12-24)* 1 km file before ADR-0293 (imported 2026-06-14), kept under its old name |
+| `zensus2022_grid_100m_de_v3_midctrl.parquet` | `popsim/cells/zensus2022_grid_100m_de_prepared.parquet` | *(superseded 2026-12-24)* 100 m file before ADR-0293 (imported 2026-06-14), kept under its old name; needs `tenure_owner_limited_to_dwellings` on |
 | `cells_100m_with_gender_backf_binneds_happyorphans_with_aggs_regiostar.parquet` | *(superseded)* | canonical 100m file before that (570 cols); replaced 2026-06-14 by v3_midctrl import above. |
 | `inputs/MiD2023/.../CSV/MiD2023_Haushalte.csv` | `popsim/mid2023_raw/MiD2023_Haushalte.csv` | RESTRICTED; PopulationSim seed (households) |
 | `inputs/MiD2023/.../CSV/MiD2023_Personen.csv` | `popsim/mid2023_raw/MiD2023_Personen.csv` | RESTRICTED; PopulationSim seed (persons) |

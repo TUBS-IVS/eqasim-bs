@@ -83,6 +83,9 @@ config:
   work_building_potentials: false
   # Register of regular work locations (issue #203) off: it needs the MiD producer and work_building_potentials true.
   braunschweig.regular_locations.enabled: false
+  # Holder of a car before the car (issue #910) off: it needs that register for the workplaces of the household.
+  fleet_holder_first_enabled: false
+  fleet_site_marques_enabled: false
   secondary_building_potentials: false
   # The open workflow has no classified inventory to check apartment blocks.
   braunschweig.home_recover_mfh: false
@@ -114,8 +117,8 @@ config:
   # Zensus 2022 INSPIRE grid parquets (large; local-only, not committed).
   # Canonical layout: eqasim-data/data/braunschweig/popsim/cells/
   # See docs/population/DATA_LAYOUT.md for the rename mapping.
-  braunschweig.population.popsim.cells_1km_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_1km_de_v6_denoised.parquet  # local-only
-  braunschweig.population.popsim.cells_100m_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_v6_denoised.parquet  # local-only
+  braunschweig.population.popsim.cells_1km_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_1km_de_v8_denoised.parquet  # local-only
+  braunschweig.population.popsim.cells_100m_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_v8_denoised.parquet  # local-only
 
   # MiD raw path: declared because braunschweig.popsim.stage reads this config key,
   # but NOT accessed by EntdSource (which uses the injected ENTD frames instead).
@@ -140,7 +143,7 @@ config:
   # uv executable (used to launch PopulationSim in its own venv), found on the PATH.
   braunschweig.population.popsim.uv_path: uv
   # Required PopulationSim version (KEY_POPSIM_VERSION in config_keys.py).
-  braunschweig.population.popsim.populationsim_version: "0.10.0+bs.3"
+  braunschweig.population.popsim.populationsim_version: "0.10.0+bs.4"
 
   # Working directory for per-batch PopulationSim folder trees.
   braunschweig.population.popsim.work_dir: eqasim-data/cache_bs_popsim_open/popsim_work
