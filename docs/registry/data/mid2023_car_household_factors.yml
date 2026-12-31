@@ -25,7 +25,8 @@ storage:
   committed: true
   local_only: false
   notes: |
-    The same run writes mid2023_cars_driven_to_work.csv next to it.
+    The same run writes mid2023_cars_driven_to_work.csv next to it. Its first line also has the drive types of the cars driven to
+    work, and their diesel share by holder where the holder is known; both only serve to compare.
 verification:
   verifier_entry: B46
   notes: tests/test_build_mid_car_household_factors.py checks both committed files.

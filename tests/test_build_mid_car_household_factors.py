@@ -30,10 +30,10 @@ FAR = ("home_100", "home_more", "work_100", "work_more")
 
 
 def _car(household, car=1, *, weight=1.0, weekday=2, holiday=0, km=10.0, drive=1, year=2015, segment=3, persons=1, cars=1,
-         status=3, area=71, building=1):
+         status=3, area=71, building=1, holder=1):
     return {"H_ID": household, "A_ID": car, "A_GEW": weight, "ST_WOTAG": weekday, "feiertag": holiday, "geskm": km,
             "A_ANTRIEB": drive, "A_BAUJ": year, "seg_kba": segment, "H_GR": persons, "H_ANZAUTO": cars, "oek_status": status,
-            "RegioStaR7": area, "haustyp": building}
+            "RegioStaR7": area, "haustyp": building, "A_HALTER": holder}
 
 
 def _trip(person, household, km, *, purpose=7, car=1, role=1, regular_business=0):
@@ -68,7 +68,8 @@ def _survey(weigh, certainty=1.0):
         "H_ID": number, "A_ID": 1, "A_GEW": rows.weight, "ST_WOTAG": 1 + number % 5, "feiertag": 0, "geskm": use,
         "A_ANTRIEB": rows.drive.map(DRIVE_CODE), "A_BAUJ": rows.age.map(BUILD_YEAR), "seg_kba": rows["size"].map(SEGMENT_CODE),
         "H_GR": rows.persons + 1, "H_ANZAUTO": rows.cars + 1, "oek_status": rng.integers(1, 6, len(rows)),
-        "RegioStaR7": rng.integers(71, 78, len(rows)), "haustyp": rows.house.map({0: 1, 1: 3, 2: 95})})
+        "RegioStaR7": rng.integers(71, 78, len(rows)), "haustyp": rows.house.map({0: 1, 1: 3, 2: 95}),
+        "A_HALTER": np.array([1, 2, 101])[number % 3]})
     trips = pd.DataFrame({"HP_ID": number, "H_ID": number, "W_RBW": 0, "W_ZWECK": np.where(rows.day.str.startswith("work"), 1, 7),
                           "wegkm_imp": day_km, "W_WAUTO": 1, "pkw_fmf": 1})[day_km > 0]
     persons = pd.DataFrame({"HP_ID": number, "H_ID": number, "P_FS_PKW": 1, "HP_ALTER": 40})
@@ -198,6 +199,26 @@ def test_a_thin_day_shares_one_factor_with_the_next_shorter_day(far_diesel):
         builder.build(*_without(far_diesel, bev & works & km.eq(8), keep=29))
 
 
+def test_the_share_of_diesel_by_holder_counts_the_known_holders_and_refuses_a_thin_cell(far_diesel):
+    cars, trips, persons = far_diesel
+    company_diesel = cars.A_HALTER.eq(2) & cars.A_ANTRIEB.eq(2)
+    heavier = cars.assign(A_GEW=cars.A_GEW * np.where(company_diesel, 2.0, 1.0))
+
+    work = builder.build(heavier, trips, persons)[2]["work_lifts"]
+
+    # Diesel has three of seven parts of the far days at work, and twice the weight among the company cars.
+    far = {holder: cells["150_plus"] for holder, cells in work["diesel_by_holder_and_day_km_class"].items()}
+    assert {holder: cell["diesel_share"] for holder, cell in far.items()} == pytest.approx(
+        {"private": 3 / 7, "company": 6 / 10}, abs=0.01)
+    assert {cell["households"] for cell in far.values()} == {200}
+    assert work["share_with_a_known_holder"] == pytest.approx(2 / 3, abs=0.03)
+
+    works = cars.H_ID.isin(trips[trips.W_ZWECK == 1].HP_ID)
+    thin = _without(far_diesel, company_diesel & works & cars.geskm.eq(180), keep=29)
+    with pytest.raises(ValueError, match="diesel x holder company x work_day 150_plus: 29 households"):
+        builder.build(*thin)
+
+
 def test_a_car_class_the_survey_does_not_hold_gets_its_lift_from_the_factors(far_diesel):
     cars = far_diesel[0]
     old_small_bev = cars.A_ANTRIEB.eq(5) & cars.A_BAUJ.eq(2000) & cars.seg_kba.eq(2)
@@ -296,4 +317,9 @@ def test_the_committed_files_are_readable_supported_and_hold_the_best_strength()
     for pool in other["pooled"]["pools"]:
         if pool["car_attribute"] == "drive":
             assert shares.loc[pool["car_class"], pool["trait_classes"]].nunique() == 1
+    by_holder = {holder: pd.DataFrame(cells).T for holder, cells in other["diesel_by_holder_and_day_km_class"].items()}
+    assert set(by_holder) == {"private", "company"} and 0 < other["share_with_a_known_holder"] < 1
+    for cells in by_holder.values():
+        assert list(cells.index) == list(cm.WORK_DAYS_FROM_KM) and cells.diesel_share.between(0, 1, inclusive="neither").all()
+        assert (cells.households >= 60).all() and (cells.households % 10 == 0).all()
     assert len(lifts) == 400

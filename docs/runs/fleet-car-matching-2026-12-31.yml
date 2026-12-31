@@ -14,8 +14,8 @@ configuration:
     Seed 1234 in every arm. fleet_car_matching_enabled is false in off and true in the arms named on, with
     fleet_car_matching_rounds 40, and 80 in on_80_rounds. on_again repeats on for check 7. The settings of each arm are
     those of replay_household_stage.py and replay_incommuter_fleet.py. SHA-256 of the input tables: input_sha256 in
-    summary.json. The first line of mid2023_cars_driven_to_work.csv has since got the drive type shares of MiD; its rows
-    are those of the run.
+    summary.json. The first line of mid2023_cars_driven_to_work.csv has since got the drive type shares of MiD and
+    the diesel shares by holder; its rows are those of the run.
 sampling:
   rate: 1.0
   scope: 687548 household cars of the residents of Grossraum Braunschweig and 58312 cars of in-commuters
@@ -137,16 +137,17 @@ validation:
   artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/report_commuter_drive_types_by_way.csv
 - metric: 'Diesel share of the in-commuter cars by holder (no pass mark)'
   reference: |
-    MiD 2023, cars driven to work, only cars whose holder is known (46 % of the cars of the estimate). National
+    MiD 2023, cars driven to work, only cars whose holder is known (49 % of these cars; first line of
+    mid2023_cars_driven_to_work.csv, diesel_by_holder). National
   result: |
     The sum over all holders hides two errors that offset each other. From 100 to 150 km a day private cars have 46.2 % diesel
     (MiD 51.0), company cars 62.8 % (MiD 52.0); from 150 km on 43.7 (52.1) and 57.6 % (54.8). So private cars get too few
-    diesels and company cars too many. The far company cells of MiD rest on 98 and 94 households. The size of both gaps is
+    diesels and company cars too many. The far company cells of MiD rest on about 100 and 90 households. The size of both gaps is
     uncertain: the cars with a known holder have more diesels than all cars of the class. In both classes private and company
     cars lie above the share of all cars (48.7 and 49.0 %), so these cars are at least 2 and 3 points higher. The gap of
     the private cars is probably smaller than shown, that of the company cars larger. The direction stays. It is what lifts over
-    all holders do inside a given holder (ADR-0310, limits). An own count on the arms off and on and on the survey, by
-    holder_type and twice the way to work; no script of the folder makes this table.
+    all holders do inside a given holder (ADR-0310, limits). compare_car_matching.py counts the model side in the arms off and
+    on by holder_type and twice the way to work, without rows under 30 cars, and takes the side of MiD from that first line.
   artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/report_commuter_diesel_by_holder.csv
 - metric: 'Time and memory (no pass mark)'
   reference: |

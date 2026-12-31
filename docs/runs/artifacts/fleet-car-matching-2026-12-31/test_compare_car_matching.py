@@ -47,20 +47,26 @@ def residents() -> dict:
 
 
 def commuters() -> dict:
-    vehicles = pd.DataFrame({"owner_id": np.arange(40), "holder_type": ["private", "company"] * 20, "powertrain": "diesel",
-                             "type_id": "car"})
-    return {name: dict(vehicles=vehicles.copy(), types=pd.DataFrame({"type_id": ["car"]}), report={},
+    """40 private and 40 company cars, all diesels but for half of the private ones without the exchange; 10 of no holder in MiD."""
+    vehicles = pd.DataFrame({"owner_id": np.arange(90), "holder_type": ["private", "company"] * 40 + ["other"] * 10,
+                             "powertrain": "diesel", "type_id": "car"})
+    without = vehicles.assign(powertrain=np.where(vehicles.owner_id.lt(80) & vehicles.owner_id.mod(4).eq(0), "petrol", "diesel"))
+    return {name: dict(vehicles=(vehicles if name == "on" else without).copy(), types=pd.DataFrame({"type_id": ["car"]}), report={},
                        meta={"requested_stages": [], "generator_after": "1"}) for name in compare.COMMUTER_ARMS}
 
 
 ARCHIVE = {"diesel_to_petrol": 1.5, "bev_to_petrol": 1.4, "new_to_old": 2.2, "household_car_km_share": 0.92}
 SRV = {"exchange": 1.8}
-MID_SHARES = {"50_to_100": {"diesel": 0.4}}
+MID = {"drive_shares_by_day_km_class": {"50_to_100": {"diesel": 0.4}, "150_plus": {"diesel": 0.5}},
+       "diesel_by_holder_and_day_km_class": {
+           "private": {"50_to_100": {"diesel_share": 0.38, "households": 2070}, "150_plus": {"diesel_share": 0.52, "households": 220}},
+           "company": {"50_to_100": {"diesel_share": 0.43, "households": 330}, "150_plus": {"diesel_share": 0.55, "households": 90}}}}
 
 
 def failed_checks(arms: dict, others: dict, out: Path, archive=ARCHIVE, srv=SRV) -> set:
-    agents = pd.DataFrame({"person_id": np.arange(40), "commute_km": 30.0})
-    checks = compare.compare(arms, others, agents, archive, srv, MID_SHARES, out)
+    # Eight company cars come from far away: too few for a row.
+    agents = pd.DataFrame({"person_id": np.arange(90), "commute_km": np.where(np.isin(np.arange(90), range(1, 17, 2)), 90.0, 30.0)})
+    checks = compare.compare(arms, others, agents, archive, srv, MID, out)
     return {row["check"] for row in checks.rows if not row["passed"]}
 
 
@@ -68,8 +74,14 @@ def test_arms_that_keep_the_rules_pass_all_checks(tmp_path):
     assert failed_checks(residents(), commuters(), tmp_path) == set()
     assert {path.name for path in tmp_path.glob("check_*.csv")} == {f"check_{number}.csv" for number in range(1, 9)}
     drives = pd.read_csv(tmp_path / "report_commuter_drive_types_by_way.csv")
-    assert drives[["day_km_class", "drive", "share_pct", "mid_share_pct"]].drop_duplicates().values.tolist() == [
+    assert drives.loc[drives.arm.eq("on"), ["day_km_class", "drive", "share_pct", "mid_share_pct"]].values.tolist() == [
         ["50_to_100", "diesel", 100, 40]]
+    by_holder = pd.read_csv(tmp_path / "report_commuter_diesel_by_holder.csv")
+    assert by_holder.to_dict("records") == [
+        dict(holder_type="private", day_km_class="50_to_100", model_cars=40, diesel_pct_off=50, diesel_pct_on=100,
+             mid_diesel_pct=38, mid_households=2070),
+        dict(holder_type="company", day_km_class="50_to_100", model_cars=32, diesel_pct_off=100, diesel_pct_on=100,
+             mid_diesel_pct=43, mid_households=330)]
 
 
 def mixed_car_column(arms, others):

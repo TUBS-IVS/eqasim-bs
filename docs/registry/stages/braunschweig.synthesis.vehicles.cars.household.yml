@@ -50,9 +50,10 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   fleet_grid_tilt_skips_company_fleet_cities_enabled on, the default, homes in Braunschweig and Wolfsburg get no grid
   factor; household_report.json counts these cars (grid_factor_not_applied, ADR-0304).
   With fleet_car_matching_enabled on, the default, the private cars of a household go to its licensed adults with the longest
-  day, and then the finished cars of residents change places inside strata of municipality, grid cell, economic status, holder
-  and marque group (fleet_car_matching_rounds offers per car), by factors from MiD 2023 for the day distance, the kind of house
-  and the household size (issue 929). No count of any kind of car changes in a stratum, motorhomes stay in their household, and
+  day, and then the finished cars of residents change places inside strata of municipality, electric share of the 5 km cell as
+  the draw used it (none in Braunschweig and Wolfsburg), economic status, holder and marque group (fleet_car_matching_rounds
+  offers per car), by factors from MiD 2023 for the day distance, the kind of house and the household size (issue 929). Cells
+  of a municipality with the same share are one class, so the number of electric cars per cell can change (ADR-0310). No count of any kind of car changes in a stratum, motorhomes stay in their household, and
   parking and charging are drawn afterwards. The main car of an owner is then the company car, else the first car that is
   no motorhome. household_report.json has the block car_matching.
   Needs fleet_holder_first_enabled and the stages of the day.'

@@ -20,7 +20,8 @@ classes among the cars driven to work over a distance, divided by its share amon
 trait, the distance of a car that is driven to work, because the counts of the 100 combinations are too small to be used. A
 combination with fewer than ``MIN_HOUSEHOLDS`` households in the survey, or none, gets the lift that the factors of its drive type,
 age and size give when it is spread over the strata like all cars. The first line of the file has the number of both. It also has
-the share of each drive type among the cars driven to work per distance, counted and not modelled, to compare the commuters with.
+the share of each drive type among the cars driven to work per distance, counted and not modelled, to compare the commuters with,
+and for the cars whose holder is known the share of diesel by holder and distance.
 
 Which cars count: those of a normal weekday whose kilometres of the day are known. ``A_GEW`` is the weight. The person of a car
 is the one who drove it most of its kilometres. A car without a recorded driver goes to a licensed adult without a car, the longest
@@ -59,7 +60,7 @@ from scripts.build_mid_holder import DEFAULT_MID, SEED, _json, _source, _validat
 RELEASE = "MiD 2023 B1 v1.1"
 CAR_FILE, TRIP_FILE, PERSON_FILE = "MiD2023_Autos.csv", "MiD2023_Wege.csv", "MiD2023_Personen.csv"
 CAR_COLUMNS = ["H_ID", "A_ID", "A_GEW", "ST_WOTAG", "feiertag", "geskm", "A_BAUJ", "A_ANTRIEB", "seg_kba", "RegioStaR7",
-               "oek_status", "haustyp", "H_GR", "H_ANZAUTO"]
+               "oek_status", "haustyp", "H_GR", "H_ANZAUTO", "A_HALTER"]
 TRIP_COLUMNS = ["HP_ID", "H_ID", "W_RBW", "W_ZWECK", "wegkm_imp", "W_WAUTO", "pkw_fmf"]
 PERSON_COLUMNS = ["HP_ID", "H_ID", "P_FS_PKW", "HP_ALTER"]
 
@@ -80,6 +81,8 @@ PERSON_KINDS = ["driver", "licensed_adult_without_a_car", "nobody"]
 HOUSE_OF_CODE = {1: "one_two_family", 2: "multi_family", 3: "multi_family", 4: "unknown", 95: "unknown"}
 #: ``RegioStaR7``: cities; towns and the surroundings of cities; villages and small towns of rural regions.
 AREA_OF_CODE = {71: "city", 72: "city", 75: "city", 73: "town", 74: "town", 76: "town", 77: "rural"}
+#: ``A_HALTER``. All other codes, most of them "not asked", count as not known.
+HOLDER_OF_CODE = {1: "private", 2: "company"}
 
 MIN_HOUSEHOLDS = 30
 #: A trait of its own: the distance of a car that is driven to work, against all other cars.
@@ -115,6 +118,10 @@ SHARE_MEANING = "share of the drive type among the cars driven to work with this
                 "survey and not of the model; for comparison only, no input of the model. A drive type that shares a factor " \
                 "between distance classes (pooled.pools) has its share over these classes together in each of them, and petrol " \
                 "takes what is left to 1, so in such a class the share of petrol is not exactly the counted one"
+HOLDER_MEANING = "share of diesel among the cars driven to work with this distance of the day whose holder is known (A_HALTER 1 " \
+                 "private, 2 company), weighted counts of the survey; households: those of the cell, rounded to tens; for " \
+                 "comparison only, no input of the model. share_with_a_known_holder: weighted, of all cars driven to work. MiD " \
+                 "asks the holder only of a part of the cars, and from 50 km on those have more diesels than all"
 LOG = logging.getLogger("build_mid_car_household_factors")
 
 
@@ -161,7 +168,7 @@ def select_cars(cars: pd.DataFrame, trips: pd.DataFrame, persons: pd.DataFrame) 
     """The cars of the estimate with their classes, the counts of the selection, and the number of households behind these.
 
     Columns: ``hh`` and ``car`` (the ids), ``weight``, ``km`` (of the car on the day), ``stratum`` (a number), the columns of
-    ``car_matching.CAR_CLASSES`` and ``TRAIT_CLASSES``, and ``work_day`` (``WORK_TRAIT``).
+    ``car_matching.CAR_CLASSES`` and ``TRAIT_CLASSES``, ``work_day`` (``WORK_TRAIT``) and ``holder`` (missing if not known).
     """
     _validate(cars, ["H_ID", "A_ID"], "A_GEW")
     if not (np.isfinite(trips["wegkm_imp"]) & (trips["wegkm_imp"] > 0)).all():
@@ -198,7 +205,7 @@ def select_cars(cars: pd.DataFrame, trips: pd.DataFrame, persons: pd.DataFrame) 
     area = chosen["RegioStaR7"].map(AREA_OF_CODE).map(areas.index)
     survey["stratum"] = (chosen["oek_status"].astype(int) - 1) * len(areas) + area
     survey = survey.assign(hh=chosen["H_ID"], car=chosen["A_ID"], weight=chosen["A_GEW"].astype(float),
-                           km=chosen["geskm"].astype(float))
+                           km=chosen["geskm"].astype(float), holder=chosen["A_HALTER"].map(HOLDER_OF_CODE))
 
     drove = chosen["geskm"].gt(0)
     counts = {}
@@ -400,6 +407,27 @@ def _drive_shares(survey: pd.DataFrame, pool: np.ndarray) -> dict[str, dict[str,
     return {name: column.to_dict() for name, column in shares.items()}
 
 
+def _diesel_by_holder(survey: pd.DataFrame) -> tuple[float, dict[str, dict[str, dict[str, float]]]]:
+    """Weighted share of the cars driven to work whose holder is known, and their share of diesel (``HOLDER_MEANING``).
+
+    Raises ``ValueError`` for a cell with fewer than ``MIN_HOUSEHOLDS`` households with a diesel or with another car.
+    """
+    driven = survey[survey["work_day"].isin(cm.WORK_DAYS_FROM_KM)]
+    known = float(driven.loc[driven["holder"].notna(), "weight"].sum() / driven["weight"].sum())
+    table: dict[str, dict[str, dict[str, float]]] = {}
+    for holder, name in itertools.product(HOLDER_OF_CODE.values(), cm.WORK_DAYS_FROM_KM):
+        cell = driven[driven["holder"].eq(holder) & driven["work_day"].eq(name)]
+        diesel = cell["drive"].eq("diesel")
+        fewest = min(cell.loc[diesel, "hh"].nunique(), cell.loc[~diesel, "hh"].nunique())
+        if fewest < MIN_HOUSEHOLDS:
+            raise ValueError(f"diesel x holder {holder} x work_day {name}: {fewest} households, {MIN_HOUSEHOLDS} are needed")
+        table.setdefault(holder, {})[name] = {
+            "diesel_share": round(float(cell.loc[diesel, "weight"].sum() / cell["weight"].sum()), 6),
+            "households": int(_tens(cell["hh"].nunique())[0])}
+    LOG.info("cars driven to work: holder known for %.1f%%; share of diesel by holder %s", 100 * known, table)
+    return round(known, 6), table
+
+
 def build(cars: pd.DataFrame, trips: pd.DataFrame, persons: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, dict, pd.DataFrame]:
     """Both tables without the strength, what the first lines of the files say about them, and the cars of the estimate."""
     survey, audit, behind = select_cars(cars, trips, persons)
@@ -423,6 +451,7 @@ def build(cars: pd.DataFrame, trips: pd.DataFrame, persons: pd.DataFrame) -> tup
     counts = {"households_by_day_km_class": dict(zip(by_distance.index, _tens(by_distance))),
               "households_of_the_smallest_cell": smallest, **counts,
               "drive_shares_by_day_km_class": _drive_shares(survey, work_cells["drive", "work_day"].pool)}
+    counts["share_with_a_known_holder"], counts["diesel_by_holder_and_day_km_class"] = _diesel_by_holder(survey)
     header = {"selection": audit, "pooled": pooled, "fit": fit.report,
               "work_lifts": {**counts, "pooled": work_pooled, "fit": work_fit.report}}
     return pd.concat(rows, ignore_index=True), lifts, header, survey
@@ -502,7 +531,8 @@ def write(mid_path: Path, data_path: Path, seed: int = SEED, populations: int = 
                           "strength_trial": {"seed": seed, "populations": populations, "cars_per_population": population_size,
                                              "limits": STRENGTH_LIMITS, "ratios": ratios}},
         cm.WORK_LIFTS_FILE: {**source, "lift": LIFT_MEANING, "day_km_class": "km of the car on the day, lower limit included",
-                             "thin_car_classes": THIN_CAR_CLASSES, "drive_shares": SHARE_MEANING, **work}}
+                             "thin_car_classes": THIN_CAR_CLASSES, "drive_shares": SHARE_MEANING,
+                             "diesel_by_holder": HOLDER_MEANING, **work}}
     folder = data_path / KBA_SUBDIR
     folder.mkdir(parents=True, exist_ok=True)
     for (name, first_line), table in zip(first_lines.items(), (factors, lifts)):

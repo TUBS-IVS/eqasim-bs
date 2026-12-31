@@ -7,7 +7,9 @@ no routing ``default_car``. A report row of fewer than ``MIN_HOUSEHOLDS`` househ
 
 The drive types of the commuters' cars by way to work stand next to those of the cars driven to work in MiD 2023
 (``mid_share_pct``), read from the first line of the committed table ``car_matching.WORK_LIFTS_FILE``. Its text ``drive_shares``
-says how thin cells are pooled. MiD is national and of 2023, and the lifts come from it, too: a comparison without a pass mark.
+says how thin cells are pooled. ``report_commuter_diesel_by_holder.csv`` compares the share of diesel by holder with the cars of
+MiD whose holder is known (text ``diesel_by_holder`` of the same line). MiD is national and of 2023, and the lifts come from it,
+too: comparisons without a pass mark.
 
 The table of conditions and the comparison of frames are those of the comparison of the residents' cars of 2026-12-30.
 """
@@ -115,14 +117,14 @@ def load_commuters(folder: Path) -> dict:
                 meta=json.loads((folder / "arm_meta.json").read_text(encoding="utf-8")))
 
 
-def read_mid_shares(code_dir: Path) -> dict:
-    """Share of each drive type among the cars driven to work in MiD 2023, by class of the distance."""
+def read_mid(code_dir: Path) -> dict:
+    """What MiD 2023 says about the cars driven to work: the first line of the table of the lifts."""
     from braunschweig.data.kba.fleet_tables import KBA_SUBDIR
     from braunschweig.synthesis.vehicles import car_matching
 
     path = code_dir / "eqasim-data/data" / KBA_SUBDIR / car_matching.WORK_LIFTS_FILE
     with path.open(encoding="utf-8") as stream:
-        return json.loads(stream.readline().removeprefix("#"))["drive_shares_by_day_km_class"]
+        return json.loads(stream.readline().removeprefix("#"))
 
 
 def at_places(arm: dict, places: pd.DataFrame) -> pd.DataFrame:
@@ -278,10 +280,17 @@ def report_counts(checks, arms: dict) -> None:
         dict(count="cars at a home of unknown kind of house", value=report["cars_by_house"]["unknown"])])
 
 
-def report_commuters(checks, commuters: dict, agents: pd.DataFrame, mid_shares: dict) -> None:
+def ways_to_work(agents: pd.DataFrame) -> pd.Series:
+    """Class of twice the way to work of each commuter, by ``person_id``."""
     from braunschweig.synthesis.vehicles import car_matching
 
-    way = pd.Series(car_matching.work_day_codes(2 * agents["commute_km"].to_numpy(dtype=float)), index=agents["person_id"])
+    return pd.Series(car_matching.work_day_codes(2 * agents["commute_km"].to_numpy(dtype=float)), index=agents["person_id"])
+
+
+def report_commuters(checks, commuters: dict, agents: pd.DataFrame, mid: dict) -> None:
+    from braunschweig.synthesis.vehicles import car_matching
+
+    way, mid_shares = ways_to_work(agents), mid["drive_shares_by_day_km_class"]
     rows = []
     for name in ("off", "on"):
         cars = commuters[name]["vehicles"]
@@ -294,6 +303,29 @@ def report_commuters(checks, commuters: dict, agents: pd.DataFrame, mid_shares: 
     checks.table("report_commuter_drive_types_by_way.csv", rows)
 
 
+def report_commuters_by_holder(checks, commuters: dict, agents: pd.DataFrame, mid: dict) -> None:
+    """Share of diesel by holder and twice the way to work, in the arms and among the cars of MiD whose holder is known."""
+    way, rows = ways_to_work(agents), []
+
+    def by_cell(vehicles):
+        diesel = vehicles["powertrain"].eq("diesel")
+        return diesel.groupby([vehicles["holder_type"].astype(str), vehicles["owner_id"].map(way)]).agg(["size", "mean"])
+
+    off, on = (by_cell(commuters[name]["vehicles"]) for name in ("off", "on"))
+    for holder, cells in mid["diesel_by_holder_and_day_km_class"].items():
+        for key, cell in cells.items():
+            place = (holder, key)
+            if place in off.index and place in on.index and min(off.loc[place, "size"], on.loc[place, "size"]) >= MIN_HOUSEHOLDS:
+                rows.append(dict(holder_type=holder, day_km_class=key, model_cars=int(on.loc[place, "size"]),
+                                 diesel_pct_off=round(100 * off.loc[place, "mean"], 1),
+                                 diesel_pct_on=round(100 * on.loc[place, "mean"], 1),
+                                 mid_diesel_pct=round(100 * cell["diesel_share"], 1), mid_households=cell["households"]))
+    shown = sum(row["model_cars"] for row in rows)
+    LOG.info("diesel by holder: %d of %d commuters' cars in the table, the others in a cell under %d cars or with a holder MiD "
+             "is not compared for", shown, int(on["size"].sum()), MIN_HOUSEHOLDS)
+    checks.table("report_commuter_diesel_by_holder.csv", rows)
+
+
 def report_arms(checks, arms: dict, commuters: dict) -> None:
     keys = ("code_commit", "seed", "execute_seconds", "check_seconds", "draw_seconds", "process_seconds", "peak_memory_gb")
     checks.table("report_arms.csv", [
@@ -304,7 +336,7 @@ def report_arms(checks, arms: dict, commuters: dict) -> None:
 # ------------------------------------------------------------------------------------------------ main
 
 
-def compare(arms: dict, commuters: dict, agents: pd.DataFrame, archive: dict, srv: dict, mid_shares: dict, out: Path):
+def compare(arms: dict, commuters: dict, agents: pd.DataFrame, archive: dict, srv: dict, mid: dict, out: Path):
     """The eight checks and the reports on loaded arms; returns the table of conditions."""
     checks = shared.Checks(out)
     check_off_equals_main(checks, arms, commuters)
@@ -318,7 +350,8 @@ def compare(arms: dict, commuters: dict, agents: pd.DataFrame, archive: dict, sr
         checks.table(f"check_{number}.csv", [row for row in checks.rows if row["check"] == number])
     report_day(checks, arms)
     report_counts(checks, arms)
-    report_commuters(checks, commuters, agents, mid_shares)
+    report_commuters(checks, commuters, agents, mid)
+    report_commuters_by_holder(checks, commuters, agents, mid)
     report_arms(checks, arms, commuters)
     failed = [f"{row['check']}: {row['item']}" for row in checks.rows if not row["passed"]]
     summary = dict(checks=checks.rows, failed=failed, archive=archive, srv=srv,
@@ -346,7 +379,7 @@ def main() -> None:
     arms = {name: load_arm(args.arms_dir / name, name in SWITCHED_ARMS) for name in ARMS}
     commuters = {name: load_commuters(args.commuters_dir / name) for name in COMMUTER_ARMS}
     compare(arms, commuters, pd.read_pickle(args.agents), json.loads(args.archive.read_text(encoding="utf-8")),
-            json.loads(args.srv.read_text(encoding="utf-8")), read_mid_shares(args.code_dir), args.output)
+            json.loads(args.srv.read_text(encoding="utf-8")), read_mid(args.code_dir), args.output)
 
 
 if __name__ == "__main__":
