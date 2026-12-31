@@ -65,7 +65,8 @@ validation:
     FAILED for diesel to petrol: 1.321. Passed for battery-electric to petrol (1.394) and for the ages (2.063). Before the
     exchange the three ratios are 1.012, 0.995 and 1.055. The model owner accepted the failed part on 2026-12-31
     (ADR-0310). The archive lacks the holder, the kind of house, the 5 km cell and the marque group, and its distances are
-    simulated ones (archive.json, left_out).
+    simulated ones. Work means the simulated activity work there, business trips included, because the archived files hold no
+    marker of the own workplace (archive.json, left_out).
   artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/check_3.csv
 - metric: 'Check 4: house and household size'
   reference: |

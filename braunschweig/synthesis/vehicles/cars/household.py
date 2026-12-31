@@ -120,7 +120,8 @@ from braunschweig.synthesis.vehicles.car_matching import ADULT_AGE
 # modules imported above; ``fleet_tables`` is imported inside ``execute`` and the rest is
 # reached through them, so those are hashed by name. ``_regiostar`` is the declared stage
 # ``braunschweig.data.bbsr.regiostar`` imported as a library (``ars_to_ags8``): the DAG edge
-# covers its output, not this code (ADR-0194).
+# covers its output, not this code (ADR-0194). ``day_distance`` reads the own-workplace marker through
+# ``braunschweig.popsim.trips``; that module and its import closure are hashed by name, too.
 _HELPER_MODULES = (hsn_tsn, catalogue_additions, fleet, _regiostar, age_assignment, holder, power, residential_parking,
                    variant_power, model_age, adac, vehicle_emissions, vehicle_type_codes, emission_evidence,
                    emission_assignment, emission_variants, fleet_joint, hbefa_detail, registered_proportions, holder_first,
@@ -137,6 +138,23 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.synthesis.vehicles.model_given_powertrain",
     "braunschweig.synthesis.vehicles.segment",
     "braunschweig.synthesis.vehicles.wohnmobile_age",
+    "braunschweig.calibration.work_time_classes",
+    "braunschweig.data.mid.reference_tables",
+    "braunschweig.data.mid.status_by_hhtype",
+    "braunschweig.popsim.attributes",
+    "braunschweig.popsim.chain_matching",
+    "braunschweig.popsim.closure_dwell",
+    "braunschweig.popsim.escort_pairing",
+    "braunschweig.popsim.mid_day_placement",
+    "braunschweig.popsim.missing",
+    "braunschweig.popsim.plan_validation",
+    "braunschweig.popsim.seed",
+    "braunschweig.popsim.time_imputation",
+    "braunschweig.popsim.trips",
+    "braunschweig.population.socioprofessional_class",
+    "data.hts.entd.cleaned",
+    "data.hts.hts",
+    "synthesis.population.matched",
 )
 
 logger = logging.getLogger(__name__)

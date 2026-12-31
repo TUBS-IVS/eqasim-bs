@@ -45,7 +45,8 @@ DRIVES = ("petrol", "diesel", "hybrid", "phev", "bev")
 #: Completed years.
 AGES = ("0_4", "5_9", "10_14", "15_19", "20_plus")
 SIZES = ("small", "compact", "larger", "van")
-#: Distance of the car's person on the day in km, the number being the upper bound (included), by whether the person works.
+#: Distance of the car's person on the day in km, the number being the upper bound (included), by whether the person goes to
+#: the own workplace.
 DAYS = ("none", "home_10", "home_25", "home_50", "home_100", "home_more",
         "work_10", "work_25", "work_50", "work_100", "work_more")
 HOUSES = ("one_two_family", "multi_family", "unknown")
@@ -100,7 +101,8 @@ def car_codes(cars: pd.DataFrame) -> pd.DataFrame:
 
 
 def day_codes(day_km: np.ndarray, works: np.ndarray) -> np.ndarray:
-    """Class of ``DAYS`` for each distance of a day in km and whether the person works on it (boolean).
+    """Class of ``DAYS`` for each distance of a day in km and whether the person goes to the own workplace on it
+    (boolean).
 
     No distance is ``none``, also on a working day.
     """

@@ -14,6 +14,8 @@ What the archive does not have, and what follows:
   the exchange more freedom than the model has, so the ratios are probably a little higher than in the model.
 * no straight lines between the places of a day: the distance of a person is the simulated distance of all modes, as in the
   trial (the model takes the straight lines times the detour factor).
+* no marker of the own workplace: a person works with any simulated activity ``work``, business trips included. The model and
+  the factors count only the own workplace.
 
 Kilometres of a car are the simulated car kilometres of its person; a car its person does not drive has 0. Tables, only
 aggregates: ``archive_kinds.csv`` (before, new owners only, exchange; also the strength 2.0 and seeds 1 to 3 as
@@ -42,7 +44,8 @@ TRIPS_PER_CHUNK = 1_500_000
 LEFT_OUT = [
     "holder: all cars count as private", "factor pairs of house: the archive has no kind of house",
     "strata of the 5 km electric cell and the marque group: not in the files",
-    "distance of a person: simulated distance of all modes instead of straight lines between places"]
+    "distance of a person: simulated distance of all modes instead of straight lines between places",
+    "own workplace: work means the simulated activity work, business trips included, because the files hold no marker of it"]
 
 
 def read_persons(folder: Path, prefix: str) -> pd.DataFrame:

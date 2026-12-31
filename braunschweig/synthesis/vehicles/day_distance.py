@@ -1,4 +1,4 @@
-"""The distance a person travels on the reporting day, and whether the person works on it (#929).
+"""The distance a person travels on the reporting day, and whether the person goes to the own workplace on it (#929).
 
 The distance is that between the places of the day, straight from each activity to the next one, times a detour factor. A
 trip over the border ends at a gate in the model, so the places miss the part outside; such a person gets the reported
@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from braunschweig.popsim.fallback_rates import log_fallback_rate
+from braunschweig.popsim.trips import require_own_workplace_marker
 
 if TYPE_CHECKING:
     import geopandas as gpd
@@ -26,24 +27,27 @@ _WORK_PURPOSE = "work"
 
 def person_days(locations: gpd.GeoDataFrame, trips_final: pd.DataFrame, trips_reported: pd.DataFrame,
                 detour_factor: float) -> pd.DataFrame:
-    """Distance of the day in km and work of each person, indexed by ``person_id`` in ascending order.
+    """Distance of the day in km and whether each person goes to work, indexed by ``person_id`` in ascending order.
 
     ``locations`` has one row per activity with ``person_id``, ``activity_index`` and a point ``geometry`` in metres (a
     projected CRS). ``trips_final`` has ``person_id`` and ``portal_leg`` (absent when the portal rewrite is off: nobody
     crosses the border then). ``trips_reported``, the day before the gates replace the far destinations, has
-    ``person_id``, ``following_purpose`` and ``euclidean_distance`` (straight line in metres). The result covers the
-    persons of all three frames. No input is changed.
+    ``person_id``, ``following_purpose``, ``to_own_workplace`` (marker of the trip build) and ``euclidean_distance``
+    (straight line in metres). The result covers the persons of all three frames. No input is changed. A missing or
+    incomplete marker raises ``ValueError``.
 
     ``day_km`` is ``detour_factor`` times the summed straight lines between consecutive places. For a person with a true
     ``portal_leg`` it is ``detour_factor`` times the larger of that sum and the summed reported lines. ``works`` is true
-    with any reported trip to ``work``; the final day is not asked, it calls a far place of work ``outside``.
+    with any reported trip to the own workplace, as in the factors of MiD. The purpose ``work`` alone does not say so, it also
+    holds business trips. The final day is not asked, it calls a far place of work ``outside``.
 
     A person without any location or with a missing geometry, but with a trip, gets the reported lines (fallback). Without
     a complete set of those, ``day_km`` is NaN. It is 0 for a person without any trip, and where all places coincide.
 
     ``attrs["report"]`` is a dict for JSON: ``persons``; ``persons_without_trip`` (no row in either trip frame);
     ``persons_without_reported_trip`` (no row in ``trips_reported``, the immobile included) and, among them,
-    ``persons_without_reported_trip_but_moving``; ``persons_without_location``; ``persons_with_missing_geometry``;
+    ``persons_without_reported_trip_but_moving``; ``persons_at_work_but_not_at_the_own_workplace`` (reported trips to ``work``,
+    all of them business trips); ``persons_without_location``; ``persons_with_missing_geometry``;
     ``persons_over_the_border`` and, among them, ``persons_over_the_border_with_missing_reported_distance`` (the reported
     sum is then a lower bound); ``persons_from_reported_distances`` (fallback); ``persons_without_distance`` (NaN);
     ``persons_with_trips_at_zero_km``; ``portal_leg_column_present``.
@@ -74,7 +78,9 @@ def person_days(locations: gpd.GeoDataFrame, trips_final: pd.DataFrame, trips_re
         "length_m": np.where(np.isfinite(length), length, np.nan),
         "missing": ~np.isfinite(length),
         "work": trips_reported["following_purpose"].eq(_WORK_PURPOSE).to_numpy(dtype=bool),
-    }).groupby("person_id").agg(length_m=("length_m", "sum"), missing=("missing", "any"), work=("work", "any"))
+        "own_workplace": require_own_workplace_marker(trips_reported, where=f"[{_LOG_TAG}] reported trips").to_numpy(),
+    }).groupby("person_id").agg(length_m=("length_m", "sum"), missing=("missing", "any"), work=("work", "any"),
+                                own_workplace=("own_workplace", "any"))
 
     portal_present = _PORTAL_LEG_COLUMN in trips_final
     if portal_present:
@@ -92,7 +98,8 @@ def person_days(locations: gpd.GeoDataFrame, trips_final: pd.DataFrame, trips_re
     of_person = reported.reindex(persons)
     reported_m = of_person["length_m"].to_numpy(dtype=float)
     missing_length = of_person["missing"].eq(True).to_numpy(dtype=bool)
-    works = of_person["work"].eq(True).to_numpy(dtype=bool)
+    works = of_person["own_workplace"].eq(True).to_numpy(dtype=bool)
+    business_only = of_person["work"].eq(True).to_numpy(dtype=bool) & ~works
 
     measured = located & ~broken
     day_m = np.where(measured, straight.reindex(persons).to_numpy(dtype=float), 0.0)
@@ -112,6 +119,7 @@ def person_days(locations: gpd.GeoDataFrame, trips_final: pd.DataFrame, trips_re
         "persons_without_trip": int((~has_trip).sum()),
         "persons_without_reported_trip": int((~has_reported).sum()),
         "persons_without_reported_trip_but_moving": int(moving_without_report.sum()),
+        "persons_at_work_but_not_at_the_own_workplace": int(business_only.sum()),
         "persons_without_location": int((~located).sum()),
         "persons_with_missing_geometry": int(broken.sum()),
         "persons_over_the_border": int(border.sum()),

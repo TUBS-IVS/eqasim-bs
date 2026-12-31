@@ -25,7 +25,11 @@ def _locations(places_of):
 
 
 def _reported(*rows):
-    return pd.DataFrame(rows, columns=["person_id", "following_purpose", "euclidean_distance"])
+    """``rows``: person, purpose, metres. The purpose ``work`` leads to the own workplace, ``business`` does not; the trip table
+    calls both ``work`` and tells them apart by its marker."""
+    trips = pd.DataFrame(rows, columns=["person_id", "following_purpose", "euclidean_distance"])
+    return trips.assign(to_own_workplace=trips.following_purpose.eq("work"),
+                        following_purpose=trips.following_purpose.replace("business", "work"))
 
 
 def _final(*rows):
@@ -49,6 +53,21 @@ def test_the_distance_of_the_day_and_the_work_of_the_reported_day():
     assert report["persons"] == 4 and report["persons_without_trip"] == 1
     assert report["persons_over_the_border"] == 1 and report["persons_without_distance"] == 0
     json.dumps(report)
+
+
+def test_only_the_own_workplace_makes_a_working_day():
+    # 1 makes one business trip, 2 has an own workplace over the border, which the gates replaced, 3 makes both kinds of trips.
+    locations = _locations({1: OUT_AND_BACK, 2: OUT_AND_BACK, 3: OUT_AND_BACK})
+    final = _final((1, False), (1, False), (2, True), (2, True), (3, False), (3, False))
+    reported = _reported((1, "business", 10_000.0), (1, "home", 10_000.0), (2, "work", 60_000.0), (2, "home", 60_000.0),
+                         (3, "work", 5_000.0), (3, "business", 5_000.0), (3, "home", 10_000.0))
+
+    days = person_days(locations, final, reported, detour_factor=1.3)
+
+    assert cm.day_codes(days.day_km.to_numpy(), days.works.to_numpy()).tolist() == ["home_50", "work_more", "work_50"]
+    assert days.attrs["report"]["persons_at_work_but_not_at_the_own_workplace"] == 1
+    with pytest.raises(ValueError, match="to_own_workplace"):
+        person_days(locations, final, reported.drop(columns="to_own_workplace"), detour_factor=1.3)
 
 
 def test_missing_places_and_distances_are_counted_and_never_read_as_zero():

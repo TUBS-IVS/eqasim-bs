@@ -22,7 +22,8 @@
     "holder: all cars count as private",
     "factor pairs of house: the archive has no kind of house",
     "strata of the 5 km electric cell and the marque group: not in the files",
-    "distance of a person: simulated distance of all modes instead of straight lines between places"
+    "distance of a person: simulated distance of all modes instead of straight lines between places",
+    "own workplace: work means the simulated activity work, business trips included, because the files hold no marker of it"
   ],
   "noise": {
     "diesel_to_petrol": [

@@ -101,7 +101,8 @@ def frames():
 
     result[LOCATIONS] = locations.reset_index(drop=True)
     result[FINAL_DAY] = reported[["person_id"]].assign(portal_leg=reported.person_id.isin(day.person_id[crosses]))
-    result[REPORTED_DAY] = reported.drop(columns="works").reset_index(drop=True)
+    result[REPORTED_DAY] = reported.drop(columns="works").assign(
+        to_own_workplace=reported.following_purpose.eq("work")).reset_index(drop=True)
     return result
 
 
