@@ -272,6 +272,7 @@ One row per record under `docs/decisions/` (numbering notes:
 | [ADR-0270](../decisions/ADR-0270-adopt-419-test-state-f-and-the-employment-absence-cells-in-production.md) | 2026-12-18 | active | Adopt #419 test state F and the employment absence cells in production |
 | [ADR-0271](../decisions/ADR-0271-verbindungen-external-destination-gemeinde-in-production.md) | 2026-12-18 | active | Draw out-commuters' destination Gemeinde from VerBindungen home-cell flows, with distance rank, in production |
 | [ADR-0272](../decisions/ADR-0272-split-own-workplace-targets-by-diary-weekday-in-production.md) | 2026-12-18 | active | Split the own-workplace targets by diary weekday in production |
+| [ADR-0273](../decisions/ADR-0273-results-page-is-a-static-generated-page-from-one-data-package.md) | 2026-12-18 | active | The results page is a static generated page from one data package |
 | [ADR-0274](../decisions/ADR-0274-the-claude-pr-review-samples-data-tables-and-runs-the-deep-tier-on-fable-5-2.md) | 2026-12-21 | active | The Claude PR review samples data tables and runs the deep tier on Fable 5.2 |
 | [ADR-0275](../decisions/ADR-0275-recover-missing-mfh.md) | 2026-12-21 | -- | Recover a missing apartment block from residential evidence |
 | [ADR-0277](../decisions/ADR-0277-balance-household-incomes-after-placement.md) | 2026-12-21 | -- | Fit district income distributions with whole MiD households after placement |

@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 160 | stages: 151 | datasets: 189 | ADRs: 293 | run manifests: 255
+- Features: 161 | stages: 151 | datasets: 189 | ADRs: 294 | run manifests: 263
 
 ## Population synthesis
 
@@ -235,9 +235,10 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
 | [Full analysis (dashboard+MiD)](../registry/features/full_analysis.yml) | active | ON | A/s/s | unvalidated |  |
-| [Indicator catalogue of urban structure, travel behaviour and climate impact (UCFL MOB-03..07)](../registry/features/indicator_catalogue.yml) | EXPERIMENTAL | off | s/-/- | unvalidated (`indicators-prod100-20260925-2026-12-04`, `indicators-prod100-cold-20261205-2026-12-10`, `indicators-us07-network-prod100-cold-20261205-2026-12-18`, `indicators-ts06-ts04-prod100-cold-20261205-2026-12-18`) | [#728](https://github.com/TUBS-IVS/eqasim-bs/issues/728) |
+| [Indicator catalogue of urban structure, travel behaviour and climate impact (UCFL MOB-03..07)](../registry/features/indicator_catalogue.yml) | EXPERIMENTAL | off | s/-/- | unvalidated (`indicators-prod100-20260925-2026-12-04`, `indicators-prod100-cold-20261205-2026-12-10`, `indicators-mb18-prod100-cold-20261205-2026-12-18`, `indicators-us07-network-prod100-cold-20261205-2026-12-18`, `indicators-ts06-ts04-prod100-cold-20261205-2026-12-18`) | [#728](https://github.com/TUBS-IVS/eqasim-bs/issues/728) |
 | [Integerizer quality (per-cell error map)](../registry/features/integerizer_quality.yml) | active | ON | A/s/- | unvalidated |  |
 | [Post-run road-traffic emissions (HBEFA)](../registry/features/post_run_emissions.yml) | EXPERIMENTAL | off | s/-/- | unvalidated (`emissions-wiring-1pct-2026-11-26`, `emissions-road-type-parity-2026-11-26`, `emissions-events-tool-wiring-1pct-2026-11-27`, `emissions-events-named-pipe-1pct-2026-12-04`, `bast-count-comparison-prod100-2026-12-08`) | [#688](https://github.com/TUBS-IVS/eqasim-bs/issues/688) |
+| [Results page of a run - outward and modeller pages from one data package (MOB-29)](../registry/features/results_page.yml) | EXPERIMENTAL | off | s/-/- | unvalidated (`results-page-prod100-cold-20261205-2026-12-18`, `climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21`, `mid-validation-rerun-prod100-cold-20261205-2026-12-18`) | [#842](https://github.com/TUBS-IVS/eqasim-bs/issues/842) |
 | [SimWrapper export (8 chart + 4 map + commuter tabs)](../registry/features/simwrapper_export.yml) | active | ON | A/-/- | unvalidated |  |
 | [SimWrapper Layer-1 (MATSim Java contrib)](../registry/features/simwrapper_layer1.yml) | supported | ON | A/A/A | unvalidated |  |
 
