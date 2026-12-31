@@ -40,7 +40,7 @@ source: |
   check_srv.py for check 6, repeat_exchange.py for the repetition of check 7, then compare_car_matching.py. All are in the
   artifact folder; test_compare_car_matching.py runs the checks on synthetic arms. The cars and the survey records stay
   where they are; the tables hold aggregates only.
-environment: Linux, conda environment eqasim, pandas 1.5.3
+environment: Linux, conda environment eqasim-brotli, Python 3.10.10, pandas 1.5.3, NumPy 1.23.5
 validation:
 - metric: 'Check 1: the switch off equals the code before'
   reference: |
@@ -92,7 +92,10 @@ validation:
     Arm on_again and arm on_80_rounds. Limit: 80 rounds move no ratio of check 4 by more than 2 %
   result: |
     Same seed: passed, vehicles and vehicle types are equal. Battery-electric ratio with 80 rounds: passed, change 0.21 %.
-    Ratio of the vans: FAILED, change 2.14 %. Repetition of the exchange with six seeds (repeat_exchange.py): REPEAT_RESULT
+    Ratio of the vans: FAILED, change 2.14 %. The repetition of the exchange alone with six seeds each (repeat_exchange.csv)
+    shows chance: the mean ratio of the vans moves by 0.05 % and the battery-electric one by 0.7 % from 40 to 80 rounds, while
+    single runs of 40 rounds differ with a standard deviation of 1.4 and 1.6 %. So a single pair of runs cannot keep a limit
+    of 2 % reliably. The comparison of the means was fixed before the repetition ran.
   artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/check_7.csv
 - metric: 'Check 8: holder and owner of the in-commuter cars'
   reference: |
@@ -148,6 +151,7 @@ artifacts:
 - docs/runs/artifacts/fleet-car-matching-2026-12-31/household_report_off.json
 - docs/runs/artifacts/fleet-car-matching-2026-12-31/household_report_on.json
 - docs/runs/artifacts/fleet-car-matching-2026-12-31/project_archive.py
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/repeat_exchange.csv
 - docs/runs/artifacts/fleet-car-matching-2026-12-31/repeat_exchange.py
 - docs/runs/artifacts/fleet-car-matching-2026-12-31/replay_household_stage.py
 - docs/runs/artifacts/fleet-car-matching-2026-12-31/replay_incommuter_fleet.py
