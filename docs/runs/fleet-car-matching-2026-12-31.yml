@@ -134,6 +134,16 @@ validation:
     test of them. In MiD, hybrid cars have one share for both classes from 100 km on, because one of them is too thin, and
     petrol takes the rest. The column of MiD was added after the run; it needs no arm.
   artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/report_commuter_drive_types_by_way.csv
+- metric: 'Diesel share of the in-commuter cars by holder (no pass mark)'
+  reference: |
+    MiD 2023, cars driven to work, only cars whose holder is known (46 % of the cars of the estimate). National
+  result: |
+    The sum over all holders hides two errors that offset each other. From 100 to 150 km a day private cars have 46.2 % diesel
+    (MiD 51.0), company cars 62.8 % (MiD 52.0); from 150 km on 43.7 (52.1) and 57.6 % (54.8). So private cars get too few
+    diesels and company cars too many. The far company cells of MiD rest on 98 and 94 households. This is what lifts over
+    all holders do inside a given holder (ADR-0310, limits). An own count on the arms off and on and on the survey, by
+    holder_type and twice the way to work; no script of the folder makes this table.
+  artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/report_commuter_diesel_by_holder.csv
 - metric: 'Time and memory (no pass mark)'
   reference: |
     Arms main and off
@@ -167,6 +177,7 @@ artifacts:
 - docs/runs/artifacts/fleet-car-matching-2026-12-31/replay_household_stage.py
 - docs/runs/artifacts/fleet-car-matching-2026-12-31/replay_incommuter_fleet.py
 - docs/runs/artifacts/fleet-car-matching-2026-12-31/report_arms.csv
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/report_commuter_diesel_by_holder.csv
 - docs/runs/artifacts/fleet-car-matching-2026-12-31/report_commuter_drive_types_by_way.csv
 - docs/runs/artifacts/fleet-car-matching-2026-12-31/report_counts.csv
 - docs/runs/artifacts/fleet-car-matching-2026-12-31/report_diesel_by_day.csv
