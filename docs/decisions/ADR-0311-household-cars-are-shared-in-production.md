@@ -22,7 +22,7 @@ Without sharing, a resident without an own car who chooses the car drives a rout
    - The first two rules also hold for tours with a place between the municipalities and the border. Their route may leave the area, which is known only after the routing. Where it does not, the mode choice decides on the tour again. Such a tour takes no car from the others.
 2. **A car leaves the area with its driver and comes back where the driver does.** It goes along only if the way outside starts at the place where the car stands. What happens to it outside is not simulated.
 3. **The hand-over does not depend on the link.** The departure handler gives the car to the next driver as soon as it is parked at the pickup, and keeps the drivers who wait for one.
-4. **The households are coordinated on all threads.** The checks across households stay on one thread and come first. The result does not depend on the number of threads.
+4. **The households are coordinated on all threads.** The checks across households stay on one thread and come first. The result does not depend on the number of threads. The alternative days of a household share their routes and fares, and the mode choice does not build combinations of modes that its vehicle rule rejects. Both only save time (run record).
 5. **A counted remainder may stay unresolved.** The members of such a household keep their days and drive routing cars. The household carries the attribute `householdCarsUnresolved`. The run stops when their share of the resident households with a driver exceeds `household_vehicle_max_unresolved_share` (0.001). The message counts the causes.
 6. **The check of the events counts what follows from persons whom MATSim gave up:** their cars, the drivers who waited for one of these in vain, and drives given up in traffic. It refuses the run when they are more than `indicators_max_lost_driver_share` (0.001) of the resident drivers, and at once for every other hand-over that did not happen.
 7. **Sharing is on in `configs/base_bs.yml`.** `household_driver_preference_enabled` stays off.
@@ -41,7 +41,7 @@ Without sharing, a resident without an own car who chooses the car drives a rout
 4. **Make every day with a car elsewhere a lift.** It is simpler, but takes a driver off the road because of a short walk between two drives.
 5. **Move the car to its driver everywhere, as the simulation does without sharing.** Inside the area a car would then be at two places on one day.
 6. **Use the first two rules on every tour.** Nothing would be missed, but 5.7 % of the diary trips would change instead of 0.4 % (1 % run), although the mode choice decides on nearly all of these tours again.
-7. **Longer tours in the mode choice instead of rules for them.** Their computing time was the reason for the limit of 11 trips (ADR-0206).
+7. **Longer tours in the mode choice instead of rules for them.** Their computing time was the reason for the limit of 11 trips (ADR-0206). It no longer is: a tour of 13 trips takes 24 seconds instead of 30 minutes (run record). A higher limit changes which trips the mode choice decides on, so it is a decision of its own. The tours over the border would keep their rules.
 
 ## Limits
 

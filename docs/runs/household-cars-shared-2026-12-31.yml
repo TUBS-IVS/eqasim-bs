@@ -6,7 +6,8 @@ repository:
   notes: >-
     Run with shared cars (arm "shared") and the scenario files of check 1: eqasim-bs ba78c4517 with eqasim-java-bs
     0bb88bd90 (branch feature/i846-household-cars-parallel). Run without (arm "not shared"): 1b8ea15c3 with 95afd78ca.
-    Reference of check 1: origin/main c85866ad0 with 344cbc8f0. The review changed household_cars.py once more after
+    Reference of check 1: origin/main c85866ad0 with 344cbc8f0. The Java code to merge is 4be806243. It only adds tests and
+    the faster code of check 4 to 0bb88bd90 and gives the same results. The review changed household_cars.py once more after
     the run; on the 34,961 trips of the run the final code gives the same modes. The report on the car use and the check
     of the events were evaluated with the final code.
 configuration:
@@ -80,12 +81,29 @@ validation:
     of the first run, before the last corrections, with 20 unresolved households. The 0.15 s are those of a later
     iteration, as the design prescribes. The initial mode choice of the last full run was three times faster (1,023,391
     plans in 15 minutes 20 seconds on 56 threads, 0.05 s), so about 12 minutes before iteration 0 are more likely than 34.
-    An iteration of that run took 36 to 41 minutes without shared cars. The result is a mean, no upper bound. In
-    one iteration a single household took 35 seconds; by its measured seconds this pass alone would scale to 5.5 minutes.
-    That overstates it, because one household does not grow with the sample, but the slowest household of the full
-    population can take some minutes. In the last full run nobody had more than 6 car tours, so the number of choices per
-    household stays bounded.
+    For comparison: without shared cars an iteration of that run took 28 to 36 minutes, 37 to 41 when it wrote the plans,
+    and 68 and 63 minutes for the first and the last one, which wrote the events. The result is a mean, no upper bound,
+    and long tours break it: in one iteration a single household took 35 seconds. A day choice for a tour of 11 trips takes
+    about 71 seconds (5^11 combinations of modes, 1.45 microseconds each, run i678-long-tour-timing-prod100-2026-11-25). A
+    household needs seven day choices on average, and 25 residents of the full population have such a tour. An iteration
+    with one of their households would have missed the limit of 5 minutes. The faster code of the next entry removes this.
+    In the last full run nobody had more than 6 car tours, so the number of choices per household stays bounded.
   artifact: docs/runs/artifacts/household-cars-shared-2026-12-31/coordinator.json
+- metric: 'check 4 with the faster code (eqasim-java-bs 4be806243)'
+  reference: the same choices with the Java code of the recorded run (0bb88bd90)
+  result: >-
+    7 minutes before iteration 0 and 0.5 minutes for the iteration with the most choices, by the same calculation; more
+    likely 2.4 and 0.2 minutes. The mode choice no longer builds the combinations of modes that its vehicle rule rejects
+    (of 66 million for 13,493 tours, 1.5 million are left), and the alternative days of a household share their routes and
+    fares. Measured on the final plans of the recorded run, on one thread: 39 instead of 183 seconds for the 4,568 day
+    choices, and 197 instead of 280 seconds for the ordinary choice of the 11,468 residents, which every run makes, also
+    without shared cars. On 56 threads the pass before iteration 0 takes 4 instead of 34 seconds. The day choices of the 20
+    households with a tour of nine or ten trips take 4 instead of 78 seconds. No result changes: plans, trips and legs
+    are identical with 1, 8 and 56 threads. A simulation of six iterations gives the same trips, legs and scores; its files
+    differ as those of two runs of the old code do, in the order of events within a second and the travel time of a few
+    car legs by one second. A tour of 13 trips takes 24 seconds instead of 30 minutes (3 persons), so time is no longer a
+    reason for the limit of 11 trips.
+  artifact: docs/runs/artifacts/household-cars-shared-2026-12-31/log_extracts.txt
 - metric: 'check 4, limit of 0.1 % in the full population: cases a 1 % sample cannot show'
   reference: 'none; count on the archive prod100_cold_20261205 (full population, without shared cars)'
   result: >-
@@ -133,6 +151,7 @@ artifacts:
 - docs/runs/artifacts/household-cars-shared-2026-12-31/compare_scenario.py
 - docs/runs/artifacts/household-cars-shared-2026-12-31/compare_threads.py
 - docs/runs/artifacts/household-cars-shared-2026-12-31/coordinator.json
+- docs/runs/artifacts/household-cars-shared-2026-12-31/count_mode_chains.py
 - docs/runs/artifacts/household-cars-shared-2026-12-31/evaluate.py
 - docs/runs/artifacts/household-cars-shared-2026-12-31/event_check.json
 - docs/runs/artifacts/household-cars-shared-2026-12-31/log_extracts.txt
@@ -146,4 +165,4 @@ source: >-
   braunschweig.indicators.vehicle_events.reconcile_c1_events on the matsim_output of the shared arm; python evaluate.py
   <log of the shared arm> <log of the choice on one thread> car_use_shared.json coordinator.json; python
   compare_scenario.py <run of origin/main> <run of the branch>; python compare_threads.py <folder> <one folder per number
-  of threads>.
+  of threads>; python count_mode_chains.py <output_plans.xml.gz of the shared arm>.

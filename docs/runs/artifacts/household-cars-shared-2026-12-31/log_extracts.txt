@@ -45,3 +45,40 @@ compare_threads.py (SHA-256 of the decompressed content, first 12 digits):
   car tours per resident and day: 1: 400,311, 2: 133,041, 3: 25,713, 4: 3,374, 5: 301, 6: 34
 
 9. Memory in iteration 8 of the recorded run after a garbage collection: 4.8 GB in use, 56 day choices of the coordinator included
+
+10. The faster code (Java 4be806243) against the code of the recorded run (0bb88bd90)
+  Input: the plans of the last iteration of the recorded run, so the choice has more to do than before iteration 0 of a run.
+  One pass of the ordinary choice (11,468 residents) and of the sharing (repairs=646, extra DMC evaluations=4568,
+  choiceHouseholds=673, unresolved=0, driverHouseholds=3991 in every line):
+    code   threads  ordinary choice, wall s  evaluationSeconds  wallSeconds
+    old          1                    279.8            183.107      183.760
+    faster       1                    196.5             39.320       39.875
+    old          8                     51.0            186.267       33.422
+    faster       8                     52.8             44.092        5.797
+    faster      56                     40.3            119.488        4.062
+    recorded run, old, 56 threads, before iteration 0:   322.873       33.753
+  The wall time of the ordinary choice on 8 and 56 threads depends on its 12 chunks and on the other jobs of the server.
+  output_plans.xml.gz, output_trips.csv.gz, output_legs.csv.gz and output_pt_legs.csv.gz are identical after
+  decompression: old with 8 threads, faster with 1, 8 and 56 threads.
+  Calculation of check 4 with these times: 100 x 4,568 x 0.00861 / 0.02440 x 0.15 / 56 / 60 = 7.2 minutes (0.05 instead
+  of 0.15: 2.4), 100 x 337 the same way 0.5 (0.2) minutes; with the old code 33.5 and 2.5 minutes.
+
+  Combinations of modes for the 13,493 tours that the choice decides on (without tours over the border and longer than 11):
+    trips  tours  all combinations  left by the vehicle rule  allowed by every rule
+      1-6  13,369         4,165,328                   512,619                457,231
+        7      79         4,590,712                   187,718                157,571
+        8      28         7,952,724                   212,248                187,395
+        9      14        20,337,365                   344,908                297,370
+       10       3        29,296,875                   263,445                263,445
+      all  13,493        66,343,004                 1,520,938              1,363,012
+
+  20 households with a tour of nine or ten trips, one thread, 47 day choices: 78.112 s old, 4.127 s faster
+  3 persons with a tour of 13 trips (limit raised to 13 for this measurement), one thread: ordinary choice 71.7 s for the
+  three households, 16 day choices of the sharing 116.2 s
+
+  Short simulations, iterations 0 to 5, 16 threads, from the same plans; old and old2 are two runs of the same old code
+    evaluationSeconds and wallSeconds of the five passes with choices: old 53 and 8, old2 50 and 7, faster 15 and 1
+    identical in all three: the trips, legs, experienced plans, scores and mode shares of the output
+    iteration 0: the same 4,104,697 events in all three, in another order within a second
+    iteration 5: of 4,130,182 events 6 differ between old and old2, 15 between old and faster, 16 between old2 and faster
+    final plans: the estimated travel time of 4, 6 and 2 car legs differs by one second in the same comparisons
