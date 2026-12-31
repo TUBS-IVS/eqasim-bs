@@ -82,3 +82,23 @@ compare_threads.py (SHA-256 of the decompressed content, first 12 digits):
     iteration 0: the same 4,104,697 events in all three, in another order within a second
     iteration 5: of 4,130,182 events 6 differ between old and old2, 15 between old and faster, 16 between old2 and faster
     final plans: the estimated travel time of 4, 6 and 2 car legs differs by one second in the same comparisons
+
+11. A tenth of the full population: the residents of the recorded run with their households and cars copied ten times
+  (enlarge_scenario.py), 114,680 residents in 56,850 households, 56 threads. Each copy has ids, random utilities and choices
+  of its own. "faster" is Java 40c869ff9, which adds three changes to the code of section 10: longest tours first, one check
+  per run, drivers of the cars read on all threads.
+  Pass before iteration 0 (repairs=6254, extra DMC evaluations=44361, choiceHouseholds=6517, unresolved=0,
+  driverHouseholds=39875 in both lines):
+    code     ordinary choice, wall s  evaluationSeconds  wallSeconds
+    old                        165.3           4690.717      139.120
+    faster                     100.0            887.546       17.187
+  output_plans.xml.gz is identical after decompression.
+  Three iterations of the simulation from these plans (capacities of the roads at 10 %), wallSeconds of the passes:
+    iteration  day choices  section 10   40c869ff9
+            0            0       0.941       1.373   first pass, with the check and the order of the households
+            1        2,618       6.953       4.990   contains the creation of 56 choice models, once per run, 1.7 s
+            2        2,508       1.749       1.283
+  Putting the drivers of the cars together before the traffic simulation: 0.6 to 0.8 s, then 0.1 s (profile).
+  Trips and legs of iterations 0 and 1 are identical in both columns. The simulation with the code of section 10 was stopped
+  in iteration 2. The machine ran other jobs, so the times vary by some 20 %.
+  One pass at full size, ten times these values: 23 and 3 minutes before iteration 0, 25 and 14 seconds per iteration.
