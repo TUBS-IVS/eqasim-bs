@@ -765,27 +765,7 @@ Then run: `python scripts/build_fleet_type_codes.py`
 
 [Record](../registry/data/fleet_type_codes.yml)
 
-#### cleancensus Kreis control tables (employment, degrees)
-
-- **Needed for:** Production (MiD), PopulationSim with open data
-- **Licence:** dl-de/by-2-0 (source data)
-
-Steps:
-
-1. The tables are not offered for download: the releases of the repository cleancensus are empty. A person builds them with its district-table command (called Gemeinde controls in the README). It reads one census workbook and needs no raw grid data, so it is small compared with the cell files. Clone the repository and run uv sync in it (install uv from https://docs.astral.sh/uv/getting-started/installation/; Python 3.13 or newer). The district rows are copied from the published tables without change, so the version of the repository does not matter here; the same checkout as for the cell files is fine. Page: <https://github.com/TUBS-IVS/cleancensus>.
-2. Download the regional table Bildung und Erwerbstaetigkeit of the census 2022 from https://www.destatis.de/static/DE/zensus/gitterdaten/Regionaltabelle_Bildung_Erwerbstaetigkeit.xlsx (Destatis, about 28 MB, licence dl-de/by-2-0, no account; the page at the right describes it). The script tools/download_raw_data.sh does not fetch it. Save it in the cleancensus folder as data/raw/regionaltabellen/Regionaltabelle_Bildung_Erwerbstaetigkeit.xlsx; keep the name. Page: <https://github.com/TUBS-IVS/cleancensus/blob/main/docs/GEMEINDE_CONTROLS.md>.
-3. Run uv run cleancensus --config config_denoise.toml --gemeinde-controls in the cleancensus folder. The flag skips all grid stages; the config only gives the folders. It writes six files to data/outputs/gemeinde_controls/: three tables for the municipalities and the three kreis_* tables for the districts. Without --fill the district tables are exact. Run on 2026-12-25 with the main branch of that day: the three files are byte-identical to the recorded ones.
-4. Copy the three files kreis_erwerbsstatus.parquet, kreis_schulabschluss.parquet and kreis_berufl_abschluss.parquet unchanged into the folder of this record. The municipality files are not needed. Place: `eqasim-data/data/braunschweig/popsim/kreis_controls`.
-
-- **Version used:** CleanCensus district controls (census day 2022-05-15): the three parquet tables, dated 2026-06-22.
-  - `eqasim-data/data/braunschweig/popsim/kreis_controls/kreis_berufl_abschluss.parquet`, 85.4 KiB, SHA-256 `775f68f7036354fd4b69d3c05fca1fb3469ce1d290af3ad98e14f5ae109a1357`
-  - `eqasim-data/data/braunschweig/popsim/kreis_controls/kreis_erwerbsstatus.parquet`, 52.4 KiB, SHA-256 `434af57bd192994e6b497478f73b3df75a3ac617b6090c751bc26dc681703cbf`
-  - `eqasim-data/data/braunschweig/popsim/kreis_controls/kreis_schulabschluss.parquet`, 73.5 KiB, SHA-256 `581d0d48e55a651ddfdba3469f6729cb9afa3dbae2edf72cb98fd132f0df5f61`
-- **Steps checked on:** 2026-12-25
-
-[Record](../registry/data/cleancensus_kreis_controls.yml)
-
-#### cleancensus prepared Zensus 2022 grid, denoised (100 m + 1 km controls)
+#### CleanCensus 2022: prepared Zensus 2022 grid, denoised (100 m + 1 km controls)
 
 **These steps are not tested yet.** the build needs a large machine and the table 1000A-2027, which needs a log-in according to the cleancensus README Source as recorded: https://github.com/TUBS-IVS/cleancensus
 
@@ -795,18 +775,38 @@ Steps:
 
 Steps:
 
-1. The files are not offered for download: the releases of the repository are empty and the README offers only the build. A person builds them with the public repository cleancensus. The build needs a large machine (tens of GB of memory and of disk; see the section Run time and memory of the README). Clone the repository and check out the commit of the recorded build, git checkout 7541e8e8532b520697b7806deb039d410f641645. The main branch has moved on and writes later versions with other values and other file names. Page: <https://github.com/TUBS-IVS/cleancensus>.
+1. The files are not offered for download: the releases of the repository are empty and the README offers only the build. A person builds them with the public repository cleancensus. The build needs a large machine (tens of GB of memory and of disk; see the section Run time and memory of the README). Clone the repository and check out the commit of the recorded build, git checkout 6372e5590d5f4b3d034e264125108b1b55e41b38. The main branch can move on and write other values. Page: <https://github.com/TUBS-IVS/cleancensus>.
 2. Install uv (https://docs.astral.sh/uv/getting-started/installation/) and run uv sync in the repository (Python 3.13 or newer).
 3. Run bash tools/download_raw_data.sh (anonymous, about 0.6 GB: census archives of Destatis, municipal boundaries, RegioStaR), then python tools/verify_raw_data.py. The first stage also downloads the 480 grid tables from the z22data repository by itself.
 4. Export the table 1000A-2027 by hand: open it in the census database (log in only if the export is not offered without an account, see the field account), choose Anpassen, set the regional level to Gemeinden and download the CSV. The default export is by state and does not work. Save it in the cleancensus folder as data/raw/genesis/1000A-2027_bevoelkerung_alter_geschlecht_gemeinden.csv. Page: <https://ergebnisse.zensus2022.de/datenbank/online/table/1000A-2027>.
-5. Run uv run cleancensus --config config_denoise.toml --dry-run to see the plan, then uv run cleancensus --config config_denoise.toml. The config writes the version tag v8_midctrl_dn; the files appear in data/outputs/ of the cleancensus folder as zensus2022_grid_100m_de_v8_midctrl_dn.parquet and zensus2022_grid_1km_de_v8_midctrl_dn.parquet.
-6. Copy the two files into the cells folder and rename them: the 100 m file to zensus2022_grid_100m_de_v8_denoised.parquet and the 1 km file to zensus2022_grid_1km_de_v8_denoised.parquet. The pipeline reads these names. Compare size and checksum with the recorded version. Place: `eqasim-data/data/braunschweig/popsim/cells`.
+5. The build has two runs. First run uv run cleancensus --config config_v8.toml, which writes the reference with the version tag v8_midctrl_dn (add --dry-run to see the plan). Then run uv run cleancensus --config config_denoise.toml in the same folder, which writes the version tag v12_midctrl_dn. The files appear in data/outputs/ of the cleancensus folder as zensus2022_grid_100m_de_v12_midctrl_dn.parquet and zensus2022_grid_1km_de_v12_midctrl_dn.parquet. The recorded build read the v8 files of commit 7541e8e as its reference. These are the names of the recorded commit. On the main branch the profiles are called config_base_grids.toml and config_cleancensus_2022.toml, and the second run writes the names of the next step itself.
+6. Copy the two files into the cells folder and rename them: the 100 m file to cleancensus_2022_100m.parquet and the 1 km file to cleancensus_2022_1km.parquet. The pipeline reads these names. Compare size and checksum with the recorded version. Place: `eqasim-data/data/braunschweig/popsim/cells`.
 
-- **Version used:** CleanCensus cell grids version 8 (denoised), 100 m and 1 km, built on 2026-12-25 (census day 2022-05-15). The census scale overlays use them since ADR-0298, the reference run read the earlier build of 2026-06-16.
-  - `eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_v8_denoised.parquet`, 8.6 GiB, SHA-256 `b8136e6130fc22eaed1bc3ccb992728a6d6303a21ce1d8fbae11f5cf29d9d111`
-  - `eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_1km_de_v8_denoised.parquet`, 399.0 MiB, SHA-256 `7797abef6a2e4f8e6c0d3c0264240b340ed413955ac88d0c9db2a1ddc10aff05`
+- **Version used:** CleanCensus 2022 (upstream version v12), 100 m and 1 km, built on 2026-12-31 (census day 2022-05-15). The census scale overlays use them since ADR-0308, the reference run read the earlier build of 2026-06-16.
+  - `eqasim-data/data/braunschweig/popsim/cells/cleancensus_2022_100m.parquet`, 11.9 GiB, SHA-256 `00ee7b9cdf7fc4423ee058755be0c12bef6b3878ced6b8d045a31cc130129194`
+  - `eqasim-data/data/braunschweig/popsim/cells/cleancensus_2022_1km.parquet`, 399.0 MiB, SHA-256 `7797abef6a2e4f8e6c0d3c0264240b340ed413955ac88d0c9db2a1ddc10aff05`
 
 [Record](../registry/data/zensus2022_grid_cells.yml)
+
+#### cleancensus Kreis control tables (employment, degrees)
+
+- **Needed for:** Production (MiD), PopulationSim with open data
+- **Licence:** dl-de/by-2-0 (source data)
+
+Steps:
+
+1. The tables are not offered for download: the releases of the repository cleancensus are empty. A person builds them with its district-table command (called Gemeinde controls in the README). It reads one census workbook and needs no raw grid data, so it is small compared with the cell files. Clone the repository and run uv sync in it (install uv from https://docs.astral.sh/uv/getting-started/installation/; Python 3.13 or newer). The district rows are copied from the published tables without change, so the version of the repository does not matter here; the same checkout as for the cell files is fine. Page: <https://github.com/TUBS-IVS/cleancensus>.
+2. Download the regional table Bildung und Erwerbstaetigkeit of the census 2022 from https://www.destatis.de/static/DE/zensus/gitterdaten/Regionaltabelle_Bildung_Erwerbstaetigkeit.xlsx (Destatis, about 28 MB, licence dl-de/by-2-0, no account; the page at the right describes it). The script tools/download_raw_data.sh does not fetch it. Save it in the cleancensus folder as data/raw/regionaltabellen/Regionaltabelle_Bildung_Erwerbstaetigkeit.xlsx; keep the name. Page: <https://github.com/TUBS-IVS/cleancensus/blob/main/docs/GEMEINDE_CONTROLS.md>.
+3. In the cleancensus folder, run uv run cleancensus --config config_denoise.toml --gemeinde-controls if it is on the commit of the cell files (6372e55), or uv run cleancensus --config config_cleancensus_2022.toml --gemeinde-controls on the main branch, where the profile has this name. The flag skips all grid stages; the config only gives the folders. It writes six files to data/outputs/gemeinde_controls/: three tables for the municipalities and the three kreis_* tables for the districts. Without --fill the district tables are exact. Run on 2026-12-25 with the main branch of that day: the three files are byte-identical to the recorded ones.
+4. Copy the three files kreis_erwerbsstatus.parquet, kreis_schulabschluss.parquet and kreis_berufl_abschluss.parquet unchanged into the folder of this record. The municipality files are not needed. Place: `eqasim-data/data/braunschweig/popsim/kreis_controls`.
+
+- **Version used:** CleanCensus district controls (census day 2022-05-15): the three parquet tables, dated 2026-06-22.
+  - `eqasim-data/data/braunschweig/popsim/kreis_controls/kreis_berufl_abschluss.parquet`, 85.4 KiB, SHA-256 `775f68f7036354fd4b69d3c05fca1fb3469ce1d290af3ad98e14f5ae109a1357`
+  - `eqasim-data/data/braunschweig/popsim/kreis_controls/kreis_erwerbsstatus.parquet`, 52.4 KiB, SHA-256 `434af57bd192994e6b497478f73b3df75a3ac617b6090c751bc26dc681703cbf`
+  - `eqasim-data/data/braunschweig/popsim/kreis_controls/kreis_schulabschluss.parquet`, 73.5 KiB, SHA-256 `581d0d48e55a651ddfdba3469f6729cb9afa3dbae2edf72cb98fd132f0df5f61`
+- **Steps checked on:** 2026-12-25
+
+[Record](../registry/data/cleancensus_kreis_controls.yml)
 
 #### VRB tariff zones (Verkehrsverbund Region Braunschweig)
 
