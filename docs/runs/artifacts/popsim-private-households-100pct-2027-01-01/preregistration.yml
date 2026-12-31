@@ -1,0 +1,116 @@
+id: popsim-private-households-100pct-2027-01-01
+date: '2027-01-01'
+repository:
+  commit: unknown  # README step 4 writes the commit of the three runs here, before the first start
+  branch: feature/i938-popsim-private-households
+  notes: >-
+    PRE-REGISTRATION: this file, with the 16 rules below, and the scripts were written before any batch of the three runs was solved. The
+    queue logs their checksums before the first start and refuses to start if the commit above is not the one of all three runs or a script
+    has changed since. limits.csv is written from the runs a and a2 and its checksum is logged before any result of run b is read; judge.py
+    refuses without it.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - Server overlays source_a.yml, source_a2.yml and source_b.yml, written by setup_run.sh
+  notes: >-
+    Three runs from the same commit with the same cell file (CleanCensus 2022, data record zensus2022_grid_cells), the same region, 750 cells per
+    batch, household swap and preserved household counts. Run a has random_seed 1234 and
+    braunschweig.population.popsim.private_households_only false. Run a2 has random_seed 4321 and the switch false. Run b has random_seed
+    1234 and the switch true.
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8 population, one draw per run
+pipeline:
+  targets:
+  - braunschweig.synthesis.locations.home_cell
+  notes: PopulationSim, household swap, income balance and home placement. No trips, no MATSim.
+classification:
+- ab_test
+- production_candidate
+status:
+  execution: running
+rules: |
+  Compared are run b (switch on) and run a (switch off): same code, same cell file, same region, same random seed. Run a2 is run a with
+  another random seed. Runs a and a2 give the limits before anybody opens run b.
+
+  SPREAD AND LIMIT. For a measure and each of the 60 solver areas, d is the summed error in a2 minus the summed error in a. The spread s is the
+  square root of the sum of the squared d. "Not worse" means: the value of b is at most the value of a plus the largest of 3 s, the absolute
+  difference between a and a2, and 1 % of the value of a. ASSUMPTION: a difference below 1 % does not matter for the model, even if it is not
+  chance. The factor 3 is an ASSUMPTION too.
+
+  MUST BE RIGHT (run b)
+  (1) All 60 solver areas are solved, and none needed a replacement solution when its weights were made whole numbers.
+  (2) The households of every 100 m cell equal the rounded target. The persons of the region are at most 0.1 % off their rounded target.
+  (3) No household and no person is lost or doubled between PopulationSim and the homes, and every household stays in its municipality.
+  (4) The household swap leaves the sums per 1 km square and per county unchanged.
+  (5) After the home placement at most 100 persons live in the cells that have residents of homes and no private household (92 cells).
+
+  MUST NOT GET WORSE
+  (6) Age bands per cell, cells without residents of homes, against the common targets.
+  (7) Persons per cell, same cells, against the common targets.
+  (8) Mean age per cell against the published values.
+  (9) Persons per household per cell against the published values.
+  (10) Household sizes per cell against the published counts in 38,327 cells.
+  (11) Owners and renters per cell against the common targets.
+  (12) Employed persons per cell, all together and each of the five age bands, cells without residents of homes, each run against its own
+  targets, in percent.
+  (13) Each of the 19 groups of county controls in the solved areas before the household swap, each run against its own targets, in percent.
+  Limit: the value of a plus the largest of 3 s, the absolute difference between a and a2, and 0.1 percentage points (ASSUMPTION).
+  (14) Measures 8, 9 and 10 once more at the home address.
+
+  MUST GET BETTER
+  (15) Persons from 65: the absolute differences from the official number of persons in private households (census table 1000A-3082), summed
+  over the eight counties, are at most half of those of run a.
+  (16) Persons per cell at the home address against the private residents, all cells: more than 3 s better than run a.
+
+  VERDICT. If all 16 rules hold, the switch becomes the recommended default for 2022. If one fails, it stays off and the person responsible for
+  the project decides. No second run with changed values.
+
+  COMMON TARGETS are the unrounded 100 m targets of run a. In cells without residents of homes those of run b differ from them by at most 26
+  persons in the region (private persons of cells without households, moved to their neighbours).
+
+  FALSE ALARM. An equally good run misses one single limit of the rules 6 to 12 and 14 by chance in at most 0.25 % of the cases, so about 4 in 100
+  for the 15 comparisons. Estimate made before the runs, not evidence of record: simulated from the 60 areas of two almost equal runs of 28
+  and 31 December, state before the swap.
+
+  REPORTED, NOT JUDGED: household sizes against the run's own targets, the cells with residents of homes and households, women and men from 65 and
+  from 75, effective number of donors, households whose home lies outside their cell, persons per municipality.
+formula_of_the_limit: |
+  value of a measure = sum of the errors / sum of the reference, over the 60 solver areas (years for the mean age, a share for the others)
+  d(area) = error(a2, area) - error(a, area);  s = sqrt(sum of d(area)^2) / sum of the reference of a
+  rules 6 to 12 and 14:  limit = a + max(3 s, |a2 - a|, 0.01 a);  holds if b <= limit
+  rule 13:               limit = a + max(3 s, |a2 - a|, 0.001);   holds if b <= limit
+  rule 15:               limit = 0.5 a (persons);                 holds if b <= limit
+  rule 16:               limit = a - 3 s;                         holds if b < limit
+measures:
+  rule_1: >-
+    checks_ARM.json, areas_solved and replacement_solutions. A replacement solution is a square or county the solver did not make whole in one
+    piece (outcome sequential_* or smart_round_all_subzones), a cell or part that was rounded alone (rounded_zones), or a failed single call
+    (single_failed_smart_round) in output/integerizer_paths.csv of a batch, counted with braunschweig.popsim.stage.solver_path_gate.
+  rule_2: checks_ARM.json, finished population against data/control_totals_ZENSUS100m.csv of the batches (persons = sum of the age controls).
+  rule_3: >-
+    checks_ARM.json. Ids and counts in batch output, stage output, sample and homes; municipality of the household in stage output, sample
+    and homes. The home point may lie up to 100 m outside the municipality (ASSUMPTION: cells on the border hold buildings of both sides).
+  rule_4: >-
+    checks_ARM.json. All 100 m controls, counted from output/synthetic_households.csv of the batches (before the swap) and from the stage output
+    (after swap and income balance), summed per 1 km square with its batch and county, and per county.
+  rule_5: checks_ARM.json, persons at their home point in the cells with residents of homes and a household total of 0 in the cell file.
+  rule_6: age_no_homes, absolute deviation from the exact targets of run a, summed over eleven age bands, sexes summed.
+  rule_7: persons_no_homes, persons per cell against the sum of these targets.
+  rule_8: mean_age, numerator of cell_yardstick._m1 with one offset for the region, weighted with the published residents, cells of m1_mask.
+  rule_9: persons_per_household, numerator of cell_yardstick._m2, weighted with the published households, cells of m2_mask.
+  rule_10: sizes_published, six household sizes; a blank class of a cell with published households counts as zero.
+  rule_11: tenure, owners and renters per cell; the controls by surroundings are added up first.
+  rule_12: employed_no_homes and the five employed_BAND_no_homes, sexes summed, against the exact targets of the run itself.
+  rule_13: kreis_FAMILY for the 19 control groups of braunschweig.popsim.control_groups; solved batches against data/control_totals_KREIS.csv.
+  rule_14: home_mean_age, home_persons_per_household, home_sizes_published; the cell is that of the home point.
+  rule_15: older_by_county_ARM.csv, county by the ARS of the cell of the household, official number from official_65plus_by_county.csv.
+  rule_16: home_persons_private, private residents = residents minus residents of homes of the cell file, not below 0, all 43,598 cells.
+  cells_left_out: >-
+    A cell without a person of the run has no mean age and no household size and is left out of the rules 8, 9 and 14; the number is in the notes
+    of checks_ARM.json. Persons whose home point lies in none of the 43,598 cells are not in the measures at the home address and are counted there.
+environment: >-
+  run server (Linux, 64 cores, 94 GB), conda eqasim (Python 3.10). The gate runs with --allow-environment-mismatch and the queue logs the difference.
+source: setup_run.sh, targets.sh and run_three_arms.sh on the run server; measure_run.py, limits.py and judge.py
+issues:
+- '#938'
