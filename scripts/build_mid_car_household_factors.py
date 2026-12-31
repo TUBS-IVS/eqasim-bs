@@ -8,7 +8,7 @@ The model draws the cars of a household by its place and economic status and the
 trait counts twice: a log-linear model without higher interactions, in which every combination of car classes and every
 combination of household classes has a level of its own in each stratum of economic status and area type. The factors are
 relative to the first class of each attribute and each trait (``car_matching.CAR_CLASSES`` and ``TRAIT_CLASSES``): 2 for diesel
-and ``work_more`` means twice the odds of diesel against petrol that a car has whose person does not leave the house.
+and ``work_more`` means twice the odds of diesel against petrol that a car has whose person makes no trip.
 
 **Strength** of the day. The day of a person is an uncertain sign of the kilometres of the car, so its factors are too weak.
 They get the exponent with which the exchange, tried on MiD itself, gives the kilometres by kind of car that MiD reports. The
@@ -22,8 +22,12 @@ combination with fewer than ``MIN_HOUSEHOLDS`` households in the survey, or none
 age and size give when it is spread over the strata like all cars. The first line of the file has the number of both.
 
 Which cars count: those of a normal weekday whose kilometres of the day are known. ``A_GEW`` is the weight. The person of a car
-is the one who drove it most of its kilometres. A car nobody drove goes to a licensed adult without a car, the longest day first.
-Without such a person it has the day ``none``.
+is the one who drove it most of its kilometres. A car without a recorded driver goes to a licensed adult without a car, the longest
+day first. Without such a person it has the day ``none``.
+
+The day of a person is the sum of the trips, without the summary records of regular business trips (``popsim.trips.rbw_leg_mask``):
+the trips of the model leave them out, too (``exclude_rbw_legs``), and the kilometres of the car do not hold them, because MiD does
+not ask for the car of such trips. With them the same class would mean a longer day here than in the model.
 
 A cell needs ``MIN_HOUSEHOLDS`` households. A thin class of a distance shares one factor with the next shorter class of the same
 kind; any other thin cell stops the script. The survey is restricted: the files hold aggregates only, with the counts of a cell
@@ -45,6 +49,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 from braunschweig.data.kba.fleet_tables import KBA_SUBDIR
+from braunschweig.popsim.trips import rbw_leg_mask
 from braunschweig.synthesis.vehicles import car_matching as cm
 from scripts.build_mid_age_by_segment_status import SEG_KBA_MAP
 from scripts.build_mid_antrieb_by_status import ANTRIEB_MAP, OEK_STATUS_MAP
@@ -54,7 +59,7 @@ RELEASE = "MiD 2023 B1 v1.1"
 CAR_FILE, TRIP_FILE, PERSON_FILE = "MiD2023_Autos.csv", "MiD2023_Wege.csv", "MiD2023_Personen.csv"
 CAR_COLUMNS = ["H_ID", "A_ID", "A_GEW", "ST_WOTAG", "feiertag", "geskm", "A_BAUJ", "A_ANTRIEB", "seg_kba", "RegioStaR7",
                "oek_status", "haustyp", "H_GR", "H_ANZAUTO"]
-TRIP_COLUMNS = ["HP_ID", "H_ID", "W_ZWECK", "wegkm_imp", "W_WAUTO", "pkw_fmf"]
+TRIP_COLUMNS = ["HP_ID", "H_ID", "W_RBW", "W_ZWECK", "wegkm_imp", "W_WAUTO", "pkw_fmf"]
 PERSON_COLUMNS = ["HP_ID", "H_ID", "P_FS_PKW", "HP_ALTER"]
 
 #: ``geskm`` has codes from 9995 on for kilometres that are not known; the longest known day has 1691 km.
@@ -68,6 +73,8 @@ WORKPLACE_PURPOSE = 1
 TRIP_KM_AT_MOST = 200
 #: ``P_FS_PKW``: has a licence. It is not known for persons somebody else answered for.
 LICENSED, ADULT_FROM_AGE = 1, 18
+#: Who the person of a car is, in the order in which they are looked for.
+PERSON_KINDS = ["driver", "licensed_adult_without_a_car", "nobody"]
 #: ``haustyp``, the kind of house of the block; 4 (other) and 95 (not known) are ``unknown``.
 HOUSE_OF_CODE = {1: "one_two_family", 2: "multi_family", 3: "multi_family", 4: "unknown", 95: "unknown"}
 #: ``RegioStaR7``: cities; towns and the surroundings of cities; villages and small towns of rural regions.
@@ -94,6 +101,8 @@ RATIOS = {"diesel_to_petrol": ("drive", "diesel", "petrol"), "bev_to_petrol": ("
 
 FACTOR_MEANING = "odds of the car class against the first class of its attribute, relative to the same odds in the first class " \
                  "of the trait; first classes: petrol, 0_4, small; none, one_two_family, 1, 1"
+DAY_MEANING = "sum of the trips of the person, without the summary records of regular business trips (W_RBW = 1): neither the " \
+              "trips of the model nor the kilometres of the car hold them"
 COUNT_MEANING = "cars and households of the survey, rounded to tens; cells that share a factor have the counts of all together"
 SHARING = f"a distance class under {MIN_HOUSEHOLDS} households has one factor together with the next shorter class, fitted to " \
           "the sum of both; what the single cells differ from it falls on the first class of the car attribute"
@@ -129,8 +138,7 @@ def _with_person(cars: pd.DataFrame, trips: pd.DataFrame, persons: pd.DataFrame)
     cars["turn"] = np.where(without, without.groupby(cars["H_ID"]).cumsum() - 1, -1)
     cars = cars.merge(left[["H_ID", "turn", "HP_ID"]].rename(columns={"HP_ID": "other"}), how="left", on=["H_ID", "turn"],
                       validate="many_to_one")
-    cars["person_is"] = np.select([cars["HP_ID"].notna(), cars["other"].notna()],
-                                  ["driver", "licensed_adult_without_a_car"], "nobody")
+    cars["person_is"] = np.select([cars["HP_ID"].notna(), cars["other"].notna()], PERSON_KINDS[:2], PERSON_KINDS[2])
     person = cars["HP_ID"].fillna(cars["other"])
     to_work = pd.MultiIndex.from_frame(drives.loc[drives["work"], key])
     return cars.assign(day_km=person.map(day["km"]).fillna(0.0), works=person.isin(day.index[day["work"]]),
@@ -144,8 +152,8 @@ def _mapped(values: pd.Series, classes: dict) -> pd.Series:
     return mapped
 
 
-def select_cars(cars: pd.DataFrame, trips: pd.DataFrame, persons: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
-    """The cars of the estimate with their classes, and the counts of the selection.
+def select_cars(cars: pd.DataFrame, trips: pd.DataFrame, persons: pd.DataFrame) -> tuple[pd.DataFrame, dict, dict]:
+    """The cars of the estimate with their classes, the counts of the selection, and the number of households behind these.
 
     Columns: ``hh`` and ``car`` (the ids), ``weight``, ``km`` (of the car on the day), ``stratum`` (a number), the columns of
     ``car_matching.CAR_CLASSES`` and ``TRAIT_CLASSES``, and ``work_day`` (``WORK_TRAIT``).
@@ -161,15 +169,18 @@ def select_cars(cars: pd.DataFrame, trips: pd.DataFrame, persons: pd.DataFrame) 
         "segment_known": cars["seg_kba"].isin(segments), "area_type_known": cars["RegioStaR7"].isin(AREA_OF_CODE),
         "economic_status_known": cars["oek_status"].isin(OEK_STATUS_MAP)}
     keep = pd.Series(True, index=cars.index)
-    left, touched = {"all": len(cars)}, {}
+    left, behind = {"all": len(cars)}, {}
     for name, condition in conditions.items():
-        touched[name] = int(cars.loc[keep & ~condition, "H_ID"].nunique())
+        behind[f"without {name}"] = int(cars.loc[keep & ~condition, "H_ID"].nunique())
         keep &= condition
         left[name] = int(keep.sum())
     households = cars.loc[keep, "H_ID"].unique()
 
     pool = cars.assign(keep=keep)[cars["H_ID"].isin(households)]
-    chosen = _with_person(pool, trips[trips["H_ID"].isin(households)], persons[persons["H_ID"].isin(households)])
+    trips = trips[trips["H_ID"].isin(households)]
+    regular_business = rbw_leg_mask(trips)
+    behind["regular_business_trips"] = int(trips.loc[regular_business, "H_ID"].nunique())
+    chosen = _with_person(pool, trips[~regular_business], persons[persons["H_ID"].isin(households)])
     chosen = chosen[chosen["keep"]].reset_index(drop=True)
     survey = cm.car_codes(pd.DataFrame({"powertrain": chosen["A_ANTRIEB"].map(ANTRIEB_MAP),
                                         "age": BUILD_YEARS[1] - chosen["A_BAUJ"], "segment": chosen["seg_kba"].map(segments)}))
@@ -184,14 +195,23 @@ def select_cars(cars: pd.DataFrame, trips: pd.DataFrame, persons: pd.DataFrame) 
     survey = survey.assign(hh=chosen["H_ID"], car=chosen["A_ID"], weight=chosen["A_GEW"].astype(float),
                            km=chosen["geskm"].astype(float))
 
-    kinds = chosen["person_is"].value_counts()
-    audit = {"cars": left, "households_that_lose_a_car": touched, "households": len(households),
-             "person_of_the_car": {kind: int(kinds.get(kind, 0)) for kind in ("driver", "licensed_adult_without_a_car", "nobody")},
-             "cars_that_drove_without_a_person": int((chosen["person_is"].eq("nobody") & chosen["geskm"].gt(0)).sum())}
+    drove = chosen["geskm"].gt(0)
+    counts = {}
+    for name, group, kinds in (("person_of_the_car", chosen, PERSON_KINDS),
+                               ("cars_that_drove_without_a_recorded_driver", chosen[drove], PERSON_KINDS[1:])):
+        households_of = group.groupby("person_is")["H_ID"]
+        counts[name] = households_of.size().reindex(kinds, fill_value=0).to_dict()
+        behind |= {f"{name} {kind}": number for kind, number in households_of.nunique().reindex(kinds, fill_value=0).items()}
+    audit = {"cars": left, "households": len(households),
+             "regular_business_trips_left_out": {"records": int(regular_business.sum()), "of": len(trips)}, **counts}
     LOG.info("cars left after each step %s; households %d", left, len(households))
+    LOG.info("regular business trips left out: %d of %d trips", regular_business.sum(), len(trips))
     LOG.info("person of the car: %s", ", ".join(f"{kind} {count} ({count / len(chosen):.1%})"
-                                                 for kind, count in audit["person_of_the_car"].items()))
-    return survey, audit
+                                                 for kind, count in counts["person_of_the_car"].items()))
+    unrecorded = counts["cars_that_drove_without_a_recorded_driver"]
+    LOG.info("cars that drove: driver recorded %d of %d (%.1f%%), else %s", drove.sum() - sum(unrecorded.values()), drove.sum(),
+             100 * (1 - sum(unrecorded.values()) / drove.sum()), unrecorded)
+    return survey, audit, behind
 
 
 # ------------------------------------------------------------------------------------------------ model
@@ -261,7 +281,8 @@ def _fit(survey: pd.DataFrame, traits: dict[str, tuple[str, ...]], cells: dict[t
 
     car, car_class = combined(cm.CAR_CLASSES)
     place, trait_class = combined(traits)
-    weight, stratum = survey["weight"].to_numpy(), survey["stratum"].to_numpy()
+    weight = survey["weight"].to_numpy()
+    stratum = np.unique(survey["stratum"], return_inverse=True)[1]    # only strata with cars, the others have no levels
     joint = np.zeros((len(car_class["drive"]), len(next(iter(trait_class.values())))))
     np.add.at(joint, (car, place), weight)
     cars, places = (np.zeros((size, stratum.max() + 1)) for size in joint.shape)
@@ -353,18 +374,12 @@ def _lifts(survey: pd.DataFrame, fit: _Fit) -> tuple[pd.DataFrame, dict]:
     return table.assign(lift=_digits(table["lift"])), counts
 
 
-def _refuse_small_counts(counts: dict, where: str = "selection") -> None:
-    for name, value in counts.items():
-        if isinstance(value, dict):
-            _refuse_small_counts(value, f"{where}.{name}")
-        elif 0 < value < MIN_HOUSEHOLDS:
-            raise ValueError(f"{where}.{name} is below {MIN_HOUSEHOLDS} and must not be published")
-
-
 def build(cars: pd.DataFrame, trips: pd.DataFrame, persons: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, dict, pd.DataFrame]:
     """Both tables without the strength, what the first lines of the files say about them, and the cars of the estimate."""
-    survey, audit = select_cars(cars, trips, persons)
-    _refuse_small_counts(audit)
+    survey, audit, behind = select_cars(cars, trips, persons)
+    few = [name for name, households in behind.items() if 0 < households < MIN_HOUSEHOLDS]
+    if few:
+        raise ValueError(f"counts of the selection with under {MIN_HOUSEHOLDS} households must not be published: {', '.join(few)}")
     fit, cells, pooled = _model(survey, cm.TRAIT_CLASSES)
     rows = []
     for (attribute, trait), values in fit.factors.items():
@@ -455,7 +470,8 @@ def write(mid_path: Path, data_path: Path, seed: int = SEED, populations: int = 
     work = header.pop("work_lifts")
     ratios = trial.reset_index().astype(object).where(trial.reset_index().notna(), None).to_dict("records")
     first_lines = {
-        cm.FACTORS_FILE: {**source, "factor": FACTOR_MEANING, "counts": COUNT_MEANING, **header, "strength": strength,
+        cm.FACTORS_FILE: {**source, "factor": FACTOR_MEANING, "day": DAY_MEANING, "counts": COUNT_MEANING, **header,
+                          "strength": strength,
                           "strength_trial": {"seed": seed, "populations": populations, "cars_per_population": population_size,
                                              "limits": STRENGTH_LIMITS, "ratios": ratios}},
         cm.WORK_LIFTS_FILE: {**source, "lift": LIFT_MEANING, "day_km_class": "km of the car on the day, lower limit included",

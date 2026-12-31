@@ -36,8 +36,9 @@ def _car(household, car=1, *, weight=1.0, weekday=2, holiday=0, km=10.0, drive=1
             "RegioStaR7": area, "haustyp": building}
 
 
-def _trip(person, household, km, *, purpose=7, car=1, role=1):
-    return {"HP_ID": person, "H_ID": household, "W_ZWECK": purpose, "wegkm_imp": km, "W_WAUTO": car, "pkw_fmf": role}
+def _trip(person, household, km, *, purpose=7, car=1, role=1, regular_business=0):
+    return {"HP_ID": person, "H_ID": household, "W_RBW": regular_business, "W_ZWECK": purpose, "wegkm_imp": km, "W_WAUTO": car,
+            "pkw_fmf": role}
 
 
 def _person(person, household, *, licence=1, age=40):
@@ -68,7 +69,7 @@ def _survey(weigh, certainty=1.0):
         "A_ANTRIEB": rows.drive.map(DRIVE_CODE), "A_BAUJ": rows.age.map(BUILD_YEAR), "seg_kba": rows["size"].map(SEGMENT_CODE),
         "H_GR": rows.persons + 1, "H_ANZAUTO": rows.cars + 1, "oek_status": rng.integers(1, 6, len(rows)),
         "RegioStaR7": rng.integers(71, 78, len(rows)), "haustyp": rows.house.map({0: 1, 1: 3, 2: 95})})
-    trips = pd.DataFrame({"HP_ID": number, "H_ID": number, "W_ZWECK": np.where(rows.day.str.startswith("work"), 1, 7),
+    trips = pd.DataFrame({"HP_ID": number, "H_ID": number, "W_RBW": 0, "W_ZWECK": np.where(rows.day.str.startswith("work"), 1, 7),
                           "wegkm_imp": day_km, "W_WAUTO": 1, "pkw_fmf": 1})[day_km > 0]
     persons = pd.DataFrame({"HP_ID": number, "H_ID": number, "P_FS_PKW": 1, "HP_ALTER": 40})
     return cars, trips, persons
@@ -98,7 +99,7 @@ def test_a_car_gets_the_day_of_its_driver_or_of_the_licensed_adult_with_the_long
     cars = pd.DataFrame([
         _car(1, 1, cars=3), _car(1, 2, cars=3), _car(1, 3, cars=3),    # driven by 12, by nobody, by nobody
         _car(2, km=30.0),                                    # driven by somebody whose licence was not asked
-        _car(3, 1, cars=2), _car(3, 2, cars=2, year=9999),   # the driver of the car without a build year has a car already
+        _car(3, 1, cars=2, km=0.0), _car(3, 2, cars=2, year=9999),    # the driver of the car without a build year has a car already
         _car(4), _car(5, building=4, persons=6),             # nobody may drive; a passenger only
         _car(10, weekday=6), _car(11, holiday=1), _car(12, km=9995.0), _car(13, year=2024), _car(14, drive=99),
         _car(15, segment=95), _car(16, area=99), _car(17, status=99)]).sample(frac=1.0, random_state=1)
@@ -106,12 +107,15 @@ def test_a_car_gets_the_day_of_its_driver_or_of_the_licensed_adult_with_the_long
         _trip(11, 1, 20.0, car=1), _trip(12, 1, 30.0, car=1, role=3, purpose=1), _trip(12, 1, 30.0, car=706, role=706),
         _trip(13, 1, 5.0, car=706, role=706), _trip(14, 1, 70.0, car=1, role=2),
         _trip(21, 2, 30.0, purpose=2), _trip(31, 3, 80.0, car=2), _trip(41, 4, 9.0, car=706, role=706),
-        _trip(51, 5, 60.0, role=2, purpose=1), _trip(61, 99, 500.0)]).sample(frac=1.0, random_state=2)
+        _trip(51, 5, 60.0, role=2, purpose=1), _trip(61, 99, 500.0),
+        # Summary records of regular business trips: neither a longer day nor a day at work nor a driver.
+        _trip(13, 1, 300.0, purpose=2, car=701, role=701, regular_business=1),
+        _trip(11, 1, 150.0, purpose=1, car=2, regular_business=1)]).sample(frac=1.0, random_state=2)
     persons = pd.DataFrame([
         _person(11, 1), _person(12, 1), _person(13, 1), _person(14, 1, age=17), _person(21, 2, licence=206), _person(31, 3),
         _person(41, 4, licence=2), _person(51, 5), _person(61, 99)]).sample(frac=1.0, random_state=3)
 
-    survey, audit = builder.select_cars(cars, trips, persons)
+    survey, audit, _ = builder.select_cars(cars, trips, persons)
 
     found = survey.set_index(["hh", "car"])
     assert found.day.to_dict() == {(1, 1): "work_100", (1, 2): "home_25", (1, 3): "home_10", (2, 1): "home_50", (3, 1): "none",
@@ -121,6 +125,8 @@ def test_a_car_gets_the_day_of_its_driver_or_of_the_licensed_adult_with_the_long
     assert found.loc[(5, 1), ["house", "persons", "cars"]].tolist() == ["unknown", "4_plus", "1"]
     assert list(audit["cars"].values()) == [16, 15, 14, 13, 11, 10, 9, 8, 7]
     assert audit["person_of_the_car"] == {"driver": 2, "licensed_adult_without_a_car": 3, "nobody": 2}
+    assert audit["cars_that_drove_without_a_recorded_driver"] == {"licensed_adult_without_a_car": 3, "nobody": 1}
+    assert audit["regular_business_trips_left_out"] == {"records": 2, "of": 11}
 
 
 def test_the_factor_of_the_one_dependency_is_found_and_all_others_are_one(far_diesel):
@@ -135,6 +141,21 @@ def test_the_factor_of_the_one_dependency_is_found_and_all_others_are_one(far_di
     assert far["diesel"].between(3 / 7 / (3120 / 13680) * 0.93, 3 / 7 / (3120 / 13680) * 1.07).all()
     assert far["bev"].between(1 / 7 / (2640 / 13680) * 0.93, 1 / 7 / (2640 / 13680) * 1.07).all()
     assert len(lifts) == 400
+
+
+def test_what_the_area_explains_is_no_factor():
+    """In a third of the cars, those of rural areas, diesel and long days are both eight times as likely, but not together."""
+    cars, trips, persons = _survey(lambda rows: 1.0)
+    row = cars.H_ID - 1
+    rural = (row + row // 12) % 3 == 0    # in each combination of a car and a day, and in each class of the other traits
+    far = cars.H_ID.isin(trips[trips.wegkm_imp >= 80].H_ID)
+    cars = cars.assign(RegioStaR7=np.where(rural, 77, 71),
+                       A_GEW=np.where(rural & cars.A_ANTRIEB.eq(2), 8.0, 1.0) * np.where(rural & far, 8.0, 1.0))
+
+    factors, *_ = builder.build(cars, trips, persons)
+
+    # Without the area diesel has (64 + 2) / 3 parts of the long days against (8 + 2) / 3: a factor of 22 / (10 / 3) ** 2 = 2.
+    assert _cells(factors)["drive"].xs("day", level="trait").between(0.9, 1.1).all()
 
 
 @pytest.mark.parametrize("column, code, name", [

@@ -43,8 +43,8 @@ limitations: |
   The kilometres of the day are known for a part of the cars only: MiD did not ask for them on paper and could not compute them for
   others. The weights are not adjusted to that. The kind of house is the one of the block.
   MiD does not ask everybody about a licence. Somebody without the answer counts as the person of a car only as its driver.
-  The day of a person includes the regular business trips that MiD records as a summary. The trip build of the model leaves them
-  out (exclude_rbw_legs).
+  The day of a person leaves out the regular business trips that MiD records as a summary. The trips of the model do not have them
+  either (exclude_rbw_legs), nor do the kilometres of the car, so with them a class would mean a longer day than in the model.
   ASSUMPTION: gas and other cars count as petrol cars (car_matching.DRIVE_OF_POWERTRAIN), and the age is 2023 less the build year.
 notes: |
   Method: module docstring of the script. Readers: read_factors and read_work_lifts of
