@@ -215,6 +215,7 @@ srv2023_raw/codebook/ (local-only, like the MiD B1 package; see mid2023_b1)
 | [zensus2022_employment_age](../registry/data/zensus2022_employment_age.yml) | control | manual_download | `data/braunschweig/popsim/zensus2022_employment_by_age_ref.csv` | o/-/r | no |
 | [zensus2022_grid_cells](../registry/data/zensus2022_grid_cells.yml) | control | derived | `data/braunschweig/popsim/cells/cleancensus_2022_{100m,1km}.parquet` | r/-/r | no |
 | [zensus2022_grid_open](../registry/data/zensus2022_grid_open.yml) | spatial_input | auto_script (`scripts/download_zensus_grid.py`) | `data/zensus_grid/population_100m.parquet` | r/-/o | no |
+| [zensus2022_household_profile_by_building_type](../registry/data/zensus2022_household_profile_by_building_type.yml) | reference_table | committed (`scripts/extract_zensus2022_household_profile_by_building_type.py`) | `data/braunschweig/calibration/zensus2022_household_profile_by_building_type.csv` | o/-/r | no |
 | [zensus2022_households_size](../registry/data/zensus2022_households_size.yml) | control | manual_download | `data/braunschweig/5000H-2001_de_flat.csv` | r/-/r | no |
 | [zensus2022_households_type](../registry/data/zensus2022_households_type.yml) | control | manual_download | `data/braunschweig/1000A-2081_de_flat.zip` | o/-/- | no |
 | [zensus2022_school_degree_by_kreis_age](../registry/data/zensus2022_school_degree_by_kreis_age.yml) | reference_table, control | derived (`scripts/build_srv_school_weight.py`) | `data/braunschweig/popsim/zensus2022_school_degree_by_kreis_age.csv` | o/-/r | no |
