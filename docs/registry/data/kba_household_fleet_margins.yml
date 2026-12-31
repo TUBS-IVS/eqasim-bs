@@ -40,7 +40,8 @@ notes: |
   srv2023_holder.json and mid2023_holder.csv (company shares). Results per district: the two tables and
   the run manifest fleet-household-margins-residents-2026-12-23.
   The two private tables (kba_kreis_fuel_private.csv, kba_kreis_euro_private.csv) are written by the same builder and read
-  with fleet_holder_first_enabled (ADR-0303): company cars are the household tables minus these.
+  with fleet_holder_first_enabled (ADR-0303) and fleet_holder_first_incommuters_enabled (ADR-0306): company cars are the
+  household tables minus these.
 distribution:
   route: provided
   recompute: public_sources

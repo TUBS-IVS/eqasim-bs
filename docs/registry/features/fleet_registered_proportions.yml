@@ -69,7 +69,7 @@ evidence:
       to rise, and the engines of a type that was not on sale. household_report.json holds these counts (model_age,
       engines and, with fleet_holder_first_enabled off, ages; with it on, the production setting, the ages are under
       holder_first.draws.private.ages and holder_first.draws.company.ages), incommuters_report.json the one of its
-      draw (fleet). A missing table raises.
+      draw (the same keys under fleet, by fleet_holder_first_incommuters_enabled). A missing table raises.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/kba/derived/kba_segment_age.csv

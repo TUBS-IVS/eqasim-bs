@@ -11,10 +11,11 @@ roles:
 - reference_table
 used_by:
 - braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
 acquisition:
   method: committed
   source: |
-    python scripts/build_mid_segment_by_holder.py
+    python scripts/build_mid_segment_by_holder.py [--mid-path DIR] [--out-dir DIR]
     Supply the CSV directory registered under mid2023_b1. The first comment line holds the input hashes.
   script: scripts/build_mid_segment_by_holder.py
 storage:
@@ -36,7 +37,7 @@ limitations: |
   A cell below the effective-household bound of the builder keeps ratio 1 (column supported). Segments that MiD does
   not code keep ratio 1. The values are national.
 notes: |
-  Read with fleet_holder_first_enabled. A missing table raises and names the builder.
+  Read with fleet_holder_first_enabled and fleet_holder_first_incommuters_enabled. A missing table raises and names the builder.
 distribution:
   route: provided
   recompute: own_mid

@@ -291,6 +291,10 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.kba.hsn_tsn",
     "braunschweig.ipf.joint_age_size",
     "braunschweig.synthesis.locations.education_gravity_model",
+    # The holder of the cars of the worker in-commuters (#917); no student path runs it.
+    "braunschweig.synthesis.vehicles.age_assignment",
+    "braunschweig.synthesis.vehicles.holder",
+    "braunschweig.synthesis.vehicles.holder_first",
     "braunschweig.synthesis.vehicles.age_income",
     "braunschweig.synthesis.vehicles.euro_phase_in",
     "braunschweig.synthesis.vehicles.fleet_sampling_de",

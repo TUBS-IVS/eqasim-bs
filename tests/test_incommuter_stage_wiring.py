@@ -174,9 +174,9 @@ def test_weight_table_enters_the_cache_token(tmp_path, monkeypatch):
         incommuters.validate(_context(tmp_path, **{_SWITCH: True, "cordon_network_source_buffer_m": 30000.0}))
 
 
-def _execute(tmp_path, monkeypatch, *, enabled, network=None, **config):
+def _execute(tmp_path, monkeypatch, *, enabled, network=None, places=None, flows=(("03241", "03101", 2000),), **config):
     """``execute`` of the stage on the home choice fixture, its other inputs stubbed; ``network``: the text of the car
-    network (gate time model ``network_free_flow``), else the rule of thumb."""
+    network (gate time model ``network_free_flow``), else the rule of thumb; ``places``: the frame of the places stage."""
     import geopandas as gpd
     from braunschweig.data import external_workplaces
     from braunschweig.synthesis import incommuters
@@ -197,13 +197,14 @@ def _execute(tmp_path, monkeypatch, *, enabled, network=None, **config):
         "hts": (None, persons, trips),
         "synthesis.population.enriched": pd.DataFrame({"person_id": [0], "household_id": [0]}),
         "braunschweig.synthesis.cordon_gates": {"gates": gates, "assignment": assignment},
-        "braunschweig.data.census.pendler": pd.DataFrame([("03241", "03101", 2000)],
-                                                         columns=["orig_ars", "dest_ars", "flow"]),
+        "braunschweig.data.census.pendler": pd.DataFrame(flows, columns=["orig_ars", "dest_ars", "flow"]),
         "braunschweig.locations.work": home_choice.workplaces(), "braunschweig.data.cordon_pt_gates": None,
         "braunschweig.data.cordon_gemeinden": home_choice.gemeinden(),
         "braunschweig.data.inkar.household_income": None,
         "matsim.scenario.supply.processed": {"network_path": "network.xml"},
         "data.spatial.municipalities": gpd.GeoDataFrame(geometry=[home_choice.REGION], crs="EPSG:25832")}
+    if places is not None:
+        stages[incommuters.WORKPLACE_PLACES_STAGE] = places
     ctx.stage = lambda name: stages[name]
     ctx.config = lambda key: ctx.cfg[key]
     ctx.path = lambda *_stage: str(tmp_path)
