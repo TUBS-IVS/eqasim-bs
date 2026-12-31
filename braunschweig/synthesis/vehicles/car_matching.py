@@ -1,0 +1,186 @@
+"""Exchange finished cars between comparable households, so that the kind of car goes with its use and its household (#929).
+
+The draw of the fleet gives every household cars that fit its district and its economic status, but not the distance its
+members travel, its kind of house or its size. Here whole cars change places inside a stratum, a group of places whose cars
+may stand for each other. A car keeps all its attributes, so no count of any kind of car changes in any stratum.
+
+Which car goes to which place follows log factors per pair of a car attribute and a trait of the place. One round puts the
+cars of every stratum in a random order and offers neighbours to change places; they do so with probability
+``min(1, exp(gain))``, the gain being the change of the summed log factors. This is a Metropolis step: the proposal is
+symmetric, so in the long run an arrangement is as likely as the product of its factors, and the odds ratios between car
+attributes and traits are those of the factors.
+
+All classes are handled as labels, those of the constants below; a factor table has one row per class of the car attribute
+and one column per class of the trait, in the order of the constants.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+from braunschweig.data.kba.fleet_tables import SEGMENT_LABELS
+
+DRIVES = ("petrol", "diesel", "hybrid", "phev", "bev")
+#: Completed years.
+AGES = ("0_4", "5_9", "10_14", "15_19", "20_plus")
+SIZES = ("small", "compact", "larger", "van")
+#: Distance of the car's person on the day in km, the number being the upper bound (included), by whether the person works.
+DAYS = ("none", "home_10", "home_25", "home_50", "home_100", "home_more",
+        "work_10", "work_25", "work_50", "work_100", "work_more")
+HOUSES = ("one_two_family", "multi_family", "unknown")
+#: Members and cars of the household.
+PERSONS = ("1", "2", "3", "4_plus")
+CARS = ("1", "2", "3_plus")
+
+#: The columns of ``cars`` and of ``traits`` in :func:`exchange` with their classes.
+CAR_CLASSES: dict[str, tuple[str, ...]] = {"drive": DRIVES, "age": AGES, "size": SIZES}
+TRAIT_CLASSES: dict[str, tuple[str, ...]] = {"day": DAYS, "house": HOUSES, "persons": PERSONS, "cars": CARS}
+
+#: Drive class per powertrain. ASSUMPTION: gas, hydrogen and other cars go with the same places as petrol cars. MiD 2023 has
+#: no answer of its own for hydrogen, so such a car counts like "other".
+DRIVE_OF_POWERTRAIN: dict[str, str] = {label: label for label in DRIVES} | dict.fromkeys(("gas", "hydrogen", "other"), "petrol")
+#: Size class per segment.
+SIZE_OF_SEGMENT: dict[str, str] = dict.fromkeys(SEGMENT_LABELS, "larger") | {
+    "minis": "small", "kleinwagen": "small", "kompaktklasse": "compact", "sportwagen": "compact",
+    "mini_vans": "van", "grossraum_vans": "van", "utilities": "van"}
+
+_AGE_LOWER_BOUNDS_YEARS = (5, 10, 15, 20)
+_DAY_UPPER_BOUNDS_KM = (0.0, 10.0, 25.0, 50.0, 100.0)
+
+
+def _refuse(name: str, values: pd.Series, bad: np.ndarray, allowed: str) -> None:
+    if bad.any():
+        shown = ", ".join(str(value) for value in pd.unique(values[bad])[:5])
+        raise ValueError(f"'{name}' has {int(bad.sum())} unusable of {len(values)} values: {shown}; allowed: {allowed}")
+
+
+def _mapped(cars: pd.DataFrame, column: str, classes: dict[str, str]) -> np.ndarray:
+    mapped = cars[column].map(classes)
+    _refuse(column, cars[column], mapped.isna().to_numpy(), ", ".join(classes))
+    return mapped.to_numpy(dtype=object)
+
+
+def car_codes(cars: pd.DataFrame) -> pd.DataFrame:
+    """Classes ``drive``, ``age`` and ``size`` of each car from its ``powertrain``, ``age`` (years) and ``segment``.
+
+    The result has the index of ``cars``. An unknown or missing value raises a ``ValueError``.
+    """
+    years = pd.to_numeric(cars["age"])
+    _refuse("age", years, ~(np.isfinite(years) & (years >= 0)).to_numpy(dtype=bool), "years from 0")
+    return pd.DataFrame({
+        "drive": _mapped(cars, "powertrain", DRIVE_OF_POWERTRAIN),
+        "age": np.array(AGES, dtype=object)[np.searchsorted(_AGE_LOWER_BOUNDS_YEARS, years.to_numpy(), side="right")],
+        "size": _mapped(cars, "segment", SIZE_OF_SEGMENT)}, index=cars.index)
+
+
+def day_codes(day_km: np.ndarray, works: np.ndarray) -> np.ndarray:
+    """Class of ``DAYS`` for each distance of a day in km and whether the person works on it (boolean).
+
+    No distance is ``none``, also on a working day.
+    """
+    day_km, works = np.asarray(day_km, dtype=float), np.asarray(works)
+    if works.dtype != bool or works.shape != day_km.shape:
+        raise ValueError(f"works has to be boolean with one value per day_km, got {works.dtype} {works.shape} for {day_km.shape}")
+    _refuse("day_km", pd.Series(day_km), ~(np.isfinite(day_km) & (day_km >= 0)), "km from 0")
+    band = np.searchsorted(_DAY_UPPER_BOUNDS_KM, day_km, side="left")
+    working_bands = len(_DAY_UPPER_BOUNDS_KM)
+    return np.array(DAYS, dtype=object)[np.where(works & (band > 0), band + working_bands, band)]
+
+
+@dataclass(frozen=True)
+class Factors:
+    """How much more likely a class of cars is at a class of places.
+
+    ``log`` holds natural logs per pair (car attribute, trait), shaped (classes of the attribute, classes of the trait); a
+    pair that is left out has no influence. ``strength`` multiplies the logs of the trait ``day`` only.
+    """
+    log: dict[tuple[str, str], np.ndarray]
+    strength: float
+
+    def __post_init__(self) -> None:
+        if not np.isfinite(self.strength):
+            raise ValueError(f"The strength of the factors has to be finite, got {self.strength}")
+        for pair, table in self.log.items():
+            car, trait = pair
+            if car not in CAR_CLASSES or trait not in TRAIT_CLASSES:
+                raise ValueError(f"Unknown factor pair {pair}; car attributes: {', '.join(CAR_CLASSES)}; "
+                                 f"traits: {', '.join(TRAIT_CLASSES)}")
+            shape = (len(CAR_CLASSES[car]), len(TRAIT_CLASSES[trait]))
+            if np.shape(table) != shape:
+                raise ValueError(f"The factors of {pair} have the shape {np.shape(table)} instead of {shape}")
+            if not np.isfinite(table).all():
+                raise ValueError(f"The log factors of {pair} have to be finite; a factor of 0 has no log")
+
+
+def _combined_classes(frame: pd.DataFrame, classes: dict[str, tuple[str, ...]]) -> np.ndarray:
+    """One number per row for the combination of its classes, the first column varying slowest."""
+    codes = []
+    for column, labels in classes.items():
+        if column not in frame:
+            raise ValueError(f"The column '{column}' is missing; needed: {', '.join(classes)}")
+        code = pd.Categorical(frame[column], categories=labels).codes
+        _refuse(column, frame[column], code < 0, ", ".join(labels))
+        codes.append(code.astype(np.int64))
+    return np.ravel_multi_index(codes, [len(labels) for labels in classes.values()])
+
+
+def _score_table(factors: Factors) -> np.ndarray:
+    """Summed log factors per combination of car classes (rows) and of trait classes (columns)."""
+    car_shape = [len(labels) for labels in CAR_CLASSES.values()]
+    trait_shape = [len(labels) for labels in TRAIT_CLASSES.values()]
+    car_class = dict(zip(CAR_CLASSES, np.unravel_index(np.arange(np.prod(car_shape)), car_shape)))
+    trait_class = dict(zip(TRAIT_CLASSES, np.unravel_index(np.arange(np.prod(trait_shape)), trait_shape)))
+    score = np.zeros((np.prod(car_shape), np.prod(trait_shape)))
+    for (car, trait), table in factors.log.items():
+        weight = factors.strength if trait == "day" else 1.0
+        score += weight * np.asarray(table, dtype=float)[np.ix_(car_class[car], trait_class[trait])]
+    return score
+
+
+def exchange(cars: pd.DataFrame, traits: pd.DataFrame, strata: np.ndarray, factors: Factors, rng: np.random.Generator, *,
+             rounds: int = 40) -> tuple[np.ndarray, dict]:
+    """Let the cars of each stratum change places by the factors.
+
+    ``cars`` has the columns of :func:`car_codes`, ``traits`` those of ``TRAIT_CLASSES`` for the place at the same row, and
+    ``strata`` an integer per row; the index of the frames is not used. All given cars may move. The result depends on the
+    order of the rows and the state of ``rng`` only.
+
+    Returns ``place``, the row of the car that stands at each row afterwards, and a report for JSON: ``cars``;
+    ``moved_share``, the share of cars that stand at another row than before; ``accepted_last_round``, the share of the
+    offered pairs that changed places in the last round (0 without any pair); ``alone_in_stratum``, the number of cars
+    without a partner, which cannot move.
+    """
+    strata, number = np.asarray(strata), len(cars)
+    if len(traits) != number or strata.shape != (number,):
+        raise ValueError(f"One place and one stratum per car needed: {number} cars, {len(traits)} places, {strata.size} strata")
+    if not np.issubdtype(strata.dtype, np.integer):
+        raise ValueError(f"The strata have to be integer numbers, got {strata.dtype}")
+    if rounds < 1:
+        raise ValueError(f"The number of rounds has to be at least 1, got {rounds}")
+    car_class, trait_class = _combined_classes(cars, CAR_CLASSES), _combined_classes(traits, TRAIT_CLASSES)
+    score = _score_table(factors)
+
+    _, stratum, size = np.unique(strata, return_inverse=True, return_counts=True)
+    # Sorted by stratum, the first, third, ... position of each stratum meets the next one. Counting inside the stratum keeps
+    # small strata from being split by the border to the one before; the random order decides who is left over in an odd one.
+    rank = np.arange(number) - np.repeat(np.cumsum(size) - size, size)
+    first = np.flatnonzero((rank % 2 == 0) & (rank + 1 < np.repeat(size, size)))
+
+    place = np.arange(number)
+    accepted = np.zeros(0, dtype=bool)
+    for _ in range(rounds):
+        order = np.lexsort((rng.random(number), stratum))
+        x, y = order[first], order[first + 1]
+        car_x, car_y = car_class[place[x]], car_class[place[y]]
+        place_x, place_y = trait_class[x], trait_class[y]
+        gain = score[car_y, place_x] + score[car_x, place_y] - score[car_x, place_x] - score[car_y, place_y]
+        accepted = rng.random(len(x)) < np.exp(np.minimum(gain, 0.0))
+        x, y = x[accepted], y[accepted]
+        place[x], place[y] = place[y], place[x]
+
+    return place, {"cars": number,
+                   "moved_share": float((place != np.arange(number)).mean()) if number else 0.0,
+                   "accepted_last_round": float(accepted.mean()) if len(accepted) else 0.0,
+                   "alone_in_stratum": int((size == 1).sum())}
