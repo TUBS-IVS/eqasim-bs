@@ -51,10 +51,14 @@ a local, gitignored spec (not in the repo). Tests:
 **Shareable-stage set + fixed work_dir (Tier A / B).** The two all-features server
 configs share, beyond the freight chain, the 32 empirically verified
 sampling- AND path-independent stages (identical synpp hash at 1% and 25%) plus
-`braunschweig.popsim.stage` and `braunschweig.popsim.completed_donor`. Sharing
-`popsim.stage` requires compatible configuration and the same
+`braunschweig.popsim.stage` and `braunschweig.popsim.completed_donor`.
+The 2025 model (`bs_2025.yml`) disables sharing in both directions. Its batch
+directory is `eqasim-data/popsim_work_bs_2025_8354ed9ae5e3`. The cost of this
+choice is described in [ADR-0305](../decisions/ADR-0305-regional-private-household-input-for-2025.md).
+
+For the census configurations, sharing `popsim.stage` requires compatible configuration and the same
 `braunschweig.population.popsim.work_dir`: 1% and 25% use
-`eqasim-data/popsim_work_allfeat`, while 100% intentionally keeps
+`eqasim-data/popsim_work_allfeat`, while the census 100% overlay keeps
 `eqasim-data/popsim_work_allfeat_opt` and different importance weights;
 two guards keep a shared work_dir safe: the work-dir signature purges every batch
 folder on a config change (`purge_stale_batches_on_config_change`), and the output

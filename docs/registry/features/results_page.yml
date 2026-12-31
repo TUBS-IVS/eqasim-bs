@@ -72,6 +72,7 @@ evidence:
   - tests/test_atlas.py::test_inputs_of_another_run_stop_the_build_and_leave_the_old_page
   - tests/test_atlas.py::test_overwrite_swaps_the_page_only_when_the_new_one_is_complete
   - tests/test_atlas.py::test_texts_of_one_run_or_manifest_stand_only_where_they_were_found
+  - tests/test_atlas.py::test_the_border_limit_is_named_under_distances_and_times_only_and_at_full_scale
   - tests/test_atlas.py::test_the_builder_refuses_text_prefixes_it_cannot_enumerate_and_folders_it_did_not_write
   - tests/test_atlas.py::test_the_committed_tokens_pass_the_colour_gates_and_weak_colours_are_refused
   - tests/test_atlas.py::test_values_are_classed_as_displayed_and_the_histogram_holds_every_municipality
@@ -105,12 +106,16 @@ validation:
   state: unvalidated
   runs:
   - results-page-prod100-cold-20261205-2026-12-18
+  - results-page-residents-prod100-cold-20261205-2026-12-23
   - climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21
+  - climate-residents-prod100-cold-20261205-2026-12-23
   - mid-validation-rerun-prod100-cold-20261205-2026-12-18
   metric: null
   note: |
-    The first run shows that the builder produces the page for prod100_cold_20261205; a build, not a validation. The
-    others made its inputs (climate stage, commute mode against MiD P12_1).
+    The two results-page runs show that the builder produces the page for prod100_cold_20261205; builds, no validation.
+    The second is the current page (corrected resident definition, ADR-0221). The other runs made their inputs: the
+    climate run of 2026-12-21 that of the first page, the one of 2026-12-23 that of the second, the MiD rerun (commute
+    mode against P12_1) that of both.
     The run is not accepted as the status quo, and every page says so.
 assessment:
   status: pending
@@ -118,8 +123,7 @@ assessment:
   date: null
   pending_reason: |
     Owner review of the v2 pages (look, wording, content) is open; follow-ups named in ADR-0273 (publication
-    figures, flows page, print layout, V08, V10) and
-    the defect of the indicator stage's resident definition (ADR-0273 D11).
+    figures, flows page, print layout, V08, V10).
   source: ADR-0273
 notes: |
   The builder is in no run list and therefore in no DAG snapshot. Layout and rules:

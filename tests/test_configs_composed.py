@@ -172,6 +172,19 @@ def test_scale_overlays_run_full_pipeline_with_zero_iterations(overlay):
     assert doc["config"]["matsim_last_iteration"] == 0
 
 
+def test_the_2025_overlay_differs_from_the_census_run_only_in_its_input():
+    """ADR-0305: a comparison of the two full runs must not mix in another setting or stage."""
+    census, annual = _cfg("test_100pct.yml"), _cfg("bs_2025.yml")
+    assert {key for key in census.keys() | annual.keys() if census.get(key) != annual.get(key)} == {
+        "config", "working_directory"}
+    census, annual = census["config"], annual["config"]
+    popsim = "braunschweig.population.popsim."
+    assert {key for key in census.keys() | annual.keys() if census.get(key) != annual.get(key)} == {
+        "analysis_working_directory", "output_path", "output_prefix", "cache_share_enabled", "cache_share_export",
+        *(popsim + key for key in ("cells_100m_path", "cells_1km_path", "kreis_controls_dir", "regional_release",
+                                   "work_dir"))}
+
+
 def test_scale_knobs_per_overlay():
     c1 = _cfg("test_1pct.yml")["config"]
     c25 = _cfg("test_25pct.yml")["config"]
@@ -180,6 +193,8 @@ def test_scale_knobs_per_overlay():
     assert c100["braunschweig.population.popsim.max_cells"] == 750
     # Ceiling of the batch workers since issue #656 (reasoning: the overlay's header comment).
     assert c100["braunschweig.population.popsim.num_workers"] == "auto"
+    for scale in (c1, c25, c100):
+        assert "braunschweig.population.popsim.regional_release" not in scale
     assert c100["braunschweig.population.popsim.work_dir"] == "eqasim-data/popsim_work_allfeat_opt"
 
 

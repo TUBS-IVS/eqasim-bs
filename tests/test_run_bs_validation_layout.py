@@ -1,8 +1,10 @@
 """The validation driver must read the directories the canonical overlays write."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
 import yaml
 
@@ -37,6 +39,41 @@ def test_legacy_layout_matches_the_legacy_fixture(rate_pct: int, layout: str):
 def test_legacy_layout_refuses_a_rate_without_fixture():
     with pytest.raises(ValueError, match="no legacy fixture"):
         rate_layout(100, REPO, "legacy")
+
+
+@pytest.mark.parametrize("layout, noted", [("2025", True), ("auto", False)])
+def test_only_the_annual_report_says_that_its_references_describe_another_population(tmp_path, monkeypatch, layout, noted):
+    from scripts import run_bs_validation
+    from scripts.validate_bs_10pct import config
+
+    for name in ("SAMPLING_RATE", "OUTPUT_DIR", "CACHE_DIR", "PREFIX", "REPORT_NOTE"):
+        monkeypatch.setattr(config, name, getattr(config, name))  # restored after the test
+    monkeypatch.setattr(run_bs_validation, "rate_layout", lambda *args: (tmp_path, tmp_path, "run_"))
+    run_bs_validation._patch_config(100, layout)
+    assert ("private households" in config.REPORT_NOTE) is noted
+
+
+@pytest.mark.parametrize("note", ["Another population.", ""])
+def test_the_note_reaches_the_report_and_the_summary(tmp_path, monkeypatch, note):
+    from scripts.validate_bs_10pct import bootstrap, report
+
+    monkeypatch.setattr(report, "REPORT_NOTE", note)
+    monkeypatch.setattr(report, "_build_json_payload", lambda **kwargs: {"od_fit": None})
+    monkeypatch.setattr(report.diagnostics, "regression_guard_status", lambda *args: pd.DataFrame())
+    monkeypatch.setattr(bootstrap, "run", dict)
+    summary = json.loads(report.write_json_summary(tmp_path).read_text(encoding="utf-8"))
+    assert summary.get("note", "") == note
+    assert (note in report._note_html()) and bool(report._note_html()) is bool(note)
+
+
+def test_annual_validation_cannot_read_the_census_run():
+    overlay = yaml.safe_load((REPO / "configs/overlays/bs_2025.yml").read_text(encoding="utf-8"))
+    annual = rate_layout(100, REPO, "2025")
+    assert annual == (REPO / overlay["config"]["output_path"], REPO / overlay["working_directory"],
+                      overlay["config"]["output_prefix"])
+    assert all(a != b for a, b in zip(annual, rate_layout(100, REPO)))
+    with pytest.raises(ValueError, match="rate 100"):
+        rate_layout(25, REPO, "2025")
 
 
 def test_canonical_layout_refuses_a_rate_without_overlay():

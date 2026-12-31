@@ -100,7 +100,7 @@ requirements:
   matsim: not_needed
   production: required
 licensing:
-  license: Derived from supplier release 08 (ALKIS and OpenStreetMap), subject to supplier redistribution terms.
+  license: Derived from supplier release 08 (ALKIS, LGLN, CC BY 4.0, and OpenStreetMap, ODbL), subject to supplier redistribution terms.
   restricted: true
   redistribution: restricted
 limitations: |

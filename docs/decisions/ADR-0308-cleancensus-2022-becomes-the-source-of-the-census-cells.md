@@ -1,7 +1,7 @@
 # ADR-0308 · 2026-12-31 · CleanCensus 2022 becomes the source of the census cells
 
 - **Status:** accepted (owner decision of 2026-12-31: the new version replaces v8 if it passes the control run). Production values: `configs/base_bs.yml`. The [control run](../runs/popsim-cell-file-2022-100pct-2026-12-31.yml) passed on 2026-12-31.
-- **Numbering:** ADR-0305 is taken by an open pull request (checked across all branches and worktrees on 2026-12-31).
+- **Numbering:** next free id after ADR-0307 (checked across all branches and worktrees on 2026-12-31).
 - **Issue:** #864.
 - **Related:** [ADR-0298](ADR-0298-the-cell-file-with-corrected-small-cells-becomes-the-source.md) (the former files), [ADR-0293](ADR-0293-denoised-census-cells-and-household-swap-become-the-default.md) (denoised files, household swap, owner limit), [ADR-0301](ADR-0301-preserve-household-counts-in-the-100-m-grid.md) (household counts per cell).
 
@@ -42,6 +42,7 @@ Rules, reasons and measurements: its [design note](https://github.com/TUBS-IVS/c
 - The 1 km file is unchanged (data record). It gets the new name so that both paths name one release.
 - A run made with the v8 files has to be validated with a checkout from before this change.
 - Further changes of the cell file for the census date are not planned.
+- **The configuration for 2025 does not change.** `configs/overlays/bs_2025.yml` reads its own files. Their basis is still v10 ([ADR-0305](ADR-0305-regional-private-household-input-for-2025.md#interim-basis)).
 
 ## Rejected
 

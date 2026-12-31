@@ -40,7 +40,8 @@
   size (passengers are a sample). Capacity-km offered per mode, from the schedule alone: for every
   departure, the length of its route's links times the capacity (seats + standing room of the type
   in ``output_transitVehicles``) of its vehicle; the schedule is complete whatever the sample, so
-  they are not scaled. The engine places no capacity limit on the passengers, so a value above
+  they are not scaled. The next-day copies of the early departures are no supply of the day and left
+  out by ``read_transit_schedule``; rides on them count, so one day of demand meets one day of supply. The engine places no capacity limit on the passengers, so a value above
   100 % is possible and means demand above the places offered, not crowding the model simulated.
   A boarding of a scheduled vehicle (QSim transit) raises: that source is not read here and the
   passenger-km would be missing.
