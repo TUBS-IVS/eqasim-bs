@@ -66,6 +66,7 @@ code_paths:
 - braunschweig/synthesis/outside_tour_modes/__init__.py
 - braunschweig/synthesis/outside_tour_modes/activities_stage.py
 - braunschweig/synthesis/outside_tour_modes/config_keys.py
+- braunschweig/synthesis/outside_tour_modes/household_cars.py
 - braunschweig/synthesis/outside_tour_modes/pt_connections.py
 - braunschweig/synthesis/outside_tour_modes/rule.py
 - braunschweig/synthesis/outside_tour_modes/srv_table.py

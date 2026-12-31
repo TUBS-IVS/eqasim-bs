@@ -35,6 +35,14 @@ description: >-
   rebuilds the activities from this frame.
   Since ADR-0187 (#575) tours with a portal leg are checked too, all their pt legs at the realised places; a
   rail-gate tour that no shift serves lifts only its unconnected pt legs (rule and report keys in the ADR).
+  With household_vehicle_sharing_enabled (#846) the drivers over the border are limited to the cars of their
+  household as the last step: a car tour of a person who may not drive (no licence, no car availability or under
+  18) becomes car_passenger and occupies no car; then the household's car tours over the border take its cars in
+  the order of their start, and a tour that finds number_of_cars cars away becomes car_passenger. A car is away
+  from the first departure to the last arrival; a day that starts or ends away from home is open at that end.
+  Rule, report block household_cars and fallback log line:
+  braunschweig/synthesis/outside_tour_modes/household_cars.py. With the sharing on and this stage disabled the
+  limit does not run; configure warns.
 lineage:
   type: braunschweig_new
   upstream: null
@@ -48,6 +56,7 @@ lineage:
 code:
 - braunschweig/synthesis/outside_tour_modes/__init__.py
 - braunschweig/synthesis/outside_tour_modes/config_keys.py
+- braunschweig/synthesis/outside_tour_modes/household_cars.py
 - braunschweig/synthesis/outside_tour_modes/pt_connections.py
 - braunschweig/synthesis/outside_tour_modes/srv_table.py
 - braunschweig/synthesis/outside_tour_modes/tours.py
@@ -65,6 +74,7 @@ inputs:
 - srv2023_mode_by_distance_band
 features:
 - outside_tour_modes
+- household_vehicle_sharing
 decisions:
 - ADR-0145
 - ADR-0141

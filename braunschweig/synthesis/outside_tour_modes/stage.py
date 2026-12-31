@@ -2,6 +2,8 @@
 
 Reads the reporting day after the portal rewrite (``synthesis.population.trips.final``), the realised activity
 locations, the enriched persons and the municipalities; returns the trips frame with the re-moded tours.
+With ``household_vehicle_sharing_enabled`` the drivers over the border are then limited to the cars of their
+household (``household_cars``, #846).
 Aliased as ``synthesis.population.trips.simulated`` for the population writer and the synthesis output; the
 chain solver keeps reading ``trips.final``, so there is no cycle. With the flag off the input frame is
 returned as is (byte-identical OFF path, no counters, no warning). The computation is
@@ -21,6 +23,7 @@ import pandas as pd
 from braunschweig import synpp_tokens
 from braunschweig.calibration import srv_mode_by_distance_band_table as _srv_table_module
 from braunschweig.synthesis.outside_tour_modes import config_keys as _config_keys
+from braunschweig.synthesis.outside_tour_modes import household_cars as _household_cars
 from braunschweig.synthesis.outside_tour_modes import pt_connections as _pt_connections
 from braunschweig.synthesis.outside_tour_modes import rule as _rule
 from braunschweig.synthesis.outside_tour_modes import srv_table as _srv_table
@@ -54,7 +57,7 @@ _OUTPUT_HASH_EXCLUDE = (f"{ROUTER_WORK_DIR_NAME}/router_*.csv",)
 
 #: Own-package helpers and the shared modules whose source shapes this stage's output (hashed by validate()).
 _HELPER_MODULES = (_config_keys, _rule, _srv_table, _tours, _srv_table_module, _portal_modes, _portal_rewrite,
-                   _portal_config_keys, _pt_connections, _incommuter_pt_connections, _day_end_margin)
+                   _portal_config_keys, _pt_connections, _incommuter_pt_connections, _day_end_margin, _household_cars)
 #: Cross-package modules imported inside execute() (hashed by dotted name).
 # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
 _DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.popsim.mid_day_placement",
@@ -100,7 +103,12 @@ def configure(context):
     enabled = context.config(KEY_ENABLED, DEFAULT_ENABLED)
     context.stage(FINAL_TRIPS_STAGE)
     if not enabled:
+        # Looked up without declaring it: the disabled stage keeps its config keys and therefore its cache identity.
+        if getattr(context, "base_config", {}).get(_config_keys.KEY_HOUSEHOLD_SHARING):
+            logger.warning("%s %s is true but %s is false: the drivers over the border are NOT limited to the cars "
+                           "of their household", _LOG_TAG, _config_keys.KEY_HOUSEHOLD_SHARING, KEY_ENABLED)
         return
+    context.config(_config_keys.KEY_HOUSEHOLD_SHARING, _config_keys.DEFAULT_HOUSEHOLD_SHARING)
     contiguous = context.config(_config_keys.KEY_CONTIGUOUS_ACTIVE, _config_keys.DEFAULT_CONTIGUOUS_ACTIVE)
     if not isinstance(contiguous, bool):
         raise ValueError(f"{_config_keys.KEY_CONTIGUOUS_ACTIVE} must be a boolean")
@@ -218,7 +226,7 @@ def _json_default(value):
 def remode_outside_tours(*, trips: pd.DataFrame, locations, persons: pd.DataFrame, polygon, table: ModeShareTable,
                          min_share: float, warn_share: float, seed: int, municipalities_crs=None,
                          last_resort: str = _pt_connections.LAST_RESORT_KEEP,
-                         pt_check: _pt_connections.PtCheck | None = None) -> tuple:
+                         pt_check: _pt_connections.PtCheck | None = None, household_cars: bool = False) -> tuple:
     """The re-moded trips frame and the report (pure apart from the ``pt_check`` probe; see the module docstring).
 
     The returned frame keeps the input's row order, index and columns; only ``mode`` values of re-moded tours
@@ -228,7 +236,9 @@ def remode_outside_tours(*, trips: pd.DataFrame, locations, persons: pd.DataFram
     trip_index``-sorted view (stable sort) and writes back by index. ``municipalities_crs``, when given, must equal
     the CRS of ``locations`` (pyproj equality). ``last_resort`` (``keep`` in this function, the stage passes the
     configured value) decides what happens to a road-gate portal tour without an admissible mode and to a pt tour
-    without a connection: ``car_passenger`` makes it a lift, ``keep`` keeps it.
+    without a connection: ``car_passenger`` makes it a lift, ``keep`` keeps it. ``household_cars`` limits the
+    drivers over the border to the cars of their household after all other steps (``household_cars`` module; it needs
+    ``household_id``, ``number_of_cars`` and ``age`` in ``persons``) and adds the report block ``household_cars``.
     """
     if last_resort not in _pt_connections.LAST_RESORTS:
         raise ValueError(f"{_LOG_TAG} invalid last_resort {last_resort!r}; allowed: {list(_pt_connections.LAST_RESORTS)}")
@@ -285,9 +295,15 @@ def remode_outside_tours(*, trips: pd.DataFrame, locations, persons: pd.DataFram
         remoded = resolution.trips
         pt_report = resolution.report
         _pt_connections.log_report(pt_report, warn_share=pt_check.warn_share)
+    household_report = None
+    if household_cars:
+        # After the pt check (it may switch a tour to car and move times), before the post-condition on the final modes.
+        drivers = _household_cars.driver_table(persons, availability)
+        modes, household_report = _household_cars.limit_border_drivers(remoded, tour_ids, outside, drivers)
+        remoded = remoded.assign(mode=modes)
     # Post-condition: outside legs whose FINAL mode (after the draw and the pt check) is still below min_share in
-    # their cell (only the relaxed draws, the tours the draw could not make plausible everywhere and the tours the
-    # pt check switched to a mode the cell rarely uses can remain).
+    # their cell (only the relaxed draws, the tours the draw could not make plausible everywhere, the tours the pt
+    # check switched to a mode the cell rarely uses and the lifts for want of a household car can remain).
     implausible_after = _rule.implausible_legs(remoded, cells, min_share)
     out = trips.copy()
     out.loc[remoded.index, "mode"] = remoded["mode"]
@@ -340,6 +356,8 @@ def remode_outside_tours(*, trips: pd.DataFrame, locations, persons: pd.DataFram
         # home), the rest of the day a tour that ends at the workplace. No behaviour change; counted.
         "n_persons_with_morning_return": _morning_return_persons(ordered),
     }
+    if household_report is not None:
+        report["household_cars"] = household_report
     _log_report(report)
     return out, report
 
@@ -395,6 +413,21 @@ def _log_report(report: dict) -> None:
         logger.warning("%s the trips frame has no %s column although %d legs touch an outside activity: the portal "
                        "gate class cannot be respected", _LOG_TAG, PORTAL_LEG_COLUMN,
                        report["n_portal_legs_as_all_group"])
+    if "household_cars" in report:
+        _log_household_cars(report["household_cars"])
+
+
+def _log_household_cars(counts: dict) -> None:
+    """One line: border car tours that keep the car (primary) against those lifted, by the two reasons."""
+    total, lifted = counts["border_car_tours"], counts["tours_lifted"]
+    not_allowed = counts["tours_lifted_not_allowed_to_drive"]
+    logger.info("%s household cars: border car tours primary (car kept) %d/%d (%.1f%%), lifted to car_passenger %d "
+                "(%.1f%%): not allowed to drive (no licence, no car availability or under %d) %d tours of %d persons, "
+                "no car of the household free %d tours; persons lifted %d, households %d (without a car %d)", _LOG_TAG,
+                total - lifted, total, 100.0 * (total - lifted) / total if total else 0.0, lifted,
+                100.0 * lifted / total if total else 0.0, _household_cars.MINIMUM_DRIVER_AGE, not_allowed,
+                counts["persons_lifted_not_allowed_to_drive"], lifted - not_allowed, counts["persons_lifted"],
+                counts["households_lifted"], counts["households_without_car"])
 
 
 def execute(context):
@@ -416,7 +449,8 @@ def execute(context):
         min_share=float(context.config(KEY_MIN_SHARE)), warn_share=float(context.config(KEY_WARN_SHARE)),
         seed=int(context.config("random_seed")), municipalities_crs=municipalities.crs,
         last_resort=context.config(_config_keys.KEY_LAST_RESORT),
-        pt_check=_pt_check(context) if context.config(_config_keys.KEY_PT_CHECK_ENABLED) else None)
+        pt_check=_pt_check(context) if context.config(_config_keys.KEY_PT_CHECK_ENABLED) else None,
+        household_cars=bool(context.config(_config_keys.KEY_HOUSEHOLD_SHARING)))
     report_path = os.path.join(context.path(), REPORT_FILE_NAME)
     with open(report_path, "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, default=_json_default)

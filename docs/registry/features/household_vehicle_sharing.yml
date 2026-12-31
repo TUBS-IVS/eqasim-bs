@@ -6,11 +6,14 @@ description: |
   eqasim coordination and physical handover modules for the experimental C1 workflow.
   Optionally compare verified original respondents' usual car use in a restricted
   neutral run. The offline comparison cannot set a production parameter.
+  The same switch limits the drivers of the fixed tours over the border to the cars of their household and to
+  persons who may drive (#846).
 stages:
 - data.census.filtered
 - matsim.scenario.households
 - matsim.scenario.population
 - matsim.simulation.prepare
+- synthesis.population.trips.simulated
 pipelines:
   popsim_mid: supported
   popsim_open: not_used
@@ -34,12 +37,14 @@ code_paths:
 - braunschweig/popsim/driver_preference.py
 - scripts/estimate_household_driver_preference.py
 - braunschweig/indicators/vehicle_events.py
+- braunschweig/synthesis/outside_tour_modes/household_cars.py
 evidence:
   tests:
   - tests/test_household_vehicle_inventory.py
   - tests/test_driver_preference.py
   - tests/test_estimate_household_driver_preference.py
   - tests/test_indicators.py
+  - tests/test_outside_tour_household_cars.py
   off_path_byte_identical:
     claimed: false
     note: The off path skips inventory export and config selection.
