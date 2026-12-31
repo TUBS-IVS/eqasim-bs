@@ -129,9 +129,11 @@ def test_the_switch_changes_neither_the_holder_nor_the_number_of_cars_nor_the_sh
     assert matching["by_day_km_class"]["under_50"]["mean_lift_of_the_chosen"] is None
     drives = matching["share_by_drive"]
     assert drives["diesel"]["chosen"] == pytest.approx(on["powertrain"].eq("diesel").mean())
+    motorhome = on["segment"].eq(car_matching.MOTORHOME_SEGMENT)
+    assert matching["motorhomes"]["chosen"] == motorhome.sum() > 0
     long_day = matching["by_day_km_class"]["150_plus"]
-    assert long_day["mean_lift_of_the_candidates"] == pytest.approx(1 + 2 * drives["diesel"]["candidates"])
-    assert long_day["mean_lift_of_the_chosen"] == pytest.approx(1 + 2 * drives["diesel"]["chosen"])
+    assert long_day["mean_lift_of_the_chosen"] == pytest.approx(1 + 2 * on["powertrain"][~motorhome].eq("diesel").mean())
+    assert 1 < long_day["mean_lift_of_the_candidates"] < long_day["mean_lift_of_the_chosen"]
     assert report["holder_first"]["draw"] == off_report["holder_first"]["draw"]
     assert sum(counts["cars"] for counts in report["holder_first"]["draws"].values()) == 10 * len(on)
     for block in ("holder_first", "area_age"):
@@ -151,6 +153,35 @@ def test_a_kind_of_car_becomes_as_much_more_frequent_as_its_lift_asks(off_and_on
     expected = 3 * p / (1 + 2 * p)
     # Ten candidates make the effect a little weaker than the lift.
     assert p + 0.8 * (expected - p) < share < expected + 0.02
+
+
+def test_a_motorhome_is_taken_as_often_as_it_is_among_the_candidates(monkeypatch):
+    # The lifts say nothing about motorhomes, whose size class is the one that they favour here. The candidates are made up, so
+    # that no sampler is needed: 0, 3 or 10 motorhomes among the ten, the others half small and half large.
+    commuters = _commuters(9_000)
+    motorhomes = np.tile([0, 3, 10], 3_000)
+
+    def candidates(cars, _data_path, _seed, _marques_of, counts, **_settings):
+        counts["tables"] = []
+        slot = cars["car_slot"].to_numpy()
+        segment = np.where(slot < np.repeat(motorhomes, 10), "wohnmobile", np.where(slot % 2 == 0, "suv", "minis"))
+        return cars.assign(segment=segment, powertrain="petrol", age=3, euro_class="euro6", brand="", model="",
+                           type_id="t"), pd.DataFrame({"type_id": ["t"]})
+
+    lifts = car_matching.read_work_lifts(DATA_PATH)
+    monkeypatch.setattr(car_matching, "read_work_lifts", lambda _path: lifts.assign(
+        lift=np.where(lifts["size"].eq("larger"), 50.0, 1.0)))
+    monkeypatch.setattr(holder_first, "sample_per_holder", candidates)
+    report = {}
+    _, cars = incommuters.build_incommuter_fleet(
+        **commuters, data_path=DATA_PATH, rng=np.random.default_rng(SEED), **SETTINGS, holder_first=True, car_matching=True,
+        report=report)
+    motorhome = cars["segment"].eq("wohnmobile")
+    share = motorhome.groupby(motorhomes).mean()
+    assert share[0] == 0 and share[10] == 1
+    assert abs(share[3] - 0.3) < 4 * np.sqrt(0.3 * 0.7 / 3_000)
+    assert cars["segment"][~motorhome].eq("suv").mean() > 0.95  # the others follow their lifts
+    assert report["car_matching"]["motorhomes"] == {"candidates": 39_000, "chosen": motorhome.sum()}
 
 
 def test_the_draw_refuses_the_switch_without_a_holder():

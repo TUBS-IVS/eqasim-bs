@@ -3043,7 +3043,11 @@ def _choose_candidates(df_spec, day_km, data_path, fleet_seed):
     The probability of a candidate is proportional to the lift of its drive type, age and size for the distance of the day:
     how much more often this kind is among the cars driven to work over that distance than among all cars (MiD 2023,
     ``car_matching.read_work_lifts``). ``day_km`` has one value per car. ASSUMPTION: the car drives to work and back and
-    nowhere else. A motorhome has the lift of a large car.
+    nowhere else.
+
+    ASSUMPTION: a motorhome is taken as often as it is among the candidates of its commuter, as in the draw without them. MiD has
+    no motorhomes among its cars, so the lift of their size class says nothing about them. Its weight is therefore the mean lift
+    of the other candidates, and without another candidate all weights are equal. The mean lifts of the report leave them out.
 
     The random numbers come from a generator of their own. Returns the chosen rows and the counts for the report. Raises
     ``ValueError`` if a candidate has no usable lift; there is no fallback to an unweighted choice.
@@ -3061,20 +3065,31 @@ def _choose_candidates(df_spec, day_km, data_path, fleet_seed):
         raise ValueError(f"[incommuters] {unusable.sum()} of {lift.size} candidate cars have no lift above 0 in "
                          f"{car_matching.WORK_LIFTS_FILE}")
 
+    motorhome = df_spec["segment"].eq(car_matching.MOTORHOME_SEGMENT).to_numpy(dtype=bool).reshape(lift.shape)
+    others = (~motorhome).sum(axis=1)
+    mean_of_others = np.where(others > 0, np.where(motorhome, 0.0, lift).sum(axis=1) / np.maximum(others, 1), 1.0)
+    weight = np.where(motorhome, mean_of_others[:, None], lift)
+
     cars = np.arange(len(lift))
-    limits = lift.cumsum(axis=1)
+    limits = weight.cumsum(axis=1)
     rng = np.random.default_rng(np.random.SeedSequence(fleet_seed, spawn_key=_CAR_MATCHING_SPAWN_KEY))
     # The product can be rounded up to the last limit.
     choice = np.minimum((limits <= (rng.random(len(lift)) * limits[:, -1])[:, None]).sum(axis=1), CAR_CANDIDATES - 1)
     chosen = cars * CAR_CANDIDATES + choice
 
+    def mean_or_none(lifts):
+        return float(lifts.mean()) if len(lifts) else None
+
+    chosen_lift, chosen_motorhome = lift[cars, choice], motorhome[cars, choice]
+
     def mean_lifts(of_class):
         return {"cars": int(of_class.sum()),
-                "mean_lift_of_the_candidates": float(lift[of_class].mean()) if of_class.any() else None,
-                "mean_lift_of_the_chosen": float(lift[cars, choice][of_class].mean()) if of_class.any() else None}
+                "mean_lift_of_the_candidates": mean_or_none(lift[of_class[:, None] & ~motorhome]),
+                "mean_lift_of_the_chosen": mean_or_none(chosen_lift[of_class & ~chosen_motorhome])}
 
     drive = classes["drive"].to_numpy()
     report = {"cars": len(lift), "candidates_per_car": CAR_CANDIDATES,
+              "motorhomes": {"candidates": int(motorhome.sum()), "chosen": int(chosen_motorhome.sum())},
               "by_day_km_class": {name: mean_lifts(day_class == name) for name in car_matching.WORK_DAYS_FROM_KM},
               "share_by_drive": {name: {"candidates": float((drive == name).mean()),
                                         "chosen": float((drive[chosen] == name).mean())} for name in car_matching.DRIVES}}
