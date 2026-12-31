@@ -32,7 +32,7 @@ Diesel to petrol in car kilometres of a day is 1.321 on the archive, below the f
 
 An own calculation, not recomputable from committed files, explains it. It uses class means of the kilometres and counts all other cars as petrol. It gives 1.24 for the archive and 1.27 for MiD; the diesel shares of the archive with MiD's kilometres and class shares give 1.36. So the link between day and diesel is as strong as in MiD. Far days are shorter in the archive (104 km per car on far days without work, 150 in MiD), probably because trips end at the border and because cars are used much on short ways. A higher strength would overstate the link.
 
-The limit came from a trial with strength 2.0 whose factors had a flaw: 4,224 driven cars counted as cars without a trip.
+The limit came from a trial with strength 2.0 whose factors had a flaw: 4,224 driven cars counted as cars without a trip. The trial is in no committed file.
 
 ## Assumptions
 
