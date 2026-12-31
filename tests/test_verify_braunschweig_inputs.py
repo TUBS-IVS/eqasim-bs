@@ -875,7 +875,7 @@ def test_a_production_start_drops_exactly_these_entries_and_adds_exactly_these()
     added = {verify.entry_key(inp) for inp in verify.INPUTS if inp.optional and needed[inp.name]}
     assert dropped == {"A2", "A3", "B1b", "B4", "F9"}
     assert added == {"B21", "B22", "B23", "B24", "B27", "B33", "B34", "B35", "B36", "B37", "B41", "B42", "B43", "B44",
-                     "B45"}
+                     "B45", "B46"}
 
 
 def test_a_missing_file_production_does_not_read_does_not_stop_the_run(tmp_path, monkeypatch, capsys):

@@ -1,0 +1,54 @@
+dataset: mid2023_car_household_factors
+title: Kinds of cars by day distance, house and size of the household from MiD 2023
+plain_title: Which cars go with which households and which use
+plain_text: >-
+  How much more often a kind of car (drive type, age, size) occurs with a long day, a kind of house or a size of the household, and
+  among the cars that are driven to work over a long distance, from a national travel survey.
+provider: BMDV / infas, derived in-repo
+vintage: MiD 2023 B1 v1.1
+geography: Germany
+crs: null
+roles:
+- derived_input
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
+acquisition:
+  method: committed
+  source: |
+    python scripts/build_mid_car_household_factors.py [--mid-path DIR] [--data-path DIR] [--seed N]
+    Supply the CSV directory registered under mid2023_b1. The first line of each file holds the input hashes, the counts of
+    the selection, the cells that share a factor and, in the first file, the strength with the trial it comes from.
+  script: scripts/build_mid_car_household_factors.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/mid2023_car_household_factors.csv
+  committed: true
+  local_only: false
+  notes: |
+    The same run writes mid2023_cars_driven_to_work.csv next to it.
+verification:
+  verifier_entry: B46
+  notes: tests/test_build_mid_car_household_factors.py checks both committed files.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: required
+licensing:
+  license: aggregate values derived from restricted scientific-use data
+  restricted: false
+  redistribution: allowed
+limitations: |
+  The strata of the estimate are economic status and area type, not the holder, because MiD asks the holder only of a part of
+  the cars. The model exchanges cars within a holder.
+  The kilometres of the day are known for a part of the cars only: MiD did not ask for them on paper and could not compute them for
+  others. The weights are not adjusted to that. The kind of house is the one of the block.
+  MiD does not ask everybody about a licence. Somebody without the answer counts as the person of a car only as its driver.
+  The day of a person includes the regular business trips that MiD records as a summary. The trip build of the model leaves them
+  out (exclude_rbw_legs).
+  ASSUMPTION: gas and other cars count as petrol cars (car_matching.DRIVE_OF_POWERTRAIN), and the age is 2023 less the build year.
+notes: |
+  Method: module docstring of the script. Readers: read_factors and read_work_lifts of
+  braunschweig/synthesis/vehicles/car_matching.py; a missing or unusable file raises and names the builder.
+distribution:
+  route: provided
+  recompute: not_possible

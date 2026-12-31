@@ -15,12 +15,20 @@ and one column per class of the trait, in the order of the constants.
 """
 from __future__ import annotations
 
+import itertools
+import json
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from braunschweig.data.kba.fleet_tables import SEGMENT_LABELS
+from braunschweig.data.kba.fleet_tables import KBA_SUBDIR, SEGMENT_LABELS
+
+#: The committed tables from MiD 2023 and the script that writes them.
+FACTORS_FILE = "mid2023_car_household_factors.csv"
+WORK_LIFTS_FILE = "mid2023_cars_driven_to_work.csv"
+_BUILDER = "scripts/build_mid_car_household_factors.py"
 
 DRIVES = ("petrol", "diesel", "hybrid", "phev", "bev")
 #: Completed years.
@@ -37,6 +45,8 @@ CARS = ("1", "2", "3_plus")
 #: The columns of ``cars`` and of ``traits`` in :func:`exchange` with their classes.
 CAR_CLASSES: dict[str, tuple[str, ...]] = {"drive": DRIVES, "age": AGES, "size": SIZES}
 TRAIT_CLASSES: dict[str, tuple[str, ...]] = {"day": DAYS, "house": HOUSES, "persons": PERSONS, "cars": CARS}
+#: Distance of a car that is driven to work, over the whole day in km: name and lower limit (included) of each class.
+WORK_DAYS_FROM_KM: dict[str, int] = {"under_50": 0, "50_to_100": 50, "100_to_150": 100, "150_plus": 150}
 
 #: Drive class per powertrain. ASSUMPTION: gas, hydrogen and other cars go with the same places as petrol cars. MiD 2023 has
 #: no answer of its own for hydrogen, so such a car counts like "other".
@@ -89,6 +99,14 @@ def day_codes(day_km: np.ndarray, works: np.ndarray) -> np.ndarray:
     return np.array(DAYS, dtype=object)[np.where(works & (band > 0), band + working_bands, band)]
 
 
+def work_day_codes(day_km: np.ndarray) -> np.ndarray:
+    """Class of ``WORK_DAYS_FROM_KM`` for each distance in km that a car driven to work covers on the day."""
+    day_km = np.asarray(day_km, dtype=float)
+    _refuse("day_km", pd.Series(day_km), ~(np.isfinite(day_km) & (day_km >= 0)), "km from 0")
+    band = np.searchsorted(list(WORK_DAYS_FROM_KM.values()), day_km, side="right") - 1
+    return np.array(list(WORK_DAYS_FROM_KM), dtype=object)[band]
+
+
 @dataclass(frozen=True)
 class Factors:
     """How much more likely a class of cars is at a class of places.
@@ -112,6 +130,59 @@ class Factors:
                 raise ValueError(f"The factors of {pair} have the shape {np.shape(table)} instead of {shape}")
             if not np.isfinite(table).all():
                 raise ValueError(f"The log factors of {pair} have to be finite; a factor of 0 has no log")
+
+
+def _read_table(data_path, file: str, keys: list[str], expected: list[tuple], value: str) -> tuple[dict, pd.DataFrame]:
+    """The JSON object of the first line and the table of ``file``, whose rows are the ``expected`` keys, each once.
+
+    ``value`` is a column of positive numbers. Anything else raises a ``ValueError`` that names the file.
+    """
+    path = Path(data_path) / KBA_SUBDIR / file
+    if not path.is_file():
+        raise FileNotFoundError(f"{path} is missing; {_BUILDER} writes it")
+    with path.open(encoding="utf-8") as stream:
+        header = json.loads(stream.readline().removeprefix("#"))
+        table = pd.read_csv(stream, dtype=dict.fromkeys(keys, str), keep_default_na=False)
+    if list(table.columns[:len(keys)]) != keys or value not in table:
+        raise ValueError(f"{file}: found the columns {', '.join(table.columns)}; needed: {', '.join(keys)} and {value}")
+    found = pd.MultiIndex.from_frame(table[keys])
+    wrong = [*found[found.duplicated()], *set(found).symmetric_difference(expected)]
+    if wrong:
+        raise ValueError(f"{file}: {len(wrong)} row(s) are missing, unknown or double, e.g. {','.join(wrong[0])}")
+    table[value] = pd.to_numeric(table[value], errors="coerce")
+    _refuse(f"{value} of {file}", table[value], ~(np.isfinite(table[value]) & (table[value] > 0)).to_numpy(), "numbers above 0")
+    return header, table
+
+
+def factors_from_table(table: pd.DataFrame, strength: float) -> Factors:
+    """The factors of a table with ``car_attribute``, ``car_class``, ``trait``, ``trait_class`` and ``factor``."""
+    log = {}
+    for (car, trait), part in table.groupby(["car_attribute", "trait"]):
+        cells = part.pivot(index="car_class", columns="trait_class", values="factor")
+        log[car, trait] = np.log(cells.reindex(index=CAR_CLASSES[car], columns=TRAIT_CLASSES[trait]).to_numpy(dtype=float))
+    return Factors(log=log, strength=strength)
+
+
+def read_factors(data_path) -> Factors:
+    """The factors between kinds of cars and of households below ``data_path``, and the strength of those of the day."""
+    expected = [(car, car_class, trait, trait_class) for car, trait in itertools.product(CAR_CLASSES, TRAIT_CLASSES)
+                for car_class, trait_class in itertools.product(CAR_CLASSES[car], TRAIT_CLASSES[trait])]
+    header, table = _read_table(data_path, FACTORS_FILE, ["car_attribute", "car_class", "trait", "trait_class"], expected,
+                                "factor")
+    strength = header.get("strength")
+    if isinstance(strength, bool) or not isinstance(strength, (int, float)) or not strength > 0:
+        raise ValueError(f"{FACTORS_FILE}: the strength of the first line is {strength!r}, expected a number above 0")
+    return factors_from_table(table, float(strength))
+
+
+def read_work_lifts(data_path) -> pd.DataFrame:
+    """How much more often a kind of car is among those driven to work over a distance than among all cars.
+
+    One row per ``drive``, ``age``, ``size`` and ``day_km_class`` (``WORK_DAYS_FROM_KM``) with the ``lift``.
+    """
+    keys = [*CAR_CLASSES, "day_km_class"]
+    expected = list(itertools.product(*CAR_CLASSES.values(), WORK_DAYS_FROM_KM))
+    return _read_table(data_path, WORK_LIFTS_FILE, keys, expected, "lift")[1][[*keys, "lift"]]
 
 
 def _combined_classes(frame: pd.DataFrame, classes: dict[str, tuple[str, ...]]) -> np.ndarray:
