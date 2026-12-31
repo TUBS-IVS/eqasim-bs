@@ -1,0 +1,48 @@
+id: transit-next-day-copies-prod100-cold-20261205-2026-12-25
+date: '2026-12-25'
+repository:
+  commit: 3fe7334c
+  branch: fix/i836-next-day-departures
+  notes: 'Code = tree 91712252 of this commit (its parent is main 600ac036). The
+    script docs/runs/artifacts/transit-next-day-copies-prod100-cold-20261205-2026-12-25/next_day_copies_effect.py
+    (sha256 bd9af2ab4f9f8ae58590f52034e03f4396bdaecad5ff7ba22d37f3d0a5d67769) reads the archived schedule twice,
+    once with every departure and once without the next-day copies.'
+configuration:
+  notes: 'Archive felix:~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim/matsim_output,
+    read only: output_transitSchedule, output_transitVehicles, output_links. The passenger-km per mode are those of
+    run manifest indicators-ts06-ts04-prod100-cold-20261205-2026-12-18; the events were not read again, because the
+    fix changes the supply side only.'
+sampling:
+  rate: 1.0
+  scope: 'The whole schedule: 15,690 departures.'
+  notes: 'The schedule does not depend on the sample or the seed.'
+pipeline:
+  targets: []
+  notes: 'No stage was executed; the readers and the two indicator functions of braunschweig.indicators were called.'
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: 'One call on 2026-12-25.'
+environment: 'server (felix, Linux), conda eqasim (Python 3.10.10).'
+validation:
+- metric: next-day copies in the archived schedule
+  reference: 'braunschweig.matsim.scenario.transit_next_day repeats every departure before 06:00 once at +24 h, id
+    suffix _d2.'
+  result: '708 of 15,690 departures (4.5 %) are such copies, all at or after 24:00; 708 originals leave before 06:00.
+    241 departures after 24:00 belong to the timetable itself and stay.'
+  artifact: 'docs/runs/artifacts/transit-next-day-copies-prod100-cold-20261205-2026-12-25/effect.json'
+  notes: 'The number of originals before 06:00 and of the 241 late departures was counted from the departure ids and times of
+    the schedule file on the server; no committed file holds these two counts, effect.json holds the totals only.'
+- metric: effect on TS02 and TS04 (model output, compared to nothing)
+  reference: 'The same functions with the copies counted, equal to the values of run manifests
+    indicators-prod100-cold-20261205-2026-12-10 (TS02) and indicators-ts06-ts04-prod100-cold-20261205-2026-12-18
+    (TS04).'
+  result: 'TS02 vehicle-km offered: bus 204,173 -> 195,162 (-4.4 %), rail 62,035 -> 57,880 (-6.7 %), tram 9,723 ->
+    9,134 (-6.1 %). TS04 occupancy: bus 18.95 -> 19.83 %, rail 10.07 -> 10.79 %, tram 13.84 -> 14.73 %. The values with
+    copies counted the night supply twice; the values without them are the ones to quote.'
+  artifact: 'docs/runs/artifacts/transit-next-day-copies-prod100-cold-20261205-2026-12-25/effect.json (sha256
+    fcab94778f540499b9b1e4748706132deeedd30b6eeb021493c42d70bbe09629)'
+  notes: 'Rides of late passengers on a copy stay in the passenger-km: they belong to the simulated day. The archive is
+    not accepted as the status quo. TS04 capacities are type defaults.'
+source: 'python next_day_copies_effect.py <repo> <matsim_output> effect.json'

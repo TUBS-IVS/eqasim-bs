@@ -1,0 +1,51 @@
+dataset: luen_nox_annual_means_2024
+title: Observed annual mean NOx and NO2 concentrations of the two Braunschweig stations, 2024
+provider: Staatliches Gewerbeaufsichtsamt Hildesheim (air quality monitoring network of Lower Saxony, LUEN)
+vintage: Measuring period 1 January to 31 December 2024; report as of 27 October 2025 (report no. 42-25-008)
+geography: |
+  Two stations in Braunschweig: DENI075 Altewiekring (urban, traffic) and DENI011 Broitzem, telecommunications
+  tower (suburban, background). Classification: table 2.2, p. 16.
+crs: EPSG:25832
+roles:
+- validation_reference
+used_by:
+- braunschweig.immission.concentration
+acquisition:
+  method: manual_download
+  source: |
+    https://www.umwelt.niedersachsen.de/download/221294/Jahresbericht_2024.pdf (20,134,958 bytes, SHA-256
+    f1eb7ba6569d91c83f8cdf51b430069ee39c63f6d5f5441b46533f2ef8e00945, download repeated on 23 December 2026 with
+    the same hash; not committed). Values from table B2 (p. 34), coordinates from table 2.1 (p. 14 and 15), all
+    read on the rendered pages, because the text extraction of these tables shifts rows.
+  script: null
+  notes: |
+    NOx is the sum of NO and NO2 expressed as mass concentration of NO2 (footnote 1 of table B2). That HBEFA
+    counts NOx emissions in the same mass convention is ASSUMED, not checked in the HBEFA documentation; check it
+    before a comparison. The report rounds annual means to whole ug/m3, so each value carries up to 0.5 ug/m3 of rounding.
+storage:
+  expected_path: eqasim-data/data/braunschweig/air_quality/observed_nox_annual_means.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Not listed in scripts/verify_braunschweig_inputs.py: only the optional post-run stage
+    braunschweig.immission.concentration reads it. The path is ignored by the catch-all eqasim-data/* rule, so the
+    file is committed with git add -f; the .gitignore comment lists it. SHA-256 of the committed file:
+    a20561187e9d4874f68d78b684845b5feaefacaaf0fc5117e88358688eca0ec3.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: unknown
+  restricted: false
+  redistribution: restricted
+  notes: |
+    The report states no licence, so it is treated as not redistributable (the vocabulary has no "unknown"). Committed are eight figures (four annual means, two coordinate pairs) with
+    their citation, not the report.
+limitations: |
+  Two stations and one year: enough for an order-of-magnitude check, never a validation or a calibration target
+  (ADR-0297 P8). The values hold every source, not only the city's road traffic, and the background station holds
+  a part of the city's own traffic.
+notes: Observed data for ADR-0297 P8 (#760).

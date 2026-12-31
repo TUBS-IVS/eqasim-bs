@@ -24,10 +24,12 @@ introduced:
   adr: ADR-0002
 detail_doc: docs/features/household-synthesis.md
 code_paths:
+- braunschweig/data/census/estimation.py
 - braunschweig/popsim/stage/
 - braunschweig/population/selector.py
 evidence:
   tests:
+  - tests/test_census_estimation.py
   - tests/test_population_selector.py
   - tests/test_popsim_open_config.py
   - tests/test_popsim_open_entd.py
@@ -68,6 +70,11 @@ assessment:
     ADR-0002 documents all three methods; configs/base_bs.yml:155 confirms popsim_mid is the active production method. No owner verdict on realised popsim_mid fit quality has been recorded in this register (see also placement_income_l2.yml and srv_participation_controls.yml, which layer on top of this method).
   source: ADR-0002
 notes: |
+  For the full 2025 model use configs/overlays/bs_2025.yml with the reviewed
+  private household grids and projected county controls (ADR-0305) selected by
+  braunschweig.population.popsim.regional_release. That input is interim
+  (ADR-0305, "Interim basis"). Its one synthesis run is bs-2025-popsim-100pct-2026-12-30. The three
+  scale overlays retain their common census-date population definition.
   With enforce_household_margins enabled, the fork preserves each selected row's
   multiplicity within the parent square. The stage checks the household count of
   every 100 m cell before and after the swap. See ADR-0301 and popsim-bs4-v8-2026-12-28

@@ -9,7 +9,7 @@ description: >-
   emissions_per_vehicle_type.csv (both replaced by the cordon-corrected copies the summary names in its result,
   files.per_link and files.per_vehicle_type, when the cordon cold-start correction is on; ADR-0209 B9), the vehicle-type lookups (type_id -> technology) of braunschweig.emissions.inputs
   and, from braunschweig.indicators.compute, the scaled resident count, the long table, link_zones.csv.gz and
-  zone_areas.csv; writes climate_indicators_long.csv (CI01, CI03, CI04, CI05, CI06, CI15 whole network, CI15 also
+  zone_areas.csv; writes climate_indicators_long.csv (CI01, CI04, CI05, CI06, CI15 whole network, CI03 territorial, CI15 also
   per vehicle technology (a missing pre-check or a type with energy the lookups do not know raises); CI01, CI04
   and CI15 also per vehicle class car and heavy_truck (issue 837; qualifier <pollutant>/<class>, from the
   summary's vehicle_classes; CI04 over the class's own whole-network vehicle-km, no CI04 row for a class without

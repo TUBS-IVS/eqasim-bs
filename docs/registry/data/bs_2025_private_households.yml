@@ -1,0 +1,72 @@
+dataset: bs_2025_private_households
+title: Greater Braunschweig 2025 private household grids and county targets
+inventory_id: B5-2025
+provider: TUBS-IVS CleanCensus and eqasim-bs
+vintage: '2025-12-31'
+geography: Greater Braunschweig, 113 municipalities and eight counties
+crs: EPSG:3035
+roles: [control]
+used_by: [data.census.filtered]
+acquisition:
+  method: derived
+  source: https://github.com/TUBS-IVS/cleancensus
+  script: braunschweig/data/census/estimation.py
+  notes: |
+    See docs/runs/bs-2025-regional-input.yml for the technical v10 extract, county rates
+    and preparation commit. Sources include Zensus 2022, LSN, municipal registers,
+    LGLN, LVermGeo Sachsen-Anhalt and OpenStreetMap. The reviewed archive is required.
+storage:
+  expected_path: eqasim-data/data/annual/bs-2025-8354ed9ae5e3/
+  committed: false
+  local_only: true
+verification:
+  verifier_entry: H1a
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: optional
+licensing:
+  license: >-
+    Zensus 2022, GeoBasis-DE / BKG and © GeoBasis-DE / LVermGeo LSA (dl-de/by-2-0),
+    LGLN administrative units (CC BY 4.0), © OpenStreetMap contributors (ODbL).
+    Further sources subject to their supplier terms. No blanket licence for the bundle.
+  restricted: true
+  redistribution: restricted
+limitations: |
+  Interim: rests on the v10 census extract and will be rebuilt (ADR-0305, "Interim basis"). Do not report the
+  population of a run with it as the 2025 result.
+  Modelled geography, one imputed profile, external preparation, technical reference.
+  Employment and education use projected rates. No measured 2025 counts at cell level.
+notes: |
+  Required only for configs/overlays/bs_2025.yml. Verify H1a, H1b and H2a through H2c.
+  scripts/run_synpp.py checks all bytes against configs/releases/bs-2025.json and
+  checks the separate student correction. Use pandas 1.5.3 and pyarrow 16.1.0.
+distribution:
+  route: on_request
+  steps:
+  - action: >-
+      Only for configs/overlays/bs_2025.yml; the census configurations do not read it.
+      Request bs_2025_private_households, bundle 8354ed9ae5e3, from TUBS-IVS.
+      State your institution, purpose and publication plans without posting personal
+      contact details. Availability is subject to rights clearance.
+    page: "https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml"
+  - action: Keep the two grids and the three files under kreis_controls together without re-encoding.
+    save_as: "eqasim-data/data/annual/bs-2025-8354ed9ae5e3"
+  version_used:
+    label: "Private households on 31 December 2025, reviewed bundle 8354ed9ae5e3"
+    files:
+    - path: "eqasim-data/data/annual/bs-2025-8354ed9ae5e3/families_1km.parquet"
+      sha256: a4c46e3c47f32c21c2d93cb130dec0ae32f6fd2bf921adf86e8171c41130cbc2
+      bytes: 142181
+    - path: "eqasim-data/data/annual/bs-2025-8354ed9ae5e3/kreis_controls/kreis_berufl_abschluss.parquet"
+      sha256: ce556dd7ce32307acf119b684eca6780d3becd078c03914fe08bc822545c2466
+      bytes: 7899
+    - path: "eqasim-data/data/annual/bs-2025-8354ed9ae5e3/kreis_controls/kreis_erwerbsstatus.parquet"
+      sha256: 90f9d9a74b412173dc40beecac8aac05599c6fe4b51a16777d6e53124eb9f62b
+      bytes: 13666
+    - path: "eqasim-data/data/annual/bs-2025-8354ed9ae5e3/kreis_controls/kreis_schulabschluss.parquet"
+      sha256: 84dd41d600f9c3a62bef70449475e98625c94d94ae76bef65dbb2201b88b63cf
+      bytes: 13236
+    - path: "eqasim-data/data/annual/bs-2025-8354ed9ae5e3/private_100m.parquet"
+      sha256: b9e9997c50c879d04d9bbd4331ba5afd453b1161600ea117a5fc93ab98379b92
+      bytes: 174747424

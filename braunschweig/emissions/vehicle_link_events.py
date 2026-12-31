@@ -1,7 +1,7 @@
 """synpp stage: write emission events per vehicle, link and time with eqasim's tool (post-run emissions, #692).
 
-Optional and off by default: no production ``run:`` list names this stage and no other stage depends
-on it, so leaving it out changes no stage hash and no output (ADR-0209). It runs
+Optional and off by default: no production ``run:`` list names this stage, and only the equally optional
+``braunschweig.immission.sources`` (ADR-0297) depends on it, so leaving it out changes no stage hash and no output (ADR-0209). It runs
 ``org.eqasim.core.components.emissions.RunComputeEmissionsEvents`` from the pipeline jar
 (``matsim.runtime.eqasim``); no Java code of this project is involved (ADR-0209, amendment A6).
 
