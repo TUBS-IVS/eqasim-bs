@@ -77,4 +77,8 @@ assessment:
   source: ADR-0204
 notes: 'Sibling of the household-less-cell move of the same issue (key
   braunschweig.population.popsim.move_persons_of_household_less_cells, feature popsim_method
-  notes); both are recorded in ADR-0204.'
+  notes); both are recorded in ADR-0204.
+
+  braunschweig.population.popsim.lone_parent_further_adult_share (issue #927, ADR-0308, off in production today) moves
+  a share of the one-adult target of each cell to the multi-adult target, because the census counts a lone parent with a
+  grown-up child at home as a lone-parent family. The share is an ASSUMPTION.'

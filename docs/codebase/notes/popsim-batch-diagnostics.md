@@ -29,6 +29,13 @@ python -m braunschweig.analysis.popsim_batch_diagnostics.run --work-dir <dir wit
   appended with a warning when the tree has uncommitted changes; else the environment variable `EQASIM_BS_COMMIT`, else
   `unknown` with a warning).
 
+## Donor fit of a finished run
+
+`donor_fit.py` in the same package measures on the stage output, not on the batch folders, how well the donor
+households fit their cells: effective donors, households of much-copied donors, donors from other
+surroundings than their cell and donors with a proxy-interview member. Definitions, columns and command line
+are in its module docstring.
+
 ## Seed groups
 
 Batches with the same `data/seed_households.csv` and `data/seed_persons.csv` (sha256 of both)

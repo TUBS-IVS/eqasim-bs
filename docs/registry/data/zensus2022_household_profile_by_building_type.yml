@@ -1,0 +1,46 @@
+dataset: zensus2022_household_profile_by_building_type
+title: Tenure and household size of households in one/two-family houses and in apartment buildings (Zensus 2022)
+provider: derived in-repo from the Zensus 2022 100 m grid
+vintage: '2022-05-15'
+geography: Germany; one profile per building type, not regional
+crs: null
+roles:
+- reference_table
+used_by:
+- data.census.filtered
+acquisition:
+  method: committed
+  source: |
+    Read from the national 100 m cell file of cleancensus (local-only; the file name and the cell selection
+    are in the header of the CSV). Definitions and columns: the module docstring of the script.
+  script: scripts/extract_zensus2022_household_profile_by_building_type.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/calibration/zensus2022_household_profile_by_building_type.csv
+  committed: true
+  local_only: false
+  notes: |
+    The path is ignored by the catch-all eqasim-data/* rule, so the file is committed with git add -f.
+verification:
+  verifier_entry: B46
+  notes: |
+    Read by braunschweig.popsim.own_building_type.load_profile, which checks the rows and the shares.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: optional
+licensing:
+  license: dl-de/by-2-0 (source data)
+  restricted: false
+  redistribution: allowed
+  notes: |
+    Aggregate shares over the whole country.
+limitations: |
+  Modelled indicator, not an observed cross table: the grid does not cross building type with tenure or household
+  size. ASSUMPTION: households in cells of one kind of building stand for the households of that kind of building
+  everywhere.
+notes: |
+  Weights of the own-building draw (issue #927, ADR-0308), used only while
+  braunschweig.population.popsim.building_type_control is surroundings.
+distribution:
+  route: provided
+  recompute: public_sources

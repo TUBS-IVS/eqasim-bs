@@ -36,6 +36,7 @@ code:
 - braunschweig/popsim/household_less_cells.py
 - braunschweig/popsim/student_level.py
 - braunschweig/popsim/student_targets.py
+- braunschweig/popsim/own_building_type.py
 pipelines:
   popsim_mid: active
   popsim_open: active
@@ -62,6 +63,7 @@ inputs:
 - zensus2022_households_size
 - zensus2022_employment_age
 - blended_kreis_targets
+- zensus2022_household_profile_by_building_type
 input_pipelines:
   # popsim_open draws its donors from ENTD 2008 (braunschweig.population.popsim.source: entd).
   mid2023_b1: [popsim_mid]
@@ -122,6 +124,7 @@ decisions:
 - ADR-0211
 - ADR-0214
 - ADR-0219
+- ADR-0308
 notes: >-
   DONOR RESOLUTION ONCE (ADR-0192): donor household counts and donor person attributes with
   imputed codes are resolved once, before the seed, and inherited by the clones.
@@ -338,3 +341,9 @@ notes: >-
   braunschweig.population.popsim.household_swap (value: configs/base_bs.yml, ADR-0293) exchanges the 100 m cells of whole households
   inside a batch, 1 km square and Kreis after the merge (braunschweig.popsim.household_swap); the report file
   census_filtered_report.json carries the section household_swap while the key is on.
+  CONTROL DEFINITIONS (#927, ADR-0308, off in production today): the keys
+  braunschweig.population.popsim.building_type_control, .seed_resolve_vocational_degree and
+  .lone_parent_further_adult_share (meaning and valid values: braunschweig/popsim/stage/config_keys.py). With
+  building_type_control surroundings the stage also reads the building and dwelling counts of the cell file and
+  the profile table, and draws own_building_type per household after PopulationSim. The counts and fallback
+  rates of these steps are written to census_filtered_report.json.

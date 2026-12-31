@@ -26,6 +26,9 @@ detail_doc: docs/features/household-synthesis.md
 code_paths:
 - braunschweig/popsim/stage/
 - braunschweig/population/selector.py
+- braunschweig/popsim/building_type_targets.py
+- braunschweig/popsim/own_building_type.py
+- braunschweig/popsim/attributes.py
 evidence:
   tests:
   - tests/test_population_selector.py
@@ -85,3 +88,8 @@ notes: |
   The tracked environment and populationsim_version pin fork release 0.10.0+bs.4
   (ADR-0301). See docs/codebase/notes/populationsim-fork.md for the release procedure.
   WP5 state (issue #648): first full-region run with all repairs of the series, compared with prod100_20261031 (donor reuse, control fit, rare groups, census/MiD/SrV checks): run manifest popsim-full-rerun-20261120.
+  Control definitions of issue #927 (ADR-0308), off in production today: the settings
+  braunschweig.population.popsim.building_type_control (the 100 m building-type and tenure controls count the
+  surroundings of a cell, and the own building of a household is drawn after PopulationSim),
+  seed_resolve_vocational_degree (feature tier3_kreis_controls) and lone_parent_further_adult_share (feature
+  minor_child_family_controls). Meaning and valid values: braunschweig/popsim/stage/config_keys.py.
