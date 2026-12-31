@@ -126,6 +126,7 @@ evidence:
 validation:
   state: unvalidated
   runs:
+  - transit-next-day-copies-prod100-cold-20261205-2026-12-25
   - indicators-prod100-20260925-2026-12-04
   - indicators-prod100-cold-20261205-2026-12-10
   - indicators-mb18-prod100-cold-20261205-2026-12-18

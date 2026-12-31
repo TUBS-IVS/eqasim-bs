@@ -10,10 +10,13 @@ what the indicators need, so a 100 % archive fits in memory.
 from __future__ import annotations
 
 import gzip
+import logging
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 PERSONS_FILE = "output_persons.csv.gz"
 TRIPS_FILE = "output_trips.csv.gz"
@@ -24,6 +27,10 @@ SCHEDULE_FILE = "output_transitSchedule.xml.gz"
 FACILITIES_FILE = "output_facilities.xml.gz"
 VEHICLES_FILE = "output_vehicles.xml.gz"
 TRANSIT_VEHICLES_FILE = "output_transitVehicles.xml.gz"
+#: Id suffix of the next-day copies, equal to ``braunschweig.matsim.scenario.transit_next_day.NEXT_DAY_VEHICLE_SUFFIX``
+#: (pinned by a test; not imported, because that module pulls scenario code into the token of the indicator stages).
+NEXT_DAY_SUFFIX = "_d2"
+_DAY_SECONDS = 86400
 TRAFFIC_BY_ROAD_TYPE_FILE = "analysis/traffic/traffic_stats_by_road_type_daily.csv"
 
 PERSON_COLUMNS = [
@@ -101,6 +108,24 @@ def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
+def _split_next_day_copies(departures: list) -> tuple:
+    """Split ``(id, seconds, vehicle)`` departures into the timetable of the day and its next-day copies.
+
+    ``braunschweig.matsim.scenario.transit_next_day`` repeats the early departures of the day at +24 h, so
+    that late riders of the 30 h simulation still find a connection. They are no additional supply of a
+    working day. A copy is recognised by its id AND by its original 24 h earlier on the same route.
+    """
+    times = {departure_id: seconds for departure_id, seconds, _ in departures}
+    kept, copies = [], []
+    for departure in departures:
+        departure_id, seconds, _ = departure
+        original = (times.get(departure_id[:-len(NEXT_DAY_SUFFIX)])
+                    if departure_id is not None and departure_id.endswith(NEXT_DAY_SUFFIX) else None)
+        is_copy = original is not None and seconds == original + _DAY_SECONDS
+        (copies if is_copy else kept).append(departure)
+    return kept, copies
+
+
 def read_transit_schedule(archive) -> dict:
     """Stops and per-route service of the archived schedule.
 
@@ -109,12 +134,20 @@ def read_transit_schedule(archive) -> dict:
     The tuples are in route order; ``stop_offsets_s`` is the departure (else arrival) offset of each stop
     from the route start, ``departure_times_s`` the start time of every departure and ``vehicle_ids``
     its vehicle (``vehicleRefId``).
+
+    The next-day copies of the early departures (``_split_next_day_copies``) are left out of the routes:
+    every indicator of the supply means one working day. ``"next_day_copies"`` holds their number and
+    ``"next_day_vehicle_ids"`` their vehicles, which are transit vehicles too if they ever move.
+    ``"next_day_suffix_without_original"`` counts the kept departures whose id carries the suffix although no
+    original leaves 24 h earlier: above 0, the copy rule may no longer fit what ``transit_next_day`` writes.
     """
     path = Path(archive) / SCHEDULE_FILE
     if not path.exists():
         raise ValueError(f"{path} is missing from the run archive")
-    stops, routes = [], []
+    stops, routes, next_day_vehicle_ids = [], [], []
+    suffix_without_original = 0
     line_id = route = None
+    departures = []
     for event, element in _iterparse(path):
         tag = _local(element.tag)
         if event == "start":
@@ -124,6 +157,7 @@ def read_transit_schedule(archive) -> dict:
                 route = {"route_id": element.get("id"), "line_id": line_id, "transport_mode": None,
                          "n_departures": 0, "stop_ids": [], "link_ids": [], "stop_offsets_s": [],
                          "departure_times_s": [], "vehicle_ids": []}
+                departures = []
             continue
         if tag == "stopFacility":
             stops.append((element.get("id"), float(element.get("x")), float(element.get("y"))))
@@ -137,10 +171,14 @@ def read_transit_schedule(archive) -> dict:
         elif route is not None and tag == "link":
             route["link_ids"].append(element.get("refId"))
         elif route is not None and tag == "departure":
-            route["n_departures"] += 1
-            route["departure_times_s"].append(_seconds(element.get("departureTime")))
-            route["vehicle_ids"].append(element.get("vehicleRefId"))
+            departures.append((element.get("id"), _seconds(element.get("departureTime")), element.get("vehicleRefId")))
         elif tag == "transitRoute":
+            kept, copies = _split_next_day_copies(departures)
+            route["n_departures"] = len(kept)
+            route["departure_times_s"] = [seconds for _, seconds, _ in kept]
+            route["vehicle_ids"] = [vehicle for _, _, vehicle in kept]
+            next_day_vehicle_ids += [vehicle for _, _, vehicle in copies]
+            suffix_without_original += sum(str(departure_id).endswith(NEXT_DAY_SUFFIX) for departure_id, _, _ in kept)
             for key in ("stop_ids", "link_ids", "stop_offsets_s", "departure_times_s", "vehicle_ids"):
                 route[key] = tuple(route[key])
             routes.append(route)
@@ -148,9 +186,20 @@ def read_transit_schedule(archive) -> dict:
             element.clear()
     if not stops or not routes:
         raise ValueError(f"{path} holds {len(stops)} stops and {len(routes)} routes; the indicators need both")
+    n_kept = sum(route["n_departures"] for route in routes)
+    if suffix_without_original:
+        logger.warning("[indicators.archive_tables] schedule: %d departures carry the next-day suffix %s but have no "
+                       "original 24 h earlier on their route; they count as supply of the working day",
+                       suffix_without_original, NEXT_DAY_SUFFIX)
+    logger.info("[indicators.archive_tables] schedule: %d departures of the working day, %d next-day copies left out "
+                "(%.1f%%)", n_kept, len(next_day_vehicle_ids),
+                100.0 * len(next_day_vehicle_ids) / max(n_kept + len(next_day_vehicle_ids), 1))
     return {
         "stops": pd.DataFrame(stops, columns=["stop_id", "x", "y"]),
         "routes": pd.DataFrame(routes),
+        "next_day_copies": len(next_day_vehicle_ids),
+        "next_day_vehicle_ids": frozenset(next_day_vehicle_ids),
+        "next_day_suffix_without_original": suffix_without_original,
     }
 
 

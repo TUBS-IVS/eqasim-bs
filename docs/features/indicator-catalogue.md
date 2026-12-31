@@ -112,7 +112,9 @@ and in `climate_indicators_report.json`:
   eqasim's schedule-based engine, not as vehicles in the QSim, so the passengers come from its
   `pt_transit` events (one per ride, with its in-vehicle distance; scaled by 1 / sample size) and the
   capacity-km from the schedule (route length x seats plus standing room of each departure's vehicle
-  type in `output_transitVehicles`; not scaled: the schedule is complete). The engine has no capacity
+  type in `output_transitVehicles`; not scaled: the schedule is complete). TS02 and TS04 leave out the
+  next-day copies of the early departures (id suffix `_d2`): they serve late riders of the 30 h
+  simulation and are no supply of the working day; the rides on them count. The engine has no capacity
   limit, so a value above 100 % is demand above the places offered. Transit vehicles moving in the
   QSim stop the stage (that source is not read); without `output_transitVehicles` TS04 is skipped with
   a warning.
