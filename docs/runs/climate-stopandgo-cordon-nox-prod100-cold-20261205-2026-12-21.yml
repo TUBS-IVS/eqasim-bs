@@ -1,0 +1,86 @@
+id: climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21
+date: '2026-12-21'
+repository:
+  commit: ae0b1376
+  branch: feature/i842-results-page
+  notes: 'Stage code braunschweig/indicators/climate.py as of commit ae0b1376 (origin/main 3db7e2ea merged in: the
+    stage as last changed on main by c5ee8182, with the negative-per-link guard indicators_max_negative_link_share
+    and the reading of the corrected per-link and per-vehicle-type files named by the summary stage, PR 850; this
+    branch does not change the stage), in a clean clone on the run server
+    (felix:~/felix_emissions/i842-results-page/repo, git status clean). The stage was called outside synpp by driver
+    felix:~/felix_emissions/i842-results-page/climate_driver_v3.py (sha256
+    107fc2ab73f4c6617692bf97e27a29e8f3038d5e85c5b73fea04cedd8f974cb4): the driver of run
+    climate-stopandgo-cordon-prod100-cold-20261205-2026-12-19 plus the stage default of
+    indicators_max_negative_link_share, the summary stage directory and its result files as summary.execute returns
+    them (the corrected copies when the report carries the cordon correction), so the stage itself picks the
+    corrected files as it does under synpp. The emission outputs were only read; everything was written to
+    felix:~/felix_emissions/i842-results-page/climate_sgf_v3_nox/stage.'
+configuration:
+  notes: 'Stage defaults (indicators_max_negative_link_share 1e-6) and air pollutants NOx, PM2_5, PM2_5_non_exhaust,
+    PM_non_exhaust (the expected_air list of the results page, views.yml). Inputs unchanged from run
+    climate-stopandgo-cordon-prod100-cold-20261205-2026-12-19: compute stage
+    felix:~/felix_emissions/i842-results-page/indicators_mb18/stage (run
+    indicators-mb18-prod100-cold-20261205-2026-12-18); the cordon-corrected emission files of method
+    StopAndGoFraction in
+    felix:~/felix_emissions/run_prod100_cold_hbefa51_v2/StopAndGoFraction/stages_cordon/braunschweig.emissions.summary
+    (run manifest emissions-hbefa51-first-run-prod100-cold-2026-12-18, now on main):
+    emissions_per_link_cordon_corrected.csv sha256 bb552a38e632546a2c4c1adb4985c04f389063f38b95b4fa331e227663f15f04,
+    emissions_per_vehicle_type_cordon_corrected.csv sha256
+    cd9fdd7b7debe33936893cede224b0bdadeefe9deb2b88f4b6d2156f379dbab8, emissions_summary_report.json sha256
+    376fa4b2eb52fb06832842f79d968db22b04d6cd333d49f3ba9d35894a09fe48, cordon_cold_starts_report.json sha256
+    6b6d8b3104844e5f684778479617ffb4fefd5be1e88983844e79e6778f8ebd3d; the lookups of the uncorrected run''s
+    emissions_inputs_report.json (stages/braunschweig.emissions.inputs).'
+sampling:
+  rate: 1.0
+  scope: 'Whole simulated network (CI01, CI04, CI05, CI06, CI15: whole network and whole simulated time) and the links
+    inside the municipality union up to 24:00 (CI03, CI14): 175,713 links in the per-link file, all matched to the
+    network of the compute stage, 30,272 outside the territory.'
+  notes: 'One simulation seed; one emission method (no primary method decided, ADR-0209 D8).'
+pipeline:
+  targets:
+  - braunschweig.indicators.climate
+  notes: 'Run outside synpp by the driver named above, for the climate page of the results page (issue 842).'
+classification:
+- smoke
+status:
+  execution: completed
+  notes: 'One run on 2026-12-21, runtime 4 s (driver result). Coverage check of the stage passed. The guard logged
+    for NOx 8 negative link values (sum -0.2067 g, 1.64e-08 of the NOx total), within the bound 1e-6; they are kept,
+    not clipped. Outputs: climate_indicators_long.csv sha256
+    d5452b42f6d62ec2621d09d7a29ddc242ab147e5a35d22596b58a0a65cb3f0b6, climate_indicator_relations_gemeinde.csv sha256
+    d3e1877dfe9227e5d822081ae74c2121d7813723797049ecbd2976abe5e9e555 (identical to the previous run),
+    climate_indicators_report.json sha256 8783b202372cb83cbb08411c200a7b5c5953a51881078642f6d76e8a3e35c130. Compared
+    row by row with the long table of run climate-stopandgo-cordon-prod100-cold-20261205-2026-12-19: all 22,577 rows
+    of that run unchanged, 3,762 rows added, all NOx (2 CI05, 3,760 CI14).'
+environment: 'server (felix, Linux), conda eqasim (Python 3.10.10).'
+validation:
+- metric: climate indicators (model output, compared to nothing)
+  reference: none
+  result: 'NOx added: CI05 NOx 12,734 kg per working day (whole network, whole simulated time), 12.2 g per resident;
+    CI14 NOx 10,311 kg inside the municipality union up to 24:00. Every other value equals run
+    climate-stopandgo-cordon-prod100-cold-20261205-2026-12-19 (CI01 7,100 t CO2_rep, CI14 5,696 t, CI03 5.46 kg per
+    resident, CI04 221 g and CI06 3.29 MJ per vehicle-km, CI15 29,347 MWh; PM2.5 exhaust 215 kg, PM2.5 wear 543 kg,
+    PM10 wear 1,753 kg).'
+  notes: 'No reference value; no validation. Known limitation of the NOx value (ADR-0209 B9 step 2, owner decision
+    2026-12-21, not corrected): the HBEFA cold-start excess is emitted only over the first 2 km of a trip; the excess
+    beyond is missing, estimated in run emissions-hbefa51-first-run-prod100-cold-2026-12-18 at about 309 kg NOx per
+    day for trucks (about 8 % of the corrected heavy-truck NOx) and 73-130 kg for cars (about 0.8-1.4 %). So NOx is
+    understated, trucks more than cars. The residents of the per-resident value carry the indicator stage''s
+    resident defect (ADR-0273 D11).'
+features:
+- indicator_catalogue
+- results_page
+issues:
+- '#842'
+decisions:
+- ADR-0209
+- ADR-0221
+- ADR-0273
+notes: 'Climate stage with NOx on the cordon-corrected final emission output: the input of the results page build of
+  this branch from commit ae0b1376 on. Supersedes run climate-stopandgo-cordon-prod100-cold-20261205-2026-12-19 as the
+  page''s input.'
+source: 'python climate_driver_v3.py --code repo --compute-stage indicators_mb18/stage --emissions-stages
+  ~/felix_emissions/run_prod100_cold_hbefa51_v2/StopAndGoFraction/stages --summary-report
+  ~/felix_emissions/run_prod100_cold_hbefa51_v2/StopAndGoFraction/stages_cordon/braunschweig.emissions.summary/emissions_summary_report.json
+  --stage-dir climate_sgf_v3_nox/stage --air NOx PM2_5 PM2_5_non_exhaust PM_non_exhaust (in
+  felix:~/felix_emissions/i842-results-page)'
