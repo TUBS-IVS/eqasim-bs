@@ -11,6 +11,7 @@ import pytest
 from shapely.geometry import Point, box
 
 from braunschweig.calibration import srv_mode_by_distance_band as M
+from braunschweig.matsim.simulation import mode_choice_reach
 from braunschweig.synthesis.outside_tour_modes import config_keys as keys
 from braunschweig.synthesis.outside_tour_modes import stage
 from braunschweig.synthesis.outside_tour_modes.srv_table import ModeShareTable
@@ -714,12 +715,45 @@ def _commuting_household():
 
 @pytest.mark.parametrize("sharing", [False, True])
 def test_execute_limits_the_drivers_over_the_border_only_when_cars_are_shared(sharing, tmp_path, monkeypatch, caplog):
+    trips, out, report, lines = _execute_with_shared_cars(sharing, tmp_path, monkeypatch, caplog)
+    if not sharing:
+        pd.testing.assert_frame_equal(out, trips)
+        assert "household_cars" not in report and not lines
+        return
+    modes = out.groupby("person_id")["mode"].agg(set).to_dict()
+    assert modes == {1: {"car_passenger"}, 2: {"car"}, 3: {"car_passenger"}}
+    pd.testing.assert_frame_equal(out.drop(columns="mode"), trips.drop(columns="mode"))
+    assert report["household_cars"] == {
+        "fixed_car_tours": 3, "long_car_tours": 0, "tours_lifted": 2, "persons_lifted": 2, "households_lifted": 1,
+        "households_without_car": 0, "tours_lifted_not_allowed_to_drive": 1, "persons_lifted_not_allowed_to_drive": 1,
+        "tours_lifted_car_at_rail_gate": 0, "tours_driven_throughout": 0, "legs_driven_throughout": 0}
+    assert len(lines) == 1
+
+
+@pytest.mark.parametrize("initial, loop, fixed", [(11, 11, 0), (1, 11, 3), (11, 1, 3)])
+def test_a_tour_that_one_of_the_mode_choices_keeps_for_its_length_counts_as_fixed(
+        initial, loop, fixed, tmp_path, monkeypatch, caplog):
+    # The same household with its workplace inside the area: tours of two trips.
+    _, out, report, _ = _execute_with_shared_cars(True, tmp_path, monkeypatch, caplog, area=box(0.0, 0.0, 90000.0, 90000.0),
+                                                  initial=initial, loop=loop)
+    assert report["household_cars"]["fixed_car_tours"] == report["household_cars"]["long_car_tours"] == fixed
+    assert out["mode"].eq("car").all() == (fixed == 0)
+
+
+def _execute_with_shared_cars(sharing, tmp_path, monkeypatch, caplog, area=None, initial=11, loop=11):
+    """Run the stage on the commuting household: (trips, result, report, log lines on household cars)."""
     trips, locations, persons, municipalities = _commuting_household()
+    if area is not None:
+        municipalities = gpd.GeoDataFrame(geometry=[area], crs=CRS)
     stages = {keys.FINAL_TRIPS_STAGE: trips, keys.LOCATIONS_STAGE: locations, keys.PERSONS_STAGE: persons,
               keys.MUNICIPALITIES_STAGE: municipalities}
     values = {keys.KEY_ENABLED: True, keys.KEY_MIN_SHARE: 0.01, keys.KEY_WARN_SHARE: 0.5, keys.KEY_LAST_RESORT: "keep",
               keys.KEY_CONTIGUOUS_ACTIVE: False, keys.KEY_PT_CHECK_ENABLED: False, keys.KEY_HOUSEHOLD_SHARING: sharing,
               "cordon_network_buffer_fraction": 0.10, "data_path": str(tmp_path), "random_seed": 7}
+    if sharing:  # declared, and therefore readable, only then
+        values |= {mode_choice_reach.KEY_INITIAL_ISOLATE: True, mode_choice_reach.KEY_LOOP_ISOLATE: False,
+                   mode_choice_reach.KEY_INITIAL_MAX_TOUR_LENGTH: initial,
+                   mode_choice_reach.KEY_LOOP_MAX_TOUR_LENGTH: loop}
 
     class _Context:
         def config(self, key):
@@ -735,19 +769,7 @@ def test_execute_limits_the_drivers_over_the_border_only_when_cars_are_shared(sh
     with caplog.at_level(logging.INFO):
         out = stage.execute(_Context())
     report = json.loads((tmp_path / keys.REPORT_FILE_NAME).read_text(encoding="utf-8"))
-    lines = [r.getMessage() for r in caplog.records if "border car tours" in r.getMessage()]
-    if not sharing:
-        pd.testing.assert_frame_equal(out, trips)
-        assert "household_cars" not in report and not lines
-        return
-    modes = out.groupby("person_id")["mode"].agg(set).to_dict()
-    assert modes == {1: {"car_passenger"}, 2: {"car"}, 3: {"car_passenger"}}
-    pd.testing.assert_frame_equal(out.drop(columns="mode"), trips.drop(columns="mode"))
-    assert report["household_cars"] == {
-        "border_car_tours": 3, "tours_lifted": 2, "persons_lifted": 2, "households_lifted": 1,
-        "households_without_car": 0, "tours_lifted_not_allowed_to_drive": 1, "persons_lifted_not_allowed_to_drive": 1,
-        "tours_lifted_car_at_rail_gate": 0, "tours_driven_throughout": 0, "legs_driven_throughout": 0}
-    assert len(lines) == 1
+    return trips, out, report, [r.getMessage() for r in caplog.records if "fixed car tours" in r.getMessage()]
 
 
 @pytest.mark.parametrize("column, value", [("age", np.nan), ("age", None), ("household_id", None)])
@@ -758,7 +780,18 @@ def test_remode_outside_tours_with_household_cars_refuses_incomplete_persons(col
     with pytest.raises(ValueError, match=column):
         stage.remode_outside_tours(trips=trips, locations=locations, persons=persons,
                                    polygon=municipalities.geometry.iloc[0], table=_table(), min_share=0.01,
-                                   warn_share=0.5, seed=7, household_cars=True)
+                                   warn_share=0.5, seed=7, shared_cars_max_tour_length=11)
+
+
+@pytest.mark.parametrize("sharing", [False, True])
+def test_configure_reads_the_tour_length_of_the_mode_choice_only_when_cars_are_shared(sharing):
+    from synpp.pipeline import ConfigurationContext
+
+    context = ConfigurationContext({keys.KEY_ENABLED: True, keys.KEY_HOUSEHOLD_SHARING: sharing, "random_seed": 1,
+                                    "data_path": "data", "cordon_enabled": True, keys.KEY_PT_CHECK_ENABLED: False})
+    stage.configure(context)
+    lengths = {mode_choice_reach.KEY_INITIAL_MAX_TOUR_LENGTH, mode_choice_reach.KEY_LOOP_MAX_TOUR_LENGTH}
+    assert lengths & set(context.required_config) == (lengths if sharing else set())
 
 
 def test_configure_warns_when_cars_are_shared_but_the_outside_tour_layer_is_off(caplog):

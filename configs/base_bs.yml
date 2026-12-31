@@ -1238,9 +1238,10 @@ config:
   fleet_socket_location_unknown_enabled: true
   # Experimental C1 needs the paired Java release. A restricted comparison
   # of usual-use bands is opt-in and carries no approved positive coefficient.
-  # The switch also limits the drivers of the fixed tours over the border to the
-  # cars of their household and to persons who may drive, and keeps the car with
-  # its driver on these tours (#846).
+  # The switch also limits the drivers on tours with fixed modes (over the border,
+  # or with more trips than max_tour_length of the mode choices) to the cars of
+  # their household and to persons who may drive, and keeps the car with its
+  # driver on these tours (#846).
   household_vehicle_sharing_enabled: false
   # Read only with sharing on: largest share, 0 to 1, of the resident households
   # with a driver that may stay unresolved, that is without a lawful car use for

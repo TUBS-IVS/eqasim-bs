@@ -1,20 +1,22 @@
-"""Drivers over the border limited to the cars of their household (eqasim-bs#846).
+"""Drivers on tours with fixed modes limited to the cars of their household (eqasim-bs#846).
 
-With shared household cars a coordinator in the simulation gives the cars of a household to its drivers. The mode of a
-tour over the border is fixed for the whole run, so a household has no lawful day with more such drivers at one time than
-cars, with one who may not drive, or with one whose next drive starts where the car is not. These cases are resolved
-here, where those modes are set.
+With shared household cars a coordinator in the simulation gives the cars of a household to its drivers. It can change
+the day of a driver only where the mode choice may change it. Two kinds of tours keep their modes for the whole run:
+tours over the border, and tours with more trips than the mode choice handles (``max_tour_length`` of
+``braunschweig.matsim.simulation.mode_choice_reach``). A household has no lawful day with more drivers on such tours at
+one time than cars, with one who may not drive, or with one whose next drive starts where the car is not. These cases
+are resolved here, before the simulation.
 
-A border car tour is an outside tour with a trip of mode ``car`` that touches the area; what happens entirely beyond the
+A fixed car tour is such a tour with a trip of mode ``car`` that touches the area; what happens entirely beyond the
 border is not simulated, and all places there count as one. The car is away from the first departure of the tour to its
 last arrival (seconds); a tour that does not start at home begins at minus infinity and one that does not end at home
 never ends, because the day is cut there.
 
-1. Every border car tour of a person who may not drive becomes a lift and occupies no car.
+1. Every fixed car tour of a person who may not drive becomes a lift and occupies no car.
 2. The car goes along when it is needed elsewhere. The diary days mix modes, and with the places of the model a driver
    may walk from the car to one place and drive on from there. The car is at home at the start of a tour from home, then
-   where the last drive ended, and at home again at the end of a tour that ends there; for the tours inside the area the
-   mode choice requires the same (``VehicleTourConstraint``). Where this does not hold, the trips since the last drive
+   where the last drive ended, and at home again at the end of a tour that ends there; for the tours it chooses the mode
+   choice requires the same (``VehicleTourConstraint``). Where this does not hold, the trips since the last drive
    become ``car``. If one of them is a ``pt`` trip at a portal gate (a rail gate, ADR-0141), the tour becomes a lift.
 3. The tours of a household are taken in the order of (start, ``person_id``): a tour keeps the car while fewer accepted
    tours than ``number_of_cars`` overlap it (touching times do not overlap), otherwise it becomes a lift.
@@ -99,16 +101,16 @@ def _trips_without_the_car(car: np.ndarray, origins: list, destinations: list, f
     return to_drive
 
 
-def limit_border_drivers(trips: pd.DataFrame, tour_ids: np.ndarray, outside: np.ndarray, persons: pd.DataFrame,
-                         endpoints: pd.DataFrame, dest_outside: np.ndarray, portal_leg: np.ndarray
-                         ) -> tuple[pd.Series, dict]:
+def limit_fixed_drivers(trips: pd.DataFrame, tour_ids: np.ndarray, outside: np.ndarray, persons: pd.DataFrame,
+                        endpoints: pd.DataFrame, dest_outside: np.ndarray, portal_leg: np.ndarray,
+                        max_tour_length: int) -> tuple[pd.Series, dict]:
     """The new modes of ``trips`` (same index) and the report; see the module docstring for the rules.
 
     ``trips`` must be in the order of (``person_id``, ``trip_index``), and in the order of its rows: ``tour_ids``
     (home-based tour within the person), ``outside`` (leg of a tour over the border), ``endpoints`` (coordinates of
     ``tours.leg_endpoints``), ``dest_outside`` (destination beyond the border) and ``portal_leg`` (leg at a portal gate).
     ``persons`` needs ``person_id``, ``household_id``, ``number_of_cars`` (of the household) and the boolean
-    ``may_drive``.
+    ``may_drive``. ``max_tour_length`` is the number of trips up to which the mode choice changes a tour in the area.
     """
     _require_columns(trips, _TRIP_COLUMNS, "trips")
     _validate_persons(persons)
@@ -127,9 +129,11 @@ def limit_border_drivers(trips: pd.DataFrame, tour_ids: np.ndarray, outside: np.
     # A trip starts where the previous one of the person ended.
     beyond = np.zeros(len(trips), dtype=bool)
     beyond[1:] = dest_outside[1:] & dest_outside[:-1] & (person[1:] == person[:-1])
-    border_car_leg = car & np.asarray(outside, dtype=bool) & ~beyond
-    # every leg of the border car tours (their other legs count for the times), numbered by tour
-    legs = np.flatnonzero(pd.Series(border_car_leg).groupby([person, tour]).transform("any").to_numpy(dtype=bool))
+    outside = np.asarray(outside, dtype=bool)
+    too_long = pd.Series(tour).groupby([person, tour]).transform("size").to_numpy() > max_tour_length
+    fixed_car_leg = car & (outside | too_long) & ~beyond
+    # every leg of the fixed car tours (their other legs count for the times), numbered by tour
+    legs = np.flatnonzero(pd.Series(fixed_car_leg).groupby([person, tour]).transform("any").to_numpy(dtype=bool))
     code = (pd.DataFrame({"person": person[legs], "tour": tour[legs]})
             .groupby(["person", "tour"], sort=False).ngroup().to_numpy(dtype=np.int64))
     first = legs[np.unique(code, return_index=True)[1]]
@@ -137,7 +141,7 @@ def limit_border_drivers(trips: pd.DataFrame, tour_ids: np.ndarray, outside: np.
     departure_s = trips["departure_time"].to_numpy(dtype=float)
     arrival_s = trips["arrival_time"].to_numpy(dtype=float)
     if not (np.isfinite(departure_s[legs]).all() and np.isfinite(arrival_s[legs]).all()):
-        raise ValueError("[outside_tour_modes] household cars: a border car tour has a missing departure or arrival time")
+        raise ValueError("[outside_tour_modes] household cars: a fixed car tour has a missing departure or arrival time")
 
     drivers = persons.set_index("person_id").loc[person[first]]
     from_home = trips["preceding_purpose"].eq(HOME_PURPOSE).to_numpy()[first]
@@ -180,7 +184,8 @@ def limit_border_drivers(trips: pd.DataFrame, tour_ids: np.ndarray, outside: np.
     modes.iloc[driven_legs] = CAR_MODE
     without_car = may_drive & (tours["number_of_cars"].to_numpy() == 0)
     report = {
-        "border_car_tours": int(len(tours)), "tours_lifted": int(lifted.sum()),
+        "fixed_car_tours": int(len(tours)), "long_car_tours": int((~outside[first]).sum()),
+        "tours_lifted": int(lifted.sum()),
         "persons_lifted": int(tours.loc[lifted, "person_id"].nunique()),
         "households_lifted": int(tours.loc[lifted, "household_id"].nunique()),
         "households_without_car": int(tours.loc[without_car, "household_id"].nunique()),

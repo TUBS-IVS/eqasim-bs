@@ -40,7 +40,7 @@ KEY_PT_NO_CONNECTION_WARN_SHARE = "braunschweig.outside_tour_modes.pt_no_connect
 DEFAULT_PT_NO_CONNECTION_WARN_SHARE = 0.05
 
 #: The switch of the household vehicle sharing (no prefix: shared with the MATSim writers). True also limits the
-#: drivers over the border to the cars of their household (#846).
+#: drivers on tours with fixed modes to the cars of their household (#846).
 KEY_HOUSEHOLD_SHARING = "household_vehicle_sharing_enabled"
 DEFAULT_HOUSEHOLD_SHARING = False
 

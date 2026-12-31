@@ -6,9 +6,9 @@ description: |
   eqasim coordination and physical handover modules for the experimental C1 workflow.
   Optionally compare verified original respondents' usual car use in a restricted
   neutral run. The offline comparison cannot set a production parameter.
-  The same switch limits the drivers of the fixed tours over the border to the cars of their household and to
-  persons who may drive, and keeps the car with its driver on these tours (#846). A car that leaves the area with
-  its driver comes back where the driver does.
+  The same switch limits the drivers on tours with fixed modes (over the border, or too long for the mode choice)
+  to the cars of their household and to persons who may drive, and keeps the car with its driver on these tours
+  (#846). A car that leaves the area with its driver comes back where the driver does.
   braunschweig.analysis.household_car_use reports from a finished run how the household cars are used.
   The setting household_vehicle_max_unresolved_share limits the households that may stay without a lawful car use.
 stages:
