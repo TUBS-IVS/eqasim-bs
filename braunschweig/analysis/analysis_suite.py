@@ -60,6 +60,7 @@ KEY_FAMILY_CONTROLS = "braunschweig.population.popsim.family_controls"
 KEY_BUILDING_TYPE_CONTROL = "braunschweig.population.popsim.building_type_control"
 KEY_SEED_RESOLVE_VOCATIONAL_DEGREE = "braunschweig.population.popsim.seed_resolve_vocational_degree"
 KEY_LONE_PARENT_FURTHER_ADULT_SHARE = "braunschweig.population.popsim.lone_parent_further_adult_share"
+KEY_PRIVATE_HOUSEHOLDS_ONLY = "braunschweig.population.popsim.private_households_only"
 KEY_CELLS_100M = "braunschweig.population.popsim.cells_100m_path"
 KEY_CELLS_1KM = "braunschweig.population.popsim.cells_1km_path"
 KEY_KREIS_CONTROLS = "braunschweig.population.popsim.kreis_controls_dir"
@@ -175,6 +176,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.passenger_availability",
     "braunschweig.popsim.plan_validation",
     "braunschweig.popsim.prepared_cells",
+    # popsim_validation.controls takes the persons outside private households out of the cells with it (#938).
+    "braunschweig.popsim.private_households",
     "braunschweig.popsim.sampling",
     "braunschweig.popsim.seed",
     # popsim_validation.controls limits the owner targets with it (#657).
@@ -249,6 +252,7 @@ def configure(context):
     context.config(KEY_BUILDING_TYPE_CONTROL, "own_dwelling")
     context.config(KEY_SEED_RESOLVE_VOCATIONAL_DEGREE, False)
     context.config(KEY_LONE_PARENT_FURTHER_ADULT_SHARE, 0.0)
+    context.config(KEY_PRIVATE_HOUSEHOLDS_ONLY, False)
     context.config(KEY_CELLS_100M, None)
     context.config(KEY_CELLS_1KM, None)
     context.config(KEY_KREIS_CONTROLS, "")
@@ -450,6 +454,8 @@ def execute(context):
                     else "--no-vocational-from-15")
         argv += ["--lone-parent-further-adult-share",
                  str(context.config(KEY_LONE_PARENT_FURTHER_ADULT_SHARE))]
+        argv.append("--private-households-only" if context.config(KEY_PRIVATE_HOUSEHOLDS_ONLY)
+                    else "--no-private-households-only")
         report = R.run(R._parse_args(argv))
         # PopulationSim runs are expected to measure every control of the registry: a gap is a failure.
         gap = _control_gap_text(report)

@@ -215,6 +215,7 @@ def stage_context(tmp_path, monkeypatch, homes, persons, buildings, **config):
            home_cell.KEY_HOME_RESIDUALS: True, home_cell.KEY_MOVE_PERSONS: True,
            home_cell.KEY_RECOVER_MFH: False, home_cell.KEY_ALLOW_1KM_OVERSHOOT: True,
            home_cell.KEY_BUILDING_TYPE_CONTROL: "own_dwelling",
+           home_cell.KEY_PRIVATE_HOUSEHOLDS_ONLY: False,
            home_cell.KEY_LONG_MOVE_M: 100., home_cell.KEY_CELL_ONLY_WARN_SHARE: 0.1,
            home_cell.KEY_RESIDUAL_THRESHOLD: 20., home_cell.KEY_CELLS_100M: tmp_path / "cells.parquet",
            "sampling_rate": 1.0, "random_seed": 1234, **config}
@@ -281,6 +282,85 @@ def test_stage_switch_preserves_original_addresses_when_off(tmp_path, monkeypatc
 
     metrics = json.loads((tmp_path / "home_cell_report.json").read_text(encoding="utf-8"))["residuals"]
     assert metrics["long_moves"] == 2 and metrics["long_move_m"] == 100.
+    assert metrics["private_households_only"] is False
+
+
+def write_grid(path, grid, **extra):
+    """A grid of fixture_frames under the raw column names of the prepared cell file."""
+    frame = grid.rename_axis("GITTER_ID_100m").reset_index().rename(columns={
+        "dwellings": "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m-Gitter",
+        "pop": "POP_TOTAL_100m_adj", "ars": "RegionalSchlüssel_ARS",
+        "hh": "Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m-Gitter_adj"})
+    frame.assign(**extra).to_parquet(path, index=False)
+
+
+def test_residual_grid_counts_private_residents_only_with_the_switch(tmp_path):
+    """A cell of a care home (120 residents, 118 outside private households) must not draw households."""
+    homes, persons, buildings, grid = fixture_frames()
+    grid.loc[cell(4366100), "pop"] = 120.
+    path = tmp_path / "cells.parquet"
+    write_grid(path, grid, **{"Pers_ausserhalb_HH_100m-Gitter": [0., 0., 118.]})
+
+    off = home_residuals.read_grid(path, ["A", "B"])
+    pd.testing.assert_frame_equal(off, grid[["dwellings", "ars", "pop", "hh"]], check_names=False,
+                                  check_like=True)
+    on = home_residuals.read_grid(path, ["A", "B"], private_households_only=True)
+    assert on.columns.tolist() == off.columns.tolist()
+    assert on["pop"].tolist() == [2., 1., 2.]
+    # The square of the care home already has a household (cell 4366000), so 2 residents are no target.
+    assert not repair(homes, persons, buildings, off).equals(homes)
+    pd.testing.assert_frame_equal(repair(homes, persons, buildings, on), homes)
+
+
+@pytest.mark.parametrize("extra, message", [
+    ({}, "has no column"),
+    ({"Pers_ausserhalb_HH_100m-Gitter": [0., 0., 0.]}, "nobody"),
+    ({"Pers_ausserhalb_HH_100m-Gitter": [0., float("nan"), 3.]}, "missing, infinite or negative"),
+])
+def test_residual_grid_refuses_a_file_that_cannot_give_private_residents(tmp_path, extra, message):
+    *_, grid = fixture_frames()
+    path = tmp_path / "cells.parquet"
+    write_grid(path, grid, **extra)
+    with pytest.raises(ValueError, match=message) as error:
+        home_residuals.read_grid(path, ["A", "B"], private_households_only=True)
+    text = str(error.value)
+    assert str(path) in text and home_cell.KEY_PRIVATE_HOUSEHOLDS_ONLY in text and "Switch it off" in text
+
+
+@pytest.mark.parametrize("expected, level", [(False, logging.WARNING), (True, logging.INFO)])
+@pytest.mark.parametrize("case, message", [
+    ("no_targets", "No residual targets found"), ("no_moves", "No eligible moves")])
+def test_missing_targets_warn_only_when_targets_are_expected(caplog, case, message, expected, level):
+    homes, persons, buildings, grid = fixture_frames()
+    if case == "no_targets":
+        grid.loc[cell(4366100), "hh"] = 1.
+    else:
+        grid.loc[cell(4366100), "ars"] = "B"  # A target, but the donors live in another municipality.
+    options = {"few_targets_expected": True} if expected else {}
+    with caplog.at_level(logging.INFO):
+        pd.testing.assert_frame_equal(repair(homes, persons, buildings, grid, **options), homes)
+    [record] = [r for r in caplog.records if message in r.message]
+    assert record.levelno == level
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING] or not expected
+
+
+def test_stage_hands_the_private_households_switch_to_the_residual_grid(tmp_path, monkeypatch, caplog):
+    from braunschweig.popsim.stage import config_keys
+
+    assert (home_cell.KEY_PRIVATE_HOUSEHOLDS_ONLY, home_cell._DEFAULT_PRIVATE_HOUSEHOLDS_ONLY) == (
+        config_keys.KEY_PRIVATE_HOUSEHOLDS_ONLY, config_keys.PRIVATE_HOUSEHOLDS_ONLY_DEFAULT)
+    homes, persons, buildings, grid = fixture_frames()
+    grid.loc[cell(4366100), "pop"] = 120.
+    context, cfg, stages = stage_context(
+        tmp_path, monkeypatch, homes, persons, buildings, **{home_cell.KEY_PRIVATE_HOUSEHOLDS_ONLY: True})
+    write_grid(cfg[home_cell.KEY_CELLS_100M], grid, **{"Pers_ausserhalb_HH_100m-Gitter": [0., 0., 118.]})
+    stages.update(layers(buildings))
+    with caplog.at_level(logging.INFO):
+        pd.testing.assert_frame_equal(home_cell.execute(context), homes)
+    [record] = [r for r in caplog.records if "No residual targets found" in r.message]
+    assert record.levelno == logging.INFO
+    report = json.loads((tmp_path / "home_cell_report.json").read_text(encoding="utf-8"))["residuals"]
+    assert report["private_households_only"] is True and report["targets"] == 0
 
 
 @pytest.mark.parametrize("dx,dy", [(0, 50), (100, 50), (50, 0), (50, 100)])

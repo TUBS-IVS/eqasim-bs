@@ -4,16 +4,26 @@ import logging
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 import shapely
 
-from braunschweig.popsim import cells
+from braunschweig.popsim import cells, private_households
 from braunschweig.synthesis.locations import building_typing
 
 logger = logging.getLogger(__name__)
 
+# Name and default are owned by braunschweig.popsim.stage.config_keys (#938); a test keeps the copies equal.
+KEY_PRIVATE_HOUSEHOLDS_ONLY = "braunschweig.population.popsim.private_households_only"
+# ``private_households.OUTSIDE_COLUMN`` under its raw name in the cell file.
+OUTSIDE_COLUMN_RAW = "Pers_ausserhalb_HH_100m-Gitter"
 
-def read_grid(path, communes):
-    """Use the same adjusted counts and grid keys as the full population."""
+
+def read_grid(path, communes, *, private_households_only=False):
+    """Use the same adjusted counts and grid keys as the full population.
+
+    With ``private_households_only`` (#938) ``pop`` counts the residents of private households only, as the
+    PopulationSim stage does. A file that cannot give them raises ``ValueError``.
+    """
     columns = {
         "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m-Gitter": "dwellings",
         "GITTER_ID_100m": "cell",
@@ -21,14 +31,41 @@ def read_grid(path, communes):
         "POP_TOTAL_100m_adj": "pop",
         "Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m-Gitter_adj": "hh",
     }
+    if private_households_only:
+        if OUTSIDE_COLUMN_RAW not in pq.read_schema(path).names:
+            raise ValueError(_private_households_file_error(path, f"the file has no column {OUTSIDE_COLUMN_RAW}"))
+        columns[OUTSIDE_COLUMN_RAW] = OUTSIDE_COLUMN_RAW
     grid = pd.read_parquet(path, columns=list(columns)).rename(columns=columns)
     grid = grid.loc[grid.ars.isin(communes)].set_index("cell", verify_integrity=True)
     if grid.empty or not np.isfinite(grid["pop"]).all() or grid["pop"].lt(0).any():
         raise ValueError("Missing or invalid prepared population for home residuals")
+    if private_households_only:
+        grid = _keep_private_residents(grid, path)
     if grid.hh.isna().any():
         logger.warning("[home_residuals] No household count for %d/%d cells. "
                        "They cannot receive moves.", grid.hh.isna().sum(), len(grid))
     return grid
+
+
+def _private_households_file_error(path, reason):
+    return (f"[home_residuals] {KEY_PRIVATE_HOUSEHOLDS_ONLY} is on but the 100 m cell file {path} cannot be used "
+            f"with it: {reason}. Switch it off for a file that holds private residents only.")
+
+
+def _keep_private_residents(grid, path):
+    """``grid`` with ``pop`` as the residents of private households and without the outside column."""
+    outside = grid[OUTSIDE_COLUMN_RAW]
+    try:
+        private = private_households.private_residents(grid["pop"], outside)
+    except ValueError as error:
+        raise ValueError(_private_households_file_error(path, error)) from error
+    if not outside.gt(0).any():
+        raise ValueError(_private_households_file_error(
+            path, f"nobody in the {len(grid)} cells of the region lives outside private households, "
+                  "so the file already holds private residents"))
+    logger.info("[home_residuals] %.0f of %.0f residents live outside private households and are not counted",
+                (grid["pop"] - private).sum(), grid["pop"].sum())
+    return grid.drop(columns=OUTSIDE_COLUMN_RAW).assign(pop=private)
 
 
 def _point_cells(frame, preferred=None):
@@ -254,11 +291,12 @@ def _addresses(result, moves, size, stock, areas, alkis, grid, rng):
 
 def relocate(homes, persons, buildings, grid, *, threshold, alkis, classified, zones, random_seed,
              allow_1km_overshoot=True, planning_points=None, report=None,
-             long_move_m=10000., cell_only_warn_share=0.7):
+             long_move_m=10000., cell_only_warn_share=0.7, few_targets_expected=False):
     """Improve actual person counts first, then refine the addresses (ADR-0278).
 
     ``report`` receives the figures of the moves. ``long_move_m`` only counts moves above it,
-    ``cell_only_warn_share`` only sets the log level. Neither limits a move.
+    ``cell_only_warn_share`` only sets the log level. Neither limits a move. ``few_targets_expected``
+    (a grid of private residents only, #938) logs a run without targets or moves as INFO, not WARNING.
     """
     if any(frame.crs.to_epsg() != 25832 for frame in (homes, buildings, alkis, classified, zones)):
         raise ValueError("Home relocation requires EPSG:25832")
@@ -288,8 +326,11 @@ def relocate(homes, persons, buildings, grid, *, threshold, alkis, classified, z
         & (grid["pop"].ge(threshold) | ~parent.isin(parent.loc[original]))]
     targets = targets.sort_index().sort_values("pop", ascending=False, kind="stable")
     report["targets"] = len(targets)
+    nothing_log, nothing_note = logger.warning, ""
+    if few_targets_expected:
+        nothing_log, nothing_note = logger.info, " (expected: the grid counts private residents only)"
     if targets.empty:
-        logger.warning("[home_residuals] No residual targets found at full sampling")
+        nothing_log("[home_residuals] No residual targets found at full sampling%s", nothing_note)
         return homes
     placed = size.groupby(origin).sum()
     balance = placed.sub(grid["pop"], fill_value=0)
@@ -309,7 +350,7 @@ def relocate(homes, persons, buildings, grid, *, threshold, alkis, classified, z
     moves = _plan_moves(donors, size, origin, grid, parent, placed, balance, square,
                         targets, points, municipalities, allow_1km_overshoot)
     if moves.empty:
-        logger.warning("[home_residuals] No eligible moves for %d residual cells", len(targets))
+        nothing_log("[home_residuals] No eligible moves for %d residual cells%s", len(targets), nothing_note)
         return homes
     used = size.groupby(homes.home_location_id).sum()
     stock = _housing(buildings, alkis, classified, grid, used)

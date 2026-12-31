@@ -108,6 +108,10 @@ def _parse_args(argv):
              "'minor_child_1km', as in production); decides which family rows are scored as "
              "PopulationSim controls. Pass 'zensus_family5' for a run from before issue #659")
     ap.add_argument(
+        "--private-households-only", action=argparse.BooleanOptionalAction, default=False,
+        help="count the residents of private households only in the targets; pass it for a run with "
+             "braunschweig.population.popsim.private_households_only on (default off)")
+    ap.add_argument(
         "--sampling-rate", type=_sampling_rate, default=1.0,
         help="the run's sampling_rate, above 0 and at most 1 (default 1.0, the full population); "
              "below 1 the cell yardstick is not computed, because it compares the households of "
@@ -185,7 +189,10 @@ def run(ns) -> dict:
     LOGGER.info("building_type target basis: %s", basis)
     tenure_limited = bool(ns.tenure_owner_limited_to_dwellings)
     LOGGER.info("tenure target: owner households limited to dwellings: %s", tenure_limited)
-    inputs = C.ValidationInputs(DATA_PATH, ns.cells_100m, ns.cells_1km, ns.kreis_controls_dir)
+    private_only = bool(ns.private_households_only)
+    LOGGER.info("targets count residents of private households only: %s", private_only)
+    inputs = C.ValidationInputs(DATA_PATH, ns.cells_100m, ns.cells_1km, ns.kreis_controls_dir,
+                                private_households_only=private_only)
     registry = C.build_registry(
         inputs, building_type_target_basis=basis,
         tenure_owner_limited_to_dwellings=tenure_limited,
@@ -196,7 +203,8 @@ def run(ns) -> dict:
     # Recorded only when a run uses them, so the outputs of every other run stay as they were.
     definitions = {key: value for key, value in (
         ("vocational_from_15", ns.vocational_from_15),
-        ("lone_parent_further_adult_share", ns.lone_parent_further_adult_share)) if value}
+        ("lone_parent_further_adult_share", ns.lone_parent_further_adult_share),
+        ("private_households_only", private_only)) if value}
     try:
         long = _annotate_target_basis(CV.evaluate_all(registry, frames, geo, inputs), basis)
     finally:
@@ -250,6 +258,9 @@ def run(ns) -> dict:
         f"- building_type target basis: {basis}",
         f"- tenure target: owner households limited to dwellings: {tenure_limited}",
         *(f"- {key}: {value}" for key, value in definitions.items()),
+        # The yardstick reads the cell file itself and does not follow the switch.
+        *(["- Cell yardstick below: size_target_wape_percent still compares with the household-size columns "
+           "of the file, which include the persons outside private households."] if private_only else []),
         f"- Persons: {report['n_persons']:,} | Households: {report['n_households']:,}", "",
         *CV.coverage_markdown(coverage, len(frames.persons)),
         "## Headline quality by family", "",
