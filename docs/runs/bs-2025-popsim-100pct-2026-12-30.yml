@@ -13,7 +13,9 @@ configuration:
   notes: >-
     Bundle bs-2025-8354ed9ae5e3. check_production accepted it before the start. At this commit the overlay read the
     bundle from eqasim-data/annual/ (now eqasim-data/data/annual/). The driver replaced the cache, work and output paths by
-    a private folder, set 12 processes and ran only to home placement. Seed 1234.
+    a private folder, set 12 processes and ran only to home placement. Seed 1234. Before the start it copied the output of
+    braunschweig.popsim.completed_donor from the cache of popsim-bs4-v8-2026-12-28 and checked its hash; every other stage
+    started without a cache. Whether synpp reused the copy is not in the local files (the run log is on the server).
 sampling:
   rate: 1.0
   scope: Eight counties, 113 municipalities, residents of private households, one draw
@@ -43,6 +45,12 @@ validation:
   result: >-
     2,636 of 2,659 areas missed it (99.1 percent), similar to the census-date run popsim-bs4-v8-2026-12-28 (98.9 percent). This limits conclusions
     about fit. No fallback of the final allocation was used.
+- metric: Fallbacks of the home placement
+  reference: popsim-bs4-v8-2026-12-28 (558,148 households), same measures
+  result: >-
+    512,632 of 557,121 households (92.0 percent, reference 92.3 percent) used reapportioned building slots. 1,970 had no
+    building in their own cell: 1,774 went to a building in a neighbouring cell (reference 1,453), 196 have no building
+    (reference 182).
 - metric: Distance to the published census of 2022 after home placement
   reference: popsim-bs4-v8-2026-12-28 (census date, cell file v8), measured in the same way
   result: >-

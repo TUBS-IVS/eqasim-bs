@@ -1,8 +1,10 @@
 """The validation driver must read the directories the canonical overlays write."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
 import yaml
 
@@ -49,6 +51,19 @@ def test_only_the_annual_report_says_that_its_references_describe_another_popula
     monkeypatch.setattr(run_bs_validation, "rate_layout", lambda *args: (tmp_path, tmp_path, "run_"))
     run_bs_validation._patch_config(100, layout)
     assert ("private households" in config.REPORT_NOTE) is noted
+
+
+@pytest.mark.parametrize("note", ["Another population.", ""])
+def test_the_note_reaches_the_report_and_the_summary(tmp_path, monkeypatch, note):
+    from scripts.validate_bs_10pct import bootstrap, report
+
+    monkeypatch.setattr(report, "REPORT_NOTE", note)
+    monkeypatch.setattr(report, "_build_json_payload", lambda **kwargs: {"od_fit": None})
+    monkeypatch.setattr(report.diagnostics, "regression_guard_status", lambda *args: pd.DataFrame())
+    monkeypatch.setattr(bootstrap, "run", dict)
+    summary = json.loads(report.write_json_summary(tmp_path).read_text(encoding="utf-8"))
+    assert summary.get("note", "") == note
+    assert (note in report._note_html()) and bool(report._note_html()) is bool(note)
 
 
 def test_annual_validation_cannot_read_the_census_run():

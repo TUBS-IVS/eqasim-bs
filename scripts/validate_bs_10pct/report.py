@@ -162,6 +162,11 @@ def _df_to_html(df: pd.DataFrame, dev_cols: dict[str, str] | None = None,
     return "".join(out)
 
 
+def _note_html() -> str:
+    """The sentence on the references of this run, or nothing (config.REPORT_NOTE)."""
+    return f'<p class="note">{REPORT_NOTE}</p>' if REPORT_NOTE else ""
+
+
 def build_report(plots: dict[str, str], out_dir: Path,
                  escort_passive_education: bool = False) -> Path:
     """Assemble the full HTML and write it to out_dir/report.html.
@@ -475,7 +480,7 @@ def build_report(plots: dict[str, str], out_dir: Path,
             {int(pop_total['synth_sample']):,} persons &nbsp;·&nbsp;
             Generated {now} &nbsp;·&nbsp;
             git {git}
-        </div>{f'<p class="note">{REPORT_NOTE}</p>' if REPORT_NOTE else ""}
+        </div>{_note_html()}
     </div></header>
     """
 
