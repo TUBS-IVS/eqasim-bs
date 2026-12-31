@@ -904,7 +904,7 @@ INPUTS: List[Input] = [
         optional=True,
     ),
     Input(
-        name="B46 Kinds of cars by day, house and size of the household from MiD 2023",
+        name="B47 Kinds of cars by day, house and size of the household from MiD 2023",
         rel_path="braunschweig/kba/derived/mid2023_car_household_factors.csv",
         source="Committed with the repository (docs/registry/data/mid2023_car_household_factors.yml); regenerate with "
                "python scripts/build_mid_car_household_factors.py from the local MiD B1 files.",
