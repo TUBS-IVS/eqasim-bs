@@ -272,6 +272,7 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_BUILDING_TYPE_CONTROL,
     BUILDING_TYPE_CONTROL_DEFAULT,
     validate_building_type_control,
+    validate_tenure_for_own_building,
     validate_seed_resolve_vocational_degree,
     KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE,
     DEFAULT_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE,
@@ -647,6 +648,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     # and _add_surroundings_targets (#927); it reads the building columns of the home placement.
     "braunschweig.popsim.building_type_targets",
     "braunschweig.synthesis.locations.cell_building_signals",
+    # Imported inside _add_own_building_type (own building for the home placement, #927).
+    "braunschweig.popsim.own_building_type",
     # Imported inside configure and _limit_owner_targets_to_dwellings (owner limit, #657).
     "braunschweig.popsim.tenure_targets",
     # Reached through seed_contract (the contract check before PopulationSim, #647).
@@ -750,6 +753,7 @@ _TOKEN_CLOSURE_BOUNDARIES = {
 #:   column),
 #: * ``zensus_employment_age.load_age_shares`` (employment grid, age-shape source
 #:   ``zensus2022_2000S_2001``; the production source reads a local-only file, see ``validate``),
+#: * ``own_building_type.load_profile`` (own building for the home placement, #927),
 #: * ``student_level.read_student_level_table`` (students counted as employed, A2, ADR-0211),
 #: * ``student_targets.read_student_shares`` (the SrV shares of the student KREIS entries, A3,
 #:   ADR-0211, and the SrV shares by role of ADR-0228; the level table is the student entries'
@@ -763,6 +767,7 @@ _COMMITTED_DATA_FILES = (
     "braunschweig/mid/mid2023_income_by_status_raumtyp.csv",
     "braunschweig/mid/mid2023_income_by_tenure_bundesland.csv",
     "braunschweig/mid/mid2023_income_by_tenure_raumtyp.csv",
+    "braunschweig/calibration/zensus2022_household_profile_by_building_type.csv",
     "braunschweig/popsim/zensus2022_employment_by_age_ref.csv",
     "braunschweig/popsim/student_level_table.csv",
     "braunschweig/srv/srv2023_student_parameters.csv",
@@ -1448,6 +1453,9 @@ def configure(context):
     from braunschweig.popsim import control_spec as _cs
     validate_building_type_control(building_type_control, _cs.BUILDING_TYPE_CONTROL_MODES,
                                    controls_source=controls_source, source_name=source_name)
+    validate_tenure_for_own_building(
+        building_type_control, complete_members=context.config(KEY_COMPLETE_MEMBERS, True),
+        resolve_tenure_building_type=context.config(KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE, True))
     # Vocational degree of every person from 15 (#927; meaning: config_keys), with the keys it needs.
     validate_seed_resolve_vocational_degree(
         context.config(KEY_SEED_RESOLVE_VOCATIONAL_DEGREE, SEED_RESOLVE_VOCATIONAL_DEGREE_DEFAULT),
@@ -2363,6 +2371,10 @@ def _json_safe(value):
 VOCATIONAL_DEGREE_REPORT_KEY = "vocational_degree_resolution"
 VOCATIONAL_DEGREE_TARGETS_REPORT_KEY = "vocational_degree_targets"
 
+#: Top-level key of the own-building draw (#927) in ``CENSUS_FILTERED_REPORT_FILE``: the ``report`` of
+#: ``own_building_type.assign_own_building_type``.
+OWN_BUILDING_TYPE_REPORT_KEY = "own_building_type"
+
 
 def _update_stage_report(context, key: str, entry) -> Path:
     """Set ``key`` to ``entry`` in ``<context.path()>/CENSUS_FILTERED_REPORT_FILE``, keeping the other keys.
@@ -2376,7 +2388,8 @@ def _update_stage_report(context, key: str, entry) -> Path:
     ``work_time_class_seed``; ``_write_immobile_participation_report``, key
     ``immobile_participation_correction``) run in every execution, so no entry of an earlier run survives.
     ``household_swap`` is written only while the swap is on, ``ownership_grid_surroundings`` (#927)
-    only while the car / bicycle shape is mixed by surroundings, and the two ``vocational_degree_*`` entries
+    only while the car / bicycle shape is mixed by surroundings, ``own_building_type`` (#927) only while the
+    building type controls count the surroundings, and the two ``vocational_degree_*`` entries
     (#927) only while ``seed_resolve_vocational_degree`` is on.
     Written as strict JSON (NaN / infinity become null).
     """
@@ -4268,6 +4281,30 @@ def _apply_housing_tenure_parity(context, persons: pd.DataFrame, random_seed: in
     return persons
 
 
+def _add_own_building_type(context, persons: pd.DataFrame, cells: pd.DataFrame, random_seed: int) -> pd.DataFrame:
+    """Add the own building of each household (#927), which the home placement uses.
+
+    Only for ``building_type_control`` "surroundings", where ``building_type_3class`` describes the settlement
+    block. Rule, fallback tiers and log: ``braunschweig.popsim.own_building_type``. The draw has its own
+    generators, so no other draw of this stage moves.
+
+    Returns: the persons frame with ``own_building_type`` (one value per household); MUST be reassigned.
+    Mutates: nothing in place; writes ``OWN_BUILDING_TYPE_REPORT_KEY`` into the stage report file.
+    """
+    from braunschweig.popsim import own_building_type as _own
+
+    missing = [column for column in _own.HOUSEHOLD_COLUMNS if column not in persons.columns]
+    if missing:
+        raise ValueError(f"[popsim.stage] {KEY_BUILDING_TYPE_CONTROL} counts the surroundings, so the own building "
+                         f"of each household is drawn, but the persons frame lacks the column(s) {missing}.")
+    households = persons[list(_own.HOUSEHOLD_COLUMNS)].drop_duplicates("household_id")
+    types, report = _own.assign_own_building_type(
+        households, cells, _own.load_profile(context.config("data_path")), random_seed=random_seed)
+    _update_stage_report(context, OWN_BUILDING_TYPE_REPORT_KEY, report)
+    by_household = pd.Series(types.to_numpy(), index=households["household_id"])
+    return persons.assign(**{_own.OWN_BUILDING_TYPE_COLUMN: persons["household_id"].map(by_household)})
+
+
 def _apply_kreis_income_control(context, persons: pd.DataFrame, inkar_income, income_path: dict,
         random_seed: int) -> pd.DataFrame:
     """Apply the Kreis-Income-Control redraw (real MiD draw + per-Kreis fit).
@@ -5078,6 +5115,8 @@ def execute(context) -> pd.DataFrame:
         random_seed=random_seed,
     )
     persons = _apply_housing_tenure_parity(context, persons, random_seed)
+    if surroundings_on:
+        persons = _add_own_building_type(context, persons, cells, random_seed)
 
     # --- placement_income (L2, issue #108): keep each donor's OWN income ------------
     # When placement is active, household_income_eur becomes a seeded continuous draw

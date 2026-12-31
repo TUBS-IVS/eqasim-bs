@@ -254,9 +254,11 @@ KEY_BUILDING_TYPE_TARGETS_TO_HOUSEHOLDS = (
 #   "surroundings": every cell has ONE kind of surroundings, the one most of its buildings have, because MiD
 #       haustyp codes the settlement block and not the own building (rule, fallback tiers and ASSUMPTION:
 #       braunschweig.popsim.building_type_targets); owners and renters are controlled within it. The key switches
-#       every step that reads the building type of a cell together. Needs controls_source "catalog", the "mid"
-#       source and the ten building counts (*_Geb_*) in the 100 m cell file; KEY_BUILDING_TYPE_TARGETS_TO_HOUSEHOLDS
-#       has nothing to rescale then.
+#       every step that reads the building type of a cell together, and draws the own building of each household
+#       for the home placement after PopulationSim (braunschweig.popsim.own_building_type). Needs controls_source
+#       "catalog", the "mid" source with KEY_COMPLETE_MEMBERS and KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE (a known
+#       tenure of every household) and the ten building counts (*_Geb_*) in the 100 m cell file;
+#       KEY_BUILDING_TYPE_TARGETS_TO_HOUSEHOLDS has nothing to rescale then.
 KEY_BUILDING_TYPE_CONTROL = "braunschweig.population.popsim.building_type_control"
 BUILDING_TYPE_CONTROL_DEFAULT = "own_dwelling"
 # Warn bound of the work_time_class seed (issue #709, ADR-0219 decision 2, "Known limit (imputed times)"):
@@ -1461,3 +1463,22 @@ def validate_building_type_control(mode, modes, *, controls_source, source_name)
     if source_name != "mid":
         raise ValueError(f"{KEY_BUILDING_TYPE_CONTROL} is {mode!r} but {KEY_SOURCE} is {source_name!r}: the "
                          "controls read the seed column haustyp, which only the 'mid' seed carries.")
+
+
+def validate_tenure_for_own_building(mode, *, complete_members, resolve_tenure_building_type) -> None:
+    """Reject ``building_type_control`` "surroundings" in a run whose donors keep an unknown tenure.
+
+    The own building of a household is drawn from its tenure after PopulationSim (``own_building_type``), which
+    refuses an unknown one. ``configure()`` calls this, so the run stops before the batches and not after them.
+
+    Raises:
+        ValueError: ``complete_members`` or ``resolve_tenure_building_type`` is off (the tenure is resolved on
+            the completed donor households). The message names both keys.
+    """
+    if mode == BUILDING_TYPE_CONTROL_DEFAULT:
+        return
+    for key, value in ((KEY_COMPLETE_MEMBERS, complete_members),
+                       (KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE, resolve_tenure_building_type)):
+        if not value:
+            raise ValueError(f"{KEY_BUILDING_TYPE_CONTROL} is {mode!r} but {key} is {value!r}: the own building of a "
+                             "household is drawn from its tenure, so every donor needs a resolved tenure. Set it true.")

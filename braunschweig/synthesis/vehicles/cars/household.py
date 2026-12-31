@@ -687,7 +687,12 @@ FLEET_ELECTRIC_CALIBRATIONS = (
 
 
 def _residential_context(cars, sampled):
-    """Align the same household proxy that typed home placement uses, never a building census."""
+    """Housing class of each car's household for the parking and charging distributions: ``building_type_3class``.
+
+    Always the MiD ``haustyp`` class, which codes the settlement surroundings, also in a run whose homes are placed
+    by a drawn own building (``home_cell.household_type_column``, issue #927): the MiD tables this class is
+    looked up in are split by ``haustyp``, so the surroundings are the matching class. Never a building census.
+    """
     column = "building_type_3class"
     if column not in sampled:
         logger.info("[vehicles.household] No housing class on this population. "

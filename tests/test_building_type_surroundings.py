@@ -250,7 +250,10 @@ class _Context:
      [config_keys.KEY_BUILDING_TYPE_CONTROL, config_keys.KEY_CONTROLS_SOURCE]),
     ({config_keys.KEY_BUILDING_TYPE_CONTROL: "surroundings", config_keys.KEY_CONTROLS_SOURCE: "catalog",
       config_keys.KEY_SOURCE: "entd"}, [config_keys.KEY_BUILDING_TYPE_CONTROL, config_keys.KEY_SOURCE]),
-], ids=["unknown value", "csv controls", "entd seed"])
+    ({config_keys.KEY_BUILDING_TYPE_CONTROL: "surroundings", config_keys.KEY_CONTROLS_SOURCE: "catalog",
+      config_keys.KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE: False},
+     [config_keys.KEY_BUILDING_TYPE_CONTROL, config_keys.KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE]),
+], ids=["unknown value", "csv controls", "entd seed", "unresolved tenure"])
 def test_configure_refuses_a_run_that_cannot_use_the_surroundings(overrides, named):
     with pytest.raises(ValueError) as caught:
         stage.configure(_Context(**overrides))

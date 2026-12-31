@@ -515,7 +515,7 @@ class TypedHomeReport:
         Households the matcher had to over-occupy an existing building for (more
         households than typed dwelling slots in the cell).
     n_btype_defaulted:
-        Households whose ``building_type_3class`` was NaN or an unmapped value
+        Households whose building type (``type_col``) was NaN or an unmapped value
         (not one of ``_BTYPE_MAP``'s keys) and therefore defaulted to the
         single-family (``efh_zfh``) preference -- see :data:`BTYPE_DEFAULT_WARN_RATE`.
     btype_default_rate:
@@ -601,9 +601,19 @@ def _batch_home_points_for_cells(
     return dict(zip(unique_pairs, points_in_buildings_crs))
 
 
+def household_type_column(frame: pd.DataFrame) -> str:
+    """The column with the building type the placement aims at.
+
+    The own building drawn after PopulationSim when ``frame`` carries it (``building_type_3class`` then describes
+    the settlement surroundings, issue #927), else ``building_type_3class``.
+    """
+    return cbs.OWN_BUILDING_TYPE_COLUMN if cbs.OWN_BUILDING_TYPE_COLUMN in frame.columns else "building_type_3class"
+
+
 def full_households_per_cell_type(
     full_households: pd.DataFrame,
     *,
+    type_col: str = "building_type_3class",
     cell_col: str = "ZENSUS100m",
     household_id_col: str = "household_id",
     weight_col: str = "weight",
@@ -612,14 +622,14 @@ def full_households_per_cell_type(
 
     ``full_households`` is the population BEFORE ``synthesis.population.sampled`` thins
     it (the ``data.census.filtered`` producer): one or more rows per household with its
-    cell, ``building_type_3class`` and, when present, the household ``weight`` the
+    cell, ``type_col`` (:func:`household_type_column`) and, when present, the household ``weight`` the
     sampling stage multiplies by (absent -> 1 each). The type mapping and its default
     are the ones ``assign_homes_typed`` applies to the sampled households.
 
     Returns ``{cell_id: {btype: expected household count}}`` (floats: weighted sums).
     """
     hh = full_households.drop_duplicates(household_id_col)
-    btype = hh["building_type_3class"].map(_BTYPE_MAP).fillna("efh_zfh")
+    btype = hh[type_col].map(_BTYPE_MAP).fillna("efh_zfh")
     weight = hh[weight_col].astype(float) if weight_col in hh.columns else 1.0
     counts = (
         pd.DataFrame({"cell": hh[cell_col].astype(str), "btype": btype, "w": weight})
@@ -723,6 +733,7 @@ def assign_homes_typed(
     cell_col: str = "ZENSUS100m",
     commune_col: str = "commune_id",
     household_id_col: str = "household_id",
+    type_col: str = "building_type_3class",
     batch_coordinates: bool = True,
     sampling_rate: float = 1.0,
     full_households_by_cell_type: Optional[dict] = None,
@@ -747,8 +758,10 @@ def assign_homes_typed(
     ----------
     households:
         One row per household with ``household_id_col``, ``commune_col``,
-        ``cell_col`` (100 m INSPIRE id), ``building_type_3class`` (MiD label) and
+        ``cell_col`` (100 m INSPIRE id), ``type_col`` (MiD label) and
         ``household_size``.
+    type_col:
+        Column with the building type the household is placed by (:func:`household_type_column`).
     buildings:
         Building GeoDataFrame from ``braunschweig.data.buildings`` (``building_id``,
         ``area_m2``, geometry in EPSG:25832). The per-building 100 m cell id is
@@ -968,9 +981,9 @@ def assign_homes_typed(
     matcher = hm.match_cell_arrays if batch_coordinates else hm.match_cell
 
     hh = households.copy()
-    _btype_mapped = hh["building_type_3class"].map(_BTYPE_MAP)
+    _btype_mapped = hh[type_col].map(_BTYPE_MAP)
     # Instrumentation only (CLAUDE.md "no silent fallbacks"): count households whose
-    # building_type_3class did NOT resolve to a known 3-class label and therefore
+    # building type (``type_col``) did NOT resolve to a known 3-class label and therefore
     # fall back to the efh_zfh default below. The default itself is unchanged.
     n_btype_defaulted = int(_btype_mapped.isna().sum())
     hh["btype"] = _btype_mapped.fillna("efh_zfh")
@@ -1361,8 +1374,9 @@ def execute(context):
 
     # Typed path: type- and size-matched placement against ALKIS footprints,
     # calibrated by the prepared 100 m cell signals.
-    typed_cols = ["household_id", "ZENSUS100m", "commune_id",
-                  "building_type_3class", "household_size"]
+    type_col = household_type_column(df_sampled)
+    logger.info("[home_typed] Households are placed by the building type in '%s'.", type_col)
+    typed_cols = ["household_id", "ZENSUS100m", "commune_id", type_col, "household_size"]
     missing = [c for c in typed_cols if c not in df_sampled.columns]
     if missing:
         raise ValueError(
@@ -1381,7 +1395,8 @@ def execute(context):
     if sampling_rate < 1.0:
         # The population before sampling gives each cell's full household-type mix.
         df_full = context.stage("data.census.filtered")
-        needed = ["household_id", "ZENSUS100m", "building_type_3class"]
+        # The same column as the sample: the own building is drawn once, for the full population (#927).
+        needed = ["household_id", "ZENSUS100m", type_col]
         missing_full = [c for c in needed if c not in df_full.columns]
         if missing_full:
             raise ValueError(
@@ -1389,12 +1404,13 @@ def execute(context):
                 "the slot thinning at sampling_rate < 1."
             )
         keep = needed + (["weight"] if "weight" in df_full.columns else [])
-        full_by_cell_type = full_households_per_cell_type(df_full[keep])
+        full_by_cell_type = full_households_per_cell_type(df_full[keep], type_col=type_col)
     candidates = mfh_candidates(context, buildings)
     correct = not skip_reasons
     planning_points = {} if correct and candidates else None
     result, report = assign_homes_typed(
         households, buildings, cells, random_seed=context.config("random_seed"),
+        type_col=type_col,
         batch_coordinates=batch_coordinates,
         sampling_rate=sampling_rate,
         full_households_by_cell_type=full_by_cell_type,

@@ -46,6 +46,9 @@ def test_type_match_share_and_assortativity():
     assert m["type_match_share"] == 1.0      # all in matching type
     assert m["size_assortativity"] > 0.0     # bigger HH in bigger dwelling
     assert m["n_households"] == 4
+    # #927: the placement aims at the own building where the run drew one, so the share is measured on it.
+    own = placed.assign(own_building_type=["mehrfamilienhaus", *placed.building_type_3class[1:]])
+    assert v.home_match_metrics(own, bld)["type_match_share"] == 0.75
 
 
 # ---------------------------------------------------------------------------

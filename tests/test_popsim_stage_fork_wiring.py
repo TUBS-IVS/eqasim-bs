@@ -771,6 +771,54 @@ def test_execute_adds_the_surroundings_before_the_ownership_grid_and_hands_the_s
         assert not [c for c in seen["ownership_grid_columns"] if "surroundings" in c]
 
 
+@pytest.mark.parametrize("mode", ["own_dwelling", "surroundings"])
+def test_execute_draws_the_own_building_only_when_the_controls_count_the_surroundings(monkeypatch, tmp_path, mode):
+    # Without the drawn column the home placement would take the surroundings for the own building without a
+    # word (#927), so the call in execute() is pinned on the persons it hands on.
+    cells = fixture.make_cells()
+    for columns in cell_building_signals.BUILDING_COUNT_COLS.values():
+        cells = cells.assign(**{column: 1.0 for column in columns})
+    controls_df, _ = stage._build_control_frame(
+        "catalog", None, "mid", fixture.CONTROL_TIERS, False, [], fixture.IMPORTANCE_PROFILE,
+        building_type_control=mode)
+    _stub_execute_steps(
+        monkeypatch, tmp_path, [], tiers=fixture.CONTROL_TIERS, controls_source="catalog", cells=cells)
+    monkeypatch.setattr(stage, "_build_control_frame", lambda *a, **k: (controls_df, []))
+    monkeypatch.setattr(stage, "_resolve_cell_load_columns", lambda *a, **k: [])
+    monkeypatch.setattr(stage.solver_path_gate, "check_solver_paths", lambda *a, **k: (
+        pd.DataFrame(), {"conservation_loss_share": 0.0, "not_converged_share": 0.0}))
+    monkeypatch.setattr(stage, "_load_inkar_income_scale", lambda context: None)
+    monkeypatch.setattr(stage, "_join_cell_attributes_onto_merged_output", lambda *a: None)
+    monkeypatch.setattr(stage, "_load_donor_tables", lambda *a, **k: (None, None))
+    persons = pd.DataFrame({
+        "household_id": ["h1", "h1", "h2"], "ZENSUS100m": cells["ZENSUS100m"].iloc[0], "household_size": [2, 2, 1],
+        "housing_tenure": ["owner", "owner", "renter"]})
+    monkeypatch.setattr(stage, "_expand_donor_households_to_persons", lambda *a, **k: (
+        persons, None, False, {"placement": False}, None))
+    handed_on = {}
+
+    def income(context, frame, *args):
+        handed_on["persons"] = frame
+        raise _Stop
+
+    monkeypatch.setattr(stage, "_apply_kreis_income_control", income)
+    data_path = Path(__file__).resolve().parents[1] / "eqasim-data" / "data"
+    context = SimpleNamespace(
+        config=_context(_values(**{stage.KEY_BUILDING_TYPE_CONTROL: mode, "data_path": str(data_path),
+                                   stage.KEY_PLACEMENT_INCOME: False})).config,
+        set_info=lambda *a: None, path=lambda: str(tmp_path))
+    with pytest.raises(_Stop):
+        stage.execute(context)
+
+    report = json.loads((tmp_path / stage.CENSUS_FILTERED_REPORT_FILE).read_text("utf-8"))
+    if mode == "surroundings":
+        assert handed_on["persons"].groupby("household_id")["own_building_type"].nunique().tolist() == [1, 1]
+        assert sum(report[stage.OWN_BUILDING_TYPE_REPORT_KEY]["households_by_type"].values()) == 2
+    else:
+        pd.testing.assert_frame_equal(handed_on["persons"], persons)
+        assert stage.OWN_BUILDING_TYPE_REPORT_KEY not in report
+
+
 def test_run_populationsim_batches_passes_the_move_to_run_popsim_mid(monkeypatch, tmp_path):
     captured = {}
 
