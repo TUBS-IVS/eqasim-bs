@@ -38,7 +38,7 @@ Rules, reasons and measurements: its [design note](https://github.com/TUBS-IVS/c
 ## Consequences
 
 - PopulationSim solves all batches again, and every stage after it recomputes. The two new files must lie in `popsim/cells/` before a run; `scripts/verify_braunschweig_inputs.py` names a missing one.
-- The 1 km file has the same bytes as the one of v8. It gets the new name so that both paths name one release.
+- The 1 km file is unchanged (data record). It gets the new name so that both paths name one release.
 - A run made with the v8 files has to be validated with a checkout from before this change.
 - Further changes of the cell file for the census date are not planned.
 

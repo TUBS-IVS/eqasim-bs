@@ -7,7 +7,9 @@ repository:
     The commit of the reference run popsim-bs4-v8-2026-12-28, part of main. CleanCensus commit e8b3523 wrote the
     candidate for the region (cells_sha256.txt, region_100m_neu.parquet). The national production file (data record
     zensus2022_grid_cells) comes from the later commit 6372e55. Both give the same exact 100 m targets up to 0.001, apart
-    from 12 of 43,598 cells with another, equally good household solution (national_targets.txt).
+    from 12 of 43,598 cells with another, equally good household solution (national_targets.txt). The production
+    configuration of ADR-0308 on main c85866ad0, without a path override, passes verify_braunschweig_inputs.py and builds
+    byte-identical targets from the national file (switch_check.txt).
 configuration:
   base: configs/base_bs.yml
   overlays:
@@ -15,7 +17,7 @@ configuration:
   notes: >-
     Arm v8 is the reference run itself (cell file v8, ADR-0298). Arm neu repeats it with the CleanCensus 2022 file of the
     region and the same commit, seed 1234, donor pool, PopulationSim 0.10.0+bs.4, 750 cells per batch, household swap and
-    preserved household counts. The 1 km file is the one of v8, which has the same bytes in both releases. In the inputs of
+    preserved household counts. The 1 km file is the one of v8 (unchanged, data record zensus2022_grid_cells). In the inputs of
     the 60 batches, the 100 m targets for age, employment and household size differ. The shares of the 1 km and Kreis
     targets per batch follow from them, with sums over all batches that are equal up to rounding (batch_inputs.txt).
     v8_off and neu_off are the solved batches before the swap.
@@ -42,7 +44,7 @@ validation:
 - metric: Mean age error per 100 m cell in years (condition 1)
   reference: Zensus 2022 published mean age, population weighted with an offset, at most 3 percent above v8
   result: >-
-    Region 2.5055 to 2.4620 (-1.72 percent, limit 2.5807). The 95 percent interval of the change is -0.066 to -0.020
+    Region 2.5055 to 2.4623 (-1.72 percent, limit 2.5807). The 95 percent interval of the change is -0.066 to -0.020
     years (metrics.csv). Ladder 2.0128 to 1.9821 (limit 2.0731). Both hold.
   artifact: docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/yardstick.csv
 - metric: Error in persons per household (condition 2)
@@ -121,6 +123,7 @@ artifacts:
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/control_errors.csv
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/districts.txt
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/group_errors_100m.csv
+- docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/judge.py
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/metrics.csv
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/national_targets.txt
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/perfect_population.csv
@@ -133,6 +136,8 @@ artifacts:
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/solver_warnings.txt
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/stage_reports.json
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/swap_sums.csv
+- docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/switch_check.sh
+- docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/switch_check.txt
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/yardstick.csv
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/ziele.sh
 notes: >-
@@ -146,8 +151,11 @@ notes: >-
 source: >-
   Aggregates from the folder popsim_cells_2022_20261231 on the run server. setup_run.sh, ziele.sh (exact targets) and run_neu.sh
   ran there. The evaluation scripts are those of popsim-cell-file-v10-100pct-2026-12-30 and of the runs named in its source field,
-  with the checksums in queue.txt. Only judge.py differs from the copy archived there, in the printed sentence of the decision.
-  compare_targets.py and compare_batch_inputs.py ran after the queue. Only aggregate outputs are included.
+  with the checksums in queue.txt. Only judge.py differs from the copy archived there, in the printed sentence of the decision, and
+  is archived here. compare_targets.py, compare_batch_inputs.py and switch_check.sh ran after the queue. The first call of
+  switch_check.sh stopped at the missing PopulationSim environment; the log is that of the second call, after uv sync --frozen
+  in environments/populationsim. The German names neu (new) and ziele (targets) stay, because the checksums fixed before the run
+  cover these files. Only aggregate outputs are included.
 issues:
 - '#864'
 decisions:
