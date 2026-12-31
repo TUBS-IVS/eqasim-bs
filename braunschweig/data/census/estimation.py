@@ -39,7 +39,7 @@ TWO_PERSON = "2_Personen_Groesse_des_privaten_Haushalts_100m-Gitter"
 FILES = ("cells_100m", "cells_1km", "control_keys", "household_controls", "with_minors_soft")
 RELEASE = "braunschweig.population.popsim.regional_release"
 # Canonical JSON digest of the independently issued CleanCensus receipt.
-BS2025_RECEIPT = "9141807aff569a58d5e759682709c398a54d2d057affb5de72c726a3a645ebcb"
+BS2025_RECEIPT = "73d5065f1146a91363ff7a891c6539a77a7ab5be4e20e751343a73c84398f8ab"
 #: Census-date residents outside private households per cell, after ``clean_col_name``.
 OUTSIDE = "Pers_ausserhalb_HH_100m_Gitter"
 #: Largest rounding difference in persons between a cell's private and all residents.

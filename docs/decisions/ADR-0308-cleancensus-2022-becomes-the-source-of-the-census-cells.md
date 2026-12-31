@@ -42,7 +42,7 @@ Rules, reasons and measurements: its [design note](https://github.com/TUBS-IVS/c
 - The 1 km file is unchanged (data record). It gets the new name so that both paths name one release.
 - A run made with the v8 files has to be validated with a checkout from before this change.
 - Further changes of the cell file for the census date are not planned.
-- **The configuration for 2025 does not change.** `configs/overlays/bs_2025.yml` reads its own files. Their basis is still v10 ([ADR-0305](ADR-0305-regional-private-household-input-for-2025.md#interim-basis)).
+- **The configuration for 2025 reads its own files.** Its later rebuild on the same census basis is recorded in [ADR-0305](ADR-0305-regional-private-household-input-for-2025.md#census-basis).
 
 ## Rejected
 

@@ -48,6 +48,8 @@ def annual_bundle(tmp_path, monkeypatch):
 
 def test_production_receipt_rejects_mixed_inputs(annual_bundle):
     doc, release, home = annual_bundle
+    assert release["baseline_version"] == "cleancensus_2022"
+    assert release["household_anchor"] == "anchored-change"
     cfg = doc["config"]
     annual.check_production(cfg, release)
     for key, value in [(annual.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS, True), (KEY_WORK_DIR, "old"),

@@ -16,7 +16,7 @@ Use the five prepared files in [the release record](../../configs/releases/bs-20
 together in `configs/overlays/bs_2025.yml` at 100%. The operator selects this
 year explicitly. The scale overlays keep the same population definition at
 1%, 25% and 100% (ADR-0070). ADR-0293 and ADR-0298 still apply to the census
-runs. For 2025 use the technical v10 extract, private population and corrected
+runs. For 2025 use the CleanCensus 2022 extracts, private population and corrected
 private rates described in the input review. Verify all five files, the
 student adjustment and settings before starting synpp. A later year or a revised grid requires another
 review. Retain the source status in the original import report.
@@ -31,9 +31,9 @@ population more closely but do not supply joint age and household controls.
 
 ## Consequences
 
-The private grid excludes about 19,043 residents outside private households.
+The private grid excludes about 19,030 residents outside private households.
 A comparison against the census also changes year, reference grid and rates.
-For the same annual population, switching the rate denominator and age split
+In the original experiment, switching the rate denominator and age split
 raised employment targets from 527,162 to 535,755 before student adjustment.
 The rates still come from 2022. They cannot validate commuting in 2025.
 
@@ -47,15 +47,16 @@ such as freight routing (about three hours cold), OSM and GTFS. Restricting
 isolation to the population stages would need a separate equivalence check.
 Census runs retain normal sharing. Select `test_100pct.yml` to repeat them.
 
-## Interim basis
+## Census basis
 
-The v10 reference is not the basis of the census runs. Its control run missed three
-of ten conditions fixed beforehand ([run record](../runs/popsim-cell-file-v10-100pct-2026-12-30.yml)).
-The owner decided on 2026-12-31 to finish this configuration first and then rebuild the
-2025 input on the CleanCensus version that follows v10. Until then a run with
-`bs_2025.yml` tests the procedure. Do not report its population as the 2025 result.
+The [rebuilt input](../runs/bs-2025-cleancensus-2022.yml) uses the same national grids as
+the census runs. Membership probabilities first reproduce municipal census household totals.
+Only the relative change in national survey shares within age groups is then applied.
+This reduces the district household errors. Population errors increased slightly.
+Keep this year opt-in and test population synthesis again before reporting model outcomes.
 
 ## Evidence
 
-See [the input review](../runs/bs-2025-regional-input.yml), [the synthesis run](../runs/bs-2025-popsim-100pct-2026-12-30.yml) and
+For the earlier input, see [the original review](../runs/bs-2025-regional-input.yml) and
+[its synthesis run](../runs/bs-2025-popsim-100pct-2026-12-30.yml). For the new input, see
 [the preparation procedure](../population/DATA_LAYOUT.md#optional-annual-estimates).

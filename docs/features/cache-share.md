@@ -53,7 +53,7 @@ configs share, beyond the freight chain, the 32 empirically verified
 sampling- AND path-independent stages (identical synpp hash at 1% and 25%) plus
 `braunschweig.popsim.stage` and `braunschweig.popsim.completed_donor`.
 The 2025 model (`bs_2025.yml`) disables sharing in both directions. Its batch
-directory is `eqasim-data/popsim_work_bs_2025_8354ed9ae5e3`. The cost of this
+directory is `eqasim-data/popsim_work_bs_2025_8d36f80bddbf`. The cost of this
 choice is described in [ADR-0305](../decisions/ADR-0305-regional-private-household-input-for-2025.md).
 
 For the census configurations, sharing `popsim.stage` requires compatible configuration and the same
