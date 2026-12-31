@@ -37,6 +37,12 @@ stop is no walk here.
 ``all`` (whole length), ``up_to_X_km`` (longer legs left out) and ``first_X_km`` (longer legs counted once, with their
 first X km and the same share of their minutes). X is an ASSUMPTION; MiD does not tell where a trip crosses the border.
 
+**Strolls.** The model keeps a stroll or dog walk that is not out-and-back at its start (ADR-0207), so the run archive
+holds its trip with about 0 m and no travel time, while MiD records its length. The readings ``<reading>_strolls_at_start``
+count these legs, by the model's own rule (``purpose_subtype.drop_loop_legs``), as a trip without km and minutes. They fit
+indicators that sum the distances and times of the run archive. Only legs with the detail code of a stroll are found; the
+way on from such a stroll keeps its length. They hold only the quantities the rule can change (``STROLL_QUANTITIES``).
+
 Uncertainty: 95 % percentile interval of a bootstrap that redraws whole households (their members share
 the reporting day). It does not know the MiD sampling strata, so it is approximate.
 
@@ -61,11 +67,13 @@ if str(REPO) not in sys.path:
 
 from braunschweig.popsim.diary_facts import validate_trip_length_km  # noqa: E402
 from braunschweig.popsim.diary_plan_match import MID_HOLIDAY, NO_DIARY_CODES  # noqa: E402
+from braunschweig.popsim.distance_distributions import _build_preceding_purpose  # noqa: E402
 from braunschweig.popsim.mid.csv_format import detect_csv_separator  # noqa: E402
 from braunschweig.popsim.mid.donor import load_mid_wege  # noqa: E402
+from braunschweig.popsim.purpose_subtype import drop_loop_legs, mark_diary_returns  # noqa: E402
 from braunschweig.popsim.seed import ALL_REPORTING_KERNWO, WEEKDAY_KERNWO  # noqa: E402
 from braunschweig.popsim.stage.config_keys import mid_leg_repair_options  # noqa: E402
-from braunschweig.popsim.trips import legs_kept_by_the_trip_build, map_mode  # noqa: E402
+from braunschweig.popsim.trips import legs_kept_by_the_trip_build, map_mode, map_purpose  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +81,7 @@ TABLE_NAME = "mid2023_annual_person_factors.csv"
 KEY = ["H_ID", "P_ID"]
 FLAG_PREFIX = "braunschweig.population.popsim."
 PERSON_COLUMNS = KEY + ["P_GEW", "ST_WOTAG", "kernwo", "feiertag", "mobil", "anzwege1", "BLAND"]
-LEG_COLUMNS = KEY + ["W_ID", "W_GEW", "W_RBW", "W_SO1", "W_ZWECK", "wegkm_imp", "wegmin_imp1", "hvm_imp"]
+LEG_COLUMNS = KEY + ["W_ID", "W_GEW", "W_RBW", "W_SO1", "W_ZWECK", "W_ZWD", "wegkm_imp", "wegmin_imp1", "hvm_imp"]
 SATURDAY = 6  # ST_WOTAG
 DAY_TYPES = ("working_day", "saturday", "sunday_or_public_holiday")  # together all days
 TUESDAY_TO_THURSDAY = "tuesday_to_thursday"  # part of working_day, the second denominator
@@ -91,6 +99,8 @@ QUANTITIES = {
 #: Column prefix of the ``_km`` and ``_trips`` quantities -> mode of the plans.
 MODES = {"car_driver": "car", "car_passenger": "car_passenger", "public_transport": "pt", "bicycle": "bicycle",
          "walk": "walk"}
+STROLLS_AT_START = "_strolls_at_start"  # suffix of the readings in which a collapsed stroll has no km and minutes
+STROLL_QUANTITIES = ("person_km_all_modes", "bicycle_km", "walk_km", "active_minutes", "travel_minutes")
 #: A cell below this many persons is not published (the smallest committed cells here hold thousands).
 MINIMUM_PERSONS_PER_CELL = 30
 
@@ -102,6 +112,14 @@ def day_type(persons: pd.DataFrame) -> np.ndarray:
     working = persons["kernwo"].isin(WEEKDAY_KERNWO).to_numpy() & ~holiday
     saturday = (persons["ST_WOTAG"] == SATURDAY).to_numpy() & ~holiday
     return np.select([working, saturday], DAY_TYPES[:2], DAY_TYPES[2])
+
+
+def stays_at_its_start(legs: pd.DataFrame) -> pd.Series:
+    """Per leg (``mode`` set): a stroll the model leaves at its start, by the marks and the rule of its loop estimate."""
+    diary = legs.assign(following_purpose=map_purpose(legs)["purpose"])
+    diary = mark_diary_returns(diary.assign(preceding_purpose=_build_preceding_purpose(diary)))
+    kept, _ = drop_loop_legs(diary, log_tag="[mid_annual_person_factors]")
+    return pd.Series(~legs.index.isin(kept.index), index=legs.index)
 
 
 def leg_quantities(legs: pd.DataFrame, limit_km: float, truncations_km: list) -> pd.DataFrame:
@@ -116,10 +134,15 @@ def leg_quantities(legs: pd.DataFrame, limit_km: float, truncations_km: list) ->
     readings = {"all": (ones, ones), f"up_to_{limit_km:g}_km": (within, within)}
     for truncation in truncations_km:
         readings[f"first_{truncation:g}_km"] = (ones, (truncation / km).clip(upper=1.0))
+    with_strolls = [reading for reading in readings if not reading.startswith("first_") or reading == f"first_{limit_km:g}_km"]
+    moves = (~stays_at_its_start(legs)).astype(float)
+    readings.update({reading + STROLLS_AT_START: (readings[reading][0], readings[reading][1] * moves)
+                     for reading in with_strolls})
     out = {}
     for reading, (count, part) in readings.items():
         def add(quantity, values, chosen=ones):
-            out[f"{reading}|{quantity}"] = values * chosen
+            if quantity in STROLL_QUANTITIES or not reading.endswith(STROLLS_AT_START):
+                out[f"{reading}|{quantity}"] = values * chosen
 
         add("trips", count)
         add("person_km_all_modes", km * part)
@@ -145,6 +168,8 @@ def prepare(persons: pd.DataFrame, legs: pd.DataFrame, leg_rules: dict, limit_km
     kept = legs_kept_by_the_trip_build(legs, **leg_rules)
     counts["legs_loaded"], counts["legs_kept"] = len(legs), len(kept)
     values = leg_quantities(kept, limit_km, truncations_km)
+    counts["legs_of_strolls_at_start"] = int((values["all|person_km_all_modes"]
+                                              > values[f"all{STROLLS_AT_START}|person_km_all_modes"]).sum())
     counts[f"legs_above_{limit_km:g}_km"] = int((kept["wegkm_imp"] > limit_km).sum())
     groups = [kept["H_ID"], kept["P_ID"]]
     recorded = values.groupby(groups).sum().reindex(index, fill_value=0.0)
@@ -256,6 +281,8 @@ def header(args, leg_rules: dict, repairs: dict, counts: dict, day_shares: dict)
         f"Weight P_GEW. Leg rules {leg_rules}; leg repairs (ADR-0279) {repairs or 'none'}.",
         "legs: all = whole length; up_to_X_km = longer legs left out; first_X_km = longer legs counted with their first X km "
         "(ASSUMPTION for the part inside the model border).",
+        "*_strolls_at_start: strolls and dog walks the model keeps at their start (ADR-0207) count as a trip without km "
+        "and minutes; only the quantities this can change.",
         f"Interval: 95 % percentiles of {args.repetitions} household bootstrap draws, seed {args.seed}.",
         "factor_with_trip_weight: point estimate with W_GEW on the legs instead of the legs as recorded (check only).",
         f"Weight shares of the day types: {day_shares}",

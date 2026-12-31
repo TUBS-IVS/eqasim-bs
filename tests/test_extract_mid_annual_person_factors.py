@@ -15,9 +15,9 @@ def _person(day, mobil=1, legs=(), feiertag=0, anzwege1=None, weight=1.0):
                 anzwege1=len(legs) if anzwege1 is None else anzwege1)
 
 
-def _leg(km, minutes=10, hvm=4, rbw=0, so1=1, purpose=4):
+def _leg(km, minutes=10, hvm=4, rbw=0, so1=1, purpose=4, detail=2202):
     # A paper diary (MODE 3) without clock times (99).
-    return dict(wegkm_imp=km, wegmin_imp1=minutes, hvm_imp=hvm, W_RBW=rbw, W_SO1=so1, W_SO2=809, W_ZWECK=purpose,
+    return dict(wegkm_imp=km, wegmin_imp1=minutes, hvm_imp=hvm, W_RBW=rbw, W_SO1=so1, W_SO2=809, W_ZWECK=purpose, W_ZWD=detail,
                 HP_ALTER=40, MODE=3, W_FOLGETAG=0, W_SZS=99, W_SZM=99, W_AZS=99, W_AZM=99)
 
 
@@ -80,6 +80,29 @@ def test_factors_of_a_hand_computed_week(tmp_path):
     assert km["persons_all_days"] == 7 * COPIES and km["persons_working_day"] == 4 * COPIES
     assert table.loc[("lower_saxony", "all", "trips"), "factor"] == table.loc[("germany", "all", "trips"), "factor"]
     assert "'dropped_without_household': 1" in text and f"'persons_unknown': {COPIES}" in text
+
+
+def test_a_stroll_the_model_keeps_at_its_start_has_no_length_in_its_own_reading(tmp_path):
+    stroll = dict(minutes=60, hvm=1, purpose=7, detail=710)
+    table, text = _run(tmp_path, [
+        # From home and straight back: the model places a turning point, so both legs keep their length.
+        _person(2, legs=(_leg(2, **stroll), _leg(2, minutes=30, hvm=1, purpose=8))),
+        # A drive with the same code is no loop.
+        _person(6, legs=(_leg(20, purpose=7, detail=710),)),
+        # One round recorded as one leg: the model leaves it at its start.
+        _person(7, legs=(_leg(4, **stroll),)),
+    ])
+    sunday = table["mean_sunday_or_public_holiday"].loc["germany"]
+    assert sunday["first_100_km", "walk_km"] == pytest.approx(4.0)
+    assert sunday["first_100_km", "trips"] == pytest.approx(1.0)
+    for quantity in ("walk_km", "person_km_all_modes", "active_minutes", "travel_minutes"):
+        assert sunday["first_100_km_strolls_at_start", quantity] == 0
+    at_start = table.loc["germany", "first_100_km_strolls_at_start", "walk_km"]
+    assert at_start["mean_working_day"] == pytest.approx(4.0)
+    assert table["mean_saturday"].loc["germany", "all_strolls_at_start", "person_km_all_modes"] == pytest.approx(20.0)
+    # Person weight 1 per day type: (4 + 0 + 0) / 3 over 4 km.
+    assert at_start["factor"] == pytest.approx(1 / 3, abs=1e-3)
+    assert f"'legs_of_strolls_at_start': {COPIES}" in text
 
 
 def test_a_missing_code_never_becomes_a_distance(tmp_path):
