@@ -48,6 +48,7 @@ may only name run manifests (no run, no claim).
 | [fine_teen_age_bands](../registry/features/fine_teen_age_bands.yml) | population | active | ON | A/A/- | 5 | proven | marker | none | unvalidated (`smoke-control-fit-03101-2026-08-19`, `smoke-control-fit-03101-v2-2026-08-19`) | pending |
 | [fleet_adac_catalogue](../registry/features/fleet_adac_catalogue.yml) | fleet | active | ON | A/A/- | 2 | proven | marker | none | unvalidated | pending |
 | [fleet_area_age](../registry/features/fleet_area_age.yml) | fleet | active | ON | A/A/- | 3 | not claimed | marker | committed | unvalidated (`fleet-age-holdout-2026-12-14`, `fleet-holder-first-incommuters-2026-12-30`) | pending |
+| [fleet_car_matching](../registry/features/fleet_car_matching.yml) | fleet | active | ON | A/-/- | 5 | not claimed | marker | committed | unvalidated (`fleet-car-matching-2026-12-31`) | pending |
 | [fleet_consistency_v2](../registry/features/fleet_consistency_v2.yml) | fleet | active | ON | A/A/- | 4 | proven | marker | committed | unvalidated | pending |
 | [fleet_district_shares_after_place_factors](../registry/features/fleet_district_shares_after_place_factors.yml) | fleet | active | ON | A/A/- | 2 | not claimed | none | committed | unvalidated (`fleet-district-shares-residents-2026-12-30`) | pending |
 | [fleet_electric_calibration](../registry/features/fleet_electric_calibration.yml) | fleet | active | ON | A/A/- | 1 | -- | marker | committed | unvalidated | pending |
