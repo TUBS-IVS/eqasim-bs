@@ -1,0 +1,350 @@
+{
+ "arms": {
+  "v8_off": {
+   "persons": 1129431,
+   "households": 558148,
+   "cells": 43116,
+   "common_cells": 43116,
+   "cells_in_another_batch": 0
+  },
+  "v8_on": {
+   "persons": 1129431,
+   "households": 558148,
+   "cells": 43116,
+   "common_cells": 43116,
+   "cells_in_another_batch": 0
+  },
+  "v10_off": {
+   "persons": 1129431,
+   "households": 558148,
+   "cells": 43116,
+   "common_cells": 43116,
+   "cells_in_another_batch": 0
+  },
+  "v10_on": {
+   "persons": 1129431,
+   "households": 558148,
+   "cells": 43116,
+   "common_cells": 43116,
+   "cells_in_another_batch": 0
+  },
+  "v10a28_on": {
+   "persons": 1129431,
+   "households": 558148,
+   "cells": 43116,
+   "common_cells": 43116,
+   "cells_in_another_batch": 0
+  },
+  "v10a42_on": {
+   "persons": 1129431,
+   "households": 558148,
+   "cells": 43116,
+   "common_cells": 43116,
+   "cells_in_another_batch": 0
+  }
+ },
+ "missing_targets_read_as_zero": {
+  "v8_off": {
+   "age targets of the perfect population": [
+    0,
+    833404
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1918312
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of v8_off": [
+    0,
+    1918312
+   ]
+  },
+  "v8_on": {
+   "age targets of the perfect population": [
+    0,
+    833404
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1918312
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of v8_on": [
+    0,
+    1918312
+   ],
+   "exact targets of v8_off": [
+    0,
+    1918312
+   ]
+  },
+  "v10_off": {
+   "age targets of the perfect population": [
+    0,
+    833404
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1918312
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of v10_off": [
+    0,
+    1918312
+   ],
+   "exact targets of v8_off": [
+    0,
+    1918312
+   ]
+  },
+  "v10_on": {
+   "age targets of the perfect population": [
+    0,
+    833404
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1918312
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of v10_on": [
+    0,
+    1918312
+   ],
+   "exact targets of v8_off": [
+    0,
+    1918312
+   ]
+  },
+  "v10a28_on": {
+   "age targets of the perfect population": [
+    0,
+    833404
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1918312
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of v10a28_on": [
+    0,
+    1918312
+   ],
+   "exact targets of v8_off": [
+    0,
+    1918312
+   ]
+  },
+  "v10a42_on": {
+   "age targets of the perfect population": [
+    0,
+    833404
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1918312
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of v10a42_on": [
+    0,
+    1918312
+   ],
+   "exact targets of v8_off": [
+    0,
+    1918312
+   ]
+  }
+ },
+ "v8_off": {
+  "household_swap": "solver output before the swap, rebuilt from the batch folders"
+ },
+ "v8_on": {
+  "household_swap": {
+   "groups": 2054,
+   "groups_with_a_single_cell": 359,
+   "households": 558148,
+   "missing_target_values": 0,
+   "missing_target_values_by_column": {},
+   "moved": 263394,
+   "objective_after": 867775.238005641,
+   "objective_after_by_group": {
+    "age": 303517.9218731365,
+    "building": 82607.43214350914,
+    "employed": 111375.55095242945,
+    "persons": 80023.47290511432,
+    "size": 223422.612478167,
+    "tenure": 66828.24765328468
+   },
+   "objective_before": 1242427.4114524906,
+   "objective_before_by_group": {
+    "age": 475646.34460863424,
+    "building": 90280.29442846046,
+    "employed": 153613.55564258032,
+    "persons": 127290.64281570478,
+    "size": 304485.86893250706,
+    "tenure": 91110.70502460378
+   },
+   "target_values": 1853988
+  },
+  "tenure_owner_limited_to_dwellings": {
+   "enabled": false,
+   "min_households_outside": 10.0,
+   "reason": null,
+   "report": null,
+   "status": "disabled"
+  }
+ },
+ "v10_off": {
+  "household_swap": "solver output before the swap, rebuilt from the batch folders"
+ },
+ "v10_on": {
+  "household_swap": {
+   "groups": 2054,
+   "groups_with_a_single_cell": 359,
+   "households": 558148,
+   "missing_target_values": 0,
+   "missing_target_values_by_column": {},
+   "moved": 264751,
+   "objective_after": 828212.4914842901,
+   "objective_after_by_group": {
+    "age": 303720.18947213166,
+    "building": 83949.49255405329,
+    "employed": 111921.7977503706,
+    "persons": 62335.90487876264,
+    "size": 199184.51137138234,
+    "tenure": 67100.59545758962
+   },
+   "objective_before": 1217892.8379024987,
+   "objective_before_by_group": {
+    "age": 470965.40277038113,
+    "building": 90824.23990425757,
+    "employed": 153068.83076260937,
+    "persons": 109110.09689105957,
+    "size": 302517.568637156,
+    "tenure": 91406.69893703514
+   },
+   "target_values": 1853988
+  },
+  "tenure_owner_limited_to_dwellings": {
+   "enabled": false,
+   "min_households_outside": 10.0,
+   "reason": null,
+   "report": null,
+   "status": "disabled"
+  }
+ },
+ "v10a28_on": {
+  "household_swap": {
+   "groups": 2054,
+   "groups_with_a_single_cell": 359,
+   "households": 558148,
+   "missing_target_values": 0,
+   "missing_target_values_by_column": {},
+   "moved": 275258,
+   "objective_after": 1113293.7249058287,
+   "objective_after_by_group": {
+    "age": 540441.6679336393,
+    "building": 97150.18987462072,
+    "employed": 118940.30188899406,
+    "persons": 63128.05803475622,
+    "size": 221393.82118057107,
+    "tenure": 72239.68599324746
+   },
+   "objective_before": 1688858.2406728799,
+   "objective_before_by_group": {
+    "age": 941930.8055407623,
+    "building": 90824.23990425757,
+    "employed": 153068.83076260937,
+    "persons": 109110.09689105957,
+    "size": 302517.568637156,
+    "tenure": 91406.69893703514
+   },
+   "target_values": 1853988
+  },
+  "tenure_owner_limited_to_dwellings": {
+   "enabled": false,
+   "min_households_outside": 10.0,
+   "reason": null,
+   "report": null,
+   "status": "disabled"
+  }
+ },
+ "v10a42_on": {
+  "household_swap": {
+   "groups": 2054,
+   "groups_with_a_single_cell": 359,
+   "households": 558148,
+   "missing_target_values": 0,
+   "missing_target_values_by_column": {},
+   "moved": 286320,
+   "objective_after": 1374720.8567078614,
+   "objective_after_by_group": {
+    "age": 760125.2501797337,
+    "building": 107908.29946459994,
+    "employed": 122509.03412161612,
+    "persons": 63273.3456597608,
+    "size": 244100.18846565956,
+    "tenure": 76804.73881649136
+   },
+   "objective_before": 2159823.643443261,
+   "objective_before_by_group": {
+    "age": 1412896.2083111433,
+    "building": 90824.23990425757,
+    "employed": 153068.83076260937,
+    "persons": 109110.09689105957,
+    "size": 302517.568637156,
+    "tenure": 91406.69893703514
+   },
+   "target_values": 1853988
+  },
+  "tenure_owner_limited_to_dwellings": {
+   "enabled": false,
+   "min_households_outside": 10.0,
+   "reason": null,
+   "report": null,
+   "status": "disabled"
+  }
+ }
+}
