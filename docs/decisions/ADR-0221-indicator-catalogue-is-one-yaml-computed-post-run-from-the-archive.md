@@ -397,6 +397,41 @@ each bullet says how to reverse it.
   writes two new files; the climate stage writes new qualifier rows; US07 is unchanged while its switch is off. No
   simulation stage changes.
 
+## Open points (owner)
+
+
+- (2026-12-18.) The selection is now the four tiers of "Decisions of 2026-12-18" (it amends E1). Open for the
+  owner: the GWP set (proposal: AR5 and AR6 side by side); in TS06 the rule for cordon agents (open) and the
+  freight reading (awaits the check of the extraction polygon); and whether the tier assignment fits the milestone
+  report.
+
+- (2026-12-11.) The selection, the CO2 quantity, the upstream factor table and the stance towards the partner work
+  packages are decided, see "Owner decisions of 2026-12-11"; the bullets below keep their wording as the record of
+  what was open. Still open: the GWP set, noise, the HBEFA 5.1 tables, and carrying the decisions out.
+
+- The HBEFA 5.1 tables (licence obtained 2026-12, preparation in issue 688); which CO2 quantity (CO2_rep vs
+  CO2_TOTAL); the WTW factor table to commit (TREMOD/BISKO). Read 2026-12-10: the BISKO method paper (catalogue
+  source BISKO, 7th edition, balance year 2024) tabulates well-to-wheel factors itself: petrol 0.336 and diesel
+  0.339 t CO2e/MWh for 2024 including the biofuel blend (Table 10, p. 26; gas vehicles are counted with petrol or
+  diesel), federal grid mix 0.420 t CO2e/MWh (Table 6, p. 18). Committing them is still the owner's decision.
+- Whether the catalogue's selection (47 entries, 34 computed now) is the MS2.1 selection or needs cutting.
+  (Answered 2026-12-18: no cut; four tiers, see "Decisions of 2026-12-18"; 52 entries, 34 computed.)
+  (2026-12-10, D14: now 51 entries, still 34 computed; CI14 and CI15 `pending_emission_factors`, US13
+  `needs_external_data`, CI16 `offline_possible`; and which crosswalk rows of other sets join the selection.)
+- (Added 2026-12-10, D14.) The TOPOI layer for the optional zone systems and its version (dataset DOI and version,
+  unit id, type id, CRS) from the partner work package: the open TOPOI v1.0 covers two exemplary regions in Lower
+  Saxony, and whether they cover the model study area is unknown. The zone system `settlement_type` exists, off by
+  default; until the layer is chosen no run uses it.
+- (Added 2026-12-10, D14.) Agreement on the export contract with the partner work package that runs the knowledge
+  graph; until then `export_contract` is a proposal and nothing is exported.
+- (Added 2026-12-10, D14.) The GWP set of the CO2e (AR5 as SDG 13.2.2 and the German inventory use, or AR6 as the
+  UBA valuation guidance recommends); the GWP set behind HBEFA's CO2e and BISKO's factors is unknown (CI01, CI02).
+- (Added 2026-12-10, D14.) Whether noise (CI08) is computed with the MATSim noise contrib, and with which computation
+  method (RLS-90 or RLS-19) and receiver points.
+- Already in place for these points (D14): CI14 and CI15 implemented, their tests on hand-made emission files, waiting
+  for the HBEFA 5.1 tables; the climate-stage gradient check; the unit guard; US13, CI16, the frame and the export
+  proposal in the catalogue.
+
 ## Decisions of 2026-12-25 (annual values)
 
 Set by the implementing session (Claude) for issue #838; not owner decisions. D9 stays: no stage computes an annual
@@ -445,39 +480,3 @@ indicator, with the list of what cannot be annualised yet, are in the catalogue 
 - **Effect on outputs:** none; only text and two reference tables. Reverse: restore the former text of the setting
   `annualisation` and delete the data record `bast_annual_factors_2024`, the three `bast_dz_2024_annual_factors_*` files
   and `scripts/build_bast_annual_factors.py` with its test.
-
-## Open points (owner)
-
-
-- (2026-12-18.) The selection is now the four tiers of "Decisions of 2026-12-18" (it amends E1). Open for the
-  owner: the GWP set (proposal: AR5 and AR6 side by side); in TS06 the rule for cordon agents (open) and the
-  freight reading (awaits the check of the extraction polygon); and whether the tier assignment fits the milestone
-  report.
-
-- (2026-12-11.) The selection, the CO2 quantity, the upstream factor table and the stance towards the partner work
-  packages are decided, see "Owner decisions of 2026-12-11"; the bullets below keep their wording as the record of
-  what was open. Still open: the GWP set, noise, the HBEFA 5.1 tables, and carrying the decisions out.
-
-- The HBEFA 5.1 tables (licence obtained 2026-12, preparation in issue 688); which CO2 quantity (CO2_rep vs
-  CO2_TOTAL); the WTW factor table to commit (TREMOD/BISKO). Read 2026-12-10: the BISKO method paper (catalogue
-  source BISKO, 7th edition, balance year 2024) tabulates well-to-wheel factors itself: petrol 0.336 and diesel
-  0.339 t CO2e/MWh for 2024 including the biofuel blend (Table 10, p. 26; gas vehicles are counted with petrol or
-  diesel), federal grid mix 0.420 t CO2e/MWh (Table 6, p. 18). Committing them is still the owner's decision.
-- Whether the catalogue's selection (47 entries, 34 computed now) is the MS2.1 selection or needs cutting.
-  (Answered 2026-12-18: no cut; four tiers, see "Decisions of 2026-12-18"; 52 entries, 34 computed.)
-  (2026-12-10, D14: now 51 entries, still 34 computed; CI14 and CI15 `pending_emission_factors`, US13
-  `needs_external_data`, CI16 `offline_possible`; and which crosswalk rows of other sets join the selection.)
-- (Added 2026-12-10, D14.) The TOPOI layer for the optional zone systems and its version (dataset DOI and version,
-  unit id, type id, CRS) from the partner work package: the open TOPOI v1.0 covers two exemplary regions in Lower
-  Saxony, and whether they cover the model study area is unknown. The zone system `settlement_type` exists, off by
-  default; until the layer is chosen no run uses it.
-- (Added 2026-12-10, D14.) Agreement on the export contract with the partner work package that runs the knowledge
-  graph; until then `export_contract` is a proposal and nothing is exported.
-- (Added 2026-12-10, D14.) The GWP set of the CO2e (AR5 as SDG 13.2.2 and the German inventory use, or AR6 as the
-  UBA valuation guidance recommends); the GWP set behind HBEFA's CO2e and BISKO's factors is unknown (CI01, CI02).
-- (Added 2026-12-10, D14.) Whether noise (CI08) is computed with the MATSim noise contrib, and with which computation
-  method (RLS-90 or RLS-19) and receiver points.
-- Already in place for these points (D14): CI14 and CI15 implemented, their tests on hand-made emission files, waiting
-  for the HBEFA 5.1 tables; the climate-stage gradient check; the unit guard; US13, CI16, the frame and the export
-  proposal in the catalogue.
-
