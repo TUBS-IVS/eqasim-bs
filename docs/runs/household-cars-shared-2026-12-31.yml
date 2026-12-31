@@ -44,10 +44,10 @@ validation:
 - metric: 'check 1: without shared cars the scenario files are those of origin/main'
   reference: the prepare stage of origin/main c85866ad0 with the same inputs
   result: >-
-    Passed. 56 of 59 files are identical after decompression. The other three differ in the path of a temporary directory
-    (mode_choice/output_config.xml), a wall time (initial_mode_choice.json) and the time stamp of a GeoPackage with the same
-    content (cordon_extent.gpkg).
-  artifact: docs/runs/artifacts/household-cars-shared-2026-12-31/scenario_files.txt
+    Passed, except for three files with content that belongs to the run itself. 56 of 59 files are identical after
+    decompression. The other three differ in the path of a temporary directory (mode_choice/output_config.xml), a wall time
+    (initial_mode_choice.json) and the time stamp of a GeoPackage with the same content (cordon_extent.gpkg).
+  artifact: docs/runs/artifacts/household-cars-shared-2026-12-31/log_extracts.txt
 - metric: 'check 2: reconcile_c1_events accepts the last iteration of the run with shared cars'
   reference: 'none; internal consistency of the events with the cars of the households'
   result: >-
@@ -72,32 +72,36 @@ validation:
 - metric: 'check 4: time and unresolved households, extrapolated to the full population and 56 threads'
   reference: 'limits of the design: 60 minutes before iteration 0, 5 minutes per iteration, 0.1 % unresolved'
   result: >-
-    Passed: 34 minutes before iteration 0, at most 2.5 minutes per iteration, 0 of 3,991 households with a driver
-    unresolved in every pass. Calculation: 4,568 day choices before iteration 0 and at most 337 in an iteration, times 100,
+    Passed: 34 minutes before iteration 0, 2.5 minutes for the iteration with the most choices, 0 of 3,991 households with
+    a driver unresolved in all 22 passes of this run. Calculation: 4,568 day choices before iteration 0 and at most 337 in an iteration, times 100,
     times 1.68 (seconds of a day choice for the sharing over those of an ordinary one, 0.0398 / 0.0238 s, both on one
     thread), times 0.15 thread seconds of an ordinary choice at full size, over 56 threads. The checks and the reading of
-    the days add about one minute per pass on one thread. This is a mean. A single household took up to 35 seconds in the
-    1 % run, and the slowest household of the full population can take some minutes; in the last full run nobody had more
-    than 6 car tours, so the number of choices per household stays bounded.
+    the days add about one minute per pass on one thread. The two times come from a pass on one thread on the population
+    of the first run, before the last corrections, with 20 unresolved households. The result is a mean, no upper bound. In
+    one iteration a single household took 35 seconds; by its measured seconds this pass alone would scale to 5.5 minutes.
+    That overstates it, because one household does not grow with the sample, but the slowest household of the full
+    population can take some minutes. In the last full run nobody had more than 6 car tours, so the number of choices per
+    household stays bounded.
   artifact: docs/runs/artifacts/household-cars-shared-2026-12-31/coordinator.json
 - metric: 'check 4, limit of 0.1 % in the full population: cases a 1 % sample cannot show'
   reference: 'none; count on the archive prod100_cold_20261205 (full population, without shared cars)'
   result: >-
-    46 households have two drivers on tours with fixed modes who need the same car one after the other (0.012 % of about
-    399,000 households with a driver); congestion could bring them into conflict. In the 1 % run 12 car tours were cut by
+    46 households have two drivers on tours with fixed modes who need the same car one after the other (0.012 % of the
+    384,960 households with a car trip); congestion could bring them into conflict. In the 1 % run 12 car tours were cut by
     their route only, 9 of them near the border and therefore prepared.
+  artifact: docs/runs/artifacts/household-cars-shared-2026-12-31/log_extracts.txt
 - metric: 'check 5: the days do not depend on the number of threads'
   reference: the same calculation on one thread
   result: >-
     Passed. The Java test compares one and eight threads. On real households, the choice before iteration 0 gave identical
     plans and trips with 1, 8 and 56 threads (population of the first run, 3,991 households with a driver, new days for 641
-    of them).
-  artifact: docs/runs/artifacts/household-cars-shared-2026-12-31/compare_threads.py
+    of them, 20 still unresolved at that state of the work).
+  artifact: docs/runs/artifacts/household-cars-shared-2026-12-31/log_extracts.txt
 - metric: 'check 6, without a limit: mode shares, car kilometers, waiting for a car'
   reference: the run without shared cars
   result: >-
     Share of the residents' trips, not shared and shared: car 53.0 and 47.8 %, car passenger 12.0 and 14.5 %, bicycle 9.9
-    and 11.2 %, public transport 5.6 and 6.4 %, walk 17.2 and 17.8 %, outside 2.4 and 2.4 %. Car kilometers of the residents:
+    and 11.2 %, public transport 5.6 and 6.3 %, walk 17.2 and 17.8 %, outside 2.4 and 2.4 %. Car kilometers of the residents:
     232,948 and 210,226 (-9.8 %). On routing cars: 16.7 and 0 % of these kilometers, 18.3 and 0 % of the drivers. Share of
     diesel cars in the kilometers: 26.8 and 32.0 %. 26 of 17,402 drives had to wait for the car, 14 minutes on average.
     In 184 households with one car several persons drive it on the same day.
@@ -115,10 +119,12 @@ validation:
     Passed. braunschweig.analysis.cordon_validation, simwrapper_export, analysis_suite (7 parts, none failed) and
     verbindungen_validation, and braunschweig.indicators.compute ended without an error on the output of the shared arm.
     The emission stages were not run.
+  artifact: docs/runs/artifacts/household-cars-shared-2026-12-31/log_extracts.txt
 features:
 - household_vehicle_sharing
 - outside_tour_modes
 artifacts:
+- docs/runs/artifacts/household-cars-shared-2026-12-31/back_to_back.py
 - docs/runs/artifacts/household-cars-shared-2026-12-31/car_use_not_shared.json
 - docs/runs/artifacts/household-cars-shared-2026-12-31/car_use_shared.json
 - docs/runs/artifacts/household-cars-shared-2026-12-31/compare_scenario.py
@@ -126,8 +132,10 @@ artifacts:
 - docs/runs/artifacts/household-cars-shared-2026-12-31/coordinator.json
 - docs/runs/artifacts/household-cars-shared-2026-12-31/evaluate.py
 - docs/runs/artifacts/household-cars-shared-2026-12-31/event_check.json
+- docs/runs/artifacts/household-cars-shared-2026-12-31/log_extracts.txt
 - docs/runs/artifacts/household-cars-shared-2026-12-31/scenario_files.txt
 - docs/runs/artifacts/household-cars-shared-2026-12-31/synthesis_report.json
+- docs/runs/artifacts/household-cars-shared-2026-12-31/tours_per_person.py
 decisions:
 - ADR-0311
 source: >-

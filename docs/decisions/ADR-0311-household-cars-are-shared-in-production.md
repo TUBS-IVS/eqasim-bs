@@ -48,7 +48,7 @@ Without sharing, a resident without an own car who chooses the car drives a rout
 - The car outside the area is not simulated, so another member of the household cannot use it there.
 - A tour that becomes a lift needs a driver, whom the model does not name.
 - A tour that is cut by its route far from the border is not prepared (3 of 12 in the 1 % run). If its day does not work out, the household stays unresolved and counts towards the limit.
-- Two fixed drivers who use one car back to back can come into conflict when congestion delays the first. In the last full run this could concern 46 of about 399,000 households with a driver (run record).
+- Two fixed drivers who use one car back to back can come into conflict when congestion delays the first. In the last full run this could concern 46 of 384,960 households with a car trip (run record).
 - The check of the events cannot see that a day was changed in the synthesis. The report of the stage counts these changes (block `household_cars`).
 
 ## Consequences

@@ -1,0 +1,47 @@
+Lines of logs and scripts behind figures of the run record that no other file of this folder holds.
+All counts are aggregates. "Unresolved" are the resident households with a driver without a lawful use of their cars.
+
+1. Runs with shared cars, pass of the initial mode choice (1 %, 56 threads)
+first run (eqasim-bs 1b8ea15c3, eqasim-java-bs 95afd78ca), stopped by the limit:
+  Resident households=5685, repairs=601, extra DMC evaluations=4969, choiceHouseholds=924, evaluationSeconds=343.378, wallSeconds=28.614, threads=56, unresolved=297, driverHouseholds=3991
+second run (a3eafe720, 0bb88bd90), 3 unresolved in every pass:
+  Resident households=5685, repairs=645, extra DMC evaluations=4565, choiceHouseholds=675, evaluationSeconds=346.323, wallSeconds=34.884, threads=56, unresolved=3, driverHouseholds=3991
+recorded run: coordinator.json
+
+2. The same choice with 1, 8 and 56 threads (Java 0bb88bd90, population of the first run, limit raised to 0.01 for this comparison only)
+  repairs=641, extra DMC evaluations=4579, choiceHouseholds=688, evaluationSeconds=182.461, wallSeconds=183.120, threads=1, unresolved=20, driverHouseholds=3991
+  repairs=641, extra DMC evaluations=4579, choiceHouseholds=688, evaluationSeconds=207.251, wallSeconds=36.567, threads=8, unresolved=20, driverHouseholds=3991
+  repairs=641, extra DMC evaluations=4579, choiceHouseholds=688, evaluationSeconds=390.069, wallSeconds=35.880, threads=56, unresolved=20, driverHouseholds=3991
+compare_threads.py (SHA-256 of the decompressed content, first 12 digits):
+  output_plans.xml.gz  8219a77e904f for 1, 8 and 56 threads
+  output_trips.csv.gz  4e12fafebccc for 1, 8 and 56 threads
+
+3. Check 1, the three files that differ between origin/main and the branch without shared cars
+  mode_choice/output_config.xml  one line, outputDirectory (temporary directory of the run)
+  initial_mode_choice.json       one line, java_wall_time_s: 97.3 and 89.8
+  cordon_extent.gpkg             same CRS, same attributes, same geometry (WKB)
+
+4. Check 3, the 29 households that the first version of the report counted in the second run
+  21 a driver waits at home for the car, 8 the first drive of a member starts at work or at a leisure place
+
+5. Tours of the diary (1 %), rules of household_cars.py
+  final code on the trips without sharing: 34,961 trips, 139 changed, the same modes as in the recorded run for every trip
+  the first two rules on every tour instead: 2,001 of 34,961 trips changed (5.7 %)
+  car tours that the cut touches by their route only: 12, of these 9 with a place outside the municipalities
+
+6. Events of the recorded run, last iteration
+  householdVehicleOpen, parkedAway: 111; householdVehicleUnresolved, notRequested: 1; no other reason, so no drive after the end
+  stuckAndAbort: 3, all in public transport
+  the run without shared cars gives up 2 persons, one of them the driver of the car above
+
+7. Steps after the simulation, on the output of the recorded run
+  analysis_suite: ran population_validation, mid_validation, household_composition, popsim_validation, education_validation, stuck_agents, dashboard; skipped=1 failed=0
+  cordon_validation, simwrapper_export, verbindungen_validation, indicators.compute: finished without an error
+
+8. Full population, archive prod100_cold_20261205 (without shared cars), back_to_back.py and tours_per_person.py
+  tours over the border or longer than 11 trips, with a car, drivers who may drive: 57,849 in 53,579 households
+  households with two or more such drivers: 3,077; of these one car goes from one driver to the other: 46
+  minutes between the return and the next departure: under 15: 7, under 30: 13, under 60: 18, under 120: 30, under 240: 40
+  car tours per resident and day: 1: 400,311, 2: 133,041, 3: 25,713, 4: 3,374, 5: 301, 6: 34
+
+9. Memory in iteration 8 of the recorded run after a garbage collection: 4.8 GB in use, 56 day choices of the coordinator included
