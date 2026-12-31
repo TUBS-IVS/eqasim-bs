@@ -37,7 +37,9 @@ description: >-
   rail-gate tour that no shift serves lifts only its unconnected pt legs (rule and report keys in the ADR).
   With household_vehicle_sharing_enabled (#846) the drivers over the border are limited to the cars of their
   household as the last step: a car tour of a person who may not drive (no licence, no car availability or under
-  18) becomes car_passenger and occupies no car; then the household's car tours over the border take its cars in
+  18) becomes car_passenger and occupies no car; where a drive starts at another place than the one the car stands
+  at, or the car would not come home, the trips since the last drive become car as well (at a rail gate the tour
+  becomes car_passenger instead); then the household's car tours over the border take its cars in
   the order of their start, and a tour that finds number_of_cars cars away becomes car_passenger. A car is away
   from the first departure to the last arrival; a day that starts or ends away from home is open at that end.
   Rule, report block household_cars and fallback log line:

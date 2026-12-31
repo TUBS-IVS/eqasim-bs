@@ -3,7 +3,7 @@
 Reads the reporting day after the portal rewrite (``synthesis.population.trips.final``), the realised activity
 locations, the enriched persons and the municipalities; returns the trips frame with the re-moded tours.
 With ``household_vehicle_sharing_enabled`` the drivers over the border are then limited to the cars of their
-household (``household_cars``, #846).
+household, and the car stays with its driver (``household_cars``, #846).
 Aliased as ``synthesis.population.trips.simulated`` for the population writer and the synthesis output; the
 chain solver keeps reading ``trips.final``, so there is no cycle. With the flag off the input frame is
 returned as is (byte-identical OFF path, no counters, no warning). The computation is
@@ -299,7 +299,8 @@ def remode_outside_tours(*, trips: pd.DataFrame, locations, persons: pd.DataFram
     if household_cars:
         # After the pt check (it may switch a tour to car and move times), before the post-condition on the final modes.
         drivers = _household_cars.driver_table(persons, availability)
-        modes, household_report = _household_cars.limit_border_drivers(remoded, tour_ids, outside, drivers)
+        modes, household_report = _household_cars.limit_border_drivers(
+            remoded, tour_ids, outside, drivers, endpoints, dest_outside, portal_leg)
         remoded = remoded.assign(mode=modes)
     # Post-condition: outside legs whose FINAL mode (after the draw and the pt check) is still below min_share in
     # their cell (only the relaxed draws, the tours the draw could not make plausible everywhere, the tours the pt
@@ -418,16 +419,18 @@ def _log_report(report: dict) -> None:
 
 
 def _log_household_cars(counts: dict) -> None:
-    """One line: border car tours that keep the car (primary) against those lifted, by the two reasons."""
+    """One line: border car tours that keep the car (primary) against those lifted, by the three reasons."""
     total, lifted = counts["border_car_tours"], counts["tours_lifted"]
-    not_allowed = counts["tours_lifted_not_allowed_to_drive"]
+    not_allowed, at_rail_gate = counts["tours_lifted_not_allowed_to_drive"], counts["tours_lifted_car_at_rail_gate"]
     logger.info("%s household cars: border car tours primary (car kept) %d/%d (%.1f%%), lifted to car_passenger %d "
                 "(%.1f%%): not allowed to drive (no licence, no car availability or under %d) %d tours of %d persons, "
-                "no car of the household free %d tours; persons lifted %d, households %d (without a car %d)", _LOG_TAG,
+                "car needed at a rail gate %d tours, no car of the household free %d tours; persons lifted %d, households "
+                "%d (without a car %d). The car went along on %d trips of %d tours, because it was needed elsewhere", _LOG_TAG,
                 total - lifted, total, 100.0 * (total - lifted) / total if total else 0.0, lifted,
                 100.0 * lifted / total if total else 0.0, _household_cars.MINIMUM_DRIVER_AGE, not_allowed,
-                counts["persons_lifted_not_allowed_to_drive"], lifted - not_allowed, counts["persons_lifted"],
-                counts["households_lifted"], counts["households_without_car"])
+                counts["persons_lifted_not_allowed_to_drive"], at_rail_gate, lifted - not_allowed - at_rail_gate,
+                counts["persons_lifted"], counts["households_lifted"], counts["households_without_car"],
+                counts["legs_driven_throughout"], counts["tours_driven_throughout"])
 
 
 def execute(context):

@@ -745,7 +745,8 @@ def test_execute_limits_the_drivers_over_the_border_only_when_cars_are_shared(sh
     pd.testing.assert_frame_equal(out.drop(columns="mode"), trips.drop(columns="mode"))
     assert report["household_cars"] == {
         "border_car_tours": 3, "tours_lifted": 2, "persons_lifted": 2, "households_lifted": 1,
-        "households_without_car": 0, "tours_lifted_not_allowed_to_drive": 1, "persons_lifted_not_allowed_to_drive": 1}
+        "households_without_car": 0, "tours_lifted_not_allowed_to_drive": 1, "persons_lifted_not_allowed_to_drive": 1,
+        "tours_lifted_car_at_rail_gate": 0, "tours_driven_throughout": 0, "legs_driven_throughout": 0}
     assert len(lines) == 1
 
 
