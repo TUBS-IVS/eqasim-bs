@@ -36,6 +36,7 @@ FEATURE_FLAGS_ON = [
     "fleet_ev_income_tilt", "fleet_euro6_substage", "fleet_wohnmobile_age_tilt",
     "fleet_gemeinde_bev_composition_tilt",
     "fleet_holder_enabled",
+    "household_vehicle_sharing_enabled",  # code default False: ON only through base_bs.yml (ADR-0311)
     "fleet_area_age_enabled",
     "fleet_variant_age_power_enabled",
     "fleet_model_age_matching_enabled",
@@ -221,14 +222,12 @@ def test_test_matsim_overlay_runs_matsim_with_zero_iterations():
     assert doc["config"]["matsim_last_iteration"] == 0
 
 
-def test_household_sharing_runs_the_one_percent_pipeline_in_isolation():
+def test_household_sharing_check_runs_the_one_percent_pipeline_in_isolation():
     standard = _cfg("test_1pct.yml")
     sharing = _cfg("test_household_sharing.yml")
     cfg = sharing["config"]
     assert sharing["run"] == standard["run"]
     assert cfg["sampling_rate"] == standard["config"]["sampling_rate"]
-    assert cfg["household_vehicle_sharing_enabled"] is True
-    assert standard["config"]["household_vehicle_sharing_enabled"] is False
     assert cfg["matsim_last_iteration"] == 2
     assert cfg["output_path"] != standard["config"]["output_path"]
     assert cfg["analysis_working_directory"] == sharing["working_directory"]

@@ -9,7 +9,8 @@ description: |
   Native household vehicle references, a single personal entry per mode and the matching
   eqasim coordination and physical handover modules.
   Optionally compare verified original respondents' usual car use in a restricted
-  neutral run. The offline comparison cannot set a production parameter.
+  neutral run (household_driver_preference_enabled, experimental and off). The offline
+  comparison cannot set a production parameter.
   The same switch limits the drivers on tours with fixed modes (over the border, or too long for the mode choice)
   to the cars of their household and to persons who may drive, and keeps the car with its driver on these tours
   (#846). A car that leaves the area with its driver comes back where the driver does.
@@ -22,15 +23,14 @@ stages:
 - matsim.simulation.prepare
 - synthesis.population.trips.simulated
 pipelines:
-  popsim_mid: supported
+  popsim_mid: active
   popsim_open: not_used
   simple_ipf_open: not_used
-lifecycle: experimental
+lifecycle: active
 production:
-  enabled: false
+  enabled: true
   flags:
   - household_vehicle_sharing_enabled
-  - household_driver_preference_enabled
 introduced:
   issue: 316
   pr: null
@@ -81,5 +81,5 @@ assessment:
   status: pending
   by: null
   date: null
-  pending_reason: Requires matching Java and regional runs at the target scales.
+  pending_reason: No run with the full population exists yet, and the mode shares are not compared with observed data.
   source: ADR-0241

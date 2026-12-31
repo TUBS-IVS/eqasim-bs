@@ -1253,19 +1253,22 @@ config:
   fleet_regional_parking_charging_enabled: true
   fleet_district_parking_enabled: true
   fleet_socket_location_unknown_enabled: true
-  # Experimental C1 needs the paired Java release. A restricted comparison
-  # of usual-use bands is opt-in and carries no approved positive coefficient.
-  # The switch also limits the drivers on tours with fixed modes (over the border,
-  # or with more trips than max_tour_length of the mode choices) to the cars of
-  # their household and to persons who may drive, and keeps the car with its
-  # driver on these tours (#846).
-  household_vehicle_sharing_enabled: false
-  # Read only with sharing on: largest share, 0 to 1, of the resident households
+  # The members of a household share its cars (#846, ADR-0311): a car serves several
+  # drivers on a day, one after the other, and nobody drives a car that belongs to no
+  # household. Needs a standalone eqasim-java-bs jar of the paired revision, which the
+  # prepare stage checks. The switch also limits the drivers on tours with fixed modes
+  # (over the border, or with more trips than max_tour_length of the mode choices) to
+  # the cars of their household and to persons who may drive, and keeps the car with
+  # its driver on these tours.
+  household_vehicle_sharing_enabled: true
+  # Largest share, 0 to 1, of the resident households
   # with a driver that may stay unresolved, that is without a lawful car use for
   # the whole day; their members then drive routing cars and the households are
   # marked in the output. Above the share the run stops. Not 0: one such household
   # must neither stop a run of hours nor pass unseen.
   household_vehicle_max_unresolved_share: 0.001
+  # Experimental and off: a restricted comparison of usual-use bands, without an
+  # approved positive coefficient.
   household_driver_preference_enabled: false
   # Per-Gemeinde BEV-vs-PHEV composition (issue #317, ADR-0125). The 2026
   # per-Gemeinde EV source publishes only the COMBINED electric share, so
