@@ -78,6 +78,7 @@ def leg_distance_m(endpoints: pd.DataFrame) -> np.ndarray:
 
 def destination_outside(endpoints: pd.DataFrame, polygon) -> np.ndarray:
     """True per leg when its destination lies outside ``polygon`` (vectorised; a point on the boundary is outside)."""
+    shapely.prepare(polygon)  # the same answer about 60 times faster for many points
     inside = shapely.contains_xy(polygon, endpoints["dx"].to_numpy(), endpoints["dy"].to_numpy())
     return ~np.asarray(inside, dtype=bool)
 

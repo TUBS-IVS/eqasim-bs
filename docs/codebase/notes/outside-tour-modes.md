@@ -63,7 +63,9 @@ qualifies, plausibility is judged in the cell of the longest leg only (counted).
   unconnected pt legs into `car_passenger`, a mode without a vehicle of the person, so continuity still holds.
   A tour that keeps its diary modes may mix them, and with the realised locations its next car leg can start where
   the car is not. The mode choice keeps such a chain (`BorderTourVehicleConstraint` in eqasim-java-bs). With shared
-  household cars it would leave the household without a lawful day, so `household_cars.py` closes the gaps.
+  household cars it would leave the household without a lawful day, so `household_cars.py` closes the gaps. It does
+  so near the border as well: the cut also fixes a tour whose places all lie in the area when its route leaves it, and
+  the stage cannot know the routes.
 - **A portal tour keeps the class of its gate.** The portal stage puts pt stays at rail exit stations and every
   other mode at road gates (ADR-0141), so a tour with a portal leg (column `portal_leg`, imported from
   `portal_trips/rewrite.py`) is restricted to pt when its portal legs are pt, and loses pt otherwise. The

@@ -33,7 +33,8 @@ def day(inside=(), **tours):
     to_work = trips["following_purpose"].eq("work").to_numpy()
     return dict(trips=trips, tour_ids=np.zeros(len(trips), dtype=int), outside=outside,
                 endpoints=pd.DataFrame({"ox": 50.0 * ~to_work, "oy": 0.0, "dx": 50.0 * to_work, "dy": 0.0}, index=index),
-                dest_outside=outside & to_work, portal_leg=np.zeros(len(trips), dtype=bool), max_tour_length=11)
+                dest_outside=outside & to_work, portal_leg=np.zeros(len(trips), dtype=bool),
+                near_border=np.zeros(len(trips), dtype=bool), max_tour_length=11)
 
 
 def household(cars, persons=("a", "b"), may_not_drive=()):
@@ -48,7 +49,7 @@ def of(modes, person):
 def test_with_one_car_the_later_driver_gets_a_lift():
     modes, report = limit_fixed_drivers(**day(a=(21600, 57600), b=(25200, 61200)), persons=household(cars=1))
     assert of(modes, "a") == {"car"} and of(modes, "b") == {"car_passenger"}
-    assert report == {"fixed_car_tours": 2, "long_car_tours": 0, "tours_lifted": 1, "persons_lifted": 1, "households_lifted": 1,
+    assert report == {"fixed_car_tours": 2, "long_car_tours": 0, "near_border_car_tours": 0, "tours_lifted": 1, "persons_lifted": 1, "households_lifted": 1,
                       "households_without_car": 0, "tours_lifted_not_allowed_to_drive": 0,
                       "persons_lifted_not_allowed_to_drive": 0, "tours_lifted_car_at_rail_gate": 0,
                       "tours_driven_throughout": 0, "legs_driven_throughout": 0}
@@ -104,7 +105,7 @@ PLACES = {"home": 0.0, "shop": 1.0, "cafe": 2.0, "work": 3.0, "gate": 9.0, "city
 PURPOSES = {"home": "home", "gate": "outside"}
 
 
-def tour(text, person="a", start_s=21600.0, inside=False):
+def tour(text, person="a", start_s=21600.0, inside=False, near=False):
     """One tour of a person as the keywords of ``limit_fixed_drivers``, from places and modes in turn."""
     words = text.split()
     places, modes = words[::2], words[1::2]
@@ -114,7 +115,8 @@ def tour(text, person="a", start_s=21600.0, inside=False):
         legs[name] = legs[column].map(PURPOSES).fillna("leisure")
     legs["departure_time"] = start_s + 3600.0 * np.arange(len(legs))
     legs["arrival_time"] = legs["departure_time"] + 600.0
-    return dict(trips=legs, tour_ids=np.zeros(len(legs), dtype=int), outside=np.full(len(legs), not inside),
+    return dict(trips=legs, tour_ids=np.zeros(len(legs), dtype=int), outside=np.full(len(legs), not (inside or near)),
+                near_border=np.full(len(legs), near),
                 endpoints=pd.DataFrame({"ox": legs["origin"].map(PLACES), "oy": 0.0,
                                         "dx": legs["destination"].map(PLACES), "dy": 0.0}),
                 dest_outside=legs["destination"].isin(["city", "town"]).to_numpy(),
@@ -173,6 +175,19 @@ def test_a_tour_inside_the_area_counts_when_it_is_too_long_for_the_mode_choice()
     result, report = limit_fixed_drivers(**shorter, persons=household(cars=1))
     assert result.tolist() == planned.split()[1::2] + ["car"] * 2
     assert (report["fixed_car_tours"], report["long_car_tours"]) == (1, 0)
+
+
+def test_a_tour_near_the_border_may_be_cut_by_its_route_so_its_day_must_work_too():
+    walks_on = tour("home car shop walk cafe car home", near=True)
+    over = tour("home car city car home", person="b", start_s=25200.0)
+    result, report = limit_fixed_drivers(**together(walks_on, over), persons=household(cars=1))
+    # Its modes are chosen again unless its route leaves the area, so it takes no car from the tour over the border.
+    assert result.tolist() == ["car"] * 5
+    assert (report["fixed_car_tours"], report["near_border_car_tours"], report["tours_lifted"]) == (1, 1, 0)
+    assert (report["tours_driven_throughout"], report["legs_driven_throughout"]) == (1, 1)
+    result, report = limit_fixed_drivers(**together(walks_on, over), persons=household(cars=1, may_not_drive=("a",)))
+    assert result.tolist() == ["car_passenger", "walk", "car_passenger", "car", "car"]
+    assert report["tours_lifted_not_allowed_to_drive"] == 1
 
 
 def test_no_car_drives_to_a_rail_gate_so_the_tour_becomes_a_lift_and_leaves_the_car_to_others():

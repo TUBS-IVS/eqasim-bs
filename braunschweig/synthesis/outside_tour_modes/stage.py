@@ -229,7 +229,7 @@ def remode_outside_tours(*, trips: pd.DataFrame, locations, persons: pd.DataFram
                          min_share: float, warn_share: float, seed: int, municipalities_crs=None,
                          last_resort: str = _pt_connections.LAST_RESORT_KEEP,
                          pt_check: _pt_connections.PtCheck | None = None,
-                         shared_cars_max_tour_length: int | None = None) -> tuple:
+                         shared_cars_max_tour_length: int | None = None, municipality_polygon=None) -> tuple:
     """The re-moded trips frame and the report (pure apart from the ``pt_check`` probe; see the module docstring).
 
     The returned frame keeps the input's row order, index and columns; only ``mode`` values of re-moded tours
@@ -242,7 +242,8 @@ def remode_outside_tours(*, trips: pd.DataFrame, locations, persons: pd.DataFram
     without a connection: ``car_passenger`` makes it a lift, ``keep`` keeps it. With a number,
     ``shared_cars_max_tour_length`` limits the drivers over the border, and those on tours with more trips than this, to
     the cars of their household after all other steps (``household_cars`` module; it needs ``household_id``,
-    ``number_of_cars`` and ``age`` in ``persons``) and adds the report block ``household_cars``.
+    ``number_of_cars`` and ``age`` in ``persons``) and adds the report block ``household_cars``. It then needs
+    ``municipality_polygon``, the municipalities without the buffer of ``polygon``.
     """
     if last_resort not in _pt_connections.LAST_RESORTS:
         raise ValueError(f"{_LOG_TAG} invalid last_resort {last_resort!r}; allowed: {list(_pt_connections.LAST_RESORTS)}")
@@ -304,7 +305,9 @@ def remode_outside_tours(*, trips: pd.DataFrame, locations, persons: pd.DataFram
         # After the pt check (it may switch a tour to car and move times), before the post-condition on the final modes.
         drivers = _household_cars.driver_table(persons, availability)
         modes, household_report = _household_cars.limit_fixed_drivers(
-            remoded, tour_ids, outside, drivers, endpoints, dest_outside, portal_leg, shared_cars_max_tour_length)
+            remoded, tour_ids, outside, drivers, endpoints, dest_outside, portal_leg,
+            _tours.outside_tour_flags(ordered, tour_ids, _tours.destination_outside(endpoints, municipality_polygon)),
+            shared_cars_max_tour_length)
         remoded = remoded.assign(mode=modes)
     # Post-condition: outside legs whose FINAL mode (after the draw and the pt check) is still below min_share in
     # their cell (only the relaxed draws, the tours the draw could not make plausible everywhere, the tours the pt
@@ -423,15 +426,16 @@ def _log_report(report: dict) -> None:
 
 
 def _log_household_cars(counts: dict) -> None:
-    """One line: fixed car tours that keep the car (primary) against those lifted, by the three reasons."""
-    total, lifted = counts["fixed_car_tours"], counts["tours_lifted"]
+    """One line: the car tours that keep the car (primary) against those lifted, by the three reasons."""
+    total, lifted = counts["fixed_car_tours"] + counts["near_border_car_tours"], counts["tours_lifted"]
     not_allowed, at_rail_gate = counts["tours_lifted_not_allowed_to_drive"], counts["tours_lifted_car_at_rail_gate"]
-    logger.info("%s household cars: fixed car tours primary (car kept) %d/%d (%.1f%%; over the border %d, too long for "
-                "the mode choice %d), lifted to car_passenger %d (%.1f%%): not allowed to drive (no licence, no car availability or under %d) %d tours of %d persons, "
+    logger.info("%s household cars: car tours primary (car kept) %d/%d (%.1f%%; over the border %d, too long for the "
+                "mode choice %d, near the border %d), lifted to car_passenger %d (%.1f%%): not allowed to drive (no licence, no car availability or under %d) %d tours of %d persons, "
                 "car needed at a rail gate %d tours, no car of the household free %d tours; persons lifted %d, households "
                 "%d (without a car %d). The car went along on %d trips of %d tours, because it was needed elsewhere", _LOG_TAG,
                 total - lifted, total, 100.0 * (total - lifted) / total if total else 0.0,
-                total - counts["long_car_tours"], counts["long_car_tours"], lifted,
+                counts["fixed_car_tours"] - counts["long_car_tours"], counts["long_car_tours"],
+                counts["near_border_car_tours"], lifted,
                 100.0 * lifted / total if total else 0.0, _household_cars.MINIMUM_DRIVER_AGE, not_allowed,
                 counts["persons_lifted_not_allowed_to_drive"], at_rail_gate, lifted - not_allowed - at_rail_gate,
                 counts["persons_lifted"], counts["households_lifted"], counts["households_without_car"],
@@ -467,7 +471,7 @@ def execute(context):
         last_resort=context.config(_config_keys.KEY_LAST_RESORT),
         pt_check=_pt_check(context) if context.config(_config_keys.KEY_PT_CHECK_ENABLED) else None,
         shared_cars_max_tour_length=_max_tour_length(context) if context.config(_config_keys.KEY_HOUSEHOLD_SHARING)
-        else None)
+        else None, municipality_polygon=build_cordon_polygon(municipalities, 0.0))
     report_path = os.path.join(context.path(), REPORT_FILE_NAME)
     with open(report_path, "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, default=_json_default)

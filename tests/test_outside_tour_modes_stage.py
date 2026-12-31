@@ -724,7 +724,7 @@ def test_execute_limits_the_drivers_over_the_border_only_when_cars_are_shared(sh
     assert modes == {1: {"car_passenger"}, 2: {"car"}, 3: {"car_passenger"}}
     pd.testing.assert_frame_equal(out.drop(columns="mode"), trips.drop(columns="mode"))
     assert report["household_cars"] == {
-        "fixed_car_tours": 3, "long_car_tours": 0, "tours_lifted": 2, "persons_lifted": 2, "households_lifted": 1,
+        "fixed_car_tours": 3, "long_car_tours": 0, "near_border_car_tours": 0, "tours_lifted": 2, "persons_lifted": 2, "households_lifted": 1,
         "households_without_car": 0, "tours_lifted_not_allowed_to_drive": 1, "persons_lifted_not_allowed_to_drive": 1,
         "tours_lifted_car_at_rail_gate": 0, "tours_driven_throughout": 0, "legs_driven_throughout": 0}
     assert len(lines) == 1
@@ -738,6 +738,14 @@ def test_a_tour_that_one_of_the_mode_choices_keeps_for_its_length_counts_as_fixe
                                                   initial=initial, loop=loop)
     assert report["household_cars"]["fixed_car_tours"] == report["household_cars"]["long_car_tours"] == fixed
     assert out["mode"].eq("car").all() == (fixed == 0)
+
+
+def test_a_tour_between_the_municipalities_and_the_border_counts_as_near_it(tmp_path, monkeypatch, caplog):
+    # The workplace at x = 25,000 m lies beyond the municipalities. The border is 10 % of their extent further out.
+    _, out, report, _ = _execute_with_shared_cars(True, tmp_path, monkeypatch, caplog, area=box(-150000.0, 0.0, 20000.0, 10000.0))
+    assert (report["household_cars"]["fixed_car_tours"], report["household_cars"]["near_border_car_tours"]) == (0, 3)
+    # Person 1 is 17. The two others keep the one car, because the mode choice decides on their tours again.
+    assert out.groupby("person_id")["mode"].agg(set).to_dict() == {1: {"car_passenger"}, 2: {"car"}, 3: {"car"}}
 
 
 def _execute_with_shared_cars(sharing, tmp_path, monkeypatch, caplog, area=None, initial=11, loop=11):
@@ -769,7 +777,7 @@ def _execute_with_shared_cars(sharing, tmp_path, monkeypatch, caplog, area=None,
     with caplog.at_level(logging.INFO):
         out = stage.execute(_Context())
     report = json.loads((tmp_path / keys.REPORT_FILE_NAME).read_text(encoding="utf-8"))
-    return trips, out, report, [r.getMessage() for r in caplog.records if "fixed car tours" in r.getMessage()]
+    return trips, out, report, [r.getMessage() for r in caplog.records if "household cars: car tours" in r.getMessage()]
 
 
 @pytest.mark.parametrize("column, value", [("age", np.nan), ("age", None), ("household_id", None)])
@@ -780,7 +788,8 @@ def test_remode_outside_tours_with_household_cars_refuses_incomplete_persons(col
     with pytest.raises(ValueError, match=column):
         stage.remode_outside_tours(trips=trips, locations=locations, persons=persons,
                                    polygon=municipalities.geometry.iloc[0], table=_table(), min_share=0.01,
-                                   warn_share=0.5, seed=7, shared_cars_max_tour_length=11)
+                                   warn_share=0.5, seed=7, shared_cars_max_tour_length=11,
+                                   municipality_polygon=municipalities.geometry.iloc[0])
 
 
 @pytest.mark.parametrize("sharing", [False, True])

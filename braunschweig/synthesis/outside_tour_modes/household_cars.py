@@ -7,6 +7,11 @@ tours over the border, and tours with more trips than the mode choice handles (`
 one time than cars, with one who may not drive, or with one whose next drive starts where the car is not. These cases
 are resolved here, before the simulation.
 
+A third kind is known only after the routing: a tour whose places all lie in the area, but whose route leaves it. The
+cut fixes it like a tour over the border. It is announced by a place near the border, that is outside the
+municipalities, so rules 1 and 2 also hold for these tours. Where the route stays inside, the mode choice decides on
+the tour again, so the rules do no harm, and the tour takes no car from the others (rule 3).
+
 A fixed car tour is such a tour with a trip of mode ``car`` that touches the area; what happens entirely beyond the
 border is not simulated, and all places there count as one. The car is away from the first departure of the tour to its
 last arrival (seconds); a tour that does not start at home begins at minus infinity and one that does not end at home
@@ -49,7 +54,7 @@ def _require_columns(frame: pd.DataFrame, columns, name: str) -> None:
 
 
 def driver_table(persons: pd.DataFrame, availability: pd.DataFrame) -> pd.DataFrame:
-    """The ``persons`` input of ``limit_border_drivers`` from the enriched persons frame.
+    """The ``persons`` input of ``limit_fixed_drivers`` from the enriched persons frame.
 
     ``availability`` is ``portal_trips.modes.mode_availability(persons)`` (same row order); ``may_drive`` is its
     ``can_car`` (licence and car availability) and an age of at least ``MINIMUM_DRIVER_AGE``. A missing age fails.
@@ -103,20 +108,20 @@ def _trips_without_the_car(car: np.ndarray, origins: list, destinations: list, f
 
 def limit_fixed_drivers(trips: pd.DataFrame, tour_ids: np.ndarray, outside: np.ndarray, persons: pd.DataFrame,
                         endpoints: pd.DataFrame, dest_outside: np.ndarray, portal_leg: np.ndarray,
-                        max_tour_length: int) -> tuple[pd.Series, dict]:
+                        near_border: np.ndarray, max_tour_length: int) -> tuple[pd.Series, dict]:
     """The new modes of ``trips`` (same index) and the report; see the module docstring for the rules.
 
     ``trips`` must be in the order of (``person_id``, ``trip_index``), and in the order of its rows: ``tour_ids``
     (home-based tour within the person), ``outside`` (leg of a tour over the border), ``endpoints`` (coordinates of
-    ``tours.leg_endpoints``), ``dest_outside`` (destination beyond the border) and ``portal_leg`` (leg at a portal gate).
-    ``persons`` needs ``person_id``, ``household_id``, ``number_of_cars`` (of the household) and the boolean
-    ``may_drive``. ``max_tour_length`` is the number of trips up to which the mode choice changes a tour in the area.
+    ``tours.leg_endpoints``), ``dest_outside`` (destination beyond the border), ``portal_leg`` (leg at a portal gate) and
+    ``near_border`` (leg of a tour with a place outside the municipalities). ``persons`` needs ``person_id``, ``household_id``,
+    ``number_of_cars`` (of the household) and the boolean ``may_drive``. ``max_tour_length`` is the number of trips up to which the mode choice changes a tour in the area.
     """
     _require_columns(trips, _TRIP_COLUMNS, "trips")
     _validate_persons(persons)
-    if any(len(values) != len(trips) for values in (tour_ids, outside, endpoints, dest_outside, portal_leg)):
-        raise ValueError("[outside_tour_modes] household cars: tour_ids, outside, endpoints, dest_outside and portal_leg "
-                         "must have one entry per trip")
+    if any(len(values) != len(trips) for values in (tour_ids, outside, endpoints, dest_outside, portal_leg, near_border)):
+        raise ValueError("[outside_tour_modes] household cars: tour_ids, outside, endpoints, dest_outside, portal_leg and "
+                         "near_border must have one entry per trip")
     unknown = ~trips["person_id"].isin(persons["person_id"]).to_numpy()
     if unknown.any():
         raise ValueError(f"[outside_tour_modes] household cars: {trips.loc[unknown, 'person_id'].nunique()} persons "
@@ -131,9 +136,10 @@ def limit_fixed_drivers(trips: pd.DataFrame, tour_ids: np.ndarray, outside: np.n
     beyond[1:] = dest_outside[1:] & dest_outside[:-1] & (person[1:] == person[:-1])
     outside = np.asarray(outside, dtype=bool)
     too_long = pd.Series(tour).groupby([person, tour]).transform("size").to_numpy() > max_tour_length
-    fixed_car_leg = car & (outside | too_long) & ~beyond
-    # every leg of the fixed car tours (their other legs count for the times), numbered by tour
-    legs = np.flatnonzero(pd.Series(fixed_car_leg).groupby([person, tour]).transform("any").to_numpy(dtype=bool))
+    fixed = outside | too_long
+    car_leg = car & (fixed | np.asarray(near_border, dtype=bool)) & ~beyond
+    # every leg of these car tours (their other legs count for the times), numbered by tour
+    legs = np.flatnonzero(pd.Series(car_leg).groupby([person, tour]).transform("any").to_numpy(dtype=bool))
     code = (pd.DataFrame({"person": person[legs], "tour": tour[legs]})
             .groupby(["person", "tour"], sort=False).ngroup().to_numpy(dtype=np.int64))
     first = legs[np.unique(code, return_index=True)[1]]
@@ -151,6 +157,7 @@ def limit_fixed_drivers(trips: pd.DataFrame, tour_ids: np.ndarray, outside: np.n
         "number_of_cars": drivers["number_of_cars"].to_numpy(),
         "start": np.where(from_home, departure_s[first], -np.inf), "end": np.where(to_home, arrival_s[last], np.inf)})
     may_drive = drivers["may_drive"].to_numpy(dtype=bool)
+    needs_car = fixed[first]
 
     xy = endpoints[["ox", "oy", "dx", "dy"]].to_numpy(dtype=float)
     pt_at_gate = np.asarray(portal_leg, dtype=bool) & trips["mode"].eq(RAIL_GATE_MODE).to_numpy()
@@ -168,7 +175,7 @@ def limit_fixed_drivers(trips: pd.DataFrame, tour_ids: np.ndarray, outside: np.n
 
     lifted = ~may_drive | at_rail_gate
     household, accepted = None, []
-    for row in tours[~lifted].sort_values(["household_id", "start", "person_id"], kind="mergesort").itertuples():
+    for row in tours[~lifted & needs_car].sort_values(["household_id", "start", "person_id"], kind="mergesort").itertuples():
         if row.household_id != household:
             household, accepted = row.household_id, []
         if sum(start < row.end and row.start < end for start, end in accepted) < row.number_of_cars:
@@ -182,9 +189,10 @@ def limit_fixed_drivers(trips: pd.DataFrame, tour_ids: np.ndarray, outside: np.n
     to_drive = {number: rows for number, rows in to_drive.items() if not lifted[number]}
     driven_legs = np.concatenate([np.empty(0, dtype=np.int64), *to_drive.values()])
     modes.iloc[driven_legs] = CAR_MODE
-    without_car = may_drive & (tours["number_of_cars"].to_numpy() == 0)
+    without_car = may_drive & needs_car & (tours["number_of_cars"].to_numpy() == 0)
     report = {
-        "fixed_car_tours": int(len(tours)), "long_car_tours": int((~outside[first]).sum()),
+        "fixed_car_tours": int(needs_car.sum()), "long_car_tours": int((needs_car & ~outside[first]).sum()),
+        "near_border_car_tours": int((~needs_car).sum()),
         "tours_lifted": int(lifted.sum()),
         "persons_lifted": int(tours.loc[lifted, "person_id"].nunique()),
         "households_lifted": int(tours.loc[lifted, "household_id"].nunique()),
