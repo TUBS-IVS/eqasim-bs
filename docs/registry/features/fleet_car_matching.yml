@@ -1,0 +1,72 @@
+feature: fleet_car_matching
+title: Finished cars change places to fit their use and household (#929)
+plain_title: The car fits the household that has it
+plain_text: >-
+  After the cars are drawn, comparable households swap them. Long daily distances then go more often with diesel, electric
+  and newer cars, and large households with vans.
+area: fleet
+description: |
+  Private cars go to the licensed adults with the longest day. Then finished cars change places inside strata by factors
+  from MiD 2023 for day distance, kind of house and household size. In-commuters get one of ten drawn cars by the length of
+  their way to work. Setting: fleet_car_matching_enabled, rounds in fleet_car_matching_rounds. Rule, assumptions and limits:
+  ADR-0310.
+stages:
+- braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
+- synthesis.vehicles.vehicles
+pipelines:
+  popsim_mid: active
+  popsim_open: not_used
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - fleet_car_matching_enabled
+introduced:
+  issue: 929
+  pr: null
+  adr: ADR-0310
+detail_doc: null
+code_paths:
+- braunschweig/synthesis/vehicles/car_matching.py
+- braunschweig/synthesis/vehicles/day_distance.py
+- braunschweig/synthesis/vehicles/cars/household.py
+- braunschweig/synthesis/incommuters.py
+- scripts/build_mid_car_household_factors.py
+evidence:
+  tests:
+  - tests/test_fleet_car_matching.py
+  - tests/test_fleet_car_matching_persons.py
+  - tests/test_fleet_car_matching_stage.py
+  - tests/test_incommuter_car_matching.py
+  - tests/test_build_mid_car_household_factors.py
+  off_path_byte_identical:
+    claimed: false
+    note: |
+      The comparison with the code before the change is check 1 of the run manifest fleet-car-matching-2026-12-31: two
+      steps with production settings on one stored population, not the pipeline as a whole.
+  fallback_rate:
+    instrumented: true
+    log_marker: vehicles.household.car_matching.day
+    note: |
+      Logged as rates: main cars whose owner has no distance, homes of unknown kind of house, cars alone in their stratum
+      (under [vehicles.household.car_matching.*]), households without a licensed adult and adults without a distance (under [vehicles.car_matching.*]), persons with incomplete places (under
+      [vehicles.day_distance.places]). household_report.json holds them in the block car_matching. A missing table raises.
+  reference:
+    kind: committed
+    path: eqasim-data/data/braunschweig/kba/derived/mid2023_car_household_factors.csv
+    note: The survey is the input of the factors. SrV 2023 is a check in the run manifest, never an input.
+validation:
+  state: unvalidated
+  runs:
+  - fleet-car-matching-2026-12-31
+  metric: null
+  note: The run manifest is a measurement on one population, no validation. One check and one part of another failed.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    The owner accepted the failed check 3; the feature as a whole waits for the owner's reading of the measurement.
+  source: ADR-0310

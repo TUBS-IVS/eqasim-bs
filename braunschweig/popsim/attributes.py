@@ -1356,6 +1356,120 @@ def resolve_tenure_and_building_type(
     return out
 
 
+# MiD bildung2 codes of the vocational degree resolution (the meaning of every code is listed at
+# BERUFABS_BY_BILDUNG2). ASSUMPTION: code 4 (another degree) counts as a vocational degree.
+VOCATIONAL_DEGREE_REPORTED_CODES = (1, 2, 3, 5)
+VOCATIONAL_DEGREE_OTHER_CODE = 4
+VOCATIONAL_DEGREE_AS_VOCATIONAL_CODE = 1
+# 9 no answer, 206 proxy interview, 402 "child, not asked". 402 contradicts an age of 15 or more, so such a
+# person has no information either and is drawn like a non-answer (counted on its own and warned).
+VOCATIONAL_DEGREE_NOT_ASKED_CODE = 402
+VOCATIONAL_DEGREE_DRAWN_CODES = (9, 206, VOCATIONAL_DEGREE_NOT_ASKED_CODE)
+# Age from which a person gets a class. Owner: ``control_spec.TIER3_PERSON_MIN_AGE``; not imported, because that
+# would widen the synpp token closure of every stage that imports this module. A test ties this copy.
+VOCATIONAL_DEGREE_MIN_AGE = 15
+# Lower edges of the age bands above the first one (15-17, 18-19, 20-24, 25-29, 30-39, 40-59, 60+).
+VOCATIONAL_AGE_BAND_LOWER_EDGES = (18, 20, 25, 30, 40, 60)
+# Main activity from MiD P_TAET (code list above): every code not named here is "other".
+VOCATIONAL_ACTIVITY_BY_TAET = {
+    1: "working", 2: "working", 3: "working", 4: "working", 6: "working", 8: "apprentice",
+    9: "pupil_or_student", 10: "pupil_or_student",
+}
+VOCATIONAL_DEGREE_TIERS = (("age_band", "bildung1", "activity"), ("age_band",), ())
+
+
+def resolve_vocational_degree(
+    persons: pd.DataFrame, households: pd.DataFrame, *, rng,
+    household_id_col: str = "H_ID", age_col: str = "HP_ALTER", weight_col: str = "H_GEW",
+) -> tuple[pd.DataFrame, dict]:
+    """Give every donor person from 15 a vocational degree class ONCE (issue #927).
+
+    PopulationSim counts ``bildung2`` 1, 2 / 3 and 5, while the census target counts every person from 15.
+    Persons aged :data:`VOCATIONAL_DEGREE_MIN_AGE` or more: code 4 becomes 1; codes 9, 206 and 402 are
+    drawn with ``missing.weighted_hot_deck`` from the persons from 15 with a class, weighted by the household
+    weight, over the tiers (age band, ``bildung1``, activity from ``P_TAET``), (age band), (all).
+    ASSUMPTION: missing degrees are missing at random within age, school degree and activity. Persons under
+    15 are unchanged. The reported codes stay in ``bildung2_raw``.
+
+    Returns:
+        ``(persons, report)``: a copy of ``persons`` and the counts of persons (all, from 15, reported,
+        re-coded from code 4, drawn by raw code and per tier).
+
+    Raises:
+        KeyError: ``bildung2``, ``bildung1`` or ``P_TAET`` is absent.
+        ValueError: a ``bildung2`` code outside 1, 2, 3, 4, 5, 9, 206, 402 (NaN included), a person without a
+            household row, or no donor pool.
+
+    Fallback transparency: the rate of re-coded or drawn persons and of draws below the first tier is logged
+    with the ``popsim.seed.vocational_degree`` tag.
+    """
+    from braunschweig.popsim.fallback_rates import log_fallback_rate
+
+    tag = "popsim.seed.vocational_degree"
+    absent = [c for c in ("bildung2", "bildung1", "P_TAET") if c not in persons.columns]
+    if absent:
+        raise KeyError(f"[{tag}] the person frame lacks the column(s) {absent}")
+    codes = (*VOCATIONAL_DEGREE_REPORTED_CODES, VOCATIONAL_DEGREE_OTHER_CODE, *VOCATIONAL_DEGREE_DRAWN_CODES)
+    unknown = ~persons["bildung2"].isin(codes)
+    if unknown.any():
+        bad = persons.loc[unknown, "bildung2"].value_counts(dropna=False).to_dict()
+        raise ValueError(f"[{tag}] {int(unknown.sum())} persons carry bildung2 codes outside {list(codes)} "
+                         f"(unenumerated): {bad}. Map them explicitly.")
+
+    out = persons.copy()
+    out["bildung2_raw"] = out["bildung2"]
+    raw = out["bildung2_raw"].to_numpy()
+    age = pd.to_numeric(out[age_col], errors="coerce").to_numpy(dtype=float)
+    from_min_age = age >= VOCATIONAL_DEGREE_MIN_AGE
+    positions = np.flatnonzero(from_min_age)
+
+    weight_of_household = households.drop_duplicates(household_id_col).set_index(household_id_col)[weight_col]
+    ids = out[household_id_col].iloc[positions]
+    without_household = ~ids.isin(weight_of_household.index)
+    if without_household.any():
+        raise ValueError(f"[{tag}] {int(without_household.sum())} persons have no household row in the "
+                         f"household frame ({household_id_col}), so their draw weight is unknown.")
+    work = pd.DataFrame({
+        "degree": np.where(raw[positions] == VOCATIONAL_DEGREE_OTHER_CODE,
+                           VOCATIONAL_DEGREE_AS_VOCATIONAL_CODE, raw[positions]),
+        "age_band": np.searchsorted(VOCATIONAL_AGE_BAND_LOWER_EDGES, age[positions], side="right"),
+        "bildung1": out["bildung1"].to_numpy()[positions],
+        "activity": out["P_TAET"].iloc[positions].map(VOCATIONAL_ACTIVITY_BY_TAET).fillna("other").to_numpy(),
+        "weight": ids.map(weight_of_household).to_numpy(),
+    })
+    missing_mask = np.isin(raw[positions], VOCATIONAL_DEGREE_DRAWN_CODES)
+    degree, tier_counts = missing.weighted_hot_deck(
+        work, value_col="degree", missing_mask=missing_mask, weight_col="weight",
+        tiers=VOCATIONAL_DEGREE_TIERS, rng=rng, name=tag)
+    resolved = raw.copy()
+    resolved[positions] = degree.to_numpy()
+    out["bildung2"] = resolved.astype("int64")
+
+    drawn_by_code = {str(code): int((raw[positions] == code).sum()) for code in VOCATIONAL_DEGREE_DRAWN_CODES}
+    n_drawn = int(missing_mask.sum())
+    n_recoded = int((raw[positions] == VOCATIONAL_DEGREE_OTHER_CODE).sum())
+    report = {
+        "persons_total": len(out), "persons_from_15": len(positions),
+        "reported": len(positions) - n_drawn - n_recoded, "recoded_other_degree": n_recoded,
+        "drawn": n_drawn, "drawn_by_raw_code": drawn_by_code, "drawn_per_tier": tier_counts,
+    }
+    log_fallback_rate(
+        logger, tag, n_recoded + n_drawn, len(positions),
+        what=f"persons from 15 without a reported degree class: re-coded {n_recoded}, drawn {n_drawn} "
+             f"(weighted hot deck; raw codes {drawn_by_code})")
+    if n_drawn:
+        first_tier = next(iter(tier_counts))
+        logger.info("[%s] draws per tier: %s.", tag, tier_counts)
+        log_fallback_rate(
+            logger, f"{tag}_coarse_tier", n_drawn - tier_counts[first_tier], n_drawn,
+            what=f"drawn persons that found no {first_tier} pool")
+    n_not_asked = drawn_by_code[str(VOCATIONAL_DEGREE_NOT_ASKED_CODE)]
+    if n_not_asked:
+        logger.warning("[%s] %d persons from 15 carry code %d (child, not asked); their class is drawn.",
+                       tag, n_not_asked, VOCATIONAL_DEGREE_NOT_ASKED_CODE)
+    return out, report
+
+
 def carry_seed_household_counts(
     donor_households: pd.DataFrame, seed_households: pd.DataFrame, *, id_col: str, rng,
     ebike_col: str = "H_ANZPED",

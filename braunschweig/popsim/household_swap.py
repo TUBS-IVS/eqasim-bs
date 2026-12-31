@@ -196,7 +196,8 @@ def build_objective(controls_df, cells, seed_households, seed_persons, household
     ``controls_df`` is the control table of the run (``control_spec.render_catalog_csv``); only its
     ``ZENSUS100m`` rows are used. The contributions evaluate the expressions of that table, so
     they count like PopulationSim when the seed tables are those of the run. Men and women are
-    added up per age band and per employment band, and ``persons`` is the sum of the age bands. The
+    added up per age band and per employment band, the surroundings per tenure class, and ``persons``
+    is the sum of the age bands. The
     household total is left out, because a swap never changes the number of households in a cell.
 
     ``cells`` holds the control columns under their names without geography suffix. The rows of
@@ -235,7 +236,11 @@ def build_objective(controls_df, cells, seed_households, seed_persons, household
 
 
 def _group_and_column(name):
-    """Return the group and the objective column of a 100 m control, or ``None`` for an unknown one."""
+    """Return the group and the objective column of a 100 m control, or ``None`` for an unknown one.
+
+    The two surroundings of a tenure class share one column, as the two sexes of an age band do: the
+    building columns already count the surroundings, separate columns would count them twice.
+    """
     if name.startswith(("M_AGE_", "F_AGE_")):
         return "age", name[len("M_"):]
     if name.startswith(("EMPLOYED_M_", "EMPLOYED_F_")):
@@ -243,7 +248,7 @@ def _group_and_column(name):
     if "_Groesse_des_privaten_Haushalts_" in name and not name.startswith("Insgesamt"):
         return "size", name
     if "_Tenure_" in name:
-        return "tenure", name
+        return "tenure", name.partition("_surroundings_")[0]
     if name.startswith("building_type_"):
         return "building", name
     return None

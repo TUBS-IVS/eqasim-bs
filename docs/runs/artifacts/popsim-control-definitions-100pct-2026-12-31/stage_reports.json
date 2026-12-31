@@ -1,0 +1,280 @@
+{
+ "arms": {
+  "today_off": {
+   "persons": 1129451,
+   "households": 558148,
+   "cells": 43116,
+   "common_cells": 43116,
+   "cells_in_another_batch": 0,
+   "households_in_no_tenure_control": 0
+  },
+  "today_on": {
+   "persons": 1129451,
+   "households": 558148,
+   "cells": 43116,
+   "common_cells": 43116,
+   "cells_in_another_batch": 0,
+   "households_in_no_tenure_control": 0
+  },
+  "new_off": {
+   "persons": 1129906,
+   "households": 558148,
+   "cells": 43116,
+   "common_cells": 43116,
+   "cells_in_another_batch": 0,
+   "households_in_no_tenure_control": 0
+  },
+  "new_on": {
+   "persons": 1129906,
+   "households": 558148,
+   "cells": 43116,
+   "common_cells": 43116,
+   "cells_in_another_batch": 0,
+   "households_in_no_tenure_control": 0
+  }
+ },
+ "missing_targets_read_as_zero": {
+  "today_off": {
+   "age targets of the perfect population": [
+    0,
+    833404
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1918312
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of today_off": [
+    0,
+    1743920
+   ]
+  },
+  "today_on": {
+   "age targets of the perfect population": [
+    0,
+    833404
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1918312
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of today_on": [
+    0,
+    1743920
+   ],
+   "exact targets of today_off": [
+    0,
+    1743920
+   ]
+  },
+  "new_off": {
+   "age targets of the perfect population": [
+    0,
+    833404
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1961910
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of new_off": [
+    0,
+    1743920
+   ],
+   "exact targets of today_off": [
+    0,
+    1743920
+   ]
+  },
+  "new_on": {
+   "age targets of the perfect population": [
+    0,
+    833404
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1961910
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of new_on": [
+    0,
+    1743920
+   ],
+   "exact targets of today_off": [
+    0,
+    1743920
+   ]
+  }
+ },
+ "today_off": {
+  "household_swap": "solver output before the swap, rebuilt from the batch folders"
+ },
+ "today_on": {
+  "building_type_rescale": {
+   "enabled": true,
+   "report": {
+    "cells_seen": 43598,
+    "cells_with_households": 43121,
+    "fallback_cells": 92,
+    "fallback_households": 264,
+    "levels_unavailable": [],
+    "partial_nan_cells": 0,
+    "partial_nan_households": 0,
+    "share_tiers": {
+     "KREIS": {
+      "cells": 2,
+      "households": 5.995023965835571
+     },
+     "ZENSUS1km": {
+      "cells": 90,
+      "households": 257.6800503730774
+     },
+     "own": {
+      "cells": 43029,
+      "households": 557893.3990943432
+     }
+    },
+    "target_sum_over_household_total_after": 0.9999999999999998,
+    "target_sum_over_household_total_before": 1.0927738431201908
+   },
+   "status": "applied"
+  },
+  "household_swap": {
+   "groups": 2054,
+   "groups_with_a_single_cell": 359,
+   "households": 558148,
+   "missing_target_values": 0,
+   "missing_target_values_by_column": {},
+   "moved": 263373,
+   "objective_after": 866922.5629129133,
+   "objective_after_by_group": {
+    "age": 303872.12600505643,
+    "building": 82498.92838120881,
+    "employed": 111063.45030396683,
+    "persons": 80089.81961342209,
+    "size": 223139.89381081465,
+    "tenure": 66258.34479844448
+   },
+   "objective_before": 1243256.1012470147,
+   "objective_before_by_group": {
+    "age": 475656.92292358086,
+    "building": 90385.08411504311,
+    "employed": 153230.50494885154,
+    "persons": 127256.62536118887,
+    "size": 305771.8523638196,
+    "tenure": 90955.11153453068
+   },
+   "target_values": 1853988
+  },
+  "tenure_owner_limited_to_dwellings": {
+   "enabled": false,
+   "min_households_outside": 10.0,
+   "reason": null,
+   "report": null,
+   "status": "disabled"
+  }
+ },
+ "new_off": {
+  "household_swap": "solver output before the swap, rebuilt from the batch folders"
+ },
+ "new_on": {
+  "building_type_rescale": {
+   "enabled": true,
+   "report": null,
+   "status": "no_building_type_control"
+  },
+  "household_swap": {
+   "groups": 2054,
+   "groups_with_a_single_cell": 359,
+   "households": 558148,
+   "missing_target_values": 0,
+   "missing_target_values_by_column": {},
+   "moved": 267230,
+   "objective_after": 865280.1259339405,
+   "objective_after_by_group": {
+    "age": 305868.9855127614,
+    "building": 85266.53743088245,
+    "employed": 112737.35013380452,
+    "persons": 80320.40813003673,
+    "size": 226874.15960970573,
+    "tenure": 54212.68511674988
+   },
+   "objective_before": 1251578.4998079904,
+   "objective_before_by_group": {
+    "age": 498769.91840817506,
+    "building": 38075.05861723423,
+    "employed": 174857.85235549734,
+    "persons": 134158.74842670045,
+    "size": 336779.3248957617,
+    "tenure": 68937.59710462159
+   },
+   "target_values": 1897104
+  },
+  "own_building_type": {
+   "cells_with_households": 43116,
+   "fallback_cells": 92,
+   "fallback_households": 269,
+   "households": 558148,
+   "households_by_type": {
+    "ein_zweifamilienhaus": 259497,
+    "mehrfamilienhaus": 272872,
+    "sonstiges": 25779
+   },
+   "share_tiers": {
+    "KREIS": {
+     "cells": 2,
+     "households": 6.0
+    },
+    "ZENSUS1km": {
+     "cells": 90,
+     "households": 263.0
+    },
+    "own": {
+     "cells": 43024,
+     "households": 557879.0
+    }
+   },
+   "unrounded_households_by_type": {
+    "ein_zweifamilienhaus": 258960.82482041398,
+    "mehrfamilienhaus": 272890.11765826883,
+    "sonstiges": 26297.05752131719
+   }
+  },
+  "tenure_owner_limited_to_dwellings": {
+   "enabled": false,
+   "min_households_outside": 10.0,
+   "reason": null,
+   "report": null,
+   "status": "disabled"
+  }
+ }
+}

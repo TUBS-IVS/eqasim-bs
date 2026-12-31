@@ -1,0 +1,194 @@
+{
+ "new": {
+  "building_type_surroundings": {
+   "enabled": true,
+   "report": {
+    "cells_seen": 43598,
+    "cells_with_households": 43121,
+    "fallback_cells": 174,
+    "fallback_households": 506,
+    "levels_unavailable": [],
+    "one_two_family_cells": 36118,
+    "one_two_family_households": 350111.59755045176,
+    "partial_nan_cells": 0,
+    "partial_nan_households": 0,
+    "share_tiers": {
+     "KREIS": {
+      "cells": 6,
+      "households": 15.004955649375916
+     },
+     "ZENSUS1km": {
+      "cells": 168,
+      "households": 491.03630340099335
+     },
+     "own": {
+      "cells": 42947,
+      "households": 557651.0329096317
+     }
+    }
+   }
+  },
+  "ownership_grid_surroundings": {
+   "area_type_marginal_households": 0.0,
+   "area_type_marginal_parents": 0,
+   "parents": 2391
+  },
+  "vocational_degree_resolution": {
+   "drawn": 31053,
+   "drawn_by_raw_code": {
+    "206": 28169,
+    "402": 0,
+    "9": 2884
+   },
+   "drawn_per_tier": {
+    "age_band": 0,
+    "age_band+bildung1+activity": 31053,
+    "all": 0
+   },
+   "persons_from_15": 417802,
+   "persons_total": 485709,
+   "recoded_other_degree": 8933,
+   "reported": 377816
+  },
+  "vocational_degree_targets": {
+   "factor_by_kreis": {
+    "03101": 1.0226353729098305,
+    "03102": 1.0219563876349298,
+    "03103": 1.0178300388193562,
+    "03151": 1.0139740148960108,
+    "03153": 1.0303573642768125,
+    "03154": 1.0228080545807217,
+    "03157": 1.0198426973781003,
+    "03158": 1.0258273050108433
+   }
+  }
+ },
+ "files_2022": {
+  "building_type_surroundings": {
+   "enabled": true,
+   "report": {
+    "cells_seen": 43598,
+    "cells_with_households": 43121,
+    "fallback_cells": 174,
+    "fallback_households": 506,
+    "levels_unavailable": [],
+    "one_two_family_cells": 36118,
+    "one_two_family_households": 350111.59755045176,
+    "partial_nan_cells": 0,
+    "partial_nan_households": 0,
+    "share_tiers": {
+     "KREIS": {
+      "cells": 6,
+      "households": 15.004955649375916
+     },
+     "ZENSUS1km": {
+      "cells": 168,
+      "households": 491.03630340099335
+     },
+     "own": {
+      "cells": 42947,
+      "households": 557651.0329096317
+     }
+    }
+   }
+  },
+  "ownership_grid_surroundings": {
+   "area_type_marginal_households": 0.0,
+   "area_type_marginal_parents": 0,
+   "parents": 2391
+  },
+  "vocational_degree_resolution": {
+   "drawn": 31053,
+   "drawn_by_raw_code": {
+    "206": 28169,
+    "402": 0,
+    "9": 2884
+   },
+   "drawn_per_tier": {
+    "age_band": 0,
+    "age_band+bildung1+activity": 31053,
+    "all": 0
+   },
+   "persons_from_15": 417802,
+   "persons_total": 485709,
+   "recoded_other_degree": 8933,
+   "reported": 377816
+  },
+  "vocational_degree_targets": {
+   "factor_by_kreis": {
+    "03101": 1.0226353730072006,
+    "03102": 1.0219563877669613,
+    "03103": 1.017830038695742,
+    "03151": 1.013977516954587,
+    "03153": 1.0303552308405552,
+    "03154": 1.0228088166962759,
+    "03157": 1.0198395559734648,
+    "03158": 1.025827747345879
+   }
+  }
+ },
+ "files_2025": {
+  "building_type_surroundings": {
+   "enabled": true,
+   "report": {
+    "cells_seen": 45359,
+    "cells_with_households": 44710,
+    "fallback_cells": 1929,
+    "fallback_households": 2481,
+    "levels_unavailable": [],
+    "one_two_family_cells": 37597,
+    "one_two_family_households": 353247.078863685,
+    "partial_nan_cells": 0,
+    "partial_nan_households": 0,
+    "share_tiers": {
+     "KREIS": {
+      "cells": 242,
+      "households": 98.27540085795927
+     },
+     "ZENSUS1km": {
+      "cells": 1687,
+      "households": 2382.4818592341517
+     },
+     "own": {
+      "cells": 42781,
+      "households": 554653.2758554438
+     }
+    }
+   }
+  },
+  "ownership_grid_surroundings": {
+   "area_type_marginal_households": 0.0,
+   "area_type_marginal_parents": 0,
+   "parents": 2523
+  },
+  "vocational_degree_resolution": {
+   "drawn": 31053,
+   "drawn_by_raw_code": {
+    "206": 28169,
+    "402": 0,
+    "9": 2884
+   },
+   "drawn_per_tier": {
+    "age_band": 0,
+    "age_band+bildung1+activity": 31053,
+    "all": 0
+   },
+   "persons_from_15": 417802,
+   "persons_total": 485709,
+   "recoded_other_degree": 8933,
+   "reported": 377816
+  },
+  "vocational_degree_targets": {
+   "factor_by_kreis": {
+    "03101": 1.0032504201664572,
+    "03102": 1.0062309247777557,
+    "03103": 1.0018440043155523,
+    "03151": 0.9999999999999998,
+    "03153": 1.0048932986095227,
+    "03154": 1.001302675324539,
+    "03157": 1.0029332827553512,
+    "03158": 1.0029822061986542
+   }
+  }
+ }
+}

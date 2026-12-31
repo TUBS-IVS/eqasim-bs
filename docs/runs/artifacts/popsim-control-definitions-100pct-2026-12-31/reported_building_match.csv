@@ -1,0 +1,3 @@
+arm,column,households,households_in_a_known_building,match_share,match_share_reported_by_the_placement,size_assortativity,households_without_building_in_cell
+today,building_type_3class,558148,554270,0.9598607177007595,0.9603133935801974,0.4242788941602181,1635
+new,own_building_type,558148,554282,0.9860323806293547,0.9870052387538789,0.479841900286656,1635

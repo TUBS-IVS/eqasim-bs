@@ -163,6 +163,7 @@ def production_popsim_flags() -> dict:
         ck.KEY_OWNERSHIP_GRID: "on",
         ck.KEY_FINE_TEEN_AGE_BANDS: "on",
         ck.KEY_FAMILY_CONTROLS: "minor_child_1km",
+        ck.KEY_BUILDING_TYPE_CONTROL: "surroundings",
         ck.KEY_KREIS_BATCH_APPORTIONMENT: "universe",
         ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS: False,
         ck.KEY_SCHOOL_AGE: True,
@@ -228,7 +229,10 @@ def census_cell_columns(flags: Optional[dict] = None) -> List[str]:
 
     columns = list(controls_builder.build_source_columns(
         controls_source=controls_source, seed=source, tiers=tiers,
-        fine_teen_age_bands=flags[ck.KEY_FINE_TEEN_AGE_BANDS] == "on", family_controls=flags[ck.KEY_FAMILY_CONTROLS]))
+        fine_teen_age_bands=flags[ck.KEY_FINE_TEEN_AGE_BANDS] == "on", family_controls=flags[ck.KEY_FAMILY_CONTROLS],
+        building_type_control=flags[ck.KEY_BUILDING_TYPE_CONTROL]))
+    if flags[ck.KEY_BUILDING_TYPE_CONTROL] != ck.BUILDING_TYPE_CONTROL_DEFAULT:
+        columns += controls_builder.surroundings_source_columns()
     if flags[ck.KEY_EMPLOYMENT_GRID] == "on":
         # the grid sums single-year ages from MIN_EMPLOYMENT_AGE up; the loader skips an absent year without a word
         columns += [f"{sex}_AGE_{year}" for sex in "MF"
@@ -899,8 +903,27 @@ INPUTS: List[Input] = [
               "is missing.",
         optional=True,
     ),
+    Input(
+        name="B47 Kinds of cars by day, house and size of the household from MiD 2023",
+        rel_path="braunschweig/kba/derived/mid2023_car_household_factors.csv",
+        source="Committed with the repository (docs/registry/data/mid2023_car_household_factors.yml); regenerate with "
+               "python scripts/build_mid_car_household_factors.py from the local MiD B1 files.",
+        notes="Read for the exchange of finished cars between households, the file beside it for the cars of commuters from "
+              "outside (#929).",
+        optional=True,
+        companion_files=["mid2023_cars_driven_to_work.csv"],
+    ),
 
     # --- C: Preprocessed ALKIS / OSM parquets ---------------------
+    Input(
+        name="B46 Household profile by building type, Zensus 2022 (committed)",
+        rel_path="braunschweig/calibration/zensus2022_household_profile_by_building_type.csv",
+        source="Committed with the repository (docs/registry/data/zensus2022_household_profile_by_building_type.yml); "
+               "nothing to download.",
+        notes="Read by braunschweig.popsim.own_building_type while building_type_control is surroundings. Regenerate "
+              "with scripts/extract_zensus2022_household_profile_by_building_type.py from the national 100 m cell file.",
+        required_columns=["building_type", "attribute", "category", "share", "households", "cells"],
+    ),
     Input(
         name="C1  ALKIS buildings preprocessed parquet",
         generated=True,

@@ -1,0 +1,4 @@
+check,item,value,limit,passed
+3,"km per car and day, diesel to petrol",1.3215,1.35 to 1.75,False
+3,"km per car and day, battery-electric to petrol",1.3942,at least 1.25,True
+3,"km per car and day, up to 4 years to 20 years and more",2.0633,at least 2.0,True

@@ -72,6 +72,13 @@ With ``fleet_holder_first_enabled`` (#910) the holder of a car (private, company
 company cars are two draws of the sampler with the tables of their holder. Otherwise :func:`holder.apply_holder` gives the
 finished cars a holder, and the owner stays the one of the rules above.
 
+Exchange of the finished cars
+-----------------------------
+With ``fleet_car_matching_enabled`` (#929) the private cars of a household go to its licensed adults with the longest day, and
+then the finished cars change places between comparable households, so that the kind of car goes with the distance of the day,
+the kind of house and the size of the household (:mod:`braunschweig.synthesis.vehicles.car_matching`). This is the last step
+on the cars; parking and charging follow it, because they depend on the drive type.
+
 Off-equivalence
 ---------------
 The vehicles stage selects this module only for ``vehicles_method:"household"``.
@@ -91,27 +98,34 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from braunschweig import synpp_tokens
+from braunschweig import constants, synpp_tokens
 from braunschweig.data.bbsr import regiostar as _regiostar
 from braunschweig.data.bbsr.regiostar import ars_to_ags8
 from braunschweig.data.kba import catalogue_additions, fleet_tables, hsn_tsn, vehicle_emissions, vehicle_type_codes
 from braunschweig.popsim.fallback_rates import FALLBACK_WARN_THRESHOLD, log_fallback_rate
 from braunschweig.synthesis.vehicles import age_assignment, holder, holder_first, power, residential_parking
+from braunschweig.synthesis.vehicles import car_matching, day_distance
 from braunschweig.synthesis.vehicles import (
     adac, emission_assignment, emission_evidence, emission_variants, fleet_joint, hbefa_detail, model_age,
     registered_proportions, variant_power,
 )
 from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
+# Minimum age for a person to be a car-owning adult. The legal Pkw driving age in Germany is 18 (Klasse B; matches
+# ``LICENSE_MIN_AGE`` in the enriched stage). ``has_license`` already forces sub-18 persons to no-licence, but the explicit
+# adult floor is kept for clarity and robustness.
+from braunschweig.synthesis.vehicles.car_matching import ADULT_AGE
 
 # Helpers whose code this stage runs: synpp hashes only this module's source, so their
 # source goes into the stage token (audit C2, ADR-0136). ``fleet`` and ``hsn_tsn`` are the
 # modules imported above; ``fleet_tables`` is imported inside ``execute`` and the rest is
 # reached through them, so those are hashed by name. ``_regiostar`` is the declared stage
 # ``braunschweig.data.bbsr.regiostar`` imported as a library (``ars_to_ags8``): the DAG edge
-# covers its output, not this code (ADR-0194).
+# covers its output, not this code (ADR-0194). ``day_distance`` reads the own-workplace marker through
+# ``braunschweig.popsim.trips``; that module and its import closure are hashed by name, too.
 _HELPER_MODULES = (hsn_tsn, catalogue_additions, fleet, _regiostar, age_assignment, holder, power, residential_parking,
                    variant_power, model_age, adac, vehicle_emissions, vehicle_type_codes, emission_evidence,
-                   emission_assignment, emission_variants, fleet_joint, hbefa_detail, registered_proportions, holder_first)
+                   emission_assignment, emission_variants, fleet_joint, hbefa_detail, registered_proportions, holder_first,
+                   car_matching, day_distance, constants)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.kba.feasible_fuels",
     "braunschweig.data.kba.fleet_tables",
@@ -124,15 +138,26 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.synthesis.vehicles.model_given_powertrain",
     "braunschweig.synthesis.vehicles.segment",
     "braunschweig.synthesis.vehicles.wohnmobile_age",
+    "braunschweig.calibration.work_time_classes",
+    "braunschweig.data.mid.reference_tables",
+    "braunschweig.data.mid.status_by_hhtype",
+    "braunschweig.popsim.attributes",
+    "braunschweig.popsim.chain_matching",
+    "braunschweig.popsim.closure_dwell",
+    "braunschweig.popsim.escort_pairing",
+    "braunschweig.popsim.mid_day_placement",
+    "braunschweig.popsim.missing",
+    "braunschweig.popsim.plan_validation",
+    "braunschweig.popsim.seed",
+    "braunschweig.popsim.time_imputation",
+    "braunschweig.popsim.trips",
+    "braunschweig.population.socioprofessional_class",
+    "data.hts.entd.cleaned",
+    "data.hts.hts",
+    "synthesis.population.matched",
 )
 
 logger = logging.getLogger(__name__)
-
-#: Minimum age for a person to be a car-owning adult. The legal Pkw driving age
-#: in Germany is 18 (Klasse B; matches ``LICENSE_MIN_AGE`` in the enriched
-#: stage). ``has_license`` already forces sub-18 persons to no-licence, but the
-#: explicit adult floor is kept for clarity and robustness.
-ADULT_AGE = 18
 
 #: MiD H7 caps the car count at "3 or more". A value of 3 therefore means 3+.
 #: Without the KBA FZ 3 per-Gemeinde mean (not a committed derived CSV) the 3+
@@ -156,6 +181,23 @@ HOLDER_FIRST_NEEDS = {
     # With traffic zones the register names a zone and not the municipality, so the work town is unknown.
     "taz_work_location_choice": (False, False),
 }
+
+#: What ``fleet_car_matching_enabled`` needs, in the form of ``HOLDER_FIRST_NEEDS``: the holder is a border of the exchange.
+CAR_MATCHING_NEEDS = {"fleet_holder_first_enabled": (True, True)}
+#: The stages of the day with ``fleet_car_matching_enabled``: the place of every activity, the trips of the simulated day with
+#: the legs that end at a gate (``portal_leg``), and the day before the gates replace the places outside the region.
+LOCATIONS_STAGE = "synthesis.population.spatial.locations"
+FINAL_TRIPS_STAGE = "synthesis.population.trips.final"
+REPORTED_TRIPS_STAGE = "braunschweig.synthesis.commute_day.trips_day_stage"
+#: Columns of the frame before the draw whose combinations are the strata of the exchange. ``ags8`` is the municipality.
+#: ``grid_ev_share`` is the electric share of the 5 km cell as the draw used it, not the cell itself: the cells of a
+#: municipality with the same share are one class, and so are those without one. In the two cities of company fleets no cell has
+#: one (:func:`_without_grid_factor_in_company_fleet_cities`). The counts the draw was fitted to stay all the same.
+STRATUM_COLUMNS = ("kreis_ags5", "ags8", "grid_ev_share", "economic_status", "holder_type", "marque_group")
+#: Marks the random numbers of the exchange (the number of its issue).
+_CAR_MATCHING_SPAWN_KEY = (929,)
+#: The report counts the cars in strata with fewer cars than this. The exchange has little choice there.
+SMALL_STRATUM_CARS = 10
 
 
 def _kreis_ags5_from_ars(commune_id: str) -> str:
@@ -687,7 +729,12 @@ FLEET_ELECTRIC_CALIBRATIONS = (
 
 
 def _residential_context(cars, sampled):
-    """Align the same household proxy that typed home placement uses, never a building census."""
+    """Housing class of each car's household for the parking and charging distributions: ``building_type_3class``.
+
+    Always the MiD ``haustyp`` class, which codes the settlement surroundings, also in a run whose homes are placed
+    by a drawn own building (``home_cell.household_type_column``, issue #927): the MiD tables this class is
+    looked up in are split by ``haustyp``, so the surroundings are the matching class. Never a building census.
+    """
     column = "building_type_3class"
     if column not in sampled:
         logger.info("[vehicles.household] No housing class on this population. "
@@ -746,16 +793,22 @@ def _draw_holders(df_cars, df_persons, register, data_path, random_seed, marque_
     return df_cars, marques_of, report
 
 
-def _owner_main_car(df_vehicles):
+def _owner_main_car(df_vehicles, fleet_is_main=None):
     """Whether a car is the one its owner drives, and the counts for the report.
 
     The plans have one car per person. An owner of several cars drives the first company car, else the first car, in the
     order of the frame, which is the one of the car slots. A routing car is the only car of its person.
+
+    ``fleet_is_main``: the choice of :func:`_match_cars` for the cars of the fleet, which stand before the routing cars.
     """
     company = df_vehicles["holder_type"].eq("company").to_numpy(dtype=bool)
-    company_first = np.argsort(~company, kind="stable")
-    is_main = np.empty(len(df_vehicles), dtype=bool)
-    is_main[company_first] = ~df_vehicles["owner_id"].iloc[company_first].duplicated().to_numpy()
+    if fleet_is_main is None:
+        company_first = np.argsort(~company, kind="stable")
+        is_main = np.empty(len(df_vehicles), dtype=bool)
+        is_main[company_first] = ~df_vehicles["owner_id"].iloc[company_first].duplicated().to_numpy()
+    else:
+        is_main = np.ones(len(df_vehicles), dtype=bool)
+        is_main[:len(fleet_is_main)] = fleet_is_main
     counts = {"owners_of_several_cars": int(df_vehicles.loc[~is_main, "owner_id"].nunique()),
               "cars_not_driven": int((~is_main).sum()), "company_cars_not_driven": int((company & ~is_main).sum())}
     logger.info("[vehicles.household] main cars of %d owners: %s", int(is_main.sum()), counts)
@@ -772,6 +825,128 @@ def _compare_holders(df_spec, data_path):
                "company_counts": holder.company_counts(cars, holders, area.notna(), metadata, regional)}
     logger.info("[vehicles.household] holders against the surveys: %s", summary)
     return summary
+
+
+def _configure_car_matching(context):
+    """Read the switches of the exchange of finished cars, check what it needs and request the stages of the day.
+
+    Raises ``ValueError`` with both keys for a missing requirement, never falls back to the cars as drawn.
+    """
+    active = context.config("fleet_car_matching_enabled", True)
+    rounds = context.config("fleet_car_matching_rounds", 40)
+    if not active or not context.config("fleet_model_enabled", True):
+        return
+    for key, (default, needed) in CAR_MATCHING_NEEDS.items():
+        if bool(context.config(key, default)) != needed:
+            raise ValueError(f"fleet_car_matching_enabled needs {key}: {str(needed).lower()}. Change it, or set "
+                             "fleet_car_matching_enabled to false.")
+    if isinstance(rounds, bool) or not isinstance(rounds, int) or rounds < 1:
+        raise ValueError(f"fleet_car_matching_rounds is {rounds!r}, expected a whole number from 1")
+    for stage in (LOCATIONS_STAGE, FINAL_TRIPS_STAGE, REPORTED_TRIPS_STAGE, "synthesis.population.sampled"):
+        context.stage(stage)
+
+
+def _place_traits(places, is_main, days, df_persons, building_type):
+    """The traits of each place for the exchange, and how many owners have no distance.
+
+    ``places`` has one row per car with ``household_id`` and ``owner_id``; ``days`` is the frame of
+    :func:`day_distance.person_days`. The day of a car is the one of its owner; a car its owner does not drive has none.
+    Without a distance of the owner (NaN or no row) the day counts as ``none``, which is the fallback logged here.
+    """
+    of_owner = days.reindex(places["owner_id"])
+    km = of_owner["day_km"].to_numpy(dtype=float)
+    missing = np.isnan(km)
+    house = building_type.map(car_matching.HOUSE_OF_BUILDING_TYPE)
+    members = df_persons.groupby("household_id").size().reindex(places["household_id"]).to_numpy()
+    cars = places.groupby("household_id")["household_id"].transform("size").to_numpy()
+    traits = pd.DataFrame({
+        "day": car_matching.day_codes(np.where(is_main & ~missing, km, 0.0),
+                                      of_owner["works"].eq(True).to_numpy(dtype=bool)),
+        "house": house.fillna("unknown").to_numpy(),
+        "persons": np.array(car_matching.PERSONS)[np.minimum(members, len(car_matching.PERSONS)) - 1],
+        "cars": np.array(car_matching.CARS)[np.minimum(cars, len(car_matching.CARS)) - 1]}, index=places.index)
+    return traits, is_main & missing
+
+
+def _match_cars(df_spec, df_cars, df_persons, days, sampled, data_path, random_seed, rounds):
+    """Give the private cars to the adults with the longest day and let the finished cars change places (#929).
+
+    ``df_spec``: the finished cars; ``df_cars``: the frame before the draw, with the same ``vehicle_id``. What stands in
+    ``df_cars`` belongs to the place (household, owner, home, holder) and stays. Every other column of ``df_spec`` was
+    added by the draw or a later step, describes the car and moves with it. So a step that adds a column of the place has to
+    run after this one, as parking and charging do, or add it before the draw.
+
+    ``sampled``: the population with the kind of house, see :func:`_residential_context`. The cars of a stratum
+    (``STRATUM_COLUMNS``; a missing value is a class of its own) change places by the factors of
+    :func:`car_matching.read_factors`. Motorhomes stay where they are, but their owner can change like that of any private car.
+
+    Returns the cars sorted by ``household_id`` and ``car_slot``, with ``car_slot`` and new vehicle ids, whether each is
+    the main car of its owner, and the counts for the report.
+    """
+    places = df_cars.sort_values(["household_id", "car_slot"], ignore_index=True)
+    row_of = pd.Index(df_spec["vehicle_id"]).get_indexer(places["vehicle_id"])
+    if len(df_spec) != len(places) or (row_of < 0).any():
+        raise RuntimeError(f"The finished cars are not those before the draw: {len(df_spec)} against {len(places)}, "
+                           f"{int((row_of < 0).sum())} without a counterpart")
+    cars = df_spec.iloc[row_of].reset_index(drop=True)
+    cars["car_slot"] = places["car_slot"]
+
+    owners, owner_report = car_matching.private_owners_by_day(cars, df_persons, days["day_km"])
+    is_main = owners["is_main"].to_numpy(dtype=bool)
+    another_owner = owners["owner_id"].ne(cars["owner_id"]).to_numpy()
+    cars["owner_id"] = owners["owner_id"]
+    traits, without_day = _place_traits(cars, is_main, days, df_persons, _residential_context(cars, sampled))
+
+    # Numbers instead of values, because all missing values of a column get the same one.
+    strata = pd.DataFrame({column: pd.factorize(places[column].to_numpy())[0] for column in STRATUM_COLUMNS if column in places})
+    stratum = strata.groupby(list(strata.columns)).ngroup().to_numpy()
+
+    motorhome = cars["segment"].eq(car_matching.MOTORHOME_SEGMENT).to_numpy(dtype=bool)
+    takes_part = np.flatnonzero(~motorhome)
+    factors = car_matching.read_factors(data_path)
+    rng = np.random.default_rng(np.random.SeedSequence(random_seed, spawn_key=_CAR_MATCHING_SPAWN_KEY))
+    place, exchange_report = car_matching.exchange(
+        car_matching.car_codes(cars.iloc[takes_part]), traits.iloc[takes_part], stratum[takes_part], factors, rng,
+        rounds=rounds)
+    source = np.arange(len(cars))
+    source[takes_part] = takes_part[place]
+    for column in cars.columns.difference(places.columns, sort=False):
+        cars[column] = cars[column].array.take(source)
+
+    traits, main_cars = traits.iloc[takes_part], is_main[takes_part]
+    n_without_day = int(without_day[takes_part].sum())
+    counts = {name: {label: int(number) for label, number in traits[name].value_counts().reindex(labels, fill_value=0).items()}
+              for name, labels in (("day", car_matching.DAYS), ("house", car_matching.HOUSES))}
+    log_fallback_rate(logger, "vehicles.household.car_matching.day", n_without_day, int(main_cars.sum()),
+                      what="main cars whose owner has no distance of the day count as cars without a trip")
+    log_fallback_rate(logger, "vehicles.household.car_matching.house", counts["house"]["unknown"], len(takes_part),
+                      what="cars at a home without one of the two known kinds of house")
+    log_fallback_rate(logger, "vehicles.household.car_matching.stratum", exchange_report["alone_in_stratum"], len(takes_part),
+                      what="cars alone in their stratum have no partner and stay where they were drawn")
+    stratum_sizes = np.unique(stratum[takes_part], return_counts=True)[1]
+    in_small_strata = int(stratum_sizes[stratum_sizes < SMALL_STRATUM_CARS].sum())
+    report = {"strength": factors.strength, "rounds": rounds, "stratum_columns": list(strata.columns),
+              "strata": len(stratum_sizes), "motorhomes_left_out": int(motorhome.sum()),
+              "motorhomes_with_another_owner": int((another_owner & motorhome).sum()),
+              "cars_in_small_strata": {"strata_under_cars": SMALL_STRATUM_CARS, "cars": in_small_strata,
+                                       "share": in_small_strata / len(takes_part) if len(takes_part) else 0.0},
+              "person_days": days.attrs["report"], "owners": owner_report, "exchange": exchange_report,
+              "day_of_the_main_car": {"main_cars": int(main_cars.sum()), "without_a_distance": n_without_day},
+              "cars_by_day": counts["day"], "cars_by_house": counts["house"]}
+    logger.info("[vehicles.household] exchange of finished cars: %s", report)
+    return assign_vehicle_ids(cars), is_main, report
+
+
+def _draw_home_parking(context, df_spec, data_path, random_seed):
+    """Parking and charging at home for the cars with ``car_slot``; returns them and the counts for the report."""
+    report = {}
+    df_spec["building_type_3class"] = _residential_context(df_spec, context.stage("synthesis.population.sampled"))
+    df_spec = residential_parking.apply_home_parking(
+        df_spec, data_path, random_seed, report=report,
+        regional_targets=context.config("fleet_regional_parking_charging_enabled"),
+        district_targets=context.config("fleet_district_parking_enabled"),
+        socket_unknown=context.config("fleet_socket_location_unknown_enabled"))
+    return df_spec, report
 
 
 def configure(context):
@@ -851,6 +1026,10 @@ def configure(context):
     # the finished car (byte-identical to the fleet before the switch). fleet_site_marques_enabled gives company cars of
     # owners at a listed work site a marque of that site; fleet_site_marque_share, in (0, 1], is the share that gets one.
     _configure_holder_first(context)
+    # #929: give the private cars to the adults with the longest day and let finished cars change places between comparable
+    # households; fleet_car_matching_rounds is the number of offers per car. False -> owners and cars as drawn
+    # (byte-identical to the fleet before the switch).
+    _configure_car_matching(context)
     # #913: the rake of the draw aims at the district's own drive type shares, so the factors of the municipality and of the
     # 5 km grid cell only move electric cars between the places of a district. False -> it aims at the mean of the shares
     # with both factors, which loses electric cars where the cells differ much (byte-identical to the fleet before the
@@ -924,6 +1103,8 @@ def validate(context):
             tables.extend(holder.HOLDER_FILES)
         if context.config("fleet_holder_first_enabled"):
             tables.append(holder_first.RULE_FILE)
+        if context.config("fleet_car_matching_enabled"):
+            tables.append(car_matching.FACTORS_FILE)
         if context.config("fleet_area_age_enabled") and context.config("fleet_consistency_v2"):
             tables.append(age_assignment.TABLE)
         if context.config("fleet_hsn_tsn_attributes") and context.config("fleet_model_brands"):
@@ -972,6 +1153,8 @@ def validate(context):
             holder_first.read_rule(root)  # a missing one names the script that writes it
             if context.config("fleet_site_marques_enabled"):
                 paths.update(fleet_tables.existing_paths(root, [fleet_tables.SITE_MARQUES_TABLE]))
+        if context.config("fleet_car_matching_enabled"):
+            car_matching.read_factors(root)  # an unusable or missing file names itself and the script that writes it
         if fleet_tables.VEHICLE_TYPES_TABLE in tables:  # a missing one names the script that writes it
             fleet_tables.existing_paths(root, [fleet_tables.VEHICLE_TYPES_TABLE])
         if (context.config("fleet_electric_calibration") == "kreis_mix_gemeinde_grid_bev_tilt"
@@ -1042,6 +1225,7 @@ def execute(context):
     draw_holder = context.config("fleet_holder_enabled")
     draw_parking = context.config("fleet_home_parking_charging_enabled")
     draw_holder_first = context.config("fleet_holder_first_enabled")
+    match_cars = context.config("fleet_car_matching_enabled")
     df_cars = build_household_car_frame(df_persons, df_homes, df_regiostar,
                                         include_ags=draw_holder)
     if draw_holder or draw_parking:
@@ -1191,15 +1375,8 @@ def execute(context):
         report["area_age"] = {}
         df_spec = age_assignment.apply_area_age(
             df_spec, fleet_data_path, random_seed, report=report["area_age"])
-    if draw_parking:
-        report["home_parking"] = {}
-        df_spec["building_type_3class"] = _residential_context(
-            df_spec, context.stage("synthesis.population.sampled"))
-        df_spec = residential_parking.apply_home_parking(
-            df_spec, fleet_data_path, random_seed, report=report["home_parking"],
-            regional_targets=context.config("fleet_regional_parking_charging_enabled"),
-            district_targets=context.config("fleet_district_parking_enabled"),
-            socket_unknown=context.config("fleet_socket_location_unknown_enabled"))
+    if draw_parking and not match_cars:  # else after the exchange
+        df_spec, report["home_parking"] = _draw_home_parking(context, df_spec, fleet_data_path, random_seed)
     if draw_holder or draw_parking:
         df_spec = df_spec.drop(columns=["car_slot", "ags8", "building_type_3class"], errors="ignore")
 
@@ -1310,6 +1487,18 @@ def execute(context):
                     df_spec = df_spec.drop(columns="hsn_tsn_match_tier")
     df_spec = df_spec.drop(columns="marque_group", errors="ignore")  # still there without the matching of series and ages
 
+    fleet_is_main = None
+    if match_cars:
+        # The last step on the cars themselves; parking and charging depend on the car that stands at the home afterwards.
+        days = day_distance.person_days(context.stage(LOCATIONS_STAGE), context.stage(FINAL_TRIPS_STAGE),
+                                        context.stage(REPORTED_TRIPS_STAGE), constants.ROUTED_DETOUR_FACTOR)
+        df_spec, fleet_is_main, report["car_matching"] = _match_cars(
+            df_spec, df_cars, df_persons, days, context.stage("synthesis.population.sampled"),
+            fleet_data_path, random_seed, context.config("fleet_car_matching_rounds"))
+        if draw_parking:
+            df_spec, report["home_parking"] = _draw_home_parking(context, df_spec, fleet_data_path, random_seed)
+        df_spec = df_spec.drop(columns=["car_slot", "building_type_3class"], errors="ignore")
+
     # The current vehicles writer consumes critair/technology/age/euro per
     # vehicle (synthesis.vehicles.vehicles + matsim.scenario.vehicles). The
     # differentiated writer is Task F6; until then, expose writer-compatible
@@ -1323,7 +1512,7 @@ def execute(context):
     df_vehicle_types, df_vehicles = _add_default_cars_for_non_owners(
         df_vehicle_types, df_vehicles, df_persons, placeholder_specs=placeholder_specs)
     if draw_holder_first:
-        df_vehicles[OWNER_MAIN_CAR], report["holder_first"]["main_cars"] = _owner_main_car(df_vehicles)
+        df_vehicles[OWNER_MAIN_CAR], report["holder_first"]["main_cars"] = _owner_main_car(df_vehicles, fleet_is_main)
 
     with (Path(context.path()) / "household_report.json").open("w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, sort_keys=True, allow_nan=False)

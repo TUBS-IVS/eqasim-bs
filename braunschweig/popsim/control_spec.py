@@ -651,7 +651,8 @@ def importance_group_for_field(control_field: str) -> str:
         return "tenure"
     if s.startswith(("1_Person", "2_Personen", "3_Personen", "4_Personen", "5_Personen")):
         return "size15"
-    if s.startswith(("building_type_ein_zweifamilienhaus", "building_type_mehrfamilienhaus")):
+    if s.startswith(("building_type_ein_zweifamilienhaus", "building_type_mehrfamilienhaus",
+                     "building_type_surroundings_")):
         return "bld"
     if s.startswith("EMPLOYED_") or s.startswith("employed"):
         return "employed"
@@ -993,6 +994,67 @@ def tier2_controls() -> List[CatalogControl]:
     return catalog
 
 
+# Building-type and tenure controls of the catalog (issue #927; config key
+# braunschweig.population.popsim.building_type_control, meaning in stage/config_keys.py):
+#   "own_dwelling" -- the five tier2 controls above (the census dwellings of the own building);
+#   "surroundings" -- the two household controls of the surroundings of the cell and the four
+#                     tenure controls within them instead.
+BUILDING_TYPE_CONTROL_OWN_DWELLING = "own_dwelling"
+BUILDING_TYPE_CONTROL_SURROUNDINGS = "surroundings"
+BUILDING_TYPE_CONTROL_MODES = (BUILDING_TYPE_CONTROL_OWN_DWELLING, BUILDING_TYPE_CONTROL_SURROUNDINGS)
+
+
+def surroundings_controls() -> List[CatalogControl]:
+    """The six ZENSUS100m household controls by surroundings (issue #927). MiD-only.
+
+    Four tenure controls within the surroundings and the two surroundings themselves. census_source is
+    the per-cell column that ``braunschweig.popsim.building_type_targets.add_surroundings_targets``
+    writes onto the cells. MiD ``haustyp`` codes the settlement block of a household (coding: see
+    ``_TIER2_BUILDING_TYPE_ENTRIES``), so 1 is a block of one- and two-family houses and 2 to 4 every
+    other block.
+    """
+    from braunschweig.popsim.building_type_targets import (
+        SURROUNDINGS_ONE_TWO_FAMILY, SURROUNDINGS_OTHER, TENURE_BY_SURROUNDINGS)
+
+    surroundings = {SURROUNDINGS_ONE_TWO_FAMILY: "(households.haustyp == 1)",
+                    SURROUNDINGS_OTHER: "(households.haustyp.isin([2, 3, 4]))"}
+    tenure = dict(_TIER2_TENURE_ENTRIES)
+    expressions = {name: f"{tenure[tenure_col]} & {surroundings[surroundings_col]}"
+                   for name, (tenure_col, surroundings_col) in TENURE_BY_SURROUNDINGS.items()}
+    return [
+        CatalogControl(
+            name=name, geography=GEO_100M, seed_table=SEED_TABLE_HOUSEHOLDS, importance=1000,
+            census_source=(name,), seed_expressions={"mid": expression, "entd": None})
+        for name, expression in {**expressions, **surroundings}.items()
+    ]
+
+
+def apply_building_type_control(catalog: List[CatalogControl], mode: str) -> List[CatalogControl]:
+    """Return ``catalog`` with the building-type and tenure controls of ``mode``.
+
+    ``"own_dwelling"`` returns the catalog unchanged; ``"surroundings"`` replaces the five tier2
+    controls by :func:`surroundings_controls`. A catalog without tier2 has nothing to replace and
+    stays as it is (logged).
+
+    Raises:
+        ValueError: ``mode`` is not one of :data:`BUILDING_TYPE_CONTROL_MODES`.
+    """
+    if mode not in BUILDING_TYPE_CONTROL_MODES:
+        raise ValueError(f"building_type_control must be one of {BUILDING_TYPE_CONTROL_MODES}, got {mode!r}")
+    if mode == BUILDING_TYPE_CONTROL_OWN_DWELLING:
+        return catalog
+    replaced = {name for name, *_ in (*_TIER2_TENURE_ENTRIES, *_TIER2_BUILDING_TYPE_ENTRIES)}
+    dropped = [c.name for c in catalog if c.name in replaced]
+    if not dropped:
+        logger.info("[control_spec] building_type_control=%r: no tenure or building-type control to replace "
+                    "(tier2 is not among the catalog tiers)", mode)
+        return catalog
+    added = surroundings_controls()
+    logger.info("[control_spec] building_type_control=%r: replaced the controls %s by %s",
+                mode, dropped, [c.name for c in added])
+    return [*(c for c in catalog if c.name not in replaced), *added]
+
+
 # Tier-3 person-level controls at KREIS geography (MiD-only; ENTD=None -> dropped).
 # census_source names the imported Kreis-table columns (the cleancensus kreis_* tables);
 # the multi-column classes are materialised via build_aggregation_map at sourcing time.
@@ -1040,10 +1102,21 @@ _TIER3_ENTRIES: Sequence[tuple] = (
 # Zensus regional table (zensus_employment_age.KREIS_AGE_CLASSES start at 15-19) and with
 # control_groups._AGE15.
 TIER3_PERSON_MIN_AGE = 15
+#: Name prefix of the three vocational degree controls of the Tier-3 entries.
+VOCATIONAL_CONTROL_PREFIX = "beruflabschluss_"
 
 
-def tier3_controls() -> List[CatalogControl]:
+def vocational_census_columns() -> tuple:
+    """Census columns of the three vocational degree controls, in catalog order."""
+    return tuple(column for name, columns, _ in _TIER3_ENTRIES if name.startswith(VOCATIONAL_CONTROL_PREFIX)
+                 for column in columns)
+
+
+def tier3_controls(vocational_from_15: bool = False) -> List[CatalogControl]:
     """Tier-3: employment + education controls at KREIS geography (MiD-only).
+
+    ``vocational_from_15`` (config key ``seed_resolve_vocational_degree``, issue #927): the three vocational
+    degree expressions count only persons aged ``TIER3_PERSON_MIN_AGE`` or more.
 
     7 controls (1 employed + 3 schulabschluss + 3 beruflabschluss), each at GEO_KREIS,
     persons table. ENTD cannot express them (entd=None -> dropped by controls_for_seed).
@@ -1051,6 +1124,8 @@ def tier3_controls() -> List[CatalogControl]:
     """
     catalog: List[CatalogControl] = []
     for name, source_cols, mid_expr in _TIER3_ENTRIES:
+        if vocational_from_15 and name.startswith(VOCATIONAL_CONTROL_PREFIX):
+            mid_expr = f"{mid_expr} & (persons.HP_ALTER >= {TIER3_PERSON_MIN_AGE})"
         catalog.append(
             CatalogControl(
                 name=name,
@@ -1259,7 +1334,9 @@ def full_catalog(include_tiers: Sequence[str] = ("tier0",), *, include_employmen
                  include_status_kreis: bool = False,
                  kreis_control_names: Sequence[str] = (),
                  fine_teen_age_bands: bool = True,
-                 family_controls: str = FAMILY_CONTROLS_ZENSUS_FAMILY5) -> List[CatalogControl]:
+                 family_controls: str = FAMILY_CONTROLS_ZENSUS_FAMILY5,
+                 building_type_control: str = BUILDING_TYPE_CONTROL_OWN_DWELLING,
+                 vocational_from_15: bool = False) -> List[CatalogControl]:
     """Build the combined catalog for the requested tier set.
 
     Parameters
@@ -1297,6 +1374,12 @@ def full_catalog(include_tiers: Sequence[str] = ("tier0",), *, include_employmen
     family_controls:
         One of :data:`FAMILY_CONTROLS_MODES` (issue #659), applied by
         :func:`apply_family_controls` after the tiers; the default keeps the catalog unchanged.
+    building_type_control:
+        One of :data:`BUILDING_TYPE_CONTROL_MODES` (issue #927), applied by
+        :func:`apply_building_type_control` after the tiers; the default keeps the catalog unchanged.
+
+    vocational_from_15:
+        Forwarded to :func:`tier3_controls`; the default keeps the catalog unchanged.
 
     Returns
     -------
@@ -1311,8 +1394,9 @@ def full_catalog(include_tiers: Sequence[str] = ("tier0",), *, include_employmen
     if "tier2" in include_tiers:
         catalog.extend(tier2_controls())
     if "tier3" in include_tiers:
-        catalog.extend(tier3_controls())
+        catalog.extend(tier3_controls(vocational_from_15))
     catalog = apply_family_controls(catalog, family_controls)
+    catalog = apply_building_type_control(catalog, building_type_control)
     if include_employment_grid:
         catalog.extend(employment_grid_controls())
     if include_ownership_grid:

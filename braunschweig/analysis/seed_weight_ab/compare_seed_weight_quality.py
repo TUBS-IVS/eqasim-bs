@@ -24,8 +24,7 @@ Run on the eqasim conda env from a repo checkout at the RUN commit (read-only im
   python ~/ab_quality/compare_seed_weight_quality.py \
       --variant-a intseed=/home/felix/eqasim-bs/eqasim-data/popsim_work_allfeat_opt/batch_000 \
       --variant-b float=/home/felix/bench_batch_float \
-      --mid-dir eqasim-data/data/braunschweig/popsim/mid2023_raw \
-      --random-seed 1234 --tiers tier0,tier1,tier2,tier3 --employment-grid --weekend \
+      --tiers tier0,tier1,tier2,tier3 --employment-grid --building-type-control surroundings \
       --out-dir ~/ab_quality/results
 
 Self-test (harness validation, run BEFORE the real A/B): pass the same folder as both
@@ -59,6 +58,8 @@ def parse_variant(spec: str) -> tuple[str, Path]:
     folder = Path(path).expanduser()
     for required in ("output/synthetic_households.csv",
                      "data/control_totals_ZENSUS100m.csv",
+                     "data/seed_households.csv",
+                     "data/seed_persons.csv",
                      "data/geo_cross_walk.csv",
                      "output/final_expanded_household_ids.csv"):
         if not (folder / required).is_file():
@@ -66,43 +67,21 @@ def parse_variant(spec: str) -> tuple[str, Path]:
     return name, folder
 
 
-def load_donor(mid_dir: str, random_seed: int, weekend: bool):
-    """One completed-donor load shared by both variants (the slow phase)."""
-    from braunschweig.popsim import mid as midmod, seed as seedmod
-
-    rng = np.random.RandomState(random_seed + 74513)
-    day_filter = seedmod.ALL_REPORTING_KERNWO if weekend else None
-    donor_hh, donor_p, _c, _m = midmod.load_completed_donor(
-        mid_dir, completion_rng=rng, day_filter_values=day_filter)
-    hh_type5 = seedmod.derive_hh_type5(donor_p, household_id_col="H_ID", age_col="HP_ALTER")
-    donor_hh = donor_hh.copy()
-    donor_hh["hh_type5"] = donor_hh["H_ID"].map(hh_type5)
-    # No hh_minor_class here: the 1 km HH_MINOR_* controls (#659) are not evaluated at 100 m.
-    logger.info("donor loaded: %d households, %d persons", len(donor_hh), len(donor_p))
-    return donor_hh, donor_p
-
-
-def control_fit(folder: Path, donor_hh, donor_p, controls) -> pd.DataFrame:
+def control_fit(folder: Path, controls, seeds) -> pd.DataFrame:
     """Long [zensus100m, control, realised, target, abs_error] for one variant."""
     from braunschweig.analysis.integerizer_quality import cell_error
 
-    syn_hh = pd.read_csv(folder / "output" / "synthetic_households.csv")
-    realised, n_resolved, n_skipped = cell_error.realised_counts(
-        syn_hh, donor_hh, donor_p, controls)
+    merged, n_resolved, n_skipped = cell_error.batch_errors(folder, controls, seeds)
     logger.info("%s: %d controls resolved, %d skipped", folder, n_resolved, n_skipped)
     if n_resolved == 0:
         raise RuntimeError(f"{folder}: no control expression resolved (harness broken)")
-    target = cell_error._load_targets(folder / "data" / "control_totals_ZENSUS100m.csv")
-    merged = target.merge(realised, on=["zensus100m", "control"], how="left")
-    merged["realised"] = merged["realised"].fillna(0).astype(int)
-    merged["abs_error"] = (merged["realised"] - merged["target"]).abs()
     # Key-alignment guard (same rationale as cell_error.cell_error_table).
     pos = merged["target"] > 0
     share = float((merged.loc[pos, "realised"] > 0).mean()) if pos.any() else 0.0
     if pos.any() and share < 0.01:
         raise RuntimeError(f"{folder}: realised~0 on positive-target cells "
                            f"({share:.2%}) -- key mismatch, refusing fabricated errors")
-    return merged
+    return merged[["zensus100m", "control", "realised", "target", "abs_error"]]
 
 
 def per_control_metrics(fit: pd.DataFrame, variant: str) -> pd.DataFrame:
@@ -208,17 +187,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--variant-a", type=parse_variant, required=True)
     parser.add_argument("--variant-b", type=parse_variant, required=True)
-    parser.add_argument("--mid-dir", required=True)
-    parser.add_argument("--random-seed", type=int, required=True)
     parser.add_argument("--tiers", required=True)
     parser.add_argument("--employment-grid", action="store_true")
-    parser.add_argument("--weekend", action="store_true")
+    parser.add_argument("--building-type-control", default="surroundings",
+                        help="the runs' braunschweig.population.popsim.building_type_control "
+                             "(default 'surroundings', as in production)")
     parser.add_argument("--out-dir", required=True)
     parser.add_argument("--self-test", action="store_true",
                         help="assert every between-variant difference is exactly zero")
     args = parser.parse_args()
 
-    from braunschweig.popsim import control_spec
+    from braunschweig.analysis.integerizer_quality import cell_error
 
     name_a, folder_a = args.variant_a
     name_b, folder_b = args.variant_b
@@ -229,16 +208,14 @@ def main() -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     tiers = tuple(t.strip() for t in args.tiers.split(",") if t.strip())
-    controls = [c for c in control_spec.full_catalog(
-        include_tiers=tiers, include_employment_grid=args.employment_grid)
-        if getattr(c, "geography", None) == "ZENSUS100m"]
+    controls = cell_error.batch_controls(tiers, args.employment_grid, args.building_type_control)
     logger.info("%d ZENSUS100m controls active", len(controls))
 
-    donor_hh, donor_p = load_donor(args.mid_dir, args.random_seed, args.weekend)
+    seeds = cell_error.BatchSeeds()
 
     # 1. Control fit per variant + paired cell-level comparison.
-    fit_a = control_fit(folder_a, donor_hh, donor_p, controls)
-    fit_b = control_fit(folder_b, donor_hh, donor_p, controls)
+    fit_a = control_fit(folder_a, controls, seeds)
+    fit_b = control_fit(folder_b, controls, seeds)
     metrics = pd.concat([per_control_metrics(fit_a, name_a),
                          per_control_metrics(fit_b, name_b)], ignore_index=True)
     metrics.to_csv(out_dir / "ab_control_fit_by_control.csv", index=False)
@@ -268,8 +245,8 @@ def main() -> int:
     diversity.to_csv(out_dir / "ab_donor_diversity.csv", index=False)
 
     # 4. Person marginals (age band x sex shares).
-    marginals = pd.concat([person_marginals(folder_a, donor_p, name_a),
-                           person_marginals(folder_b, donor_p, name_b)], ignore_index=True)
+    marginals = pd.concat([person_marginals(folder, seeds.read(folder)[1], name)
+                           for name, folder in ((name_a, folder_a), (name_b, folder_b))], ignore_index=True)
     marginals.to_csv(out_dir / "ab_person_marginals.csv", index=False)
     max_share_diff, n_variant_only_cells = person_marginal_max_diff(marginals, name_a, name_b)
     if n_variant_only_cells:

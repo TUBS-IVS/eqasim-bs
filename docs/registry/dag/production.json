@@ -438,6 +438,10 @@
   ],
   [
    "braunschweig.synthesis.commute_day.trips_day_stage",
+   "braunschweig.synthesis.vehicles.cars.household"
+  ],
+  [
+   "braunschweig.synthesis.commute_day.trips_day_stage",
    "synthesis.output"
   ],
   [
@@ -1402,6 +1406,10 @@
   ],
   [
    "synthesis.population.spatial.locations",
+   "braunschweig.synthesis.vehicles.cars.household"
+  ],
+  [
+   "synthesis.population.spatial.locations",
    "matsim.scenario.population"
   ],
   [
@@ -1547,6 +1555,10 @@
   [
    "synthesis.population.trips",
    "synthesis.population.spatial.primary.locations"
+  ],
+  [
+   "synthesis.population.trips.final",
+   "braunschweig.synthesis.vehicles.cars.household"
   ],
   [
    "synthesis.population.trips.final",

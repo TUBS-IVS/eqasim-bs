@@ -61,6 +61,7 @@ FEATURE_FLAGS_ON = [
     "fleet_holder_first_enabled",
     "fleet_site_marques_enabled",
     "fleet_holder_first_incommuters_enabled",
+    "fleet_car_matching_enabled",
     "fleet_district_parking_enabled",
     "fleet_socket_location_unknown_enabled",
     # Zone-based parking costs replace the legacy 8 km ring (ADR-0139, issue #436);
@@ -127,6 +128,10 @@ def test_all_feature_flags_on_everywhere(overlay):
     assert cfg["braunschweig.population.method"] == "popsim_mid"
     assert cfg["braunschweig.population.popsim.control_tiers"] == "tier0,tier1,tier2,tier3"
     assert cfg["braunschweig.population.popsim.employment_grid"] == "on"
+    # the control definitions of ADR-0309 (#927)
+    assert cfg["braunschweig.population.popsim.building_type_control"] == "surroundings"
+    assert cfg["braunschweig.population.popsim.seed_resolve_vocational_degree"] is True
+    assert cfg["braunschweig.population.popsim.lone_parent_further_adult_share"] == 0.27
     assert cfg["vehicles_method"] == "household"
     # Grid mode since issue #277: the sub-communal 5 km EV tilt input
     # (kba_ev_grid.csv, 714 cells) is committed, so the Gemeinde-only legacy mode is
