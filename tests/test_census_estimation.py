@@ -106,7 +106,7 @@ def test_launcher_stops_before_synpp_for_stale_or_missing_tables(annual_bundle, 
         raise Verified(write(*args, **kwargs))
 
     with monkeypatch.context() as patch:
-        patch.setattr(resources, "build_report", lambda config: {})
+        patch.setattr(resources, "build_report", lambda config: None)
         patch.setattr(resources, "enforce_report", lambda report: None)
         patch.setattr(provenance, "log_and_write_run_provenance", stop_after_provenance)
         with pytest.raises(Verified) as stopped:
