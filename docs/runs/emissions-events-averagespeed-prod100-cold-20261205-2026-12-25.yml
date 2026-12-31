@@ -1,0 +1,64 @@
+id: emissions-events-averagespeed-prod100-cold-20261205-2026-12-25
+date: '2026-12-25'
+repository:
+  commit: 60324ff6
+  branch: feature/i760-gral-pilot
+  notes: 'braunschweig.data.hbefa -> braunschweig.emissions.inputs -> braunschweig.emissions.vehicle_link_events, called by
+    events_run.py through a minimal context (synpp would rebuild the pipeline jar) from a clone of the commit above, started
+    by chain.sh. Both are artifacts of this manifest. Everything was written below felix:~/felix_emissions/events_prod100.'
+configuration:
+  notes: 'Archive prod100_cold_20261205 (output_bs_100pct_allfeat_popsim/matsim_output, events file 4,256,681,941 bytes), read
+    only, with the archive''s own run jar (sha256 79501ed2). Computation method AverageSpeed, java_memory 32G, every other
+    emission setting the stage default. Tables: HBEFA 5.1 REF D HB51_v3, reference year 2024, D (sha256 cold average 60bda770,
+    warm average 0cebc949, cold detailed 4197e586, warm detailed a0a57091), the files of run manifest
+    emissions-hbefa51-first-run-prod100-cold-2026-12-18; licensed, this run''s copies were deleted on the server on 2026-12-25.
+    The same run with the method StopAndGoFraction is run emissions-events-prod100-cold-20261205-2026-12-25 of issue #833.'
+sampling:
+  rate: 1.0
+  scope: 'Whole archive: 677,800 vehicles with a first departure (621,447 cars, 56,353 trucks).'
+  notes: 'The file holds sample values; the sample size is 1. It is not cut at 24:00.'
+pipeline:
+  targets:
+  - braunschweig.emissions.vehicle_link_events
+  notes: 'Not through synpp (see repository.notes); the stage code and its defaults are the pipeline''s.'
+classification:
+- production_candidate
+status:
+  execution: completed
+  notes: 'MODEL OUTPUT, NOT A VALIDATION: no value is compared with an observed figure.'
+source: 'bash chain.sh, which calls python events_run.py AverageSpeed. chain.sh first started StopAndGoFraction; that part was
+  stopped on purpose at 03:34 because the identical run of issue #833 was ahead, and its partial file was deleted.'
+environment: 'run server (Linux, 64 cores, 94 GB, busy with other jobs), JDK 25.0.3, conda eqasim (Python 3.10.10), 16 cores
+  allowed, lowest but one priority (nice 10). Tool time 33,274 s, preparation 135 s.'
+validation:
+- metric: the tool finished on real HBEFA 5.1 tables and a 100 % archive
+  reference: 'expected from the 1 % wiring (run manifest emissions-events-tool-wiring-1pct-2026-11-27): every event of the archive
+    again plus the emission events; about 50 GB (extrapolated there)'
+  result: 'Exit OK, output_emissions_events.xml.gz 50,852,959,945 bytes, closing tag present. 667,680,557 lines, 202,550,790 warm and
+    3,936,805 cold emission events, the same counts as in the StopAndGoFraction run of issue #833. Before the call: 90 of 90 fleet types on the detailed table, 0 of 216,257 drivable links on the
+    fallback road type, and all 20 road types of the tool''s own rule covered by the tables (267 km of ramps typed
+    unclassified). The tool put 73 links of unknown class (construction 26, pedestrian 21, track 18, busway 8) on its default
+    URB/Access/30, as in the 1 % run. It warned 24,526 times that a vehicle entered and left traffic without driving a link;
+    such a stay has no warm emission.'
+  artifact: docs/runs/artifacts/emissions-events-averagespeed-prod100-cold-20261205-2026-12-25/events_run.py
+  notes: null
+- metric: daily NOx of the event file against the per-link file of the grid tool, on the links of the GRAL domain
+  reference: 'cordon-corrected per-link file of run manifest emissions-hbefa51-first-run-prod100-cold-2026-12-18, method
+    AverageSpeed (model output of another tool class on the same archive and tables)'
+  result: 'Sum before 24:00 over 3,212 links: events / per-link file = 1.0004. See run manifest
+    immission-sources-prod100-cold-20261205-2026-12-25.'
+  artifact: docs/runs/artifacts/immission-sources-prod100-cold-20261205-2026-12-25/sources_report_AverageSpeed.json
+  notes: 'Agreement of two model outputs, no comparison with measurements. The rest of the network was not compared.'
+features:
+- post_run_emissions
+- traffic_nox_immission
+artifacts:
+- docs/runs/artifacts/emissions-events-averagespeed-prod100-cold-20261205-2026-12-25/events_run.py
+- docs/runs/artifacts/emissions-events-averagespeed-prod100-cold-20261205-2026-12-25/chain.sh
+issues:
+- '#760'
+- '#692'
+decisions:
+- ADR-0297
+- ADR-0209
+notes: 'Server only: felix:~/felix_emissions/events_prod100/AverageSpeed (event file, reports, logs).'

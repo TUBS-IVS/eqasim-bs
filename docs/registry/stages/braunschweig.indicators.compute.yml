@@ -11,7 +11,8 @@ description: >-
   system, by its first vertex; unassigned outside the municipality union) and zone_areas.csv (area_km2 per zone of the
   polygon-based systems); the last two are the spatial key of CI14 in braunschweig.indicators.climate. Raises when an id the catalogue marks computed is not produced
   or an uncatalogued id is, when the archive names no sample size, and when more resident homes than allowed lie in no
-  municipality. All values are model output; the stage compares them to nothing. One extra streaming pass over
+  municipality. All values are model output; the stage compares them to nothing. The transit supply is that of one
+  working day: the next-day copies of the early departures are left out and counted in the report. One extra streaming pass over
   output_events (braunschweig.indicators.traffic_events; switches indicators_ts06_enabled and
   indicators_ts04_enabled, both default on) gives TS06 (road vehicle-km per zone by relation to the zone) and TS04
   (transit occupancy per mode: passenger-km of the pt_transit events of eqasim's schedule-based transit over the

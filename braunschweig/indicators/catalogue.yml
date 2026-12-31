@@ -330,9 +330,9 @@ indicators:
   rationale: Standard key figure of German travel surveys; comparable with MiD and SrV only after aligning day type (one working day here), trips truncated at the model border and the survey's trip definition.
   model:
     status: computed
-    method: Count of output_trips rows per resident.
+    method: Count of the output_trips rows of a resident with at least one real activity at an end. A plan that crosses the area border is cut there; its rows between two crossings (activity outside at both ends) are pieces of a trip counted at its real end, or of a trip between two places beyond the border that passes through the area (ADR-0221).
     inputs: [output_trips, output_persons]
-  limitations: Trips are those of the synthetic plans after the simulation; trip definition follows the travel survey the plans come from.
+  limitations: Trips are those of the synthetic plans after the simulation; trip definition follows the travel survey the plans come from. A trip made wholly beyond the area border is not counted; a trip between two places inside that leaves and re-enters the area counts twice (ADR-0221 gives the size on prod100_cold_20261205).
 
 - id: MB02
   group: travel_behaviour
@@ -367,7 +367,7 @@ indicators:
     status: computed
     method: MATSim main_mode of each trip of the residents.
     inputs: [output_trips]
-  limitations: outside is a category of its own (trip leaves the modelled network); comparisons with surveys must decide how to treat it.
+  limitations: A trip across the area border counts with the mode of its part in the area. The few trips of mode outside (between the border and an activity in the area over links that lie outside it) are a category of their own.
 
 - id: MB04
   group: travel_behaviour
@@ -386,7 +386,7 @@ indicators:
     status: computed
     method: Leg distance of output_legs by leg mode over all leg distance of the residents.
     inputs: [output_legs]
-  limitations: Distances of outside legs cover the modelled part only.
+  limitations: Distances end at the area border; the connector leg of mode outside has no travelled distance and is left out.
 
 - id: MB05
   group: travel_behaviour
@@ -419,7 +419,7 @@ indicators:
   sources: [MID_2023]
   model:
     status: computed
-    method: Sum of trip travel times (including waiting) per resident.
+    method: Sum of trip travel times (including waiting) per resident, up to the area border.
     inputs: [output_trips]
 
 - id: MB07
@@ -455,7 +455,7 @@ indicators:
     status: computed
     method: Trips with start activity home and end activity work or education; mean of their travel times.
     inputs: [output_trips]
-  limitations: Only direct home-to-work trips; chained commutes (home, escort, work) are not counted.
+  limitations: Only direct home-to-work trips; chained commutes (home, escort, work) and commutes that cross the area border are not counted, whether the place of work lies beyond it or the way only leads across it.
 
 - id: MB09
   group: travel_behaviour
@@ -532,13 +532,13 @@ indicators:
   name_de: Mittlere Wegelänge je Verkehrsmittel
   definition: Mean travelled distance of the residents' trips by main mode.
   unit: km per trip
-  qualifiers: one row per mode of indicators_modes plus other
+  qualifiers: one row per mode of indicators_modes except outside, plus other
   spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
   person_groups: true
   sources: [SUM4ALL_2017, MID_2023]
   model:
     status: computed
-    method: traveled_distance of output_trips, mean per main mode.
+    method: traveled_distance of output_trips up to the area border, over the trips counted as in MB01, per main mode; no value for mode outside, whose trips are not in other either.
     inputs: [output_trips]
 
 - id: MB14
@@ -592,6 +592,26 @@ indicators:
     inputs: [output_legs]
   limitations: Lower bound for residents driving beyond the network.
 
+- id: MB18
+  group: travel_behaviour
+  tier: B
+  plan_task: MOB-04
+  name_en: Trips by departure hour and main mode
+  name_de: Wege nach Abfahrtsstunde und Hauptverkehrsmittel
+  definition: Trips of the residents of the zone that depart in each hour of the simulated day, by main mode (time course of the departures, residents counted at their home zone).
+  unit: trips per hour and average working day (residents)
+  qualifiers: "<mode>/<hour> - each mode of indicators_modes plus other; hour with two digits from 00 to the last hour with a departure (at least 23); hours from 24 on are the part of the simulated day after midnight"
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7]
+  person_groups: false
+  sources: [MID_2023, MATSIM_ANALYSIS_CODE]
+  rationale: The time course (Tagesgang) of travel that the work package promises for its maps and time courses (task MOB-29); travel surveys report trips by hour of departure and MATSim's own leg histogram shows the same quantity for all agents. Kept per mode so the peak of each mode can be read apart.
+  model:
+    status: computed
+    method: Count of the residents' output_trips rows, trips counted as in MB01, by the hour of dep_time (floor of seconds / 3600; the way back of a trip across the border departs at the crossing) and main_mode (a mode outside indicators_modes counts as other), per home zone, scaled by 1/sample size. Every zone carries the full grid of hours x modes, zeros included. The stage report counts, for the residents whose home lies in a municipality (the ones in the rows), their trips, those departing at or after 24:00 and the last hour, and apart from them the trips of residents whose home lies in no municipality (mb18_trips_of_residents_outside_municipalities, in no row).
+    inputs: [output_trips, output_persons]
+  assumptions: ["A trip counts in the hour its departure (dep_time, start of its first leg) falls into.", "Hours after 24:00 of the simulated day stay their own bins (24, 25, ...), not folded onto the morning - the model day is one working day that runs past midnight."]
+  limitations: One simulated working day, one seed. Residents only (in-commuters, freight and through traffic are not in it), so it is the time course of the residents' departures, not of the traffic on the roads. Not on the 1 km grid (hours x modes x cells would mostly hold a few trips per hour). Survey time courses count reported trips; comparing them needs the survey's trip definition and day type.
+
 # --- Transport system (supports MOB-04/05) ------------------------------------------------------
 - id: TS01
   group: transport_system
@@ -610,7 +630,7 @@ indicators:
     status: computed
     method: vol_car and vol_truck of output_links (daily link leave events, MATSim VolumesAnalyzer - a trip's departure link counts, its arrival link does not) x link length, scaled by 1/sample size; link zone = its first vertex.
     inputs: [output_links]
-  limitations: "Territorial volumes not validated. BASt permanent count stations 2024 (run manifest bast-count-comparison-prod100-2026-12-08, issue 693; rule fixed before any model volume was read; all vehicles per cross-section, pass if SQV >= 0.85; per-station verdicts, no overall verdict). Archive prod100_20260925 - 7 of 38 stations pass; all seven A2 stations below the count (-25.8 % to -65.8 %), the A39 stations above it (+7.4 % to +55.5 %); the model heavy-vehicle share below the counted share at 37 of 38 stations. Archive prod100_cold_20261205 (freight boundary links of ADR-0144) - 9 of 38 pass; the A2 stations 27 % to 60 % below the count; on the A2 about 21,300 to 22,400 heavy_truck per day (shares 30.7 % to 63.3 % against counted 29.5 % to 34.5 %); on the A39 south of Braunschweig Salzgitter-Lichtenberg to Baddeckenstedt +61 % to +63 %, Salzgitter-Thiede, -Uefingen, -Lebenstedt and Binder +37 % to +42 % (verdict_prod100_cold_20261205.csv). In the model about 35,000 cars a day leave the A2 at Peine-Ost and rejoin at Peine (cause not investigated). The counts include light goods vehicles up to 3.5 t, motorcycles, buses and regional and urban heavy goods vehicles that the model does not simulate. The model status quo is not accepted (run manifest indicators-prod100-cold-20261205-2026-12-10)."
+  limitations: "Territorial volumes not validated. BASt permanent count stations 2024 (run manifest bast-count-comparison-prod100-2026-12-08, issue 693; rule fixed before any model volume was read; all vehicles per cross-section, pass if SQV >= 0.85; per-station verdicts, no overall verdict). Archive prod100_20260925 - 7 of 38 stations pass; all seven A2 stations below the count (-25.8 % to -65.8 %), the A39 stations above it (+7.4 % to +55.5 %); the model heavy-vehicle share below the counted share at 37 of 38 stations. Archive prod100_cold_20261205 (freight boundary links of ADR-0144) - 9 of 38 pass; the A2 stations 27 % to 60 % below the count; on the A2 about 20,800 to 22,400 heavy_truck per day (shares 30.7 % to 63.3 % against counted 29.5 % to 34.5 %); on the A39 south of Braunschweig Salzgitter-Lichtenberg to Baddeckenstedt +61 % to +63 %, Salzgitter-Thiede, -Uefingen, -Lebenstedt and Binder +37 % to +42 % (verdict_prod100_cold_20261205.csv). In the model about 35,000 cars a day leave the A2 at Peine-Ost and rejoin at Peine (cause not investigated). The counts include light goods vehicles up to 3.5 t, motorcycles, buses and regional and urban heavy goods vehicles that the model does not simulate. The model status quo is not accepted (run manifest indicators-prod100-cold-20261205-2026-12-10)."
 
 - id: TS02
   group: transport_system
@@ -626,7 +646,7 @@ indicators:
   sources: [SUM4ALL_2017]
   model:
     status: computed
-    method: Per route, departures x summed length of the route's links in output_links.
+    method: Per route, departures x summed length of the route's links in output_links. The next-day copies of the early departures (id suffix _d2, added at +24 h for late riders of the 30 h simulation) are left out - they are no supply of the working day.
     inputs: [output_transitSchedule, output_links]
   limitations: Length of the network route of the schedule mapping, which may differ from the real line length.
 
@@ -662,7 +682,7 @@ indicators:
   sources: [WBCSD_2015, KRAUS_PROFF_2021]
   model:
     status: computed
-    method: "One streaming pass over output_events (braunschweig.indicators.traffic_events, shared with TS06). The archives of this model simulate public transport with eqasim's schedule-based transit engine, not with vehicles in the QSim - no transit vehicle enters a link and nobody enters a transit vehicle (checked on archive prod100_cold_20261205, run manifest indicators-ts06-ts04-prod100-cold-20261205-2026-12-18); every passenger ride is one pt_transit event (eqasim PublicTransitEvent) with line, route and the in-vehicle travelDistance in metres. Passenger-km per mode = sum of travelDistance, the mode being the transportMode of the event's route in output_transitSchedule; scaled by 1/sample size (passengers are a sample). Capacity-km offered per mode from the schedule alone - per departure, the summed length (output_links) of its route's links times the capacity of its vehicle, capacity = seats + standingRoomInPersons of the vehicle's type in output_transitVehicles; the schedule is complete whatever the sample, so capacity-km are NOT scaled. Value = passenger-km over capacity-km x 100; numerator and denominator are in the long table, and the report block ts04 holds per mode the rides, passenger-km (unscaled and scaled), capacity-km and vehicle-km offered. A boarding of a scheduled vehicle or a link entry of one (transit in the QSim) stops the stage - that source is not read and its passengers would be missing; so does an archive without any pt_transit event. Switch indicators_ts04_enabled (default on); an archive without output_transitVehicles skips TS04 with a warning."
+    method: "One streaming pass over output_events (braunschweig.indicators.traffic_events, shared with TS06). The archives of this model simulate public transport with eqasim's schedule-based transit engine, not with vehicles in the QSim - no transit vehicle enters a link and nobody enters a transit vehicle (checked on archive prod100_cold_20261205, run manifest indicators-ts06-ts04-prod100-cold-20261205-2026-12-18); every passenger ride is one pt_transit event (eqasim PublicTransitEvent) with line, route and the in-vehicle travelDistance in metres. Passenger-km per mode = sum of travelDistance, the mode being the transportMode of the event's route in output_transitSchedule; scaled by 1/sample size (passengers are a sample). Capacity-km offered per mode from the schedule alone - per departure, the summed length (output_links) of its route's links times the capacity of its vehicle, capacity = seats + standingRoomInPersons of the vehicle's type in output_transitVehicles; the schedule is complete whatever the sample, so capacity-km are NOT scaled; next-day copies of departures are left out as in TS02, while the rides of late passengers on them stay in the passenger-km (they belong to the simulated day). Value = passenger-km over capacity-km x 100; numerator and denominator are in the long table, and the report block ts04 holds per mode the rides, passenger-km (unscaled and scaled), capacity-km and vehicle-km offered. A boarding of a scheduled vehicle or a link entry of one (transit in the QSim) stops the stage - that source is not read and its passengers would be missing; so does an archive without any pt_transit event. Switch indicators_ts04_enabled (default on); an archive without output_transitVehicles skips TS04 with a warning."
     inputs: [output_events, output_transitSchedule, output_transitVehicles, output_links]
   assumptions: ["Capacity is the declared capacity of the vehicle type (seats + standing room); the transit vehicle types of the archive come from the GTFS conversion with one default capacity per type (run manifest indicators-ts06-ts04-prod100-cold-20261205-2026-12-18 - Bus 70, Tram 180, Rail 400 places, no standing room), not from the operators' fleet (ASSUMPTION carried over from the network build).", "The in-vehicle distance is the travelDistance eqasim writes; checked on the first 20,000 rides of archive prod100_cold_20261205 (run manifest indicators-ts06-ts04-prod100-cold-20261205-2026-12-18), it equals the length of the route's links from the access stop (excluded) to the egress stop (included) for almost every ride (the few others not investigated; possibly boardings of another route under transitStopPairFallback). Capacity-km count every link of a route, its first included, like TS02."]
   limitations: "The schedule-based engine places no capacity limit on the passengers - every passenger boards - so the occupancy is demand over places offered, not crowding the model simulated, and a value above 100 % is possible. The capacities are default values per vehicle type, so the level is uncertain even where the passengers are right; compare modes and runs rather than read the level. A passenger who boards another line than planned (transitStopPairFallback) keeps the planned route's distance and mode in the event. Passengers depend on the pt mode share of the model, which is not validated. Whole-day average over every departure; peak-hour crowding is not visible. The zone id study_area is nominal - passenger-km and capacity-km cover every route of the schedule, also beyond the municipality union (as TS02). One simulated working day."
@@ -680,13 +700,13 @@ indicators:
   spatial_levels: [study_area]
   person_groups: false
   sources: [HBEFA, HBEFA_51_QUICKREF, BISKO, WBCSD_2015, UBA_NID_2025, GPC_2021]
-  rationale: Core climate indicator of the work package (S2-I.3); territorial like BISKO.
+  rationale: Core climate indicator of the work package (S2-I.3); whole model network - the territorial value, as in BISKO, is CI14.
   model:
     status: pending_emission_factors
     method: "braunschweig.emissions.summary (MATSim AirPollutionAnalysis with HBEFA 5.1 tables) -> stage braunschweig.indicators.climate; pollutant named by indicators_co2_pollutant (default CO2_rep, owner decision E2 of 2026-12-11, ADR-0221; named in the indicator). HBEFA 5.1 definitions (quick reference section 2.2.1) - CO2(total) fossil plus biogenic CO2; CO2(rep) fossil ('reported') CO2 only, a subset of CO2(total); CO2e = CO2(rep) plus CH4 and N2O weighted with their global warming potential, all tank-to-wheel. Owner decision E2 - CO2(rep) for the CO2 rows; the greenhouse-gas row is CI02 (CO2e well-to-wheel from final energy and the BISKO factors), not HBEFA CO2e. By vehicle class (issue 837) - total_kg per class of emissions_by_vehicle_class.csv of braunschweig.emissions.summary (summed from emissions_per_vehicle_type.csv; class by the HBEFA vehicle category of the type, PASSENGER_CAR -> car, HEAVY_GOODS_VEHICLE -> heavy_truck); the classes add up to the total unless a type is unclassified (indicators_max_unclassified_vehicle_share)."
     inputs: [emissions_by_pollutant.csv, emissions_by_vehicle_group.csv, emissions_by_vehicle_class.csv]
   assumptions: [Public transport and car passengers emit nothing in the emission chain (owner assumption of issue 688). Electric cars are 0 tank-to-wheel by definition.]
-  limitations: Secondary to CI02 (tank-to-wheel sets electric cars, tram and rail to zero and biases electrification and shift comparisons). Diesel buses are missing from this total (public transport is excluded in the emission chain) - add them from TS02 or state the gap. Whole network and whole simulated time - its zone id study_area names the model network, not the municipality union; the territorial value (links inside the union, up to 24:00) is the study_area row of CI14. Comparison with the national inventory (NID 2025, section 3.2.8.2) - CI01 is the quantity of the type of inventory category 1.A.3.b (road transport) on a territorial basis, the comparable one of CI01 and CI02, but not the same number. The inventory distributes the fuel SOLD in Germany over the vehicle layers of TREMOD (tier 2 for CO2) and lists the biogenic CO2 of biofuels only as a memo item; the model multiplies simulated vehicle-km by HBEFA factors. Use CO2(rep) (fossil) for that comparison; CO2(total) includes biogenic CO2. Electricity is accounted in the energy sector (1.A.1.a), not in 1.A.3 - stated by the inventory for rail traction power (NID 2025, section 3.2.8.3); that it holds for road electric vehicles too is this catalogue's reading of that rule, not a sentence of the inventory. Accounting boundary - geographic/territorial in the sense of the GPC (version 1.1, section 7.3.1, scope 1 analogue); the GPC recommends the induced-activity method (p. 78), which the catalogue does not compute. If the CO2e pollutant is named, the GWP set behind HBEFA's CO2e is not verified (unknown) and must be stated before publication (see CI02).  # secret-scan: allow
+  limitations: Secondary to CI02 (tank-to-wheel sets electric cars, tram and rail to zero and biases electrification and shift comparisons). Diesel buses are missing from this total (public transport is excluded in the emission chain) - add them from TS02 or state the gap. Whole network and whole simulated time - its zone id study_area names the model network, not the municipality union; the territorial value (links inside the union, up to 24:00) is the study_area row of CI14. Comparison with the national inventory (NID 2025, section 3.2.8.2) - CI01 is the quantity of the type of inventory category 1.A.3.b (road transport) for the model network, the comparable one of CI01 and CI02, but not the same number. The inventory distributes the fuel SOLD in Germany over the vehicle layers of TREMOD (tier 2 for CO2) and lists the biogenic CO2 of biofuels only as a memo item; the model multiplies simulated vehicle-km by HBEFA factors. Use CO2(rep) (fossil) for that comparison; CO2(total) includes biogenic CO2. Electricity is accounted in the energy sector (1.A.1.a), not in 1.A.3 - stated by the inventory for rail traction power (NID 2025, section 3.2.8.3); that it holds for road electric vehicles too is this catalogue's reading of that rule, not a sentence of the inventory. Accounting boundary - all links of the model network, which reaches beyond the municipalities; the geographic/territorial method of the GPC (version 1.1, section 7.3.1, scope 1 analogue) corresponds to the study_area row of CI14, not to CI01; the GPC recommends the induced-activity method (p. 78), which the catalogue does not compute. If the CO2e pollutant is named, the GWP set behind HBEFA's CO2e is not verified (unknown) and must be stated before publication (see CI02).  # secret-scan: allow
 
 - id: CI02
   group: climate_impact
@@ -794,7 +814,7 @@ indicators:
     method: Per-vehicle emission events (output_emissions_events.xml.gz of the optional stage braunschweig.emissions.vehicle_link_events, off by default; issue 692, closed 2026-12-09) attributed to the person driving at that time - the events carry time, linkId, vehicleId and the pollutant values but neither a person nor a vehicle type, and with household vehicle sharing a person can drive another member's car (braunschweig/indicators/vehicle_events.py), so the driver comes from the 'vehicle enters traffic' and 'vehicle leaves traffic' events of output_events, NOT from the vehicle-id prefix <person>:car:<n>; the events are sample values and not cut at 24:00; a per-resident value divides the sample residents' emissions by the sample residents, so it is NOT scaled by 1/sample size (only territorial and network totals are) (requirements of the planned reader, not built); public transport attributed with UBA g CO2e/pkm (ASSUMPTION, national occupancy); aggregated like the behaviour indicators. A distributional claim needs the synthetic income checked against official statistics first. Distribution (planned) - percentiles and the Gini coefficient over the residents of the zone and group, as in the per-person emission distribution of Lendoye et al. 2026 (Table 5 percentiles, Fig. 2 Lorenz curve and Gini); group means alone hide a concentration on high emitters.
     inputs: [output_emissions_events.xml.gz (braunschweig.emissions.vehicle_link_events), output_events, output_persons, output_legs]
   assumptions: ["Residents without an emitting trip enter the distribution with 0 (ASSUMPTION, to be confirmed when implemented); a Gini over a population with many zeros mostly measures who drives at all."]
-  limitations: "Lower bound (trips truncated at the model border, no long-distance or air travel), one working day; H09 therefore holds only for everyday travel (confounder C03). Accounting boundary - the resident-activity method of the GPC (residents' travel only, version 1.1, section 7.3.1), unlike the territorial CI01/CI02. Mixed accounting - the car part is tank-to-wheel CO2 while the public transport part (UBA g CO2e/pkm) is well-to-wheel CO2e, so drivers of electric cars look cleaner than public transport riders; the consistent variant (car part from final energy x the BISKO factors, as CI02) is planned with the per-vehicle events. Still missing before a value exists - a reader of the emission events in the indicator stages and a run on real HBEFA 5.1 tables (issue 688). The model status quo is not accepted (run manifest indicators-prod100-cold-20261205-2026-12-10)."
+  limitations: "Lower bound (trips truncated at the model border, no long-distance or air travel), one working day; H09 therefore holds only for everyday travel (confounder C03). Accounting boundary - the resident-activity method of the GPC (residents' travel only, version 1.1, section 7.3.1), unlike CI01 (whole model network) and the territorial CI14/CI02. Mixed accounting - the car part is tank-to-wheel CO2 while the public transport part (UBA g CO2e/pkm) is well-to-wheel CO2e, so drivers of electric cars look cleaner than public transport riders; the consistent variant (car part from final energy x the BISKO factors, as CI02) is planned with the per-vehicle events. Still missing before a value exists - a reader of the emission events in the indicator stages and a run on real HBEFA 5.1 tables (issue 688). The model status quo is not accepted (run manifest indicators-prod100-cold-20261205-2026-12-10)."
 
 - id: CI08
   group: climate_impact
@@ -853,7 +873,7 @@ indicators:
   plan_task: MOB-05
   name_en: Car drivers using a low-emission car
   name_de: Anteil Pkw-Fahrende mit E-/Plug-in-Pkw
-  definition: Share of residents who drive a car on the simulated day and whose assigned fleet car has a low-emission HBEFA technology.
+  definition: Share of the residents who drive an assigned fleet car on the simulated day whose car has a low-emission HBEFA technology.
   unit: "%"
   spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
   person_groups: true
@@ -861,8 +881,8 @@ indicators:
   rationale: Global Mobility Report 'low emission vehicle share'; by income it shows who drives the clean fleet.
   model:
     status: computed
-    method: Vehicle id <person>:car:<n> of output_vehicles -> HbefaTechnology of its type, in indicators_low_emission_technologies (default electricity, plug-in hybrid petrol/electricity).
-    inputs: [output_vehicles, output_trips]
+    method: A driver is a resident with a car leg. Vehicle id <person>:car:<n> of output_vehicles -> HbefaTechnology of its type, in indicators_low_emission_technologies (default electricity, plug-in hybrid petrol/electricity).
+    inputs: [output_vehicles, output_legs]
   qualifiers: "'' (all configured low-emission technologies), bev, phev"
   limitations: Share of drivers, not of vehicle-km or of the registered fleet (a vehicle-km weighted share needs the per-vehicle emission events or the link events); drivers of default_car are left out (CI12). In the status quo the value is largely inherited from the fleet input (household fleet assignment), not a behavioural result of the simulation; it becomes a lever in scenarios that change the fleet.
 
@@ -880,8 +900,8 @@ indicators:
   rationale: Quality indicator of the fleet link; it bounds how far CI11 and every fleet-based emission can be trusted.
   model:
     status: computed
-    method: Car-driving residents without a <person>:car vehicle over all car-driving residents.
-    inputs: [output_vehicles, output_trips]
+    method: A driver is a resident with a car leg. Car-driving residents without a <person>:car vehicle over all car-driving residents.
+    inputs: [output_vehicles, output_legs]
 
 - id: MB16
   group: travel_behaviour
@@ -901,7 +921,7 @@ indicators:
     status: computed
     method: Sum of the residents' trips by main mode mapped to the EU classes (indicators_eu_su1_mode_classes), scaled by 1/sample size; residents counted at their home zone.
     inputs: [output_trips, output_persons]
-  assumptions: [car_passenger counts as individual motorised; trips with main mode outside (they leave the modelled network, mode unknown) are a separate class unknown_leaves_model, not other; residents' trips, not all trips in the area (in-commuters are cordon agents with truncated plans, through traffic is fragments).]
+  assumptions: [car_passenger counts as individual motorised; trips counted as in MB01, one across the area border with the mode of its part in the area; the few trips with main mode outside (between the border and an activity in the area over links that lie outside it) are a separate class unknown_leaves_model, not other; residents' trips, not all trips in the area (in-commuters are cordon agents with truncated plans, through traffic is fragments).]
   limitations: One average working day; the regulation does not fix the day type.
 
 - id: CI13
@@ -1022,7 +1042,7 @@ indicators:
     method: "One streaming pass over output_events (braunschweig.indicators.traffic_events, shared with TS04). A vehicle trip is one traffic interval ('vehicle enters traffic' to 'vehicle leaves traffic') of every road vehicle with network mode car or truck - residents, cordon agents and freight alike; the vehicles of the transit schedule are left out (their types also say network mode car). Its kilometres are the lengths (output_links) of the links it enters - MATSim's leg-distance convention, the departure link adds nothing; a link belongs to the zone of its first vertex (link_zones.csv.gz, as TS01). Per zone of every zone system of TS01, the kilometres on the zone's links are summed under the trip's relation to that zone and scaled by 1/sample size. Trip ends - (1) an end next to the eqasim cordon activity outside (the activity before the trip for its start, after it for its end; stage activities '... interaction' skipped) lies outside every zone, since its link is where the plan was cut at the model border, not where the trip begins or ends; (2) a freight end the extraction tool trimmed at the extraction polygon lies outside every zone - the agent id freight_<category>_<n> (braunschweig.freight.extraction TRIP_CATEGORIES, docs/features/freight.md) is used only to know which ends were trimmed (incoming the start, outgoing the end, transit both); with the cordon on, the polygon is the municipality union plus the cordon buffer, so the real end lies outside the union; (3) every other end lies in the zone of its link (primary, geometric; a link outside the municipality union is outside every zone, never the cordon buffer); (4) a trip whose driver starts no further activity before the events end (stuck) is placed by its last link, counted and warned. The report block ts06 holds trips, vehicles, vehicle-km, trip ends, trips and vehicles per rule, the kilometres after 24:00 and a conservation check - per zone system and mode the sum of the three relations against TS01 of the zone (sum, minimum and maximum relative difference over the zones); the stage raises when the study-area sum of a mode differs from TS01 by more than indicators_ts06_max_conservation_difference_share. The conservation check shows that no kilometre was lost or invented; it cannot show that a trip end was classed wrongly (a misclassified trip keeps its kilometres) - the classification is checked by the hand-computed toy network of tests/test_indicators_traffic_events.py. Switch indicators_ts06_enabled (default on). The matching split of the territorial CO2 (a qualifier of CI14) is not built - it needs the per-vehicle emission events and a reader of them (issue 833); emissions_per_link.csv carries no vehicle and cannot be split."
     inputs: [output_events, output_links, output_transitSchedule, link_zones.csv.gz]
   assumptions: ["A trip end lies inside a zone when its link does (first-vertex rule, as TS01; ASSUMPTION carried over from TS01).", "A trip is a vehicle traffic interval, not a person journey - a resident who leaves the territory and comes back makes two originating-or-terminating trips; a car trip with a walk stage before it keeps the activity before the walk as its adjacent activity.", "A cordon end and a trimmed freight end lie outside every zone, also outside the study area (the real end lies beyond the cordon buffer; ASSUMPTION of the endpoint rule, owner decision pending in ADR-0221)."]
-  limitations: "Model output of an unvalidated status quo (run manifest indicators-prod100-cold-20261205-2026-12-10). TS06 counts the links a vehicle enters, TS01 (vol_car, vol_truck of output_links) the links it leaves - MATSim VolumesAnalyzer counts link leave events (checked on archive prod100_cold_20261205, where vol_car and vol_truck equal the leave counts of the events on every link, run manifest indicators-ts06-ts04-prod100-cold-20261205-2026-12-18) - so TS01 holds a trip's departure link and not its arrival link, TS06 the reverse; events after 24:00 are in both. The difference is small for large zones and can be large for a single 1 km cell; the report block ts06 gives it per zone system. Through traffic is where the present archives are weakest - the BASt count comparison (run manifest bast-count-comparison-prod100-2026-12-08) found all A2 stations below the count in both archives (while the A39 stations lie above it, except Scheppau at -5.1 % in archive prod100_cold_20261205), the model heavy-vehicle share below the counted share at 37 of 38 stations (archive prod100_20260925) and no light goods vehicles in the model - so the through-traffic volume from these archives is likely understated on the A2 (inference from the count result, not measured for TS06). A small zone (a grid cell) has few internal trips by construction. One simulated working day."
+  limitations: "Model output of an unvalidated status quo (run manifest indicators-prod100-cold-20261205-2026-12-10). TS06 counts the links a vehicle enters, TS01 (vol_car, vol_truck of output_links) the links it leaves - MATSim VolumesAnalyzer counts link leave events (checked on archive prod100_cold_20261205, where vol_car and vol_truck equal the leave counts of the events on every link, run manifest indicators-ts06-ts04-prod100-cold-20261205-2026-12-18) - so TS01 holds a trip's departure link and not its arrival link, TS06 the reverse; events after 24:00 are in both. The difference is small for large zones and can be large for a single 1 km cell; the report block ts06 gives it per zone system. Through traffic is where the present archives are weakest - the BASt count comparison (run manifest bast-count-comparison-prod100-2026-12-08) found all A2 stations below the count in both archives (while the A39 stations lie above it, except Scheppau at -5.1 % in archive prod100_cold_20261205), the modelled heavy-vehicle volume on the seven A2 stations 49 % to 62 % (archive prod100_20260925) and 20 % to 27 % (archive prod100_cold_20261205) below the count (the counted heavy vehicles include buses and regional and urban heavy goods vehicles the model does not simulate, so this is not a like-for-like shortfall), and no light goods vehicles in the model - so the through-traffic volume from these archives is likely understated on the A2 (inference from the count result, not measured for TS06). A small zone (a grid cell) has few internal trips by construction. One simulated working day."
 
 # --- Hypotheses of task MOB-06 (relations; checked across municipalities, descriptive) --------
 # Elasticities quoted are weighted averages of Ewing & Cervero (2010), read from the authorised
@@ -1221,7 +1241,7 @@ settings:
     reason: SDG 11.2.1 walking distance to high-capacity stops (rail); here straight line.
   indicators_pt_min_departures_per_day:
     default: 0
-    reason: SDG 11.2.1 counts every stop; a frequency criterion is a variant the owner may set.
+    reason: SDG 11.2.1 counts every stop; a frequency criterion is a variant the owner may set. The departures are those of one working day, without the next-day copies of the early departures (ADR-0221, correction of 2026-12-25).
   indicators_pt_detour_factor:
     default: 1.3
     reason: ASSUMPTION - network walking distance over straight line; the US07 detour variant is a quick sensitivity without the OSM extract. It does not bound the network value (on archive prod100_cold_20261205 the network qualifier lay below it in every district, run manifest indicators-us07-network-prod100-cold-20261205-2026-12-18); use the qualifier network where the walking distance matters.
@@ -1242,7 +1262,72 @@ settings:
     reason: DG REGIO (Poelman et al. 2020) proximity - 30 minutes at 15 km/h for public transport and bicycle.
   annualisation (no key):
     default: null
-    reason: "No annual value is produced by the stages. For reporting: annual = 365 x f_class x working-day value per vehicle class, f from DTV/DTVw ratios of BASt permanent count stations in the region (to be committed as a reference table); until then the Berlin factors 0.91 (cars) / 0.82 (HGV > 3.5 t) as a transferred ASSUMPTION (cross-check: MATSim ImpactAnalysis uses 334/302 days without source). Residents' person-based indicators need a weekday-to-year factor from MiD instead."
+    reason: >-
+      No annual value is produced by the stages; the factor is applied in reporting. annual = 365 x f_class x
+      working-day value, per vehicle class, then summed over the classes. f_class = traffic of an average day of the year
+      over traffic of a working day (Monday to Friday outside public and school holidays), observed 2024 at 37 BASt
+      permanent count stations of the study area (data record bast_annual_factors_2024).
+      RECOMMENDED - 0.93 for cars (range 0.90 to 0.95) and 0.74 for heavy trucks (range 0.72 to 0.75), one value per class.
+      Classes - car (class car of CI01 and CI15, mode car of TS01 and TS06) takes the light factor, Kfz minus SV, a
+      derived class that holds vans and motorcycles too; heavy truck (class heavy_truck, mode truck) takes the heavy
+      factor, SV, above 3.5 t with buses.
+      CARS 0.93 IS A JUDGEMENT (ASSUMPTION) - the station median, the same on both road types (0.927 motorways, 0.925
+      federal roads, 0.927 all). The traffic-weighted means differ by road - 1.050 on the A2, where light traffic is
+      higher on an average day than on a working day, 0.903 on the other motorways, 0.954 on federal roads, 0.951 over
+      all stations. Weighting is no way out - the model's own split of car vehicle-km (31 % motorway, 69 % other roads)
+      gives 0.953, but it puts the federal-road stations in place of all state, municipal and city roads, which have no
+      station. The A2 part of the modelled motorway traffic is too low (the A2 stations lie 27 to 60 % below the
+      counts, the other motorways together above them; run manifest bast-count-comparison-prod100-2026-12-08), which
+      speaks for a higher value too. So 0.93 may be too low by about 0.02. Range - 0.90 is the mean of the motorways without the A2 (commuter traffic; Berlin main roads
+      also have 0.90, for all motor vehicles), 0.95 the weighted mean of all stations. Report the range with the value.
+      HEAVY 0.74 is the traffic-weighted mean (motorways 0.738, federal roads 0.714, A2 0.749), kept because motorways
+      carry 84 % of the modelled truck vehicle-km. Both shares are model output (TS01 by road class, run manifest
+      indicators-prod100-cold-20261205-2026-12-10, addition of 2026-12-25).
+      APPLIES TO daily network and territorial totals that have rows by vehicle class - TS01, TS06 (vehicle-km), CI01,
+      CI15 (only the rows car and heavy_truck; the technology rows cannot be annualised one by one, because the
+      technology average mixes default_car and heavy_truck). CI05, CI14, CI16 and the numerator of CI03 are such totals too but
+      have no class rows; they need the class split first, never one factor on the mixed total. CI02 (not computed yet)
+      needs the class split for its road part and a timetable factor for its public transport part. TS02 (timetable
+      supply) needs that timetable factor, not this one.
+      SHARES AND INTENSITIES (TS06 shares, CI04, CI06) get no factor of their own - they are ratios of the
+      annualised totals, so a value over both classes shifts with the class weights.
+      PER-RESIDENT VALUES of the residents' own travel take separate factors from MiD 2023 (data record
+      mid2023_annual_person_factors) - all reporting days over the days the plans are drawn from (Monday to Friday without
+      public holidays). Central value (range) - MB01 trips 0.925 (0.92 to 0.93); MB05 person-km 0.98 (0.95 to 1.01);
+      MB06 travel time 0.97 (0.97 to 0.98); MB07 active minutes 1.03; MB17 car driver km 0.92 (0.89 to 0.94). Range and
+      centre come from the long trips - the model cuts them at its border and keeps the inner part; the lower end leaves
+      trips over 100 km out, the upper end counts them whole, the centre counts their first 100 km (ASSUMPTION; with 50 km
+      car driver km 0.90). A report gives the range with the value. Germany is used; Lower Saxony agrees within its wider
+      intervals.
+      STROLLS - person-km, travel time, active minutes and the walk and bicycle km come from the rows *_strolls_at_start of
+      the table, because the run archive holds a stroll the model keeps at its start with about 0 m (ADR-0221, "Decisions of
+      2026-12-25", "Strolls"). An indicator that applies the stroll lengths takes the rows without that suffix.
+      MB02 on an average day of the year is 0.96 of the working-day share. MB03, MB04, MB09, MB12 and MB13 are ratios
+      of the annualised parts, by mode - trips walk 0.98, bicycle 0.88, car driver 0.88, car passenger 1.08, public transport 0.86; km walk
+      1.02, bicycle 0.97, car driver 0.92, car passenger 1.29 (1.25 to 1.31), public transport 0.91 (0.89 to 0.95).
+      MB08 (minutes per commuting trip) and MB14 (speed) have no factor and stay working-day values.
+      MB16 is a total of trips per class, not a value per resident - walking, cycling and public transport take the trip
+      factors of their mode, individual_motorised (driver and passenger together) 0.93; other and unknown_leaves_model have
+      no factor, so they and the sum of all classes stay working-day values.
+      CI07 - the MEAN only, car part 0.92 and public transport part 0.91, assuming the same emission per km on all days;
+      never the percentiles or the Gini, which a day factor does not carry over to a year.
+      MB04 and MB07 count the walks to stops and parked cars as walking, MiD counts by main mode; those walks fall on
+      weekends with public transport, so the walk km and active-minute factors are too high here (active minutes about 1.00
+      with 10 min of walking per public transport trip, ASSUMPTION).
+      MODELLED DAY - neither source has exactly the day of the model (ADR-0221, decisions of 2026-12-25). The BASt working
+      day leaves school holidays out, the MiD one holds them; with them the station means are 0.96 (light) and 0.76
+      (heavy) instead of 0.95 and 0.74. Over Tuesday to Thursday the MiD factors are trips 0.94, person-km 1.00, car driver
+      km 0.92, public transport km 0.90, active minutes 1.04, car passenger km 1.42.
+      Plausibility check of the car traffic factor, no cross-check of the same quantity - 0.93 lies in the range of
+      the residents' car driver km, which cover residents only and km driven anywhere.
+      LIMITATIONS OF THE TRAFFIC FACTORS - station cross-sections of motorways and federal roads, no state or municipal road and no city
+      street; the factor for city streets is an ASSUMPTION carried over. It assumes that the emission per vehicle-km
+      and the spatial pattern of a class are the same on all days. Observed ratios used for scaling,
+      not a validation of any model value.
+      COMPARISON ONLY - Berlin 0.91 (cars) / 0.82 (HGV > 3.5 t), the transferred assumption used until 2026-12-25; no
+      source for that pair is on record. A Berlin report (VMZ 2017, cited in the data record) gives 0.90 to 0.91 for ALL
+      motor vehicles and 0.78 to 0.81 above 3.5 t; the regional value for all motor vehicles is 0.91 as well.
+      MATSim ImpactAnalysis uses 334/302 days without source.
   indicators_proximity_threshold_meters:
     default: 1000
     reason: ASSUMPTION - about 12-15 minutes walk with detours; a setting for US09, not a norm.
@@ -1291,12 +1376,15 @@ settings:
   indicators_max_unassigned_share:
     default: 0.01
     reason: ASSUMPTION - resident homes in no municipality polygon are counted as unassigned; above this share the stage raises, because it means a wrong polygon set or CRS (ADR-0221 D5).
+  indicators_max_residents_without_home_share:
+    default: 0.01
+    reason: ASSUMPTION - persons without a subpopulation and without a home activity are left out and counted; above this share the stage raises, because they are then the in-commuters of an archive that did not label them (before ADR-0182; 4.5 % on prod100_cold_20261205 if unlabelled, 0 with labels). A test of a share - it finds neither a few unlabelled in-commuters nor those whose cut plan keeps a home (ADR-0221, decisions of 2026-12-23).
   indicators_max_lost_driver_share:
     default: 0.001
     reason: ASSUMPTION - with shared household cars, the largest share of the resident drivers whom MATSim may give up with a car, or who may wait for such a car in vain; above it the stage raises (#846). The full run prod100_cold_20261205 gave up 120 residents in any mode, against 384,960 households with a car trip.
   indicators_eu_su1_mode_classes:
     default: {walk: walking, bicycle: cycling, car: individual_motorised, car_passenger: individual_motorised, pt: public_transport, outside: unknown_leaves_model, truck: other, other: other}
-    reason: Model modes to the classes of EU indicator SU.1 (Implementing Regulation 2026/1554); outside trips leave the modelled network with unknown mode and form their own class (MB16).
+    reason: Model modes to the classes of EU indicator SU.1 (Implementing Regulation 2026/1554); trips of mode outside (cut plans, see MB03) have no known mode and form their own class (MB16).
   indicators_eu_ac1_peak_windows_seconds:
     default: [[25200, 28800], [57600, 61200]]
     reason: ASSUMPTION - peak windows 07-08 and 16-17 h for EU indicator AC.1; the Member State fixes them (ADR-0221 D11).
@@ -2023,7 +2111,7 @@ framework_crosswalk:
 - {framework: BMV, code: "3", name: Accessibility of central places by PT, maps_to: US11}
 - {framework: BMV, code: "4", name: PT barrier-freedom, reason: Not in the model.}
 - {framework: BMV, code: "5", name: Affordability of PT for at-risk-of-poverty groups, maps_to: MB15}
-- {framework: BMV, code: "6", name: Heavy-goods traffic at count stations, maps_to: TS01, reason: "Model truck volumes; compared with the BASt counts in run manifest bast-count-comparison-prod100-2026-12-08 (heavy-vehicle share below the count at 37 of 38 stations on prod100_20260925)."}
+- {framework: BMV, code: "6", name: Heavy-goods traffic at count stations, maps_to: TS01, reason: "Model truck volumes; compared with the BASt counts in run manifest bast-count-comparison-prod100-2026-12-08 (heavy-vehicle share below the count at 37 of 38 stations on prod100_20260925 and at 31 of 38 on prod100_cold_20261205, there above it at all seven A2 stations; the count includes buses and regional and urban heavy goods vehicles the model does not simulate)."}
 - {framework: BMV, code: "7", name: Share of locally zero-emission commercial vehicles, reason: Freight fleet carries no technology (heavy_truck average type).}
 - {framework: BMV, code: "8", name: Satisfaction with public space, reason: Survey-based.}
 - {framework: BMV, code: "9", name: Perceived security, reason: Survey-based.}
@@ -2060,7 +2148,7 @@ framework_crosswalk:
 - {framework: UN SDG, code: "11.6.2", name: "Annual mean levels of fine particulate matter in cities (population weighted)", maps_to: CI09, source_key: UN_SDG_METADATA, reason: "counterpart only if CI09 reports a population-weighted annual mean PM2.5, and then the traffic contribution, not the total ambient level; CI05 is related."}
 - {framework: UN SDG, code: "11.7.1", name: "Average share of the built-up area of cities that is open space for public use for all", maps_to: US10, source_key: UN_SDG_METADATA, reason: "related - whether streets count as open space for public use was not verified."}
 - {framework: UN SDG, code: "12.c.1", name: "Amount of fossil-fuel subsidies per unit of GDP", source_key: UN_SDG_METADATA, reason: "Public finance; MB15 affordability is a different concept. Not used in the frame."}
-- {framework: UN SDG, code: "13.2.2", name: "Total greenhouse gas emissions per year", maps_to: CI01, source_key: UN_SDG_METADATA, reason: "counterpart - CI01 is the inventory-consistent (tank-to-wheel) road share of a 13.2.2-type quantity on the city territory; CI02 is well-to-wheel and therefore not comparable; 13.2.2 uses the GWP-100 of IPCC AR5 Table 8.A.1."}
+- {framework: UN SDG, code: "13.2.2", name: "Total greenhouse gas emissions per year", maps_to: CI01, source_key: UN_SDG_METADATA, reason: "counterpart - CI01 is the inventory-consistent (tank-to-wheel) road share of a 13.2.2-type quantity for the whole model network; the value on the territory of the municipalities, up to 24:00, is the study_area row of CI14 with the CO2 qualifier (both CO2 only and one simulated working day, not an annual greenhouse gas total); CI02 is well-to-wheel and therefore not comparable; 13.2.2 uses the GWP-100 of IPCC AR5 Table 8.A.1."}
 - {framework: DNS (German SDG set), code: "11.1.a", name: "Anstieg der Siedlungs- und Verkehrsfläche", maps_to: US13, source_key: DESTATIS_DNS, reason: "related - DNS is the daily increase of settlement AND transport area (four-year mean); US13 is the transport-area stock of one date from the same statistic. R6 named US10."}
 - {framework: DNS (German SDG set), code: "11.1.c", name: "Siedlungsdichte", maps_to: US01, source_key: DESTATIS_DNS, reason: "counterpart - DNS divides residents by the settlement and transport area, US01 by the whole land area (VG250)."}
 - {framework: DNS (German SDG set), code: "11.2.a", name: "Endenergieverbrauch im Güterverkehr", maps_to: CI15, source_key: DESTATIS_DNS, reason: "related - class heavy_truck of CI15 (qualifier <energy pollutant>/heavy_truck, road final energy of heavy goods vehicles on the network, one working day; truck vehicle-km in TS01); DNS is national freight transport incl. inland waterways and rail, and light commercial vehicles are not a class of the model."}
@@ -2081,8 +2169,8 @@ framework_crosswalk:
 - {framework: EU SDG set 2026, code: sdg_13_31, name: "Average CO2 emissions per km from new passenger cars", maps_to: CI04, source_key: EUROSTAT_EU_SDG_2026, reason: "counterpart - CI04 covers the whole fleet on the network with HBEFA real-world factors, not new registrations at type approval."}
 - {framework: Braunschweig MEP 2035+, code: "Sect. 3.1", name: "Verkehrsnachfrage und Modal-Split (trips per weekday by mode of the residents)", maps_to: MB03, source_key: BS_MEP_2035, reason: "same - the MEP reports weekday values from a macroscopic VISEM/VISUM model; its target-scenario shares are policy targets or scenario results, not validation references."}
 - {framework: Braunschweig MEP 2035+, code: "Sect. 3.1", name: "Fahrleistung im Kfz-Verkehr by vehicle class", maps_to: TS01, source_key: BS_MEP_2035, reason: same.}
-- {framework: Braunschweig MEP 2035+, code: "Sect. 3.1", name: "THG-Emissionen (CO2e incl. CH4 and N2O, HBEFA 4.2, annualised)", maps_to: CI01, source_key: BS_MEP_2035, reason: "counterpart - CI01 with the CO2e pollutant, one working day, no annual value; the MEP reduction target is a policy target, not a validation reference."}
-- {framework: Braunschweig energy and GHG balance 2020-2023, code: "Tabelle 2", name: "Pro-Kopf Endenergieverbrauch durch motorisierten Individualverkehr", maps_to: CI15, source_key: BS_GHG_BALANCE_2026, reason: "counterpart - BISKO territorial incl. motorways, annual; CI15 per resident needs the residents and an annualisation. The balance values are observed statistics, not model references until compared in a run manifest."}
+- {framework: Braunschweig MEP 2035+, code: "Sect. 3.1", name: "THG-Emissionen (CO2e incl. CH4 and N2O, HBEFA 4.2, annualised)", maps_to: CI01, source_key: BS_MEP_2035, reason: "counterpart - CI01 with the CO2e pollutant, one working day, no annual value, and for the whole model network; the value for links in the city, up to 24:00, is the gemeinde row of CI14 with that pollutant (both only when the climate stage runs with indicators_co2_pollutant set to it; the default CO2_rep is fossil CO2 without CH4 and N2O); the MEP reduction target is a policy target, not a validation reference."}
+- {framework: Braunschweig energy and GHG balance 2020-2023, code: "Tabelle 2", name: "Pro-Kopf Endenergieverbrauch durch motorisierten Individualverkehr", maps_to: CI15, source_key: BS_GHG_BALANCE_2026, reason: "counterpart - BISKO territorial incl. motorways, annual; CI15 covers the whole model network, the value for links in the city is the gemeinde row of CI14 with the energy qualifier, for all vehicle classes together and up to 24:00, while this row is about motorised individual transport only (CI15 has a car row, but only for the whole network); a value per resident needs the residents and an annualisation. The balance values are observed statistics, not model references until compared in a run manifest."}
 - {framework: Braunschweig energy and GHG balance 2020-2023, code: "Tabelle 2", name: "Modal Split der Verkehrsleistung - Umweltverbund", maps_to: MB04, source_key: BS_GHG_BALANCE_2026, reason: "same definition family (share of person-km); MB04 is residents' person-km of one working day."}
 - {framework: Wolfsburg mobility strategy 2020, code: Trendindikatoren, name: "Erreichbarkeit der Innenstadt (travel time by PT, bicycle, car)", maps_to: US11, source_key: WOLFSBURG_2020, reason: "counterpart - needs the travel-time matrices of US11 and a centre per municipality (not built)."}
 - {framework: Wolfsburg mobility strategy 2020, code: Trendindikatoren, name: "Flächenverbrauch für Siedlungs- und Verkehrsfläche", maps_to: US13, source_key: WOLFSBURG_2020, reason: "related - an annual increase of settlement and transport area; US13 is the transport-area stock."}
@@ -2099,7 +2187,7 @@ framework_crosswalk:
 - {framework: NetZeroCities D2.4, code: "3.1.2", name: "Well-to-wheel GHG emissions by all passenger and freight transport modes in the urban area", maps_to: CI02, source_key: NETZEROCITIES_D24, reason: "same family - boundary scope 1 plus grid electricity (scope 2), transboundary parts excluded; freight only partly in the model."}
 - {framework: Covenant of Mayors 2025, code: "Sect. 3.2", name: "Transport final energy and GHG by municipal fleet, public transport, private and commercial transport", maps_to: CI14, source_key: COVENANT_GHG_2025, reason: "counterpart - the model gives a public transport vs private road split; municipal fleet and off-road are outside; crossing trips may be excluded there, whereas CI14 counts territory."}
 - {framework: UBA indicator, code: Umweltfreundlicher Personenverkehr, name: "Share of walking, cycling, rail and public road transport in person-km", maps_to: MB04, source_key: UBA_ENV_FRIENDLY_PT, reason: "same definition family; national value vs residents of the region."}
-- {framework: KSG, code: Anlage 2a, name: "Annual emission budget of the transport sector", source_key: KSG_ANLAGE_2A, reason: "Policy target, not a validation reference. National source-principle inventory; the model gives only the territorial road share of the region (CI01)."}
+- {framework: KSG, code: Anlage 2a, name: "Annual emission budget of the transport sector", source_key: KSG_ANLAGE_2A, reason: "Policy target, not a validation reference. National source-principle inventory; the model gives only the road share, for the whole model network (CI01) or on the territory of the municipalities (CI14)."}
 - {framework: Model-based practice, code: R2 rank 1, name: "Time-of-day profile of emissions", maps_to: CI16, source_key: MATSIM_ANALYSIS_CODE, reason: "Standard output of the tools the chain uses; adopted as CI16 (offline_possible)."}
 - {framework: Model-based practice, code: R2 rank 2, name: "Distribution of per-person emissions (percentiles, Gini)", maps_to: CI07, source_key: LENDOYE_2026, reason: "Adopted as planned qualifiers of CI07."}
 - {framework: Model-based practice, code: R2 rank 3, name: "Population exposure to PM2.5 or NO2 by group", source_key: AGARWAL_KADDOURA_2018, reason: "Not adopted in phase I - needs concentrations (dispersion model, CI09) and activity-time weighting per cell (Kickhöfer & Kern 2015; Agarwal & Kaddoura 2018); work needed - a dispersion step and an exposure aggregation by person group."}
