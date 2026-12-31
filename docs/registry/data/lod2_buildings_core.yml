@@ -1,0 +1,45 @@
+dataset: lod2_buildings_core
+title: LGLN LoD2 building footprints and heights of the air-quality pilot domain
+provider: LGLN
+vintage: Tiles fetched on 23 December 2026; the date of each tile is in the report beside the parquet file
+geography: Tiles that cut the pilot domain of ADR-0297 P1 (config immission_domain_bounds_meters)
+crs: EPSG:25832
+roles:
+- spatial_input
+used_by:
+- braunschweig.immission.buildings
+acquisition:
+  method: auto_script
+  source: https://opengeodata.lgln.niedersachsen.de (LoD2 3D-Shape tiles)
+  script: scripts/fetch_lod2_buildings.py
+  notes: |
+    First fetch (default domain): 16 tiles, none failed; 27,051 buildings cut the domain, none without a height.
+    The report <file>_report.json beside the parquet holds the bounds, the tile hashes and the licence text; the
+    stage needs it.
+storage:
+  expected_path: eqasim-data/data/braunschweig/lod2/lod2_buildings_core.parquet
+  committed: false
+  local_only: true
+verification:
+  verifier_entry: null
+  notes: |
+    Not listed in scripts/verify_braunschweig_inputs.py: only the optional post-run stage
+    braunschweig.immission.buildings reads it, and that stage fails when the file does not cover the domain.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: CC BY 4.0
+  restricted: false
+  redistribution: allowed
+  notes: |
+    Read in the licence field of the tiles themselves (23 December 2026); the LGLN states CC BY 4.0 for its open
+    geodata since 9 June 2024 (slides "OpenData-Veranstaltung 06-2024",
+    https://www.lgln.niedersachsen.de/download/209254/Folien_OpenData-Veranstaltung_06-2024.pdf). Every map or
+    result that shows the buildings needs the attribution "GeoBasis-DE / LGLN (year), CC BY 4.0".
+limitations: |
+  One height per building (measHeight); roof shapes, passages, bridges and trees are not represented.
+notes: |
+  Same source as lod2_heights, but with the footprint read from the tile itself, so that no join to the ALKIS
+  footprints can lose a building.
