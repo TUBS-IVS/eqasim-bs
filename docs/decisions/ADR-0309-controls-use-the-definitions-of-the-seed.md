@@ -1,8 +1,8 @@
 # ADR-0309 · 2026-12-31 · Three controls use the definitions of the seed: surroundings, vocational degree, lone parents
 
-- **Status:** proposed (2026-12-31). The three switches are off by code default and not set in the production configuration. The full control run decides about production. Not validated.
-- **Outcome: open, the control run is computing.** (To be replaced with the verdict.)
-- **Related:** issue #927; ADR-0092 (car and bicycle shape), ADR-0198 (building-type targets per household), ADR-0204 (household universes). Settings and their valid values: `braunschweig.popsim.stage.config_keys`. Control run: run record [popsim-control-definitions-100pct-2026-12-31](../runs/popsim-control-definitions-100pct-2026-12-31.yml), which owns every figure of the run.
+- **Status:** accepted (2026-12-31). The owner approved the plan on 2026-12-31 and the decision rules were fixed before the run. Production values: `configs/base_bs.yml`; the code defaults stay off. Not validated.
+- **Outcome:** all eleven decision rules of the control run hold, so the three definitions are the production default. Figures and the measures that get slightly worse within their limits: [run record](../runs/popsim-control-definitions-100pct-2026-12-31.yml).
+- **Related:** issue #927; ADR-0092 (car and bicycle shape), ADR-0198 (building-type targets per household), ADR-0204 (household universes), ADR-0308 (cell files). Settings and their valid values: `braunschweig.popsim.stage.config_keys`. Control run: run record [popsim-control-definitions-100pct-2026-12-31](../runs/popsim-control-definitions-100pct-2026-12-31.yml), which owns every figure of the run.
 
 ## Context
 
@@ -21,7 +21,7 @@ The building-type control stays: it steers the population strongly and describes
 3. **The same class for the car and bicycle shape.** The 1 km prior is mixed by the households per kind of surroundings instead of the dwellings (`braunschweig.popsim.ownership_grid`). The county anchors do not change.
 4. **The own building is drawn after PopulationSim** for the home placement (`braunschweig.popsim.own_building_type`): the dwelling counts of the cell give the number of households per class, and tenure and household size decide which household gets the one/two-family house. The weights come from the committed profile table (data record `zensus2022_household_profile_by_building_type`), read from census cells whose dwellings are almost all of one kind.
 5. **A vocational degree class for every person from 15** (`seed_resolve_vocational_degree`). Missing classes are drawn once per donor person from persons of the same age band, school degree and main activity (`braunschweig.popsim.attributes.resolve_vocational_degree`). The three county targets are scaled to the persons from 15 of the age controls.
-6. **A share of lone parents counts as several adults** (`lone_parent_further_adult_share`). The share of the one-adult target of each cell moves to the multi-adult target (`braunschweig.popsim.minor_child_targets`). Production value if adopted: 0.27.
+6. **A share of lone parents counts as several adults** (`lone_parent_further_adult_share`). The share of the one-adult target of each cell moves to the multi-adult target (`braunschweig.popsim.minor_child_targets`). Production value: 0.27.
 
 One key switches items 1 to 4 together, so no step reads the building type of a cell under the other definition. With all three keys at their code defaults the control tables, the seed, the stage output and the home placement are those of before.
 
@@ -47,6 +47,8 @@ The parking and charging draws (`braunschweig.synthesis.vehicles.cars.household`
 
 ## Limits
 
+- The control run compared the definitions on the v8 cell files. Production reads CleanCensus 2022 (ADR-0308), so the switch is adopted with a cell file on which they were not compared (run record).
+- The 2025 configuration (`configs/overlays/bs_2025.yml`) takes the same three keys, because it differs from the census run only in its input (ADR-0305, `tests/test_configs_composed.py`). The definitions were not run on its files.
 - The controls are fitted to the census, so a better fit is not a validation. No behaviour is compared with an observation.
 - The draw of the own building is judged only by its consistency with the dwelling counts and the placement match, not against an observed cross table: the grid does not cross building type with tenure or household size.
 - A cell file must hold the ten building counts; the stage stops otherwise.
@@ -60,4 +62,4 @@ The parking and charging draws (`braunschweig.synthesis.vehicles.cars.household`
 ## Evidence
 
 - Tests: `tests/test_building_type_surroundings.py`, `tests/test_own_building_type.py`, `tests/test_vocational_degree_resolution.py`, `tests/test_popsim_minor_child_targets.py`, `tests/test_ownership_grid.py`, `tests/test_popsim_donor_fit.py`.
-- [Run record](../runs/popsim-control-definitions-100pct-2026-12-31.yml): the full control run against the previous definitions with its decision rules and figures.
+- [Run record](../runs/popsim-control-definitions-100pct-2026-12-31.yml): the full control run against the previous definitions, with its decision rules and figures.

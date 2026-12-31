@@ -1,0 +1,224 @@
+id: popsim-control-definitions-100pct-2026-12-31
+date: '2026-12-31'
+repository:
+  commit: 6a0c7614b03db9d77eb9de4b5a571fc7a40be865
+  branch: feature/i927-popsim-control-definitions
+  notes: >-
+    Both arms ran this commit. With the three switches at their code defaults, the 660 PopulationSim input files of arm today are
+    byte-identical to those built by the base commit a7b1a7b856d313b125f09b112196dd2a898cfb92 (before this branch). Those of arm
+    new are identical to the ones built at 0bcac0d0b57203bac108bc39917ed22fdef870c7, the state used for the twelve-area test
+    (input_files_same.txt; hashes per file in inputs_today.txt and inputs_new.txt).
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - Server overlays source_today.yml and source_new.yml, written by setup_run.sh
+  notes: >-
+    Two arms from the same commit, the same cell file (CleanCensus v8), the same region, seed 1234, 750 cells per batch, household swap
+    and preserved household counts. Arm today has the three switches at their code defaults (building_type_control own_dwelling,
+    seed_resolve_vocational_degree false, lone_parent_further_adult_share 0.0). Arm new sets building_type_control surroundings,
+    seed_resolve_vocational_degree true, lone_parent_further_adult_share 0.27 (prefix braunschweig.population.popsim.). Both arms were
+    computed anew, because the weekday factors of the work trips had changed since the last full run (popsim-bs4-v8-2026-12-28).
+    LIMIT: the v8 file was the production file until ADR-0308. Production reads CleanCensus 2022 since that decision, so the switch
+    is adopted together with a cell file on which the two definitions were NOT compared. The 1 km file is byte-identical (checksum in
+    cells_sha256.txt against data record zensus2022_grid_cells). The CleanCensus 2022 file has all 22 columns the new state reads,
+    and so has the 2025 regional file, in which 3.9 percent of the cells have no building counts and take those of the 1 km square
+    or the Kreis (column check, its output is not archived).
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8 population, one draw per arm
+pipeline:
+  targets:
+  - braunschweig.synthesis.locations.home_cell
+  - synthesis.population.trips
+  notes: PopulationSim, household swap, income balance, home placement and trips. No MATSim.
+classification:
+- ab_test
+- production_candidate
+status:
+  execution: completed
+  notes: >-
+    Queue exit code 0 on 2026-12-31 at 17:40 CET. Arm today was solved from 13:24 to 15:20, arm new from 15:20 to 17:25
+    (queue.txt). The rules were fixed before the start (preregistration.yml, checksum in queue.txt; its execution field predates the
+    results). All eleven rules hold, so by the rule the new state becomes the production default (ADR-0309). One random start per
+    arm. All limits are ASSUMPTIONS. No validation: nothing is compared with observed behaviour, and a fit closer to the census is
+    by construction for a controlled margin.
+environment: >-
+  run server (Linux, 64 cores, 94 GB), conda eqasim (Python 3.10). Its brotli packages differ from the snapshot of the commit (five
+  conda packages missing, two pip versions older); the gate ran with --allow-environment-mismatch and the queue logged the
+  difference.
+validation:
+- metric: Mean age error per 100 m cell in years (rule 1)
+  reference: Zensus 2022 published mean age, weighted by residents after one constant offset, at most 3 percent above arm today
+  result: >-
+    2.495 to 2.533 years (+1.5 percent, limit 2.569). The 95 percent interval of the change is +0.008 to +0.067 years
+    (metrics.csv), so it is slightly worse. Holds.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/yardstick.csv
+- metric: Error in persons per household (rule 2)
+  reference: Zensus 2022 published mean household size, at most 3 percent above arm today
+  result: >-
+    4.110 to 4.160 percent (limit 4.234). The 95 percent interval of the change, -0.010 to +0.110 points, includes zero
+    (metrics.csv). Holds.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/yardstick.csv
+- metric: Households by six sizes against the published counts (rule 3)
+  reference: >-
+    Zensus 2022 published households by size in the 38,327 cells with published households, blank classes counted as zero,
+    summed absolute deviation at most 3 percent above arm today
+  result: >-
+    171,573 to 172,085 households (+0.30 percent, limit 176,720). The 95 percent interval of the change is +6 to +998, so it is
+    slightly worse. Holds.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/metrics.csv
+- metric: Residents per 100 m cell (rule 4)
+  reference: Zensus 2022 published residents in 42,974 cells, summed absolute deviation at most 3 percent above arm today
+  result: >-
+    86,527 to 86,763 persons (+0.27 percent, limit 89,123). The 95 percent interval of the change, -346 to +838, includes zero.
+    Holds.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/metrics.csv
+- metric: Owners and renters, deviation per 100 m cell and per 1 km square (rule 5)
+  reference: >-
+    The same unrounded owner and renter counts for both arms; per cell at most 3 percent above arm today, per km2 at most
+    1 percent deviation
+  result: Per cell 5.936 to 4.857 percent (limit 6.114). Per km2 0.451 to 0.410 percent (limit 1.0). Both hold.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/group_errors_100m.csv
+- metric: Employed persons per 100 m cell (rule 6)
+  reference: >-
+    Exact targets of arm today, sexes combined; all age groups together at most 3 percent above arm today, no single band above
+    10 percent
+  result: >-
+    All ages 15.552 to 15.779 percent (limit 16.019). Bands 16-29 18.901 to 19.254, 30-39 14.423 to 14.638, 40-49 14.089 to
+    14.419, 50-59 11.029 to 11.216, 60 and more 24.990 to 24.988 percent. All within the limits, and all but the last slightly
+    worse. Holds.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/group_errors_100m.csv
+- metric: Every family of Kreis controls directly after PopulationSim (rule 7)
+  reference: Each arm's own targets, deviation at most 0.2 percentage points worse than arm today
+  result: >-
+    All 19 families hold. Largest worsening: public transport ticket group 0.220 to 0.293 percent (+0.073 points), season ticket
+    of students 0.529 to 0.583, work trips of students 0.487 to 0.542, economic status 0.133 to 0.186. Largest improvement:
+    vocational degree 0.304 to 0.165 percent (other targets). Holds.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/rules.csv
+- metric: Rules 1 to 3 once more after the home placement (rule 8)
+  reference: The same references, each at most 3 percent above arm today
+  result: >-
+    Mean age 2.514 to 2.548 years (limit 2.589), persons per household 4.324 to 4.384 percent (limit 4.453), published sizes
+    176,572 to 177,242 households (limit 181,869). The 95 percent intervals of all three changes lie above zero (+0.005 to
+    +0.063 years, +0.001 to +0.121 points, +197 to +1,141 households). Holds.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/metrics.csv
+- metric: Households with a donor from other surroundings than those of the cell (rule 9)
+  reference: At most 10 percent in arm new
+  result: 20.41 to 3.25 percent. Holds.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/donors_new.csv
+- metric: Effective number of donors, Kish (rule 10)
+  reference: At least 10 percent above arm today
+  result: 14,776 to 21,287 (+44 percent, limit 16,254). Holds.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/donors_new.csv
+- metric: Households with a member for whom somebody else answered (rule 11)
+  reference: At least 7 percent in arm new (9.1 percent in the MiD, named by the plan of issue 927, not recomputed)
+  result: 3.04 to 8.85 percent. Holds.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/donors_new.csv
+- metric: Twelve-area test before the full runs (reported, not a rule of this run)
+  reference: Twelve batches, finished code, against a prototype, with limits fixed for that test
+  result: All eight measures of the finished code are within their limits (twelve_areas.csv).
+  notes: The scripts and batch files of this test are not archived.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/twelve_areas.csv
+- metric: Distinct donors and households from heavily copied donors (reported, not judged)
+  reference: Arm today
+  result: >-
+    Distinct donors 109,834 to 121,900. Households from donors with more than 20 copies 34.8 to 27.8 percent.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/donors_today.csv
+- metric: Trips per person and purpose (reported, not judged)
+  reference: Arm today
+  result: >-
+    Persons 1,129,451 to 1,129,906. Trips per person 3.242 to 3.250 (+0.24 percent). By purpose the changes lie between
+    -0.9 percent (other) and +0.7 percent (education).
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/reported_trips.csv
+- metric: Placement of the households in a building of their class (reported, not judged)
+  reference: >-
+    The two arms compare different attributes. Arm today matches the class of the donor household, arm new the drawn own
+    building
+  result: >-
+    96.0 to 98.6 percent of the households placed in a known building. 1,635 households in both arms lie in a cell without a
+    building. Shares by class in reported_buildings.csv.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/reported_building_match.csv
+- metric: Households with minors, 1 km controls (reported, not judged)
+  reference: Each arm's own targets, which differ through the share of lone parents
+  result: >-
+    Both classes together 4.24 to 3.81 percent deviation. One adult 6.72 to 7.75 percent, several adults 3.55 to 3.07 percent.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/control_errors.csv
+- metric: Other measures after the home placement (reported, not judged)
+  reference: Arm today
+  result: >-
+    Residents per cell 79,939 to 80,210 persons (interval of the change -288 to +865) and households per cell 15,176 to 15,333
+    (-42 to +363); both intervals include zero. The household sizes against the unrounded targets move away by 1,290 households
+    (+866 to +1,712).
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/metrics.csv
+- metric: Fallback tiers of the own-building draw (reported, not judged)
+  reference: Dwelling counts of the cell itself
+  result: >-
+    Own cell 557,879 households in 43,024 cells, 1 km square 263 households in 90 cells, Kreis 6 households in 2 cells;
+    fallback 269 of 558,148 households (0.05 percent).
+  notes: >-
+    The tiers of the building counts that decide the surroundings of a cell are written to the stage report of arm new but were
+    not extracted into the archived stage_reports.json.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/stage_reports.json
+- metric: Sums of the 100 m controls by 1 km square and Kreis after the swap (reported, not judged)
+  reference: The same solved batches before the swap
+  result: No sum changes at either level, in either arm.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/swap_sums.csv
+artifacts:
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/README.md
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/cells_sha256.txt
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/check_targets.py
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/common.sh
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/control_coverage.csv
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/control_errors.csv
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/donors_new.csv
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/donors_today.csv
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/evaluate.sh
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/evaluate_arms.py
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/group_errors_100m.csv
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/input_files_same.txt
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/inputs_new.txt
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/inputs_today.txt
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/judge.py
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/metrics.csv
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/perfect_population.csv
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/preregistration.yml
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/queue.txt
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/receipts.json
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/reported_building_match.csv
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/reported_buildings.csv
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/reported_only.py
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/reported_trips.csv
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/rules.csv
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/run_two_arms.sh
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/scripts_sha256.txt
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/setup_run.sh
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/source_new.yml
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/source_today.yml
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/stage_reports.json
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/surroundings_columns.py
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/swap_sums.csv
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/targets.sh
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/twelve_areas.csv
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/verdict.txt
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/yardstick.csv
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/compare_cell_files.py
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/make_off_arm.py
+- docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/export_exact_targets.py
+notes: >-
+  Arm new has more persons at the same number of households, because other donor households are drawn. Slightly worse within the
+  limits: mean age, persons per household, published household sizes, residents, employed persons and several Kreis families. The
+  effect on the home parking and charging draws, which read the building class of the donor household, is not measured (ADR-0309).
+  The published counts are perturbed for confidentiality, so a smaller deviation does not prove closeness to the truth.
+source: >-
+  setup_run.sh, targets.sh and run_two_arms.sh on the run server; evaluation by evaluate.sh with evaluate_arms.py,
+  compare_cell_files.py, make_off_arm.py, donor_fit (braunschweig.analysis.popsim_batch_diagnostics), judge.py and reported_only.py.
+  compare_cell_files.py, make_off_arm.py and export_exact_targets.py are identical to the copies already archived and are linked
+  there; the checksums of all scripts are in scripts_sha256.txt. queue.txt is queue.log with a marker for the secret scan on the two
+  lines with package versions. Only aggregate outputs are included.
+issues:
+- '#927'
+decisions:
+- ADR-0309
+- ADR-0293
+- ADR-0298
+- ADR-0308

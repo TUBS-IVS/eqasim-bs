@@ -1,0 +1,120 @@
+id: popsim-control-definitions-100pct-2026-12-31
+date: '2026-12-31'
+repository:
+  commit: 6a0c7614b03db9d77eb9de4b5a571fc7a40be865
+  branch: feature/i927-popsim-control-definitions
+  notes: >-
+    PRE-REGISTRATION: this file, with the eleven rules below, and the evaluation scripts were written before any batch of the two arms was
+    solved; the queue logs their checksums before the start and refuses to start if the commit above is not the one of both arms.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - Server overlays source_today.yml and source_new.yml, written by setup_run.sh
+  notes: >-
+    Two arms from the same commit, the same cell file (CleanCensus v8), the same region, seed 1234, 750 cells per batch, household swap
+    and preserved household counts. Arm today has the three new switches at their defaults (building_type_control own_dwelling,
+    seed_resolve_vocational_degree false, lone_parent_further_adult_share 0.0). Arm new sets building_type_control surroundings,
+    seed_resolve_vocational_degree true, lone_parent_further_adult_share 0.27 (prefix braunschweig.population.popsim.). Both arms are
+    computed anew, because the weekday factors of the work trips have changed since the last full run (popsim-bs4-v8-2026-12-28).
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8 population, one draw per arm
+pipeline:
+  targets:
+  - braunschweig.synthesis.locations.home_cell
+  - synthesis.population.trips
+  notes: PopulationSim, household swap, income balance, home placement and trips. No MATSim.
+classification:
+- ab_test
+- production_candidate
+status:
+  execution: running
+  notes: >-
+    Rules, fixed before the run. Compared is the new state against today's: same code, same cell file, same region, one random start.
+    All limits are ASSUMPTIONS. Every measure is for the whole region. "3 % worse" means the error of arm new is at most 1.03 times the
+    error of arm today. judge.py applies the rules and nothing else.
+    MUST NOT GET WORSE:
+    (1) error of the mean age per cell: at most +3 %;
+    (2) error of the persons per household: at most +3 %;
+    (3) distance to the published household sizes: at most +3 %;
+    (4) distance to the published residents per cell: at most +3 %;
+    (5) owners and renters: per cell at most +3 %, per km2 at most 1 % deviation;
+    (6) employed persons per cell: all age groups together at most +3 %, no single one above +10 %;
+    (7) every group of the Kreis controls, measured directly after PopulationSim: at most 0.2 percentage points worse;
+    (8) measures 1 to 3 once more after the home placement: at most +3 %.
+    MUST GET BETTER:
+    (9) donors from other surroundings than those of the cell (20.4 % in the run of 28 December): at most 10 %;
+    (10) effective number of donors (14,959 in the run of 28 December): at least +10 % against today's state;
+    (11) households with a member for whom somebody else answered (3.1 % in the run of 28 December, 9.1 % in the MiD): at least 7 %.
+    If the new state holds all eleven rules, it becomes the default. If it misses one, everything stays switched off and the person
+    responsible for the project decides. No second run with changed values.
+    HOW SURE ARE THE RULES? If the region behaves like the twelve test areas, the new state misses one of the rules 1 to 6 with a
+    probability of about 7 % although it is not worse, and rule 7 with about 1 %. Rule 2 is the closest (4 %). For the rules 9 to 11 the
+    distance to the limit is large.
+    REPORTED, NOT JUDGED: trips per person and purpose, households by building type after the home placement, all other rows of the result
+    tables (single batches, city and surroundings, the four ladder batches, the state before the swap, the 1 km controls with the
+    households with minors).
+  definitions:
+    rule_1: >-
+      yardstick.csv, column m1_years, row all, cells_used common. Mean absolute difference of the mean age per 100 m cell from the
+      published one, weighted by residents, after one constant offset; cells with modelled persons in both arms.
+    rule_2: yardstick.csv, column m2_percent, same rows.
+    rule_3: >-
+      compare/metrics.csv, phase population, sizes_published. Summed absolute deviation of the households by six sizes in the 38,327 cells with
+      published households; a blank class of such a cell counts as zero.
+    rule_4: compare/metrics.csv, phase population, residents_published. Summed absolute deviation of the persons in 42,974 cells.
+    rule_5: >-
+      group_errors_100m.csv, groups tenure and "tenure per km2", exact targets. Both arms are measured against the same unrounded owner and
+      renter counts per cell (after the owner limit, which applies in both arms). For arm new the two columns of each class are added up
+      first. Per km2 the cells of a 1 km square are summed before the comparison.
+    rule_6: >-
+      group_errors_100m.csv, groups employed and the five age bands, sexes summed, exact targets.
+    rule_7: >-
+      control_errors.csv, geography KREIS, arms today_off and new_off (solved batches before the household swap and the income
+      balance). Per family absolute deviation summed over the controls and the batch and Kreis parts, over the target sum, in percent;
+      every arm against its own targets; difference new minus today. The family is the control group of
+      braunschweig.popsim.control_groups. The households with minors are a 1 km control and therefore reported, not judged.
+    rule_8: compare/metrics.csv, phase homes, mean_age_years, mean_size_percent, sizes_published.
+    rules_9_to_11: >-
+      donors_ARM.csv, scope region, written by braunschweig.analysis.popsim_batch_diagnostics.donor_fit from the finished population:
+      share_other_surroundings, effective_donors (Kish), share_with_proxy_member.
+  reference_values:
+    run: popsim-bs4-v8-2026-12-28
+    use: >-
+      For orientation only. Rules 1 to 8 and 10 compare with the arm today of this run, not with these values. Values of the finished run of
+      28 December, computed with these scripts in the rehearsal, except rules 9 to 11 (donor_fit on the same run).
+    rule_1_years: 2.506
+    rule_2_percent: 4.159
+    rule_3_households: 171495
+    rule_4_persons: 86477
+    rule_5_per_cell_percent: 5.987
+    rule_5_per_km2_percent: 0.453
+    rule_6_all_percent: 15.594
+    rule_6_age_bands_percent: {'16-29': 19.032, '30-39': 14.414, '40-49': 14.217, '50-59': 11.002, '60 and more': 25.009}
+    rule_7_percent: {beruflabschluss: 0.298, economic_status: 0.135, education_band: 0.408, employed: 0.358, employment_status: 0.306,
+      escort_participation: 0.185, has_ebike: 0.048, leisure_participation: 0.180, number_of_bicycles: 0.154, number_of_cars: 0.102,
+      own_work_by_status: 0.477, pt_ticket_group4: 0.224, school_age: 0.544, schulabschluss: 0.350, student_season_ticket: 0.547,
+      student_work_leg: 0.535, trip_class: 0.191, work_by_employment: 0.204, work_time_class: 0.164}
+    rule_8_years: 2.522
+    rule_8_percent: 4.376
+    rule_8_households: 176554
+    rule_9_percent: 20.4
+    rule_10_donors: 14959
+    rule_11_percent: 3.1
+    rule_11_mid_percent: 9.1
+    sources: >-
+      Rules 1, 2, 3, 4, 5 per cell, 6 and 8: docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30 (column v8 or arm v8_on of metrics.csv,
+      yardstick.csv, group_errors_100m.csv). Rule 7: control_errors.csv there, arm v8_off, summed per family. The value per km2 and the
+      donor values come from the same finished run and are not in that folder. 9.1 % is the share in the MiD named by the plan of issue 927;
+      it is not recomputed here.
+environment: >-
+  run server (Linux, 64 cores, 94 GB), conda eqasim (Python 3.10). Its brotli packages differ from the snapshot of the commit (five conda packages
+  missing, two pip versions older); the gate runs with --allow-environment-mismatch and the queue logs the difference.
+source: >-
+  setup_run.sh, targets.sh and run_two_arms.sh on the run server; evaluation by evaluate.sh with evaluate_arms.py, compare_cell_files.py,
+  make_off_arm.py, donor_fit, judge.py and reported_only.py
+issues:
+- '#927'
+decisions:
+- ADR-0293
+- ADR-0298
