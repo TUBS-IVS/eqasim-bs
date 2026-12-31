@@ -8,6 +8,8 @@ description: |
   neutral run. The offline comparison cannot set a production parameter.
   The same switch limits the drivers of the fixed tours over the border to the cars of their household and to
   persons who may drive (#846).
+  braunschweig.analysis.household_car_use reports from a finished run how the household cars are used.
+  The setting household_vehicle_max_unresolved_share limits the households that may stay without a lawful car use.
 stages:
 - data.census.filtered
 - matsim.scenario.households
@@ -38,6 +40,7 @@ code_paths:
 - scripts/estimate_household_driver_preference.py
 - braunschweig/indicators/vehicle_events.py
 - braunschweig/synthesis/outside_tour_modes/household_cars.py
+- braunschweig/analysis/household_car_use.py
 evidence:
   tests:
   - tests/test_household_vehicle_inventory.py
@@ -45,6 +48,7 @@ evidence:
   - tests/test_estimate_household_driver_preference.py
   - tests/test_indicators.py
   - tests/test_outside_tour_household_cars.py
+  - tests/test_household_car_use.py
   off_path_byte_identical:
     claimed: false
     note: The off path skips inventory export and config selection.

@@ -300,6 +300,47 @@ def test_c1_counts_idle_stock_without_inventing_a_driver(tmp_path):
     assert execution.summary["unused_cars"] == 1
     assert execution.summary["eligible_non_drivers"] == 2
     assert execution.summary["default_car_distance_share"] is None
+    assert execution.summary["unresolved_households"] == 0
+
+
+def _rewrite(path, old, new):
+    with gzip.open(path, "rt") as source:
+        original = source.read()
+    assert old in original
+    with gzip.open(path, "wt") as target:
+        target.write(original.replace(old, new, 1))
+
+
+def test_c1_accepts_routing_cars_and_unlicensed_drivers_only_in_a_marked_household(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    households, events = archive / "output_households.xml.gz", archive / "output_events.xml.gz"
+    _rewrite(archive / "output_persons.csv.gz", "B;17;35;yes", "B;17;35;no")
+    _rewrite(archive / "output_vehicles.xml.gz", "\n</vehicleDefinitions>",
+             '<vehicle id="A:car" type="default_car"/><vehicle id="B:routing" type="default_car"/>\n'
+             "</vehicleDefinitions>")
+    drives = [("A", "A:car", 10, "1", ["2"], 20), ("B", "B:routing", 15, "1", ["2"], 25)]
+    write_car_events(archive, drives)
+    with pytest.raises(ValueError, match="default_car"):
+        traffic.reconcile_c1_events(archive)
+    count = '<attribute name="householdVehicleCountV1" class="java.lang.Integer">1</attribute>'
+    mark = '<attribute name="householdCarsUnresolved" class="java.lang.Boolean">true</attribute>'
+    _rewrite(households, count, count + mark)
+    summary = traffic.reconcile_c1_events(archive).summary
+    assert summary["unresolved_households"] == 1
+    # The routing cars are no household stock, and B, who may not drive, is not taken off the eligible persons.
+    assert (summary["cars_used"], summary["unused_cars"], summary["eligible_non_drivers"]) == (0, 1, 0)
+    assert summary["resident_meters_by_type"] == {"default_car": 1000}
+    # A marked household drives no household car, and nobody drives the routing car of another person.
+    for second, reason in ((("B", "v_petrol", 15, "1", ["2"], 25), "unresolved household"),
+                           (("B", "A:car", 30, "2", ["1"], 40), "unresolved household")):
+        write_car_events(archive, [drives[0], second])
+        with pytest.raises(ValueError, match=reason):
+            traffic.reconcile_c1_events(archive)
+    write_car_events(archive, [])
+    _rewrite(households, '<members><personId refId="X"/></members>',
+             f'<members><personId refId="X"/></members><attributes>{mark}</attributes>')
+    with pytest.raises(ValueError, match="without household cars inventory"):
+        traffic.reconcile_c1_events(archive)
 
 
 def test_income_quintiles_keep_households_together_and_never_rank_an_unknown_income():

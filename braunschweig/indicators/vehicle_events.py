@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import gzip
+import logging
 import math
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, fields
@@ -15,6 +16,13 @@ from braunschweig.emissions.vehicle_km import DAY_END_SECONDS
 from braunschweig.emissions.vehicle_types import FLEET_TYPE_PREFIX
 from braunschweig.indicators import archive_tables, groups
 
+logger = logging.getLogger(__name__)
+
+#: Household attribute of ``output_households.xml.gz`` (Boolean true, absent otherwise): the Java coordinator found no
+#: lawful car use for the whole day, so every member drives an own ``default_car`` (``<person>:car`` or
+#: ``<person>:routing``) instead of a household car, licence or not (#846).
+UNRESOLVED_ATTRIBUTE = "householdCarsUnresolved"
+
 
 @dataclass
 class CarExecution:
@@ -25,7 +33,7 @@ class CarExecution:
 
 
 def _inventory(path):
-    members, cars, counts = {}, {}, {}
+    members, cars, counts, unresolved = {}, {}, {}, set()
     with gzip.open(path, "rb") as source:
         for _, household in ET.iterparse(source):
             if household.tag.split("}")[-1] != "household":
@@ -33,6 +41,13 @@ def _inventory(path):
             hid = household.attrib["id"]
             count = household.find("./{*}attributes/{*}attribute[@name='householdVehicleCountV1']")
             refs = household.findall("./{*}vehicles/{*}vehicleDefinitionId")
+            mark = household.find(f"./{{*}}attributes/{{*}}attribute[@name='{UNRESOLVED_ATTRIBUTE}']")
+            if mark is not None:
+                if mark.get("class") != "java.lang.Boolean" or (mark.text or "").strip() != "true":
+                    raise ValueError(f"household {hid}: {UNRESOLVED_ATTRIBUTE} must be the Boolean true or absent")
+                if count is None:
+                    raise ValueError(f"household {hid}: {UNRESOLVED_ATTRIBUTE} without household cars inventory")
+                unresolved.add(hid)
             if count is None and not refs:  # External households and legacy archives.
                 household.clear()
                 continue
@@ -49,7 +64,12 @@ def _inventory(path):
                         raise ValueError(f"duplicate {key} in households {index[key]} and {hid}")
                     index[key] = hid
             household.clear()
-    return members, cars, counts
+    return members, cars, counts, unresolved
+
+
+def unresolved_household_ids(path) -> set:
+    """The ids of the households of ``output_households.xml.gz`` that carry ``householdCarsUnresolved``."""
+    return _inventory(path)[3]
 
 
 def _drivers(archive, members):
@@ -95,7 +115,7 @@ class _Leg:
     meters_after_day_end: float = 0.0
 
 
-def _car_legs(archive, members, cars, persons, eligible, types):
+def _car_legs(archive, members, cars, persons, eligible, unresolved, types):
     lengths = _link_lengths(archive)
 
     # Keep one mutable row per traffic interval, never the individual link events.
@@ -175,11 +195,17 @@ def _car_legs(archive, members, cars, persons, eligible, types):
         if kind == "vehicle enters traffic":
             if vehicle in active or person in drivers:
                 raise ValueError(f"{where}: overlapping use")
-            if resident and types[vehicle] == "default_car":
+            # A marked household has no lawful car use for the day: each member drives the own routing car, so
+            # neither the default_car refusal nor the licence check applies, and no household car may move.
+            marked = members.get(person) in unresolved
+            if marked:
+                if types[vehicle] != "default_car" or vehicle not in (f"{person}:car", f"{person}:routing"):
+                    raise ValueError(f"{where}: member of an unresolved household not on the own default_car")
+            elif resident and types[vehicle] == "default_car":
                 raise ValueError(f"{where}: resident using default_car")
-            if members.get(person) != cars.get(vehicle):
+            if not marked and members.get(person) != cars.get(vehicle):
                 raise ValueError(f"{where}: unauthorized household loan")
-            if resident and person not in eligible:
+            if resident and not marked and person not in eligible:
                 raise ValueError(f"{where}: ineligible resident driver")
             if resident and departures.pop(person, None) != link:
                 raise ValueError(f"{where}: missing or mismatched departure")
@@ -222,7 +248,7 @@ def reconcile_c1_events(archive: str | Path, *, fleet=None, allow_legacy=False) 
     """
     archive = Path(archive)
     path = archive / "output_households.xml.gz"
-    members, cars, counts = _inventory(path) if path.exists() else ({}, {}, {})
+    members, cars, counts, unresolved = _inventory(path) if path.exists() else ({}, {}, {}, set())
     if not counts:
         config = archive / "output_config.xml"
         if allow_legacy and (not config.exists() or ET.parse(config).find(
@@ -240,17 +266,24 @@ def reconcile_c1_events(archive: str | Path, *, fleet=None, allow_legacy=False) 
     incomplete = fleet.index.isin(cars) & (fleet.hbefa_technology.eq("") | fleet.hbefa_concept.eq(""))
     if incomplete.any():
         raise ValueError(f"incomplete HBEFA technology or concept for {fleet.index[incomplete][:5].tolist()}")
-    legs, waits = _car_legs(archive, members, cars, persons, eligible, types)
+    logger.log(logging.WARNING if unresolved else logging.INFO,
+               "[vehicle_events] household cars: resolved %d/%d households (%.3f%%), unresolved on routing cars %d "
+               "(%.3f%%)", len(counts) - len(unresolved), len(counts), 100.0 * (1 - len(unresolved) / len(counts)),
+               len(unresolved), 100.0 * len(unresolved) / len(counts))
+    legs, waits = _car_legs(archive, members, cars, persons, eligible, unresolved, types)
     legs["hbefa_technology"] = legs.vehicle_id.map(fleet.hbefa_technology)
     legs["hbefa_concept"] = legs.vehicle_id.map(fleet.hbefa_concept)
     resident = legs.loc[legs.resident]
     external = legs.loc[~legs.resident]
-    per_car = resident.groupby("vehicle_id").person.nunique()
+    # Household cars only: the routing cars of unresolved households are no stock.
+    on_stock = resident.loc[resident.vehicle_id.isin(cars)]
+    per_car = on_stock.groupby("vehicle_id").person.nunique()
     total = legs.meters.sum()
     return CarExecution(legs, {
         **waits,
         "stock": len(cars), "cars_used": len(per_car), "unused_cars": len(cars) - len(per_car),
-        "eligible_non_drivers": len(eligible) - resident.person.nunique(),
+        "eligible_non_drivers": len(eligible - set(resident.person)),
+        "unresolved_households": len(unresolved),
         "drivers_per_car": per_car.reindex(list(cars), fill_value=0).value_counts().to_dict(),
         "one_car_households_multiple_drivers": sum(counts[cars[v]] == 1 for v in per_car[per_car > 1].index),
         "drivers_using_multiple_cars": int((resident.groupby("person").vehicle_id.nunique() > 1).sum()),
