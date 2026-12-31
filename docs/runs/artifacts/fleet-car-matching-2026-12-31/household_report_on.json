@@ -17,34 +17,40 @@
   "blocked": 0,
   "car_matching": {
     "cars_by_day": {
-      "home_10": 74175,
-      "home_100": 44118,
-      "home_25": 69722,
-      "home_50": 57888,
-      "home_more": 19061,
+      "home_10": 75689,
+      "home_100": 47938,
+      "home_25": 72397,
+      "home_50": 61112,
+      "home_more": 24247,
       "none": 136739,
-      "work_10": 33088,
-      "work_100": 73702,
-      "work_25": 60179,
-      "work_50": 66838,
-      "work_more": 38210
+      "work_10": 31574,
+      "work_100": 69882,
+      "work_25": 57504,
+      "work_50": 63614,
+      "work_more": 33024
     },
     "cars_by_house": {
       "multi_family": 261942,
       "one_two_family": 382041,
       "unknown": 29737
     },
+    "cars_in_small_strata": {
+      "cars": 7308,
+      "share": 0.01084723624057472,
+      "strata_under_cars": 10
+    },
     "day_of_the_main_car": {
       "main_cars": 629119,
       "without_a_distance": 0
     },
     "exchange": {
-      "accepted_last_round": 0.7197281019885745,
+      "accepted_last_round": 0.7207264123111033,
       "alone_in_stratum": 886,
       "cars": 673720,
-      "moved_share": 0.99286498842249
+      "moved_share": 0.9927432761384551
     },
     "motorhomes_left_out": 13828,
+    "motorhomes_with_another_owner": 3904,
     "owners": {
       "adults_without_day": 0,
       "changed_owners": 185602,
@@ -52,6 +58,7 @@
     },
     "person_days": {
       "persons": 1129499,
+      "persons_at_work_but_not_at_the_own_workplace": 19563,
       "persons_from_reported_distances": 0,
       "persons_over_the_border": 50197,
       "persons_over_the_border_with_missing_reported_distance": 10558,
@@ -1210,15 +1217,15 @@
       "pool": 132
     },
     "SrV non-home": {
-      "pool": 4329
+      "pool": 4429
     },
     "mid2023_home_charging.csv": {
-      "drive_parking": 723,
-      "drive_parking_area": 10813,
-      "drive_parking_area_housing": 39495,
-      "drive_parking_area_status": 98884,
-      "drive_parking_area_status_housing": 323102,
-      "drive_parking_housing": 3276
+      "drive_parking": 689,
+      "drive_parking_area": 10780,
+      "drive_parking_area_housing": 39528,
+      "drive_parking_area_status": 98956,
+      "drive_parking_area_status_housing": 322998,
+      "drive_parking_housing": 3342
     },
     "mid2023_residential_parking.csv": {
       "area": 8279,

@@ -1,11 +1,15 @@
 id: fleet-car-matching-2026-12-31
 date: '2026-12-31'
 repository:
-  commit: 1491d565a736ad12945c8b90995026baec0aa57e
+  commit: 8bf48cc048f37f2b21495a2d76fbb4507757372e
   branch: feature/i929-fleet-car-matching
   notes: |
-    Arms off, on, on_again and on_80_rounds ran on this commit. Arm main ran on the code of origin/main, commit
-    c85866ad07ad24c036d974d03e601617c9321fce, which does not know the setting.
+    The residents' arms off, on, on_again and on_80_rounds ran on this commit. Arm main ran on the code of origin/main,
+    commit c85866ad07ad24c036d974d03e601617c9321fce, which does not know the setting. The in-commuters' arms off and on, the
+    archive (checks 3 and 5) and SrV (check 6) ran on 1491d565a736ad12945c8b90995026baec0aa57e. The code they use does the same
+    in both commits.
+    This is the second measurement of the residents. The first one, on 1491d565a, took business trips for work, which the
+    factors of MiD do not (ADR-0310). It moved the ratios of check 4 by less than 0.5 %. Its tables are in the history of the artifact folder.
 configuration:
   base: configs/base_bs.yml
   overlays:
@@ -72,8 +76,8 @@ validation:
   reference: |
     MiD 2023 relations, limits fixed before the run: at least 1.4 and at least 1.8
   result: |
-    Passed. Battery-electric cars in one- and two-family against multi-family houses: 1.906. Vans and utilities, four persons
-    and more against one person: 2.282. The survey is the source of the factors, so this is no independent comparison.
+    Passed. Battery-electric cars in one- and two-family against multi-family houses: 1.911. Vans and utilities, four persons
+    and more against one person: 2.272. The survey is the source of the factors, so this is no independent comparison.
   artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/check_4.csv
 - metric: 'Check 5: car kilometres of residents in a car of the household'
   reference: |
@@ -95,10 +99,11 @@ validation:
   reference: |
     Arm on_again and arm on_80_rounds. Limit: 80 rounds move no ratio of check 4 by more than 2 %
   result: |
-    Same seed: passed, vehicles and vehicle types are equal. Battery-electric ratio with 80 rounds: passed, change 0.21 %.
-    Ratio of the vans: FAILED, change 2.14 %. The repetition of the exchange alone with six seeds each (repeat_exchange.csv)
-    shows chance: the mean ratio of the vans moves by 0.05 % and the battery-electric one by 0.7 % from 40 to 80 rounds, while
-    single runs of 40 rounds differ with a standard deviation of 1.4 and 1.6 %. So a single pair of runs cannot keep a limit
+    Same seed: passed, vehicles and vehicle types are equal. Ratio of the vans with 80 rounds: passed, change 0.29 %.
+    Battery-electric ratio: FAILED, change 2.25 %. In the first measurement it was the other way round, 2.14 % for the vans
+    and 0.21 % for the battery-electric cars. The repetition of the exchange alone with six seeds each (repeat_exchange.csv)
+    shows chance: the mean ratio of the vans moves by 0.2 % and the battery-electric one by 0.9 % from 40 to 80 rounds, while
+    single runs of 40 rounds differ with a standard deviation of 1.4 and 1.2 %. So a single pair of runs cannot keep a limit
     of 2 % reliably. The comparison of the means was fixed before the repetition ran. A run of 80 rounds starts like the run
     of 40 rounds with the same seed, so the two groups are not independent.
   artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/check_7.csv
@@ -113,13 +118,15 @@ validation:
     Arm on
   result: |
     4750 strata, 886 cars alone in theirs, 13828 motorhomes left out, 99.3 % of the cars at another place, 185602 cars with
-    a new owner, 29737 cars at a home of unknown kind of house, 0 main cars without a distance of their person.
+    a new owner, 29737 cars at a home of unknown kind of house, 0 main cars without a distance of their
+    person. 19563 persons have business trips but no trip to their own workplace; they count as not going to work
+    (household_report_on.json).
   artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/report_counts.csv
 - metric: 'Diesel share by the day of the car (no pass mark)'
   reference: |
     Arm off
   result: |
-    Off to on in %: working day above 100 km 31.7 to 52.0, working day up to 10 km 32.2 to 27.9, no trip 31.4 to 29.1.
+    Off to on in %: working day above 100 km 31.5 to 52.0, working day up to 10 km 32.1 to 27.8, no trip 31.4 to 29.3.
   artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/report_diesel_by_day.csv
 - metric: 'Drive types of the in-commuter cars (no pass mark)'
   reference: |
@@ -153,8 +160,8 @@ validation:
   reference: |
     Arms main and off
   result: |
-    Household stage in seconds: main 634, off 535, on 735, on_again 619, on_80_rounds 608; the check inside the arms with
-    the exchange took 34 to 40 s of it. Peak memory in GB: main 5.6, off 5.8, on 17.5. Arm on also holds that check and the
+    Household stage in seconds: main 465, off 445, on 616, on_again 616, on_80_rounds 560, without the check
+    inside the arms with the exchange (33 to 77 s). Peak memory in GB: main 5.9, off 6.0, on 17.8. Arm on also holds that check and the
     results of three more stored stages. In-commuter draw: 43 to 246 s and 0.3 to 1.45 GB.
   artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/report_arms.csv
 artifacts:

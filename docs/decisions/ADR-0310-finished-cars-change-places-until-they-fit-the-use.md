@@ -36,7 +36,7 @@ The limit came from a trial with strength 2.0 whose factors had a flaw: 4,224 dr
 
 ## Failed part of check 7
 
-With 80 instead of 40 rounds the ratio of the vans moved by more than the fixed limit; the other parts passed. The repetition of the exchange with several seeds shows that this is chance: single runs differ about as much as the limit, their means hardly ([run manifest](../runs/fleet-car-matching-2026-12-31.yml), [repeat_exchange.csv](../runs/artifacts/fleet-car-matching-2026-12-31/repeat_exchange.csv)). The result of the check stays as it is.
+With 80 instead of 40 rounds the ratio of the battery-electric cars moved by more than the fixed limit; the other parts passed. In a first measurement it was the ratio of the vans. The repetition of the exchange with several seeds shows that this is chance: single runs differ about as much as the limit, their means hardly ([run manifest](../runs/fleet-car-matching-2026-12-31.yml), [repeat_exchange.csv](../runs/artifacts/fleet-car-matching-2026-12-31/repeat_exchange.csv)). The result of the check stays as it is.
 
 ## Assumptions
 

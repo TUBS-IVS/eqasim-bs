@@ -1,9 +1,9 @@
 arm,ratio_of,group,households,share
-on,"battery-electric, one- and two-family against multi-family houses",one_two_family,244790,0.040512
-on,"battery-electric, one- and two-family against multi-family houses",multi_family,209774,0.021257
-on_80_rounds,"battery-electric, one- and two-family against multi-family houses",one_two_family,244790,0.040507
-on_80_rounds,"battery-electric, one- and two-family against multi-family houses",multi_family,209774,0.021298
-on,"vans and utilities, four persons and more against one person",4_plus,70347,0.20499
-on,"vans and utilities, four persons and more against one person",1,175343,0.089812
-on_80_rounds,"vans and utilities, four persons and more against one person",4_plus,70347,0.20666
-on_80_rounds,"vans and utilities, four persons and more against one person",1,175343,0.088648
+on,"battery-electric, one- and two-family against multi-family houses",one_two_family,244790,0.040641
+on,"battery-electric, one- and two-family against multi-family houses",multi_family,209774,0.021272
+on_80_rounds,"battery-electric, one- and two-family against multi-family houses",one_two_family,244790,0.04023
+on_80_rounds,"battery-electric, one- and two-family against multi-family houses",multi_family,209774,0.021542
+on,"vans and utilities, four persons and more against one person",4_plus,70347,0.20287
+on,"vans and utilities, four persons and more against one person",1,175343,0.089282
+on_80_rounds,"vans and utilities, four persons and more against one person",4_plus,70347,0.20568
+on_80_rounds,"vans and utilities, four persons and more against one person",1,175343,0.090259

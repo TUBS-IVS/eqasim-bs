@@ -164,30 +164,30 @@
     {
       "check": 4,
       "item": "battery-electric, one- and two-family against multi-family houses",
-      "value": 1.9058233566690757,
+      "value": 1.9105090143574628,
       "limit": "at least 1.4",
       "passed": true
     },
     {
       "check": 7,
       "item": "80 rounds: relative change of the ratio: battery-electric, one- and two-family against multi-family houses",
-      "value": 0.0020592140821950045,
+      "value": 0.02247705315862958,
       "limit": 0.02,
-      "passed": true
+      "passed": false
     },
     {
       "check": 4,
       "item": "vans and utilities, four persons and more against one person",
-      "value": 2.2824441887553704,
+      "value": 2.2722726949584624,
       "limit": "at least 1.8",
       "passed": true
     },
     {
       "check": 7,
       "item": "80 rounds: relative change of the ratio: vans and utilities, four persons and more against one person",
-      "value": 0.0213735053464843,
+      "value": 0.0028696014535132264,
       "limit": 0.02,
-      "passed": false
+      "passed": true
     },
     {
       "check": 6,
@@ -227,7 +227,7 @@
   ],
   "failed": [
     "3: km per car and day, diesel to petrol",
-    "7: 80 rounds: relative change of the ratio: vans and utilities, four persons and more against one person"
+    "7: 80 rounds: relative change of the ratio: battery-electric, one- and two-family against multi-family houses"
   ],
   "archive": {
     "diesel_to_petrol": 1.3214915661107256,
@@ -253,7 +253,8 @@
       "holder: all cars count as private",
       "factor pairs of house: the archive has no kind of house",
       "strata of the 5 km electric cell and the marque group: not in the files",
-      "distance of a person: simulated distance of all modes instead of straight lines between places"
+      "distance of a person: simulated distance of all modes instead of straight lines between places",
+      "own workplace: work means the simulated activity work, business trips included, because the files hold no marker of it"
     ],
     "noise": {
       "diesel_to_petrol": [
