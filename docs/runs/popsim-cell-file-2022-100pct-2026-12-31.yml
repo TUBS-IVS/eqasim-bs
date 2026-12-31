@@ -84,6 +84,17 @@ validation:
     -528. The two-person households alone move away from the published counts (41,091 to 41,382, interval of the change +35
     to +534), in the city of Braunschweig by 3.7 percent.
   artifact: docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/metrics.csv
+- metric: Published household sizes, numbers and blank classes apart (reported, not judged)
+  reference: The cells of condition 7 with 84,997 published numbers and 144,965 blank classes, the latter counted as zero
+  result: >-
+    Against the numbers, the deviation rises from 90,952 to 92,233 households (+1.41 percent, 95 percent interval of the change
+    +984 to +1,582). Against the blank classes it falls from 80,543 to 78,318 (-2.76 percent). The gain in condition 7 therefore
+    rests on the blank classes. After home placement +1.20 and -2.83 percent. Conditions 7 and 9 would also hold on the numbers
+    alone.
+  notes: >-
+    A blank class can also stand for a small number changed to zero. The mean deviation per number is 1.07 and 1.09 households. The
+    census noise alone shifts a number by 1.08 on average (noise model of CleanCensus). Neither file is shown to be closer.
+  artifact: docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/stated_sizes.txt
 - metric: Households of five and more persons over the 74 districts of Braunschweig (condition 8)
   reference: >-
     Household statistics of the City of Braunschweig (HHGEN, 31.12.2022, estimated from the population register), both sides
@@ -93,7 +104,8 @@ validation:
     difference is shown in either direction.
   notes: >-
     Only the distribution over the districts is compared. The populations hold 4,140 and 4,159 such households in the city,
-    the statistics 3,059.
+    the statistics 3,059. The shares of one- and two-person households show no difference either: every interval includes zero,
+    and the sign depends on whether the districts are weighted (register_sizes.txt).
   artifact: docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/districts.txt
 - metric: Mean age, persons per household and published sizes for the region after home placement (condition 9)
   reference: The references of conditions 1, 2 and 7, each at most 3 percent above v8
@@ -130,11 +142,15 @@ artifacts:
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/preregistration.yml
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/queue.txt
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/receipts.json
+- docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/register_sizes.py
+- docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/register_sizes.txt
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/run_neu.sh
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/setup_run.sh
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/small_cells_population.txt
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/solver_warnings.txt
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/stage_reports.json
+- docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/stated_sizes.py
+- docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/stated_sizes.txt
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/swap_sums.csv
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/switch_check.sh
 - docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/switch_check.txt
@@ -152,7 +168,8 @@ source: >-
   Aggregates from the folder popsim_cells_2022_20261231 on the run server. setup_run.sh, ziele.sh (exact targets) and run_neu.sh
   ran there. The evaluation scripts are those of popsim-cell-file-v10-100pct-2026-12-30 and of the runs named in its source field,
   with the checksums in queue.txt. Only judge.py differs from the copy archived there, in the printed sentence of the decision, and
-  is archived here. compare_targets.py, compare_batch_inputs.py and switch_check.sh ran after the queue. The first call of
+  is archived here. compare_targets.py, compare_batch_inputs.py, switch_check.sh, stated_sizes.py and register_sizes.py ran after the
+  queue, the last two after an independent review of the result. The first call of
   switch_check.sh stopped at the missing PopulationSim environment; the log is that of the second call, after uv sync --frozen
   in environments/populationsim. The German names neu (new) and ziele (targets) stay, because the checksums fixed before the run
   cover these files. Only aggregate outputs are included.

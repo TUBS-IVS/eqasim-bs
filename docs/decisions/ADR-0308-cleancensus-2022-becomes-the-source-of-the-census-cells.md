@@ -25,13 +25,14 @@ Rules, reasons and measurements: its [design note](https://github.com/TUBS-IVS/c
 ## Why
 
 - **All ten conditions of the control run hold.** They are those of the v10 run and were fixed in writing before the start. Figures: run record.
-- **The benefit has no such price as in v10.** The residents per cell come closer to the census by less than with v10, but the household sizes and the ages improve as well instead of moving away.
+- **The benefit has no such price as in v10.** The residents per cell come closer to the census by less than with v10, but the persons per household and the ages improve as well instead of moving away.
 - **The choice does not rest on the region alone.** The strength of the household step was chosen after seeing regional figures. The national file was then judged outside the region against the published mean age, which is no input of any step ([CleanCensus release notes](https://github.com/TUBS-IVS/cleancensus/blob/main/docs/RELEASES.md)).
 
 ## What the evidence does not show
 
 - One draw per arm, up to the home placement. Effects on trips and MATSim are not measured.
 - Closer to the published counts is not the same as closer to the truth, since the census alters them.
+- The household sizes themselves are not shown to be closer. The gain against the published table rests on the classes that it leaves blank; where it states a number, the deviation grows slightly (run record).
 - The household statistics of the city, the only reference from outside the grid, show no difference between the files in either direction.
 - A few measures get slightly worse within their limits: building types, employed persons, two-person households and, after the home placement, the households per cell (run record).
 
