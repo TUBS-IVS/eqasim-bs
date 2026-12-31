@@ -41,7 +41,8 @@ licensing:
   redistribution: allowed
 limitations: 'Results of the Zensus 2022 sample survey (Haushaltebefragung), rounded by the
   publisher, like the Erwerbstaetige levels (kreis_erwerbsstatus) they shape. A Kreis missing from
-  the table would take the national (00) shape, which the popsim stage logs as a WARNING.'
+  the table would take the national (00) shape, which the popsim stage logs as a WARNING. The population of
+  the workbook: limitations of cleancensus_kreis_controls.'
 notes: 'Employment-grid age shape since ADR-0137 (braunschweig.population.popsim.
   employment_grid_age_shape_source: zensus2022_kreis_by_sex). It replaced
   zensus2022_employment_age, which is exact for the kreisfreie Staedte only.'

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import logging
 from pathlib import Path
 import tempfile
 
@@ -35,6 +36,14 @@ RAW_DWELLINGS = "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m-Gitter"
 BY_TYPE = "Insgesamt_Wohnungen_Wohnung_Gebaeudetyp_Groesse_100m-Gitter_adj"
 TWO_PERSON = "2_Personen_Groesse_des_privaten_Haushalts_100m-Gitter"
 FILES = ("cells_100m", "cells_1km", "control_keys", "household_controls", "with_minors_soft")
+#: Census-date residents outside private households per cell, after ``clean_col_name``.
+OUTSIDE = "Pers_ausserhalb_HH_100m_Gitter"
+#: Largest rounding difference in persons between a cell's private and all residents.
+PERSONS_TOLERANCE = 1e-6
+#: Last single age of the grids. It also holds everybody older.
+LAST_AGE = 100
+
+logger = logging.getLogger(__name__)
 
 
 def digest(path: Path) -> str:
@@ -202,37 +211,129 @@ def county_populations(grid, codes, age_cols):
     return ages.groupby(counties).sum().loc[codes], ages.groupby(resolved).sum().loc[codes], changes
 
 
-def county_targets(options, households, year, baseline):
-    """Apply 2022 rates to annual private residents before the usual student adjustment."""
-    codes = options[KEY_KREISE]
-    age_cols = [f"{sex}_AGE_{age}" for sex in "MF" for age in range(101)]
+def read_census(path, codes, age_cols):
+    """Census-date residents of the configured grid, with those outside private households as OUTSIDE."""
+    found = [name for name in pq.ParquetFile(path).schema.names if clean_col_name(name) == OUTSIDE]
+    if len(found) != 1:
+        raise ValueError(f"{path}: the census rates need one column {OUTSIDE} (after clean_col_name) with the "
+                         f"residents outside private households, found {found}")
     # Read the complete configured population, including cells absent in the annual extract.
-    path = Path(options[KEY_CELLS_100M])
-    census = pd.read_parquet(path, columns=[CELL, ARS, TWO_PERSON, "POP_TOTAL_100m_adj", *age_cols],
+    census = pd.read_parquet(path, columns=[CELL, ARS, TWO_PERSON, "POP_TOTAL_100m_adj", *found, *age_cols],
                              filters=[[(ARS, ">=", k), (ARS, "<=", k + "9999999")] for k in codes])
+    return census.rename(columns={found[0]: OUTSIDE})
 
-    old, education_old, moved_old = county_populations(census, codes, age_cols)
+
+def annual_outside(households, cells, age_cols):
+    """Annual residents outside private households by cell, sex and age: all minus private residents.
+
+    ``households`` is the private grid of the raw annual frame ``cells`` (:func:`private_grid`). The
+    result keeps its private population, so both are assigned to the same dominant counties.
+    """
+    absent = [name for name in age_cols if name not in cells]
+    if absent:
+        raise ValueError(f"The annual grid lacks {len(absent)} age columns of all residents: {absent[:5]}")
+    if not np.array_equal(households[CELL], cells[CELL]):
+        raise ValueError("The private and the raw annual grid must hold the same cells in the same order")
+    outside = cells[age_cols].to_numpy() - households[age_cols].to_numpy()
+    if not np.isfinite(outside).all() or outside.min() < -PERSONS_TOLERANCE:
+        raise ValueError("Annual private residents exceed all residents of the same sex and age, "
+                         f"or an age is missing (smallest difference {outside.min()} persons)")
+    if not np.allclose(outside.sum(1), cells.outside_estimate, atol=PERSONS_TOLERANCE, rtol=0):
+        raise ValueError("The annual ages of residents outside private households do not add up to outside_estimate")
+    # Only rounding differences within the tolerance are left below zero.
+    ages = pd.DataFrame(outside.clip(min=0), columns=age_cols, index=households.index)
+    return pd.concat([households[[CELL, ARS, "POP_TOTAL_100m_adj"]], ages], axis=1)
+
+
+def private_census_ages(residents, outside, annual, label):
+    """Estimate the census-date residents of private households by county, sex and single age.
+
+    The census grid counts residents outside private households only as a total per cell.
+
+    ASSUMPTION: within a county, the residents outside private households have the same profile by sex
+    and single age at the census date as in the annual grid. ``outside`` (census-date total per county)
+    is distributed like ``annual`` (annual counts by age) and subtracted from ``residents``.
+
+    FALLBACK for a county whose annual grid shows nobody outside private households: ASSUMPTION that
+    their profile is that of all its census-date residents. Counted in the report and logged.
+
+    The estimate is not cut off at zero: that would change the county total. Rates use sums over age
+    ranges, and a range without private residents stops the preparation. The report counts such ages.
+    """
+    fallback = (outside > PERSONS_TOLERANCE) & (annual.sum(axis=1) <= PERSONS_TOLERANCE)
+    profile = annual.copy()
+    profile.loc[fallback] = residents.loc[fallback]
+    shares = profile.div(profile.sum(axis=1).replace(0., 1.), axis=0)
+    private = residents - shares.mul(outside, axis=0)
+    below = private.where(private < -PERSONS_TOLERANCE)
+    ages_below, persons_below = int(below.notna().sum().sum()), float(below.abs().sum().sum())
+    affected, counties = int(fallback.sum()), len(residents)
+    logger.log(logging.WARNING if affected else logging.INFO,
+               "[census.estimation] %s: census residents outside private households by annual sex and age "
+               "profile in %d/%d counties (%.1f%%), by the profile of all census residents in %d/%d (%.1f%%) %s. "
+               "Estimated private residents below zero in %d single ages (%.2f persons)",
+               label, counties - affected, counties, 100 * (1 - affected / counties),
+               affected, counties, 100 * affected / counties, fallback.index[fallback].tolist(),
+               ages_below, persons_below)
+    return private, dict(residents=float(outside.sum()), counties=counties,
+                         fallback_counties=fallback.index[fallback].tolist(), fallback_rate=affected / counties,
+                         ages_below_zero=ages_below, persons_below_zero=persons_below)
+
+
+def class_ages(label):
+    """First and last age of a published class such as 60-67 or 68+ (open classes end at LAST_AGE)."""
+    low, _, high = label.rstrip("+").partition("-")
+    return int(low), int(high or LAST_AGE)
+
+
+def county_targets(options, households, cells, year, baseline):
+    """Apply 2022 rates of private households to annual private residents before the student adjustment.
+
+    ``households`` is the private grid of the raw annual frame ``cells``. ASSUMPTION: the rate of a
+    county, sex and age class stays constant from the census date to the target year (ADR-0307).
+    """
+    codes = options[KEY_KREISE]
+    age_cols = [f"{sex}_AGE_{age}" for sex in "MF" for age in range(LAST_AGE + 1)]
+    path = Path(options[KEY_CELLS_100M])
+    census = read_census(path, codes, age_cols)
+
+    old, education_old, moved_old = county_populations(census, codes, [*age_cols, OUTSIDE])
     new, education_new, moved_new = county_populations(households, codes, age_cols)
-    audit = []
+    profile, education_profile, _ = county_populations(
+        annual_outside(households, cells, age_cols), codes, age_cols)
+    private, estimate = private_census_ages(old[age_cols], old[OUTSIDE], profile, "employment")
+    education_private, education_estimate = private_census_ages(
+        education_old[age_cols], education_old[OUTSIDE], education_profile, "education")
+    audit, limited = [], []
 
-    def transfer(label, counts, low, high, sexes="MF", *, remainder=False):
-        columns = [f"{s}_AGE_{a}" for s in sexes for a in range(low, min(high, 100) + 1)
+    def transfer(label, counts, low, high, sexes="MF", *, remainder=False, projected=None, rows=audit):
+        """Check and project the ``counts`` of one age range. ``projected`` holds targets of finer classes."""
+        columns = [f"{s}_AGE_{a}" for s in sexes for a in range(low, min(high, LAST_AGE) + 1)
                    if not remainder or a < 20 or a >= 70]
-        before, after = (old, new) if label == "employed" else (education_old, education_new)
-        base = before[columns].sum(axis=1)
-        current = after[columns].sum(axis=1)
+        everyone, base, current = (frame[columns].sum(axis=1) for frame in (
+            (old, private, new) if label == "employed" else (education_old, education_private, education_new)))
         total = counts.sum(axis=1, skipna=False)
+        # The tables count private residents of the county itself (cell ARS), so counts above ``own`` are
+        # impossible, also where the assignment of squares for education adds residents to the county.
+        # Where it removes some, fewer than counted can be left: the counts are limited to them and reported.
+        own = private[columns].sum(axis=1)
+        excess = (total - base).where(total > base + 1e-6, 0.)
         bad = ((base <= 0) | (current < 0) | (counts < 0).any(axis=1)
-               | ~np.isfinite(total) | (total > base + 1e-6))
+               | ~np.isfinite(total) | (total > own + 1e-6))
         if bad.any():
             raise ValueError(f"Impossible {label} targets ({sexes}, {low}-{high}) for {base.index[bad].tolist()}")
-        scaled = counts.mul(current / base, axis=0)
+        scaled = counts.mul(current / (base + excess), axis=0) if projected is None else projected
         if (scaled.sum(axis=1) > current + 1e-6).any():
             raise ValueError(f"Annual {label} targets exceed eligible residents ({sexes}, {low}-{high})")
+        for k in excess.index[excess > 0]:
+            limited.append(dict(kreis=k, control=label, age_min=low, age_max=min(high, LAST_AGE),
+                                persons=float(excess[k])))
         for k in codes:
-            audit.append(dict(kreis=k, control=label, sex=sexes, age_min=low, age_max=min(high, 100),
-                              residents_2022=float(base[k]), private_residents=float(current[k]),
-                              rate_2022=float(total[k] / base[k]), target=float(scaled.loc[k].sum())))
+            rows.append(dict(kreis=k, control=label, sex=sexes, age_min=low, age_max=min(high, LAST_AGE),
+                             residents_2022=float(everyone[k]), private_residents_2022=float(base[k]),
+                             private_residents=float(current[k]),
+                             persons_above_residents_2022=float(excess[k]),
+                             rate_2022=float(total[k] / base[k]), target=float(scaled.loc[k].sum())))
         return scaled
 
     directory = Path(options[KEY_KREIS_CONTROLS])
@@ -260,15 +361,30 @@ def county_targets(options, households, year, baseline):
     values = values.employed_persons.reindex(index)
     if not np.isfinite(values).all() or (values < 0).any():
         raise ValueError(f"Incomplete employment age distribution for {codes}")
-    shares = {k: employment.load_kreis_sex_age_shares(source, k, shape)[0] for k in codes}
+    by_sex = values.groupby(level=[0, 1]).transform("sum")
+    if (by_sex <= 0).any():
+        raise ValueError(f"No employed persons in the age distribution: {by_sex.index[by_sex <= 0].tolist()}")
+    shares = values / by_sex
     employed = pd.DataFrame(index=levels.index)
     employed["annual_target_year"] = year
     for sex, field in employment_grid._SEX:
         targets = {}
         for band, low, high in employment.AGE_GROUPS:
-            weights = pd.Series({k: shares[k][sex][band] for k in codes})
-            counts = (levels[field] * weights).to_frame(field)
-            targets[band] = transfer("employed", counts, low, high, sex)[field]
+            # Employment differs strongly between the published classes of a grid group, so each class
+            # keeps its own rate. ASSUMPTION: the class 15-19 is projected with the residents aged 15 to
+            # 19 it was counted among. Its target then joins 16_29 including age 15 (ADR-0137).
+            classes = [c for c in employment.KREIS_AGE_CLASSES if employment._KREIS_CLASS_TO_GROUP[c] == band]
+            counts = pd.DataFrame({c: levels[field] * shares.xs((sex, c), level=(1, 2)) for c in classes})
+            parts = {c: [] for c in classes}
+            projected = pd.concat([transfer("employed", counts[[c]], *class_ages(c), sex, rows=parts[c])
+                                   for c in classes], axis=1)
+            transfer("employed", counts, low, high, sex, projected=projected)
+            targets[band] = projected.sum(axis=1)
+            # The student adjustment is looked up per grid group. Classes stay details of the group row.
+            for i, row in enumerate(audit[-len(codes):]):
+                row["published_classes"] = [
+                    {"age_class": c, **{key: value for key, value in parts[c][i].items()
+                                        if key not in ("kreis", "control", "sex")}} for c in classes]
         total = pd.DataFrame(targets).sum(axis=1)
         employed[field] = total
         for band, target in targets.items():
@@ -318,6 +434,12 @@ def county_targets(options, households, year, baseline):
     sources = [field for c in control_spec.tier3_controls() if c.name.startswith("beruflabschluss_")
                for field in c.census_source]
     training = transfer("vocational", vocational[sources], control_spec.TIER3_PERSON_MIN_AGE, 100)
+    logger.log(logging.WARNING if limited else logging.INFO,
+               "[census.estimation] county rates used as counted %d/%d (%.1f%%), limited to the residents left "
+               "by the assignment of squares to counties %d/%d (%.1f%%), %.0f persons: %s",
+               len(audit) - len(limited), len(audit), 100 * (1 - len(limited) / len(audit)),
+               len(limited), len(audit), 100 * len(limited) / len(audit),
+               sum(item["persons"] for item in limited), [(item["kreis"], item["control"]) for item in limited])
     tables = {"kreis_erwerbsstatus.parquet": employed.reset_index(),
               "kreis_schulabschluss.parquet": annual_school.reset_index(),
               "kreis_berufl_abschluss.parquet": training.reset_index()}
@@ -329,8 +451,14 @@ def county_targets(options, households, year, baseline):
                  common_cells=len(shared), annual_only_cells=len(households) - len(shared),
                  two_person_absolute_difference_common_cells=float(
                      (production.loc[shared] - reference.loc[shared]).abs().sum()),
-                 denominator="Complete 2022 census grid, all residents, before student correction",
+                 denominator="Complete 2022 census grid, estimated residents of private households "
+                             "(all residents minus those outside private households, whose sex and age "
+                             "profile is assumed to be that of the annual grid), before student correction",
+                 employment="One rate per published age class, summed to the grid groups. rate_2022 of a "
+                            "group row is its pooled census rate, not the factor of the target.",
+                 outside_private_households_2022=dict(employment=estimate, education=education_estimate),
                  geography="Employment by cell ARS. School and vocational by dominant 1 km county in each grid.",
+                 counts_limited_to_residents=limited,
                  reassigned_2022=moved_old, reassigned_annual=moved_new,
                  annual="Private households only. The default assigns all residents to households.",
                  comparison="Changes can reflect grid version, population definition and year.",
@@ -370,7 +498,7 @@ def prepare(source: Path, output: Path, year: int, config: dict, reference: Path
     squares = read_columns_by_clean_name(options[KEY_CELLS_1KM], children.SQUARE_COLUMNS)
     families, report = family_grid(squares, units, data["with_minors_soft"])
     tables, population_basis, rates = county_targets(
-        options, households, year, cells["reference_2022_" + TWO_PERSON])
+        options, households, cells, year, cells["reference_2022_" + TWO_PERSON])
     report.update(population_basis=population_basis, county_rates=rates,
                   family_reference=str(options[KEY_CELLS_1KM]),
                   family_reference_sha256=digest(Path(options[KEY_CELLS_1KM])),
@@ -429,6 +557,7 @@ def main():
     parser.add_argument("--base", type=Path, default=Path("configs/base_bs.yml"))
     parser.add_argument("--overlay", type=Path, required=True)
     args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     run = config_compose.compose(args.base, args.overlay)
     print(json.dumps(prepare(args.source, args.output, args.year, run, args.reference), indent=2))
 
