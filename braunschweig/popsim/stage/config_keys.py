@@ -234,6 +234,13 @@ KEY_SEED_RESOLVE_BINARY_SEX = "braunschweig.population.popsim.seed_resolve_binar
 # only; default ON in code, False reproduces the previous seed byte-identically.
 KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE = (
     "braunschweig.population.popsim.seed_resolve_tenure_building_type")
+# Give every donor person from 15 a vocational degree class before PopulationSim and scale the vocational Kreis
+# targets to all persons from 15 (issue #927; rule and ASSUMPTIONS: ``attributes.resolve_vocational_degree``,
+# ``mid.kreis_controls.scale_columns_to_persons``). Off (code default): ``bildung2`` codes 4, 9 and 206 are in
+# no vocational control while the census target counts those persons. Needs member completion, the "mid"
+# source, the catalog tier3 controls and kreis_batch_apportionment "universe".
+KEY_SEED_RESOLVE_VOCATIONAL_DEGREE = "braunschweig.population.popsim.seed_resolve_vocational_degree"
+SEED_RESOLVE_VOCATIONAL_DEGREE_DEFAULT = False
 # Rescale the per-100m building-type targets from census DWELLING counts to the cell's
 # household total before the 1 km integerisation (issue #647; rule in
 # ``braunschweig.popsim.building_type_targets``). Default ON in code, False keeps the
@@ -1387,6 +1394,31 @@ def validate_household_universe_keys(move_persons, max_persons, family_controls,
     if family_controls not in tuple(family_controls_modes):
         raise ValueError(f"{KEY_FAMILY_CONTROLS} must be one of {tuple(family_controls_modes)}, "
                          f"got {family_controls!r}")
+
+
+def validate_seed_resolve_vocational_degree(enabled, *, complete_members, source_name, controls_source,
+                                            control_tiers, apportionment) -> None:
+    """Reject a non-boolean ``seed_resolve_vocational_degree``, or True in a run that cannot carry it.
+
+    Raises:
+        ValueError: the value is not a boolean, or it is True without member completion of the "mid" source
+            (the degrees are resolved on the completed donor persons), without the catalog tier3 controls or
+            without the universe apportionment (only then are the single-year age columns of the persons
+            from 15 loaded). The message names both keys.
+    """
+    key = KEY_SEED_RESOLVE_VOCATIONAL_DEGREE
+    if not isinstance(enabled, bool):
+        raise ValueError(f"{key} must be true or false, got {enabled!r}")
+    if not enabled:
+        return
+    for other, value, needed, fulfilled in (
+            (KEY_COMPLETE_MEMBERS, complete_members, "true", bool(complete_members)),
+            (KEY_SOURCE, source_name, "'mid'", source_name == "mid"),
+            (KEY_CONTROLS_SOURCE, controls_source, "'catalog'", controls_source == "catalog"),
+            (KEY_CONTROL_TIERS, control_tiers, "with 'tier3'", "tier3" in control_tiers),
+            (KEY_KREIS_BATCH_APPORTIONMENT, apportionment, "'universe'", apportionment == "universe")):
+        if not fulfilled:
+            raise ValueError(f"{key} is true and needs {other} {needed}, got {value!r}")
 
 
 def validate_building_type_control(mode, modes, *, controls_source, source_name) -> None:

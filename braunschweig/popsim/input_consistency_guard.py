@@ -25,6 +25,8 @@ ASSUMPTIONS
   (``POP_TOTAL`` of the cells) in the legacy AND the ``universe`` mode, so it holds only as far as
   ``POP_TOTAL`` agrees with the sum of the age x sex bands per cell. Its measured size on the
   production tables is in ``docs/runs/popsim-input-consistency-2026-11-18.yml``. It stays guarded.
+  ``persons_15plus_vocational`` (#927) is measured, and then judged like the others, only while
+  ``seed_resolve_vocational_degree`` is on (``input_consistency.VOCATIONAL_PAIR``).
 * The pairs ``households``, ``persons_14plus_low`` / ``persons_14plus_high`` (bounds, not
   equalities) and the ``ratio`` pair ``employed_survey`` are measured and written, never guarded.
 * The student entries (A3 of the student design, ADR-0211; ``input_consistency.kreis_pairs``): the
@@ -71,7 +73,7 @@ GRID_EQUAL_PAIRS = (
 )
 #: Pair labels of the age-universe pairs (KREIS family vs Zensus age x sex bands). Listed, not derived.
 AGE_UNIVERSE_PAIRS = ("persons_0_17", "persons_18plus", "persons_18_29", "persons_30plus",
-                      "persons_all")
+                      "persons_all", "persons_15plus_vocational")
 #: Pair labels of the at-most pairs of the student entries that raise (see ASSUMPTIONS).
 STUDENT_BOUND_PAIRS_GUARDED = ("students_work_within_nonemployed_work",)
 #: Pair labels of the at-most pairs of the student entries that are written and counted only.

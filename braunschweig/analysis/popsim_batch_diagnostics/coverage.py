@@ -25,7 +25,8 @@ RESOLVED_COLUMNS = ["attribute", "raw_codes", "seed_table", "n_records", "seed_w
 # (raw column, seed table, codes, True when the rows are those NOT in ``codes``)
 RESOLVED_RECORDS = (("HP_SEX_raw", "persons", (3, 9), False),
                     ("H_MIETE_raw", "households", (1, 2), True),
-                    ("haustyp_raw", "households", (95,), False))
+                    ("haustyp_raw", "households", (95,), False),
+                    ("bildung2_raw", "persons", (4, 9, 206), False))
 UNIVERSE_COLUMNS = ["group", "geography", "target_sum", "household_total", "ratio"]
 
 
@@ -89,8 +90,7 @@ def coverage_table(batch: BatchFolder, usage: pd.Series, groups=CONTROL_GROUPS) 
 def resolved_record_shares(batch: BatchFolder, usage: pd.Series) -> pd.DataFrame:
     """Seed and synthetic shares of the seed records the stage resolution changed, by raw code.
 
-    A record is selected by its raw MiD code (``HP_SEX_raw``, ``H_MIETE_raw``,
-    ``haustyp_raw``) before the resolution; ``raw_codes`` is the comma-separated code list,
+    A record is selected by its raw MiD code (the columns of ``RESOLVED_RECORDS``) before the resolution; ``raw_codes`` is the comma-separated code list,
     prefixed ``not `` when the complement is selected.  The denominator is the whole seed
     table, weighted as in ``coverage_table`` (same ``_record_weights``); that equals the
     universe of ``coverage_table`` for the age_sex, tenure and building_type groups (universe

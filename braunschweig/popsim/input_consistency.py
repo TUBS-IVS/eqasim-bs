@@ -31,7 +31,7 @@ from braunschweig.popsim.attributes import PT_TICKET_FLATRATE, pt_ticket_group4_
 from braunschweig.popsim.control_spec import (
     HH_TOTAL_CENSUS_COLUMN,
     _TIER1_HH_SIZE_ENTRIES, _TIER2_BUILDING_TYPE_ENTRIES, _TIER2_TENURE_ENTRIES,
-    backbone_age_bands, employment_grid_controls, surroundings_controls)
+    VOCATIONAL_CONTROL_PREFIX, backbone_age_bands, employment_grid_controls, surroundings_controls, tier3_controls)
 from braunschweig.popsim.ownership_grid import BIKES_CATEGORIES, CARS_CATEGORIES
 
 logger = logging.getLogger(__name__)
@@ -175,6 +175,13 @@ def _build_student_pairs() -> dict:
 
 STUDENT_PAIRS: dict = _build_student_pairs()
 
+#: The vocational degree controls against the persons from 15 (issue #927); measured only while
+#: ``seed_resolve_vocational_degree`` makes every person from 15 fall into one of them.
+VOCATIONAL_PAIR = KreisFinePair(
+    "persons_15plus_vocational",
+    tuple(c.name + SUFFIX_KREIS for c in tier3_controls() if c.name.startswith(VOCATIONAL_CONTROL_PREFIX)),
+    FROM_15_COLUMNS, "equal")
+
 
 def _student_education_pair(item) -> KreisFinePair:
     """The age-range pair of a student education entry given by REGISTRY name or as the active entry.
@@ -187,7 +194,7 @@ def _student_education_pair(item) -> KreisFinePair:
                    kreis_controls=tuple(column + SUFFIX_KREIS for column in kac.control_columns(item)))
 
 
-def kreis_pairs(active_entries) -> tuple:
+def kreis_pairs(active_entries, vocational_from_15: bool = False) -> tuple:
     """The pairs to measure for a run whose active KREIS entries are ``active_entries``.
 
     ``active_entries`` holds the active entries or their REGISTRY names. Exactly
@@ -195,12 +202,14 @@ def kreis_pairs(active_entries) -> tuple:
     gains no row (not even a ``skipped`` one). With a student education entry the 18-plus pair
     (``education_18plus``, which that entry replaces) gives way to the age-range pair of each
     active education entry, in its place (over the columns of the active entry); the pair of each
-    active soft student entry is appended.
+    active soft student entry is appended. ``vocational_from_15``: :data:`VOCATIONAL_PAIR` is
+    appended last.
     """
     by_name = {getattr(item, "name", item): item for item in active_entries}
     names = set(by_name)
+    vocational = (VOCATIONAL_PAIR,) if vocational_from_15 else ()
     if not names & kac.STUDENT_ENTRY_NAMES:
-        return KREIS_FINE_PAIRS
+        return KREIS_FINE_PAIRS + vocational
     education = [_student_education_pair(by_name[name]) for name in _STUDENT_EDUCATION_ENTRIES
                  if name in names]
     pairs = []
@@ -211,7 +220,7 @@ def kreis_pairs(active_entries) -> tuple:
             pairs.append(pair)
     pairs.extend(STUDENT_PAIRS[name] for name in (kac.STUDENT_WORK_LEG, kac.STUDENT_SEASON_TICKET)
                  if name in names)
-    return tuple(pairs)
+    return tuple(pairs) + vocational
 
 
 PAIR_COLUMNS = ["KREIS", "pair", "relation", "kreis_sum", "fine_sum", "diff", "rel_diff"]

@@ -688,6 +688,38 @@ def test_execute_hands_the_household_universe_keys_on(monkeypatch, tmp_path, key
     assert seen.get("minor_targets_path") == (_CELLS_1KM if family == "minor_child_1km" else None)
 
 
+def test_execute_hands_the_vocational_key_to_controls_targets_and_seed(monkeypatch, tmp_path):
+    # #927: a switch that stops at one of these three steps leaves seed and targets on different persons.
+    cells = pd.DataFrame({
+        "ZENSUS100m": ["a"], "ZENSUS1km": ["k"], stage.mid._ARS_COLUMN: ["031010000000"], "POP_TOTAL_100m_adj": [86.0],
+        **{f"{sex}_AGE_{year}": [0.5] for sex in ("M", "F") for year in range(15, 101)}})
+    columns = control_spec.vocational_census_columns()
+    table = pd.DataFrame({"ARS_kreis": ["03101"], **{column: [11.0] for column in columns}})
+    seen = _stub_execute_steps(
+        monkeypatch, tmp_path, [], cells=cells,
+        tier3_kreis=(table, {"beruflabschluss_none_KREIS": columns[:1]}, set()))
+
+    def control_frame(*args, **kwargs):
+        seen["control_kwargs"] = kwargs
+        return pd.DataFrame(), []
+
+    def seed_build(*args, **kwargs):
+        seen["seed_kwargs"] = kwargs
+        return pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
+
+    monkeypatch.setattr(stage, "_build_control_frame", control_frame)
+    monkeypatch.setattr(stage, "_build_populationsim_seed", seed_build)
+    with pytest.raises(_Stop):
+        stage.execute(_context(_values(**{
+            stage.KEY_SEED_RESOLVE_VOCATIONAL_DEGREE: True,
+            stage.KEY_KREIS_BATCH_APPORTIONMENT: "universe"}), stage_path=tmp_path))
+
+    assert seen["control_kwargs"]["vocational_from_15"] is True
+    assert seen["seed_kwargs"]["resolve_vocational_degree"] is True
+    # The KREIS table of the batches: 86 persons from 15 instead of the 88 of the census columns.
+    assert seen["batches_args"][14][list(columns)].sum(axis=1).iloc[0] == pytest.approx(86.0)
+
+
 @pytest.mark.parametrize("mode", ["own_dwelling", "surroundings"])
 def test_execute_adds_the_surroundings_before_the_ownership_grid_and_hands_the_sources_on(
         monkeypatch, tmp_path, mode):

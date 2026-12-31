@@ -48,7 +48,7 @@ def build_controls_df(*, controls_source="csv", controls_path=None, seed="mid", 
                       employment_grid=False, ownership_grid=False, kreis_control_names=(),
                       status_kreis=False, importance_profile="uniform",
                       fine_teen_age_bands=True, family_controls="zensus_family5",
-                      building_type_control="own_dwelling"):
+                      building_type_control="own_dwelling", vocational_from_15=False):
     """Return the PopulationSim controls.csv frame.
 
     controls_source="csv": read the hand-edited file at controls_path (committed in
@@ -96,6 +96,9 @@ def build_controls_df(*, controls_source="csv", controls_path=None, seed="mid", 
     building_type_control: one of control_spec.BUILDING_TYPE_CONTROL_MODES (issue #927, config key
     building_type_control). The default "own_dwelling" keeps the catalog unchanged; "surroundings"
     needs the catalog source, as the other family_controls modes do.
+
+    vocational_from_15: the three vocational degree controls count persons from 15 only (issue #927, config
+    key seed_resolve_vocational_degree; control_spec.tier3_controls). Catalog only.
     """
     from braunschweig.popsim import control_spec as cs
     # status_kreis is the historical alias for the economic_status entry.
@@ -119,6 +122,10 @@ def build_controls_df(*, controls_source="csv", controls_path=None, seed="mid", 
             raise ValueError(
                 f"building_type_control={building_type_control!r} requires controls_source='catalog'; "
                 "the hand-edited controls.csv cannot change its building-type and tenure controls.")
+        if vocational_from_15:
+            raise ValueError(
+                "vocational_from_15 requires controls_source='catalog'; the hand-edited controls.csv "
+                "cannot change its vocational degree controls.")
         df = pd.read_csv(controls_path, sep=";")
     elif controls_source == "catalog":
         catalog = cs.full_catalog(include_tiers=tiers, include_employment_grid=employment_grid,
@@ -126,7 +133,8 @@ def build_controls_df(*, controls_source="csv", controls_path=None, seed="mid", 
                                   kreis_control_names=effective_kreis_names,
                                   fine_teen_age_bands=fine_teen_age_bands,
                                   family_controls=family_controls,
-                                  building_type_control=building_type_control)
+                                  building_type_control=building_type_control,
+                                  vocational_from_15=vocational_from_15)
         df = cs.render_catalog_csv(cs.controls_for_seed(catalog, seed), seed)
     else:
         raise ValueError(f"unknown controls_source {controls_source!r}")

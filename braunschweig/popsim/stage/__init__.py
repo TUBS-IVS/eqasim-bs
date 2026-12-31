@@ -266,10 +266,13 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_COMPLETE_MEMBERS,
     KEY_SEED_RESOLVE_BINARY_SEX,
     KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE,
+    KEY_SEED_RESOLVE_VOCATIONAL_DEGREE,
+    SEED_RESOLVE_VOCATIONAL_DEGREE_DEFAULT,
     KEY_BUILDING_TYPE_TARGETS_TO_HOUSEHOLDS,
     KEY_BUILDING_TYPE_CONTROL,
     BUILDING_TYPE_CONTROL_DEFAULT,
     validate_building_type_control,
+    validate_seed_resolve_vocational_degree,
     KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE,
     DEFAULT_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE,
     KEY_TIME_IMPUTATION_MODE,
@@ -1443,6 +1446,13 @@ def configure(context):
     from braunschweig.popsim import control_spec as _cs
     validate_building_type_control(building_type_control, _cs.BUILDING_TYPE_CONTROL_MODES,
                                    controls_source=controls_source, source_name=source_name)
+    # Vocational degree of every person from 15 (#927; meaning: config_keys), with the keys it needs.
+    validate_seed_resolve_vocational_degree(
+        context.config(KEY_SEED_RESOLVE_VOCATIONAL_DEGREE, SEED_RESOLVE_VOCATIONAL_DEGREE_DEFAULT),
+        complete_members=context.config(KEY_COMPLETE_MEMBERS, True), source_name=source_name,
+        controls_source=controls_source,
+        control_tiers=tuple(t.strip() for t in str(context.config(KEY_CONTROL_TIERS, DEFAULT_CONTROL_TIERS)).split(",")),
+        apportionment=context.config(KEY_KREIS_BATCH_APPORTIONMENT, "population"))
     # Household swap after PopulationSim (meaning: config_keys). Default False in code.
     _household_swap_enabled(context.config(KEY_HOUSEHOLD_SWAP, HOUSEHOLD_SWAP_DEFAULT), source_name)
     # Member completion (D3) runs for the MiD source only. When active, the donor
@@ -1653,13 +1663,14 @@ def _read_control_config(context, source_name: str):
 def _placement_income_catalog(control_tiers, employment_grid_on: bool, active_entries,
                               fine_teen_age_bands: bool, family_controls: str,
                               ownership_grid_on: bool,
-                              building_type_control: str = BUILDING_TYPE_CONTROL_DEFAULT):
+                              building_type_control: str = BUILDING_TYPE_CONTROL_DEFAULT,
+                              vocational_from_15: bool = False):
     """Catalog the donor signatures of the income placement are built from.
 
     ``active_entries``: the run's active KREIS entries (or their REGISTRY names), as for
     ``_build_control_frame``. The signatures must cover every control PopulationSim enforced
     (``_build_control_frame``), so the teen bands, the family-control mode (#659), the building-type mode
-    (#927) and the 1 km ownership grid (ADR-0092) follow the run with the same flags. The grid controls select the same
+    and the vocational age limit (#927) and the 1 km ownership grid (ADR-0092) follow the run with the same flags. The grid controls select the same
     households as the KREIS car/bicycle ownership controls, which the grid requires to be
     active (``_inject_ownership_grid_columns``), so including them leaves the signatures'
     donor partition unchanged; they are included so the signature catalog is the enforced
@@ -1674,6 +1685,7 @@ def _placement_income_catalog(control_tiers, employment_grid_on: bool, active_en
         fine_teen_age_bands=fine_teen_age_bands,
         family_controls=family_controls,
         building_type_control=building_type_control,
+        vocational_from_15=vocational_from_15,
     )
 
 
@@ -1681,7 +1693,8 @@ def _build_control_frame(controls_source, controls_path, source_name: str, contr
         employment_grid_on: bool, active_entries, importance_profile: str,
         fine_teen_age_bands: bool = True, ownership_grid_on: bool = False,
         family_controls: str = FAMILY_CONTROLS_DEFAULT,
-        building_type_control: str = BUILDING_TYPE_CONTROL_DEFAULT):
+        building_type_control: str = BUILDING_TYPE_CONTROL_DEFAULT,
+        vocational_from_15: bool = False):
     """Build the PopulationSim ``controls.csv`` frame and its base cell columns.
 
     ``active_entries``: the run's active KREIS entries (``active_kreis_entries``) or their REGISTRY
@@ -1690,6 +1703,8 @@ def _build_control_frame(controls_source, controls_path, source_name: str, contr
     catalog (``control_spec.apply_family_controls``); the default is the legacy set.
     ``building_type_control`` (config key of the same name, #927): likewise the building-type and
     tenure controls (``control_spec.apply_building_type_control``).
+    ``vocational_from_15`` (config key ``seed_resolve_vocational_degree``, #927): likewise the vocational
+    degree controls (``control_spec.tier3_controls``).
 
     Returns: ``(controls_df, base_cols)``.
     Mutates: nothing.
@@ -1706,6 +1721,7 @@ def _build_control_frame(controls_source, controls_path, source_name: str, contr
         fine_teen_age_bands=fine_teen_age_bands,
         family_controls=family_controls,
         building_type_control=building_type_control,
+        vocational_from_15=vocational_from_15,
     )
     if importance_profile and importance_profile != "uniform":
         logger.info("[popsim.stage] importance profile applied: %s", importance_profile)
@@ -1871,18 +1887,19 @@ class KreisConsistencySettings:
                     len(self.apportion_map), len(set(self.apportion_map.values())))
         return batch_cells
 
-    def open_recorder(self, work_dir, active_entries=()):
+    def open_recorder(self, work_dir, active_entries=(), vocational_from_15: bool = False):
         """Create the per-run recorder writing ``<work_dir>/popsim_input_consistency.csv``.
 
         ``active_entries``: the run's active KREIS entries (or their REGISTRY names); they choose the
         measured pairs (``input_consistency.kreis_pairs``: today's pairs unless a student entry is
         active; a student education pair sums the columns of the active entry, ADR-0228).
+        ``vocational_from_15`` adds the pair of the vocational degree controls (#927).
         """
         self.recorder = _icg.ConsistencyRecorder(
             Path(work_dir) / _icg.TABLE_FILE_NAME,
             check_grid_pairs=self.follow_grids, check_age_pairs=self.apportionment == "universe",
             age_tolerance=self.fine_tolerance, min_persons=self.fine_min_persons,
-            pairs=_icg.ic.kreis_pairs(active_entries))
+            pairs=_icg.ic.kreis_pairs(active_entries, vocational_from_15))
         return self.recorder
 
     def run_popsim_mid_kwargs(self) -> dict:
@@ -2331,6 +2348,11 @@ def _json_safe(value):
     return value
 
 
+#: Top-level keys of the two vocational degree entries (#927) in ``CENSUS_FILTERED_REPORT_FILE``.
+VOCATIONAL_DEGREE_REPORT_KEY = "vocational_degree_resolution"
+VOCATIONAL_DEGREE_TARGETS_REPORT_KEY = "vocational_degree_targets"
+
+
 def _update_stage_report(context, key: str, entry) -> Path:
     """Set ``key`` to ``entry`` in ``<context.path()>/CENSUS_FILTERED_REPORT_FILE``, keeping the other keys.
 
@@ -2343,7 +2365,8 @@ def _update_stage_report(context, key: str, entry) -> Path:
     ``work_time_class_seed``; ``_write_immobile_participation_report``, key
     ``immobile_participation_correction``) run in every execution, so no entry of an earlier run survives.
     ``household_swap`` is written only while the swap is on, ``ownership_grid_surroundings`` (#927)
-    only while the car / bicycle shape is mixed by surroundings.
+    only while the car / bicycle shape is mixed by surroundings, and the two ``vocational_degree_*`` entries
+    (#927) only while ``seed_resolve_vocational_degree`` is on.
     Written as strict JSON (NaN / infinity become null).
     """
     path = Path(context.path()) / CENSUS_FILTERED_REPORT_FILE
@@ -2888,6 +2911,32 @@ def _write_census_filtered_report(context, *, zgb_cell_filter: dict,
 _KREIS_RESOLUTION_COLUMNS = ("ZENSUS100m", "ZENSUS1km", "POP_TOTAL_100m_adj")
 
 
+def _scale_vocational_targets_to_persons_from_15(context, cells: pd.DataFrame, kreis_table, *, enabled: bool):
+    """Scale the vocational census columns of the KREIS table to the persons from 15 per Kreis (#927).
+
+    The census table counts another universe and date than the age controls, while the seed with
+    ``seed_resolve_vocational_degree`` puts every person from 15 into one of the three controls. Persons:
+    the single-year age columns of the cells from ``control_spec.TIER3_PERSON_MIN_AGE`` (loaded for the
+    universe apportionment), summed by ``mid.resolved_kreis_per_cell``, the one Kreis per km2 every other
+    person target uses. Rule and errors: ``mid.scale_columns_to_persons``; the factors go into the stage
+    report.
+
+    Returns: the table (the given object when off); it MUST be reassigned. Mutates: nothing in place.
+    """
+    if not enabled:
+        return kreis_table
+    if kreis_table is None:
+        raise ValueError(f"[popsim.stage] {KEY_SEED_RESOLVE_VOCATIONAL_DEGREE} is on but the run has no "
+                         "Tier-3 KREIS table to scale.")
+    from braunschweig.popsim import control_spec as _cs
+
+    persons = controls_builder.person_total_by_kreis_age_range(
+        cells, mid.resolved_kreis_per_cell(cells), _cs.TIER3_PERSON_MIN_AGE, controls_builder.SINGLE_YEAR_MAX_AGE)
+    table, report = mid.scale_columns_to_persons(kreis_table, _cs.vocational_census_columns(), persons)
+    _update_stage_report(context, VOCATIONAL_DEGREE_TARGETS_REPORT_KEY, report)
+    return table
+
+
 def _check_seed_contract(seed_households: pd.DataFrame, seed_persons: pd.DataFrame,
                          controls_df: pd.DataFrame, total_hh_control: str,
                          cells: pd.DataFrame, *, kreis_col: str, mode: str,
@@ -3229,7 +3278,8 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
         passive_pair_adult_min_age_years: int = DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
         seed_fill_rng=None, resolve_binary_sex: bool = False,
         resolve_tenure_building_type: bool = False, time_imputation_mode: str | None = None,
-        mid_day_placement: str | None = None, leg_repairs: dict | None = None):
+        mid_day_placement: str | None = None, leg_repairs: dict | None = None,
+        resolve_vocational_degree: bool = False):
     """Build the PopulationSim seed through the active donor source.
 
     ``time_imputation_mode`` (config key ``braunschweig.population.popsim.time_imputation_mode``) reaches both seed
@@ -3245,6 +3295,10 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
     #647) works the same way for the completed donor households
     (``attributes.resolve_tenure_and_building_type``), drawing from ``seed_fill_rng`` AFTER the
     sex resolution.
+    ``resolve_vocational_degree`` (config key ``seed_resolve_vocational_degree``, #927): the completed
+    donor persons get a degree class from 15 (``attributes.resolve_vocational_degree``), drawing from
+    ``seed_fill_rng`` AFTER both resolutions above; its counts go into the stage report. It raises on a
+    path without member completion.
 
     ``trip_class_counts_closure`` / ``forbid_no_diary_sources`` /
     ``drop_leading_arrive_home_leg`` (issues #367 / #365 / #366, plan-structure-fix
@@ -3314,6 +3368,9 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
             "facts, so on this path the seed adds no closing trip (+1) to any day and the "
             "flag changes nothing in the seed; the plan still keeps the flagged days open.",
             source_name, complete_members, trip_class_counts_closure)
+    if resolve_vocational_degree and (source_name == "entd" or not complete_members):
+        raise ValueError(f"[popsim.stage] {KEY_SEED_RESOLVE_VOCATIONAL_DEGREE} needs "
+                         f"{KEY_COMPLETE_MEMBERS} true and the 'mid' source.")
     completed_donor_households = None
     completed_donor_persons = None
     if source_name == "entd":
@@ -3370,6 +3427,17 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
                 household_id_col=_cols.household_id,
                 person_household_id_col=_cols.person_household_id,
                 age_col=_cols.age, weight_col=_cols.household_weight)
+        if resolve_vocational_degree:
+            if seed_fill_rng is None:
+                raise ValueError(
+                    f"[popsim.stage] {KEY_SEED_RESOLVE_VOCATIONAL_DEGREE} is on but no seed_fill_rng was "
+                    "given (seeded randomness rule: no random process without an explicit seed).")
+            # Same stream, AFTER the draws above: they stay as they are with the key on (#927).
+            _cols = source.seed_columns()
+            completed_donor_persons, vocational_report = attributes.resolve_vocational_degree(
+                completed_donor_persons, completed_donor_households, rng=seed_fill_rng,
+                household_id_col=_cols.household_id, age_col=_cols.age, weight_col=_cols.household_weight)
+            _update_stage_report(context, VOCATIONAL_DEGREE_REPORT_KEY, vocational_report)
         report = donor.completeness_report
         completion_report = donor.completion_report
         seed_columns = source.seed_columns()
@@ -4608,6 +4676,8 @@ def execute(context) -> pd.DataFrame:
     validate_building_type_control(building_type_control, _cs_building.BUILDING_TYPE_CONTROL_MODES,
                                    controls_source=controls_source, source_name=source_name)
     surroundings_on = building_type_control == _cs_building.BUILDING_TYPE_CONTROL_SURROUNDINGS
+    # Persons from 15 (#927): the vocational controls, their targets, the seed and the consistency pair.
+    vocational_from_15 = bool(context.config(KEY_SEED_RESOLVE_VOCATIONAL_DEGREE))
     # The ACTIVE entries, not their names: a substituted variant (the role split of the 18-to-29
     # student education entry, ADR-0228) is rendered with its own categories.
     controls_df, base_cols = _build_control_frame(
@@ -4616,6 +4686,7 @@ def execute(context) -> pd.DataFrame:
         fine_teen_age_bands=fine_teen_bands_on, ownership_grid_on=ownership_grid_on,
         family_controls=household_universes.family_controls,
         building_type_control=building_type_control,
+        vocational_from_15=vocational_from_15,
     )
     kreis_table, kreis_controls_map, household_control_names = _load_tier3_kreis_controls(
         context, control_tiers, controls_source, source_name, kreise,
@@ -4691,6 +4762,8 @@ def execute(context) -> pd.DataFrame:
 
     cells = mid.load_control_cells(cells_path, load_cols)
     cells, zgb_cell_filter_report = mid.filter_zgb_cells_with_report(cells, kreise)
+    kreis_table = _scale_vocational_targets_to_persons_from_15(
+        context, cells, kreis_table, enabled=vocational_from_15)
     building_type_rescaled = bool(context.config(KEY_BUILDING_TYPE_TARGETS_TO_HOUSEHOLDS))
     cells, building_type_report = _add_aggregated_control_columns(
         cells, controls_source, source_name, control_tiers,
@@ -4790,6 +4863,7 @@ def execute(context) -> pd.DataFrame:
         time_imputation_mode=str(context.config(KEY_TIME_IMPUTATION_MODE)),
         mid_day_placement=str(context.config(KEY_MID_DAY_PLACEMENT)),
         leg_repairs=mid_leg_repair_options(context),
+        resolve_vocational_degree=vocational_from_15,
     )
     _write_work_time_class_seed_report(
         context, seed_persons, active_entries,
@@ -4852,7 +4926,7 @@ def execute(context) -> pd.DataFrame:
     # attributes joined onto the output and must not gain them.
     batch_cells = consistency.prepare_cells(cells, active_entries, tier3_control_names)
     if kreis_table is not None:
-        consistency.open_recorder(work_dir, active_entries)
+        consistency.open_recorder(work_dir, active_entries, vocational_from_15=vocational_from_15)
     else:
         logger.info("[popsim.stage] no KREIS table in this run: the KREIS input consistency is "
                     "not measured")
@@ -4931,7 +5005,7 @@ def execute(context) -> pd.DataFrame:
         _pi_catalog = _placement_income_catalog(
             control_tiers, employment_grid_on, active_entries, fine_teen_bands_on,
             household_universes.family_controls, ownership_grid_on,
-            building_type_control=building_type_control)
+            building_type_control=building_type_control, vocational_from_15=vocational_from_15)
         if school_age_on:
             _pi_catalog.extend(extra_controls)
         _pi_controls = _cs_pi.controls_for_seed(_pi_catalog, source_name)

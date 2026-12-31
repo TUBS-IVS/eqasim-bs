@@ -1102,10 +1102,21 @@ _TIER3_ENTRIES: Sequence[tuple] = (
 # Zensus regional table (zensus_employment_age.KREIS_AGE_CLASSES start at 15-19) and with
 # control_groups._AGE15.
 TIER3_PERSON_MIN_AGE = 15
+#: Name prefix of the three vocational degree controls of the Tier-3 entries.
+VOCATIONAL_CONTROL_PREFIX = "beruflabschluss_"
 
 
-def tier3_controls() -> List[CatalogControl]:
+def vocational_census_columns() -> tuple:
+    """Census columns of the three vocational degree controls, in catalog order."""
+    return tuple(column for name, columns, _ in _TIER3_ENTRIES if name.startswith(VOCATIONAL_CONTROL_PREFIX)
+                 for column in columns)
+
+
+def tier3_controls(vocational_from_15: bool = False) -> List[CatalogControl]:
     """Tier-3: employment + education controls at KREIS geography (MiD-only).
+
+    ``vocational_from_15`` (config key ``seed_resolve_vocational_degree``, issue #927): the three vocational
+    degree expressions count only persons aged ``TIER3_PERSON_MIN_AGE`` or more.
 
     7 controls (1 employed + 3 schulabschluss + 3 beruflabschluss), each at GEO_KREIS,
     persons table. ENTD cannot express them (entd=None -> dropped by controls_for_seed).
@@ -1113,6 +1124,8 @@ def tier3_controls() -> List[CatalogControl]:
     """
     catalog: List[CatalogControl] = []
     for name, source_cols, mid_expr in _TIER3_ENTRIES:
+        if vocational_from_15 and name.startswith(VOCATIONAL_CONTROL_PREFIX):
+            mid_expr = f"{mid_expr} & (persons.HP_ALTER >= {TIER3_PERSON_MIN_AGE})"
         catalog.append(
             CatalogControl(
                 name=name,
@@ -1322,7 +1335,8 @@ def full_catalog(include_tiers: Sequence[str] = ("tier0",), *, include_employmen
                  kreis_control_names: Sequence[str] = (),
                  fine_teen_age_bands: bool = True,
                  family_controls: str = FAMILY_CONTROLS_ZENSUS_FAMILY5,
-                 building_type_control: str = BUILDING_TYPE_CONTROL_OWN_DWELLING) -> List[CatalogControl]:
+                 building_type_control: str = BUILDING_TYPE_CONTROL_OWN_DWELLING,
+                 vocational_from_15: bool = False) -> List[CatalogControl]:
     """Build the combined catalog for the requested tier set.
 
     Parameters
@@ -1364,6 +1378,9 @@ def full_catalog(include_tiers: Sequence[str] = ("tier0",), *, include_employmen
         One of :data:`BUILDING_TYPE_CONTROL_MODES` (issue #927), applied by
         :func:`apply_building_type_control` after the tiers; the default keeps the catalog unchanged.
 
+    vocational_from_15:
+        Forwarded to :func:`tier3_controls`; the default keeps the catalog unchanged.
+
     Returns
     -------
     list[CatalogControl]
@@ -1377,7 +1394,7 @@ def full_catalog(include_tiers: Sequence[str] = ("tier0",), *, include_employmen
     if "tier2" in include_tiers:
         catalog.extend(tier2_controls())
     if "tier3" in include_tiers:
-        catalog.extend(tier3_controls())
+        catalog.extend(tier3_controls(vocational_from_15))
     catalog = apply_family_controls(catalog, family_controls)
     catalog = apply_building_type_control(catalog, building_type_control)
     if include_employment_grid:

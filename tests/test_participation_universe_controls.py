@@ -1359,6 +1359,7 @@ def test_execute_forwards_the_purpose_correctness_flags_to_build_populationsim_s
         popsim_stage.KEY_BUILDING_TYPE_CONTROL: "own_dwelling",
         # The household swap after PopulationSim, off (execute reads it).
         popsim_stage.KEY_HOUSEHOLD_SWAP: False,
+        popsim_stage.KEY_SEED_RESOLVE_VOCATIONAL_DEGREE: False,  # the code default (#927)
         # A2 of the student design (ADR-0211); off, so the stubbed grid step needs no level table.
         popsim_stage.KEY_STUDENT_EMPLOYMENT_CONCEPT: False,
         # The #709 seed-report bound on donors censored by imputed times (execute reads it).
