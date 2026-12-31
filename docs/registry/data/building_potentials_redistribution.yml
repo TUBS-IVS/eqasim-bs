@@ -44,7 +44,7 @@ storage:
 verification:
   verifier_entry: F4
 licensing:
-  license: derived from dl-de/zero-2-0 (ALKIS, LGLN) + ODbL (OpenStreetMap)
+  license: derived from CC BY 4.0 (ALKIS, LGLN) + ODbL (OpenStreetMap)
   restricted: false
   redistribution: restricted
   notes: Not distributed in the repository; available on request from TUBS-IVS.
