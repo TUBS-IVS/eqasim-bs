@@ -1202,6 +1202,18 @@ config:
   # fleet_site_marque_share and fleet_area_age_enabled. ASSUMPTION: no survey covers these commuters. Needs
   # fleet_household_margins_enabled and fleet_powertrain_first_enabled. false: one draw without a holder.
   fleet_holder_first_incommuters_enabled: true
+  # Private cars go to the licensed adults of the household with the longest day, and then finished cars change places between
+  # households of the same municipality, electric share of the 5 km cell as the draw used it (none in Braunschweig and Wolfsburg),
+  # economic status, holder and marque group, until the kind of car goes with the distance of the day, the kind of house and the
+  # household size as in MiD 2023 (issue #929, ADR-0310). No count of any kind of car changes in such a group. The number of
+  # electric cars per 5 km cell can change: the cells of a municipality with the same share are one class, and in each of the two
+  # cities all cells are.
+  # Needs fleet_holder_first_enabled, so switch both off together. false: owners and cars stay as drawn.
+  # A commuter from outside the region gets the kind of car that drives to work over the length of the commute, from ten drawn cars
+  # with the same holder (ASSUMPTION: ten are enough); this needs fleet_holder_first_incommuters_enabled.
+  fleet_car_matching_enabled: true
+  # Times every car is offered another place, a whole number from 1. ASSUMPTION: 40 rounds are enough to settle.
+  fleet_car_matching_rounds: 40
   fleet_hsn_tsn_attributes: true
   # Fleet realism upgrade (issue #277, ADR-0081..ADR-0086). Stated explicitly here
   # even though configure() registers the same defaults: the resolved canonical

@@ -9,7 +9,8 @@ description: |
   The holder of every household car (private, company, other) is drawn before the car from employment, work town,
   economic status and home district; company cars go to the licensed workers of the household; private and company
   cars are drawn with the tables of their holder; an owner of several cars drives the company car.
-  Setting: fleet_holder_first_enabled. Rule, assumptions and limits: ADR-0303.
+  Setting: fleet_holder_first_enabled. Rule, assumptions and limits: ADR-0303. Which private car an adult gets and which
+  car an owner drives: feature fleet_car_matching.
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 - braunschweig.synthesis.regular_locations.stage

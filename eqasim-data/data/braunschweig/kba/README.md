@@ -103,6 +103,15 @@ The private tables are read with `fleet_holder_first_enabled` and `fleet_holder_
 
 The first two are read with `fleet_holder_first_enabled` and `fleet_holder_first_incommuters_enabled`, the third with the latter only, the last with `fleet_site_marques_enabled` (all default on).
 
+### Cars that fit their use and household (2026-12)
+
+| File | Source | Content | Builder |
+|------|--------|---------|---------|
+| `mid2023_car_household_factors.csv` | MiD 2023 B1 (restricted, local) | How much more often a kind of car occurs with a day distance, a kind of house and a size of the household; see the data record `mid2023_car_household_factors` | `scripts/build_mid_car_household_factors.py` |
+| `mid2023_cars_driven_to_work.csv` | MiD 2023 B1 (restricted, local) | How much more often a kind of car occurs among the cars driven to work over a distance, for in-commuters; see the same data record | `scripts/build_mid_car_household_factors.py` (the same run) |
+
+Both are read with `fleet_car_matching_enabled` (default on). With the switch on, a missing file stops the run.
+
 ### Vehicle types and gas cars per model series (2026-12)
 
 | File | Source | Content | Builder |

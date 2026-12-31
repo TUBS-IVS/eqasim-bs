@@ -1,0 +1,38 @@
+{
+  "survey_all_cars": 1.864630479578939,
+  "survey": 1.8712383316430463,
+  "random_order": 1.115492802635969,
+  "exchange": 1.6637018213864012,
+  "per_seed": [
+    {
+      "seed": 0,
+      "survey": 1.8522051081088668,
+      "random_order": 1.1059920224152007,
+      "exchange": 1.6562040767751058
+    },
+    {
+      "seed": 1,
+      "survey": 1.8762525521247133,
+      "random_order": 1.1271360218039577,
+      "exchange": 1.6860378779930882
+    },
+    {
+      "seed": 2,
+      "survey": 1.874628696240263,
+      "random_order": 1.1348928820761202,
+      "exchange": 1.6258080688302998
+    },
+    {
+      "seed": 3,
+      "survey": 1.8818669700983417,
+      "random_order": 1.093950284248598,
+      "exchange": 1.686757261947111
+    }
+  ],
+  "strength": 1.6,
+  "rounds": 40,
+  "strata": "holder",
+  "cars_in_sample": 40000,
+  "cars_of_the_survey": 11662,
+  "households_of_the_survey": 7423
+}

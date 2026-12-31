@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 162 | stages: 157 | datasets: 196 | ADRs: 298 | run manifests: 273
+- Features: 163 | stages: 157 | datasets: 197 | ADRs: 299 | run manifests: 274
 
 ## Population synthesis
 
@@ -86,12 +86,13 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Vehicle fleet
 
-3 stage(s), 3 in the production DAG. Datasets: `adac_catalogue`, `fleet_emissions`, `fleet_model_age`, `fleet_site_marques`, `fleet_type_codes`, `fleet_variant_power`, `hsn_tsn_lookup`, `kba_fleet_derived`, `kba_household_fleet_margins`, `kba_model_gas_hydrogen`, `kba_segment_age`, `kba_vehicle_types`, `kba_wohnmobile_holder_age`, `mid2023_age_by_area_holder`, `mid2023_holder`, `mid2023_home_charging`, `mid2023_power`, `mid2023_regional_district_cars`, `mid2023_regional_parking_charging`, `mid2023_regional_power`, `mid2023_residential_parking`, `mid2023_segment_by_holder`, `plug_in_power_examples`, `plug_in_power_supplement`, `srv2023_company_car_rule`, `srv2023_holder`, `srv2023_residential_parking`, `type_catalogue_supplement`
+3 stage(s), 3 in the production DAG. Datasets: `adac_catalogue`, `fleet_emissions`, `fleet_model_age`, `fleet_site_marques`, `fleet_type_codes`, `fleet_variant_power`, `hsn_tsn_lookup`, `kba_fleet_derived`, `kba_household_fleet_margins`, `kba_model_gas_hydrogen`, `kba_segment_age`, `kba_vehicle_types`, `kba_wohnmobile_holder_age`, `mid2023_age_by_area_holder`, `mid2023_car_household_factors`, `mid2023_holder`, `mid2023_home_charging`, `mid2023_power`, `mid2023_regional_district_cars`, `mid2023_regional_parking_charging`, `mid2023_regional_power`, `mid2023_residential_parking`, `mid2023_segment_by_holder`, `plug_in_power_examples`, `plug_in_power_supplement`, `srv2023_company_car_rule`, `srv2023_holder`, `srv2023_residential_parking`, `type_catalogue_supplement`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
 | [Use ADAC model dates and system ratings in the household fleet](../registry/features/fleet_adac_catalogue.yml) | active | ON | A/A/- | unvalidated | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 | [Assign intact age and emission records within the sampled car stock](../registry/features/fleet_area_age.yml) | active | ON | A/A/- | unvalidated (`fleet-age-holdout-2026-12-14`, `fleet-holder-first-incommuters-2026-12-30`) | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
+| [Finished cars change places to fit their use and household (#929)](../registry/features/fleet_car_matching.yml) | active | ON | A/-/- | unvalidated (`fleet-car-matching-2026-12-31`) | [#929](https://github.com/TUBS-IVS/eqasim-bs/issues/929) |
 | [Fleet consistency v2 + income-age](../registry/features/fleet_consistency_v2.yml) | active | ON | A/A/- | unvalidated |  |
 | [District drive type shares kept after the factors of municipality and grid cell (#913)](../registry/features/fleet_district_shares_after_place_factors.yml) | active | ON | A/A/- | unvalidated (`fleet-district-shares-residents-2026-12-30`) | [#913](https://github.com/TUBS-IVS/eqasim-bs/issues/913) |
 | [BEV/electric calibration](../registry/features/fleet_electric_calibration.yml) | active | ON | A/A/- | unvalidated |  |
@@ -179,7 +180,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Cordon / external demand
 
-12 stage(s), 12 in the production DAG. Datasets: `ba_pendleratlas`, `destatis_population_kreis`, `fleet_site_marques`, `gtfs_feed`, `incommuter_origin_weights`, `kba_fleet_derived`, `kba_household_fleet_margins`, `kba_model_gas_hydrogen`, `kba_segment_age`, `kba_wohnmobile_holder_age`, `lsn_universities`, `mid2023_age_by_area_holder`, `mid2023_company_car_commute_terms`, `mid2023_external_worker_days`, `mid2023_holder`, `mid2023_segment_by_holder`, `mid2023_student_reference`, `mikrozensus_pendler_modes`, `mikrozensus_shift_work_by_division`, `osm_cordon_ring`, `shift_site_sectors`, `shift_site_shift_shares`, `srv2023_company_car_rule`, `srv2023_holder`, `srv2023_mode_by_distance_band`, `srv2023_morning_departure_from_workplace`, `srv2023_student_reference`, `srv2023_work_participation`, `student_destination_points`, `student_level_table`, `student_od_balance`, `vg250_ew`
+12 stage(s), 12 in the production DAG. Datasets: `ba_pendleratlas`, `destatis_population_kreis`, `fleet_site_marques`, `gtfs_feed`, `incommuter_origin_weights`, `kba_fleet_derived`, `kba_household_fleet_margins`, `kba_model_gas_hydrogen`, `kba_segment_age`, `kba_wohnmobile_holder_age`, `lsn_universities`, `mid2023_age_by_area_holder`, `mid2023_car_household_factors`, `mid2023_company_car_commute_terms`, `mid2023_external_worker_days`, `mid2023_holder`, `mid2023_segment_by_holder`, `mid2023_student_reference`, `mikrozensus_pendler_modes`, `mikrozensus_shift_work_by_division`, `osm_cordon_ring`, `shift_site_sectors`, `shift_site_shift_shares`, `srv2023_company_car_rule`, `srv2023_holder`, `srv2023_mode_by_distance_band`, `srv2023_morning_departure_from_workplace`, `srv2023_student_reference`, `srv2023_work_participation`, `student_destination_points`, `student_level_table`, `student_od_balance`, `vg250_ew`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
