@@ -257,10 +257,12 @@ def test_the_consistency_pair_exists_and_is_judged_only_with_the_key_on():
 
 def test_the_batch_diagnostics_report_the_resolved_degrees():
     households = pd.DataFrame({"H_ID": ["a", "b"], "H_GEW": [1.0, 1.0]})
-    persons = pd.DataFrame({"H_ID": ["a", "b"], "bildung2_raw": [4, 1]})
+    # 402 from 15 is re-drawn; the 14-year-old with a proxy interview (206) stays as reported
+    persons = pd.DataFrame({"H_ID": ["a", "a", "b", "b"], "HP_ALTER": [40, 15, 14, 40],
+                            "bildung2_raw": [4, 402, 206, 1]})
     batch = SimpleNamespace(name="batch_000", seed_households=households, seed_persons=persons,
                             household_id_col="H_ID", weight_col="H_GEW")
     table = coverage.resolved_record_shares(batch, pd.Series([1, 3], index=["a", "b"]))
     row = table.set_index("attribute").loc["bildung2_raw"]
-    assert (row["n_records"], row["raw_codes"]) == (1, "4,9,206")
+    assert (row["n_records"], row["raw_codes"]) == (2, "4,9,206,402")
     assert (row["seed_weight_share"], row["synthetic_share"]) == (0.5, 0.25)
