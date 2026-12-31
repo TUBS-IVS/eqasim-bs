@@ -77,7 +77,10 @@ validation:
     times 1.68 (seconds of a day choice for the sharing over those of an ordinary one, 0.0398 / 0.0238 s, both on one
     thread), times 0.15 thread seconds of an ordinary choice at full size, over 56 threads. The checks and the reading of
     the days add about one minute per pass on one thread. The two times come from a pass on one thread on the population
-    of the first run, before the last corrections, with 20 unresolved households. The result is a mean, no upper bound. In
+    of the first run, before the last corrections, with 20 unresolved households. The 0.15 s are those of a later
+    iteration, as the design prescribes. The initial mode choice of the last full run was three times faster (1,023,391
+    plans in 15 minutes 20 seconds on 56 threads, 0.05 s), so about 12 minutes before iteration 0 are more likely than 34.
+    An iteration of that run took 36 to 41 minutes without shared cars. The result is a mean, no upper bound. In
     one iteration a single household took 35 seconds; by its measured seconds this pass alone would scale to 5.5 minutes.
     That overstates it, because one household does not grow with the sample, but the slowest household of the full
     population can take some minutes. In the last full run nobody had more than 6 car tours, so the number of choices per
