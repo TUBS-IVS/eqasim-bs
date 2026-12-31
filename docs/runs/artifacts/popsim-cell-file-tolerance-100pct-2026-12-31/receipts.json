@@ -1,0 +1,30 @@
+{
+ "v8 population": {
+  "households": 558148,
+  "persons": 1129431,
+  "households_outside": 0,
+  "persons_outside": 0,
+  "cells_with_wrong_household_count": 0
+ },
+ "tol population": {
+  "households": 558148,
+  "persons": 1129431,
+  "households_outside": 0,
+  "persons_outside": 0,
+  "cells_with_wrong_household_count": 0
+ },
+ "v8 homes": {
+  "households": 558148,
+  "persons": 1129431,
+  "households_outside": 838,
+  "persons_outside": 1338,
+  "cells_with_wrong_household_count": 3511
+ },
+ "tol homes": {
+  "households": 558148,
+  "persons": 1129431,
+  "households_outside": 836,
+  "persons_outside": 1346,
+  "cells_with_wrong_household_count": 3990
+ }
+}

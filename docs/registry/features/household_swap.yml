@@ -65,6 +65,7 @@ validation:
   - popsim-cell-file-v8-100pct-2026-12-26
   - popsim-cell-file-v10-100pct-2026-12-30
   - swap-age-weight-probe-2026-12-30
+  - popsim-cell-file-tolerance-100pct-2026-12-31
   metric: null
   note: 'The runs compare the cell fit with and without the swap against perturbed census values that are
     partly tied to the targets (figures and conditions: the manifests). They measure cell fit through PopulationSim.
