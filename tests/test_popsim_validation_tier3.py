@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pandas as pd
 import geopandas as gpd
+import pytest
 from shapely.geometry import Point
 
 from braunschweig.analysis.popsim_validation import controls as C
@@ -148,3 +149,53 @@ def test_employed_by_age_group():
     assert round(r[("03102","16_29")], 3) == 1.0     # ages 20,25 both employed (1,8)
     assert round(r[("03102","40_49")], 3) == 1.0     # age 40 employed
     assert round(r[("03102","60plus")], 3) == 1.0    # age 70 employed
+
+
+def test_vocational_control_from_15_leaves_out_children():
+    """With the resolved degree the run counts persons from 15, so a child with code 5 is not "none" (#927)."""
+    frames = _tier3_frames([1] * 2, [2] * 2, [5, 1], ages=[14, 40])
+    geo = _geo(["h0", "h1"])
+    counts = {}
+    for from_15 in (False, True):
+        control = next(c for c in C.build_registry("/fake", vocational_from_15=from_15)
+                       if c.name == "beruflabschluss")
+        counts[from_15] = control.realized(frames, geo).set_index("category")["synthetic_count"].to_dict()
+    assert counts == {False: {"none": 1, "vocational": 1}, True: {"vocational": 1}}
+
+
+def test_lone_parent_share_moves_one_adult_households_in_the_minor_target(tmp_path):
+    """0.27 of 10 one-adult households with a minor count as households with several adults (#927)."""
+    from braunschweig.popsim import minor_child_targets as mct
+    from braunschweig.popsim.control_spec import HH_TOTAL_CENSUS_COLUMN
+    from braunschweig.popsim.seed import HH_MINOR_CLASSES
+
+    cell_id = "CRS3035RES100mN2689200E4331000"
+    cells_path = tmp_path / C._PARQUET_SUBPATH
+    cells_path.parent.mkdir(parents=True)
+    from braunschweig.popsim.control_spec import _TIER2_BUILDING_TYPE_ENTRIES
+    cells = pd.DataFrame({"GITTER_ID_100m": [cell_id], "RegionalSchlussel_ARS": ["031010000000"],
+                          HH_TOTAL_CENSUS_COLUMN: [100.0]})
+    for _, sources, _ in _TIER2_BUILDING_TYPE_ENTRIES:
+        for column in sources:
+            cells[column] = 1.0
+    cells.to_parquet(cells_path)
+    squares = pd.DataFrame({mct.SQUARE_ID_COLUMN: ["CRS3035RES1000mN2689000E4331000"]})
+    for column in (*mct.LONE_PARENT_SOURCES, *mct.COUPLE_SOURCES):
+        squares[column] = 0.0
+    squares[mct.LONE_PARENT_SOURCES[0]] = 10.0
+    squares[mct.COUPLE_SOURCES[0]] = 20.0
+    squares[mct.FAMILY_TABLE_HOUSEHOLDS] = 100.0
+    squares.to_parquet(tmp_path / C.PARQUET_1KM_SUBPATH)
+
+    control = next(c for c in C.build_registry(str(tmp_path), family_controls="minor_child_1km",
+                                               lone_parent_further_adult_share=0.27)
+                   if c.name == "household_minor")
+    C.clear_cells_cache()
+    try:
+        target = control.target(str(tmp_path)).set_index("category")["target_share"]
+    finally:
+        C.clear_cells_cache()
+    none, one_adult, multi_adult = HH_MINOR_CLASSES
+    assert target[one_adult] == pytest.approx(0.073)
+    assert target[multi_adult] == pytest.approx(0.227)
+    assert target[none] == pytest.approx(0.7)

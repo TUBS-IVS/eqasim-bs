@@ -17,6 +17,7 @@ production:
   flags:
   - braunschweig.population.popsim.control_tiers
   - braunschweig.population.popsim.school_age_kreis_control
+  - braunschweig.population.popsim.seed_resolve_vocational_degree
 introduced:
   issue: null
   pr: null
@@ -32,14 +33,18 @@ evidence:
   - tests/test_popsim_school_age.py
   - tests/test_popsim_stage_validate_token.py
   - tests/test_popsim_validation_tier3.py
+  - tests/test_vocational_degree_resolution.py
   - tests/test_control_spec_catalog.py
   off_path_byte_identical:
     claimed: not_applicable
     note: control_tiers is a list-valued config key (tier0..tier3), not a boolean toggle.
   fallback_rate:
-    instrumented: false
+    instrumented: true
+    log_marker: 'popsim.seed.vocational_degree'
     note: |
-      No rate-style fallback log found; missing kreis_controls data raises FileNotFoundError/ ValueError (fail-fast), not a silent fallback with a rate to log.
+      attributes.resolve_vocational_degree (key seed_resolve_vocational_degree) logs the persons from 15 with a
+      reported class against the re-coded and drawn ones, and as popsim.seed.vocational_degree_coarse_tier the
+      draws below the first tier. Missing kreis_controls data raises FileNotFoundError/ ValueError (fail-fast).
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/popsim/zensus2022_employment_by_age_ref.csv
@@ -63,3 +68,7 @@ assessment:
   source: ADR-0015
 notes: |
   Since ADR-0203 a KREIS person control with an age universe is split over the batches by the batch's share of the persons of that universe (key braunschweig.population.popsim.kreis_batch_apportionment); the school-by-age controls use their respective decades, the other Tier-3 controls use the universe 15 and over (control_spec.TIER3_PERSON_MIN_AGE, an ASSUMPTION stated in ADR-0203).
+  With braunschweig.population.popsim.seed_resolve_vocational_degree (issue #927, ADR-0309, on in production)
+  every donor person from 15 gets a vocational degree class before PopulationSim
+  (braunschweig.popsim.attributes.resolve_vocational_degree), the three vocational controls count persons from 15
+  and their county targets are scaled to those persons (braunschweig.popsim.mid.kreis_controls.scale_columns_to_persons).

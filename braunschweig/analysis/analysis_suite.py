@@ -55,6 +55,11 @@ KEY_TENURE_MIN_HOUSEHOLDS_OUTSIDE = (
 # The family rows are scored against the run's family controls (issue #659; mirrors the popsim
 # stage key, same default).
 KEY_FAMILY_CONTROLS = "braunschweig.population.popsim.family_controls"
+# The control definitions of #927: the validation and the cell errors use those of the run
+# (mirror the popsim stage keys, same defaults).
+KEY_BUILDING_TYPE_CONTROL = "braunschweig.population.popsim.building_type_control"
+KEY_SEED_RESOLVE_VOCATIONAL_DEGREE = "braunschweig.population.popsim.seed_resolve_vocational_degree"
+KEY_LONE_PARENT_FURTHER_ADULT_SHARE = "braunschweig.population.popsim.lone_parent_further_adult_share"
 KEY_CELLS_100M = "braunschweig.population.popsim.cells_100m_path"
 KEY_CELLS_1KM = "braunschweig.population.popsim.cells_1km_path"
 KEY_KREIS_CONTROLS = "braunschweig.population.popsim.kreis_controls_dir"
@@ -233,7 +238,6 @@ def configure(context):
     context.config(KEY_STUCK_AGENTS, True)
     context.config("output_path")
     context.config("sampling_rate")
-    context.config("data_path")
     context.config(KEY_INCLUDE_MATSIM, False)
     context.config(KEY_WORK_DIR, None)
     context.config(KEY_METHOD, None)
@@ -242,6 +246,9 @@ def configure(context):
     context.config(KEY_TENURE_OWNER_LIMITED, False)
     context.config(KEY_TENURE_MIN_HOUSEHOLDS_OUTSIDE, DEFAULT_MIN_HOUSEHOLDS_OUTSIDE)
     context.config(KEY_FAMILY_CONTROLS, "zensus_family5")
+    context.config(KEY_BUILDING_TYPE_CONTROL, "own_dwelling")
+    context.config(KEY_SEED_RESOLVE_VOCATIONAL_DEGREE, False)
+    context.config(KEY_LONE_PARENT_FURTHER_ADULT_SHARE, 0.0)
     context.config(KEY_CELLS_100M, None)
     context.config(KEY_CELLS_1KM, None)
     context.config(KEY_KREIS_CONTROLS, "")
@@ -332,7 +339,6 @@ def execute(context):
     method = context.config(KEY_METHOD)
     is_popsim = bool(method) and "popsim" in str(method)
     work_dir = context.config(KEY_WORK_DIR)
-    data_path = context.config("data_path")
     sampling_rate = float(context.config("sampling_rate"))
     working_directory = context.config("analysis_working_directory")
 
@@ -418,9 +424,13 @@ def execute(context):
     _run(summary, "household_composition",
          context.config(KEY_HOUSEHOLD_COMPOSITION), True, "", _hh)
 
+    building_type_control = context.config(KEY_BUILDING_TYPE_CONTROL)
+
     def _popsim():
         from braunschweig.analysis.popsim_validation import run_popsim_control_validation as R
         basis = "households" if context.config(KEY_BUILDING_TYPE_TO_HOUSEHOLDS) else "dwellings"
+        if building_type_control == "surroundings":
+            basis = "surroundings"
         argv = ["--run-output-dir", str(output_path), "--prefix", prefix,
                 "--building-type-target-basis", basis,
                 "--tenure-min-households-outside",
@@ -435,6 +445,11 @@ def execute(context):
         argv.append("--tenure-owner-limited-to-dwellings"
                     if context.config(KEY_TENURE_OWNER_LIMITED)
                     else "--no-tenure-owner-limited-to-dwellings")
+        # always explicit: the CLI defaults are the production values, not the run's
+        argv.append("--vocational-from-15" if context.config(KEY_SEED_RESOLVE_VOCATIONAL_DEGREE)
+                    else "--no-vocational-from-15")
+        argv += ["--lone-parent-further-adult-share",
+                 str(context.config(KEY_LONE_PARENT_FURTHER_ADULT_SHARE))]
         report = R.run(R._parse_args(argv))
         # PopulationSim runs are expected to measure every control of the registry: a gap is a failure.
         gap = _control_gap_text(report)
@@ -444,16 +459,16 @@ def execute(context):
     _run(summary, "popsim_validation",
          context.config(KEY_POPSIM_VALIDATION), is_popsim, "not a popsim run", _popsim)
 
-    mid_dir = (str(Path(data_path) / "braunschweig" / "popsim" / "mid2023_raw")
-               if data_path else None)
-    iq_ready = (is_popsim and bool(work_dir) and Path(work_dir).is_dir()
-                and mid_dir is not None and Path(mid_dir).is_dir())
+    # the controls are evaluated with their MiD expressions, so an ENTD seed cannot be scored
+    iq_ready = (context.config(KEY_METHOD) == "popsim_mid" and bool(work_dir) and Path(work_dir).is_dir())
     def _iq():
         from braunschweig.analysis import run_integerizer_quality as R
-        R.main(["--work-dir", work_dir, "--mid-dir", mid_dir, "--output-dir", str(output_path)])
+        argv = ["--work-dir", work_dir, "--output-dir", str(output_path),
+                "--building-type-control", str(building_type_control)]
+        R.main(argv)
     _run(summary, "integerizer_quality",
          context.config(KEY_INTEGERIZER_QUALITY), iq_ready,
-         "popsim work_dir / mid_dir not resolvable", _iq)
+         "not a popsim_mid run, or its work_dir does not exist", _iq)
 
     # education_validation uniquely reads synpp CACHE stage pickles (named
     # "<stage>__<hash>.p"), not the output dir. Gate on the cache dir existing AND

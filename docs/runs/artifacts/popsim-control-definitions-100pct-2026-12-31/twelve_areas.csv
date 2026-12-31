@@ -1,0 +1,9 @@
+measure,today,prototype,finished_code,limit
+effective_donors,14403,20576,20592,at least 19900
+donors_from_other_surroundings_percent,19.5,3.4,3.4,at most 4.5
+households_with_proxy_member_percent,2.9,8.3,8.4,at least 7.8
+tenure_per_cell_deviation_percent,5.70,4.61,4.66,at most 4.9
+tenure_per_km2_deviation_percent,0.75,0.37,0.38,at most 0.6
+published_household_sizes_deviation_percent,29.75,29.81,29.74,at most 30.1
+mean_age_error_years,2.50,2.52,2.51,at most 2.60
+employed_deviation_percent,15.57,15.73,15.85,at most 16.0

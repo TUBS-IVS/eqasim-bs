@@ -120,3 +120,5 @@
   No change to the KREIS ownership controls, their committed targets, or `has_ebike`; no 100 m
   ownership variant; no new blend rule for `target2026` (unchanged from the design that preceded
   this branch).
+
+- **Note (2026-12-31, issue #927):** MiD `haustyp` codes the settlement block, not the own building. With `building_type_control: "surroundings"` (off by code default) the 1 km shape is mixed by the households per kind of surroundings instead of the dwellings: [ADR-0309](ADR-0309-controls-use-the-definitions-of-the-seed.md).

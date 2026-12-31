@@ -2,7 +2,10 @@
 
 SHAPE  = MiD 2023 B1 conditionals P(count | RegioStaR7 x haustyp)
          (committed aggregates mid2023_{cars,bikes}_by_rs7_haustyp.csv),
-         mixed per 1km cell by its Zensus dwelling composition.
+         mixed per 1km cell by its Zensus dwelling composition, or, when the caller
+         passes the two household columns by surroundings (building_type_control
+         "surroundings", issue #927), by the households in one/two-family and in other
+         surroundings (haustyp codes the settlement block, not the own dwelling).
 LEVEL  = the blended target2026_{number_of_cars,number_of_bicycles} KREIS tables
          (the SAME anchors the KREIS ownership controls consume) -- the per-cell
          priors are IPF-raked per Kreis so the 1km layer aggregates exactly to
@@ -22,6 +25,8 @@ import logging
 
 import numpy as np
 import pandas as pd
+
+from braunschweig.popsim.fallback_rates import log_fallback_rate
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +116,70 @@ def load_ownership_conditionals(data_path: str) -> tuple[pd.DataFrame, pd.DataFr
     return cars, bikes
 
 
+def _n_weighted_mean(rows: pd.DataFrame, share_columns, context: str) -> np.ndarray:
+    """Mean of the conditional rows, weighted with n_unweighted; zero total weight raises."""
+    w = rows["n_unweighted"].to_numpy(dtype=float)
+    w_sum = w.sum()
+    if w_sum <= 0:
+        raise ValueError(
+            f"{context} has zero total n_unweighted; cannot compute an n-weighted mean "
+            "(check the conditional input for an unpopulated or corrupted survey-count column).")
+    return (rows[list(share_columns)].to_numpy(dtype=float) * w[:, None]).sum(axis=0) / w_sum
+
+
+def _rs7_marginals(conditional, share_columns, context: str) -> dict[int, np.ndarray]:
+    """The n_unweighted-weighted marginal over all haustyp classes, per RS7 class."""
+    return {r: _n_weighted_mean(conditional.loc[r], share_columns, f"{context}: RS7 class {r}")
+            for r in RS7_CLASSES}
+
+
+def surroundings_priors(rs7, households, conditional, share_columns, label) -> np.ndarray:
+    """Mix the conditional per cell by the households per kind of surroundings (issue #927).
+
+    ``households`` is an (n, 2) array: households in one/two-family surroundings (haustyp
+    class 1), then households in other surroundings (classes 2 to 4, their rows averaged
+    with ``n_unweighted``). Returns (n, n_cats) priors, rows summing to 1.
+
+    Fallback: a row without households takes the marginal of its RS7 class, as
+    :func:`per_cell_ownership_priors` does for a cell without dwellings. The split is logged
+    as a rate; a table in which every row is without households raises.
+    """
+    hh = np.asarray(households, dtype=float)
+    if hh.ndim != 2 or hh.shape[1] != 2:
+        raise ValueError(
+            f"surroundings_priors[{label}]: households must be a (n, 2) array (one/two-family, "
+            f"other), got shape {hh.shape}.")
+    if not np.isfinite(hh).all() or (hh < 0).any():
+        raise ValueError(f"surroundings_priors[{label}]: households must be finite and non-negative.")
+    context = f"surroundings_priors[{label}]"
+    marginal = _rs7_marginals(conditional, share_columns, context)
+    kind_rows = {
+        r: np.vstack([
+            conditional.loc[(r, HAUSTYP_CLASSES[0]), list(share_columns)].to_numpy(dtype=float),
+            _n_weighted_mean(conditional.loc[r].loc[list(HAUSTYP_CLASSES[1:])], share_columns,
+                             f"{context}: RS7 class {r}, haustyp {HAUSTYP_CLASSES[1:]}")])
+        for r in RS7_CLASSES}
+
+    n = len(rs7)
+    total = hh.sum(axis=1)
+    prior = np.zeros((n, len(share_columns)))
+    n_fallback = 0
+    for i in range(n):
+        r = int(rs7[i])
+        if total[i] > 0:
+            prior[i] = (hh[i] / total[i]) @ kind_rows[r]
+        else:
+            prior[i] = marginal[r]
+            n_fallback += 1
+    if n and n_fallback == n:
+        raise ValueError(
+            f"surroundings_priors[{label}]: ALL {n} cells are without households by surroundings "
+            "(100% RS7-marginal fallback); the two household columns are broken or unloaded.")
+    log_fallback_rate(logger, f"ownership_grid.{label} surroundings prior", n_fallback, n,
+                      what="1km cells without households by surroundings take the RS7 marginal")
+    return prior
+
+
 def per_cell_ownership_priors(rs7, dwellings, conditional, share_columns, label):
     """Mix the conditional per cell by dwelling composition; RS7-marginal fallback.
 
@@ -134,18 +203,7 @@ def per_cell_ownership_priors(rs7, dwellings, conditional, share_columns, label)
     n_cats = len(share_columns)
     lut = {key: conditional.loc[key, list(share_columns)].to_numpy(dtype=float)
            for key in conditional.index}
-    marginal = {}
-    for r in RS7_CLASSES:
-        sub = conditional.loc[r]
-        w = sub["n_unweighted"].to_numpy(dtype=float)
-        w_sum = w.sum()
-        if w_sum <= 0:
-            raise ValueError(
-                f"per_cell_ownership_priors[{label}]: RS7 class {r} has zero total "
-                "n_unweighted across all haustyp strata; cannot compute an n-weighted "
-                "marginal fallback for this RS7 class (check the conditional input for "
-                "an unpopulated or corrupted survey-count column).")
-        marginal[r] = (sub[list(share_columns)].to_numpy(dtype=float) * w[:, None]).sum(axis=0) / w_sum
+    marginal = _rs7_marginals(conditional, share_columns, f"per_cell_ownership_priors[{label}]")
 
     dw = np.asarray(dwellings, dtype=float)
     # The column count is part of the haustyp contract: a wider array would have its
@@ -282,8 +340,41 @@ def select_load_columns(load_cols, available_parquet_cols):
     return result
 
 
+def _dwelling_counts(cells: pd.DataFrame, dwelling_order) -> np.ndarray:
+    """(n cells, len(HAUSTYP_CLASSES)) dwelling counts, column j being HAUSTYP_CLASSES[j]."""
+    from braunschweig.popsim import cells as _cells
+
+    # Per-class dwelling sums over the columns PRESENT, in HAUSTYP_CLASSES order (the
+    # column-j == HAUSTYP_CLASSES[j] contract per_cell_ownership_priors relies on), with
+    # NaN suppression made observable via the issue-#150 helper. An absent expected
+    # column is logged by name (a partial class is data, not an all-or-nothing miss); a
+    # fully absent dwelling set raises -- it would mean 100% RS7-marginal fallback.
+    class_sums = []
+    n_present_total = 0
+    for ht_class, class_cols in dwelling_order:
+        present = [c for c in class_cols if c in cells.columns]
+        absent = [c for c in class_cols if c not in cells.columns]
+        if absent:
+            logger.warning(
+                "[ownership_grid] dwelling class %d: %d/%d expected columns absent from the "
+                "cells frame: %s", ht_class, len(absent), len(class_cols), absent)
+        n_present_total += len(present)
+        class_sums.append(_cells.sum_columns_logging_nan(
+            cells, present, f"ownership-grid dwelling sum haustyp {ht_class}").to_numpy(dtype=float))
+    if n_present_total == 0:
+        n_expected_total = sum(len(cols) for cols in DWELLING_COLUMNS_BY_HAUSTYP.values())
+        raise ValueError(
+            f"add_ownership_grid_columns: none of the {n_expected_total} dwelling "
+            "composition columns is present on the cells frame; the prior would be a "
+            "100% RS7-marginal fallback. Check the parquet load-column selection "
+            "(select_load_columns).")
+    return np.column_stack(class_sums)
+
+
 def add_ownership_grid_columns(cells, cars_targets, bikes_targets, cars_cond, bikes_cond,
-                               *, kreis_per_cell, hh_col=None):
+                               *, kreis_per_cell, hh_col=None,
+                               surroundings_cols: tuple[str, str] | None = None,
+                               report: dict | None = None):
     """Compute and join the 9 OWN_* per-100m target columns (see module docstring).
 
     ``kreis_per_cell`` MUST be the pipeline's own per-cell Kreis resolution
@@ -293,8 +384,13 @@ def add_ownership_grid_columns(cells, cars_targets, bikes_targets, cars_cond, bi
     counts (attribute_kreis_count_table groups by the same resolution); a second,
     drifting dominance rule here would let the two layers mildly conflict on
     straddling parents. A mixed parent therefore raises.
+
+    ``surroundings_cols`` (issue #927): the household columns (one/two-family, other) by
+    surroundings. Given, the shape is mixed by :func:`surroundings_priors` and the dwelling
+    columns are not read; None keeps the dwelling mix. ``report``, if given with
+    ``surroundings_cols``, receives the number of 1km parents with households, and how many
+    of them (and their households) took the RS7 marginal.
     """
-    from braunschweig.popsim import cells as _cells
     from braunschweig.popsim.control_spec import HH_TOTAL_CENSUS_COLUMN
 
     # Resolve the dwelling-matrix column order (and validate the two haustyp constants
@@ -302,7 +398,7 @@ def add_ownership_grid_columns(cells, cars_targets, bikes_targets, cars_cond, bi
     # error and must not be discoverable only via a subtly wrong prior.
     dwelling_order = _dwelling_columns_in_haustyp_order()
     hh_col = hh_col or HH_TOTAL_CENSUS_COLUMN
-    for col in ("ZENSUS1km", "RegioStaR7", hh_col):
+    for col in ("ZENSUS1km", "RegioStaR7", hh_col, *(surroundings_cols or ())):
         if col not in cells.columns:
             raise ValueError(f"add_ownership_grid_columns: required column {col!r} absent from cells.")
     out = cells.copy()
@@ -342,31 +438,17 @@ def add_ownership_grid_columns(cells, cars_targets, bikes_targets, cars_cond, bi
             f"{RS7_CLASSES} (incl. NaN/unmapped); the ZGB prepared cells are expected to carry "
             "a valid RS7 everywhere (fix the parquet, no fallback).")
 
-    # Per-class dwelling sums over the columns PRESENT, in HAUSTYP_CLASSES order (the
-    # column-j == HAUSTYP_CLASSES[j] contract per_cell_ownership_priors relies on), with
-    # NaN suppression made observable via the issue-#150 helper. An absent expected
-    # column is logged by name (a partial class is data, not an all-or-nothing miss); a
-    # fully absent dwelling set raises -- it would mean 100% RS7-marginal fallback.
-    class_sums = []
-    n_present_total = 0
-    for ht_class, class_cols in dwelling_order:
-        present = [c for c in class_cols if c in out.columns]
-        absent = [c for c in class_cols if c not in out.columns]
-        if absent:
-            logger.warning(
-                "[ownership_grid] dwelling class %d: %d/%d expected columns absent from the "
-                "cells frame: %s", ht_class, len(absent), len(class_cols), absent)
-        n_present_total += len(present)
-        class_sums.append(_cells.sum_columns_logging_nan(
-            out, present, f"ownership-grid dwelling sum haustyp {ht_class}").to_numpy(dtype=float))
-    if n_present_total == 0:
-        n_expected_total = sum(len(cols) for cols in DWELLING_COLUMNS_BY_HAUSTYP.values())
-        raise ValueError(
-            f"add_ownership_grid_columns: none of the {n_expected_total} dwelling "
-            "composition columns is present on the cells frame; the prior would be a "
-            "100% RS7-marginal fallback. Check the parquet load-column selection "
-            "(select_load_columns).")
-    dw100 = np.column_stack(class_sums)
+    if surroundings_cols is None:
+        mix100 = _dwelling_counts(out, dwelling_order)
+        prior_builder = per_cell_ownership_priors
+    else:
+        values = out[list(surroundings_cols)].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float)
+        if not np.isfinite(values).all() or (values < 0).any():
+            raise ValueError(
+                f"add_ownership_grid_columns: the columns {tuple(surroundings_cols)} must hold "
+                "finite, non-negative household counts.")
+        mix100 = values
+        prior_builder = surroundings_priors
 
     grp = pd.DataFrame({"parent": out["ZENSUS1km"].astype(str), "kreis": kreis100,
                         "rs7": rs7_100.astype(int), "hh": hh100})
@@ -396,20 +478,24 @@ def add_ownership_grid_columns(cells, cars_targets, bikes_targets, cars_cond, bi
         "[ownership_grid] %d 1km parents; RS7-mixing %d (%.1f%%) -> household-weighted "
         "dominant RS7 assigned", n_parent, n_multi_rs7, 100.0 * n_multi_rs7 / max(n_parent, 1))
 
-    dw1 = (pd.DataFrame(dw100, index=grp["parent"].to_numpy()).groupby(level=0).sum()
-             .reindex(hh1.index))
+    mix1 = (pd.DataFrame(mix100, index=grp["parent"].to_numpy()).groupby(level=0).sum()
+              .reindex(hh1.index))
     parents = hh1.index.to_numpy()
     active = hh1.to_numpy() > 0
     rs7_p = dom_rs7.reindex(hh1.index).to_numpy()
     kreis_p = parent_kreis.reindex(hh1.index).to_numpy()
     logger.info("[ownership_grid] %d/%d 1km parents carry households", int(active.sum()), n_parent)
 
+    if surroundings_cols is not None and report is not None:
+        without = mix1.to_numpy()[active].sum(axis=1) <= 0
+        report.update(parents=int(active.sum()), area_type_marginal_parents=int(without.sum()),
+                      area_type_marginal_households=float(hh1.to_numpy()[active][without].sum()))
+
     parent_targets = {}
     for label, cond, share_cols, targets in (
             ("cars", cars_cond, _CARS_SHARE_COLUMNS, cars_targets),
             ("bikes", bikes_cond, _BIKES_SHARE_COLUMNS, bikes_targets)):
-        prior = per_cell_ownership_priors(rs7_p[active], dw1.to_numpy()[active], cond,
-                                          share_cols, label)
+        prior = prior_builder(rs7_p[active], mix1.to_numpy()[active], cond, share_cols, label)
         raked = rake_ownership_targets(prior, hh1.to_numpy()[active], kreis_p[active],
                                        targets, share_cols, label)
         full = np.zeros((n_parent, len(share_cols)))

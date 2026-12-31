@@ -134,6 +134,59 @@ def load_kreis_control_table(
     return merged
 
 
+#: ASSUMPTION: a Kreis whose persons divided by its column sum lie outside this range has a wrong table or age
+#: basis, not a difference of rounding or reference date, so the scaling raises. No source gives the limits: they
+#: leave room for such differences and stop a grossly wrong table. A factor inside them does not show that the age
+#: basis is right.
+SCALE_FACTOR_BOUNDS = (0.9, 1.1)
+
+
+def scale_columns_to_persons(
+    kreis_table: pd.DataFrame, columns: Sequence[str], persons_by_kreis: Mapping[str, float],
+) -> tuple[pd.DataFrame, dict]:
+    """Scale ``columns`` per Kreis so that their row sum equals the persons of that Kreis (issue #927).
+
+    ``kreis_table`` is keyed by ``ARS_kreis``; ``persons_by_kreis`` is ``{ars5: persons}`` for exactly the
+    Kreise of the table. Every Kreis keeps the shares of its columns.
+
+    Returns:
+        ``(table, report)``: a copy of ``kreis_table`` with float ``columns`` and
+        ``{"factor_by_kreis": {ars5: persons / row sum}}``.
+
+    Raises:
+        ValueError: a Kreis is in only one of the two inputs or twice in the table, a value is missing, or a
+            factor lies outside :data:`SCALE_FACTOR_BOUNDS`.
+    """
+    columns = list(columns)
+    keys = kreis_table["ARS_kreis"].astype(str).str.zfill(5)
+    persons = {str(kreis).zfill(5): float(value) for kreis, value in persons_by_kreis.items()}
+    without_row, without_persons = sorted(set(persons) - set(keys)), sorted(set(keys) - set(persons))
+    if without_row or without_persons or keys.duplicated().any():
+        raise ValueError(
+            f"[popsim.mid] scale_columns_to_persons: Kreise with persons but no table row {without_row}, "
+            f"table rows without persons {without_persons}, duplicated table rows "
+            f"{sorted(keys[keys.duplicated()])}.")
+    values = kreis_table[columns].astype(float)
+    incomplete = sorted(keys[values.isna().any(axis=1).to_numpy()])
+    if incomplete:
+        raise ValueError(f"[popsim.mid] scale_columns_to_persons: missing values in {columns} for the "
+                         f"Kreise {incomplete}.")
+    target = keys.map(persons).to_numpy(dtype=float)
+    factor = target / values.sum(axis=1).to_numpy(dtype=float)
+    low, high = SCALE_FACTOR_BOUNDS
+    outside = ~((factor >= low) & (factor <= high))    # also true for NaN and infinity
+    if outside.any():
+        named = {kreis: round(float(f), 4) for kreis, f in zip(keys[outside], factor[outside])}
+        raise ValueError(f"[popsim.mid] scale_columns_to_persons: the persons differ from the sum of "
+                         f"{columns} by more than the factor range [{low}, {high}] for the Kreise {named}.")
+    table = kreis_table.copy()
+    table[columns] = values.mul(factor, axis=0)
+    report = {"factor_by_kreis": {kreis: float(f) for kreis, f in zip(keys, factor)}}
+    logger.info("[popsim.mid] scale_columns_to_persons: %d column(s) scaled to the persons of %d Kreis(e), "
+                "factors %.4f to %.4f.", len(columns), len(keys), factor.min(), factor.max())
+    return table, report
+
+
 # --------------------------------------------------------------------------- #
 # Per-batch Kreis apportionment
 # --------------------------------------------------------------------------- #

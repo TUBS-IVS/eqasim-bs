@@ -52,8 +52,13 @@ shares then sum above 1, and the two targets would exceed the cell's households.
 such a square are scaled down proportionally to sum 1 (the one-adult/multi-adult ratio is kept);
 the squares and their households are counted in the report and logged as a warning.
 
+Further adults of lone parents (#927). The census counts a lone parent who also has a grown-up
+child at home as a lone-parent family, while the MiD seed classes that household ``multi_adult``.
+``further_adult_share`` of each cell's one-adult target therefore moves to its multi-adult target
+(value and ASSUMPTION: ``stage.config_keys.KEY_LONE_PARENT_FURTHER_ADULT_SHARE``); 0 moves nothing.
+
 ASSUMPTION: one family with a child under 18 = one household with a minor, and a lone
-parent = the household's one adult; its blind spots are listed once in ADR-0204
+parent = the household's one adult apart from ``further_adult_share``; its blind spots are listed once in ADR-0204
 (``docs/decisions/ADR-0204-household-targets-use-the-universes-and-definitions-the-seed-can-match.md``,
 "Assumptions").
 
@@ -151,6 +156,7 @@ def per_cell_targets(
     household_total_col: str,
     fallback_warn_household_rate: float = DEFAULT_FALLBACK_WARN_HOUSEHOLD_RATE,
     fallback_raise_household_rate: float = DEFAULT_FALLBACK_RAISE_HOUSEHOLD_RATE,
+    further_adult_share: float = 0.0,
 ) -> tuple[pd.DataFrame, dict]:
     """Return the cells with the two minor-child household targets and a report.
 
@@ -169,6 +175,9 @@ def per_cell_targets(
     fallback_raise_household_rate:
         Share (0..1) of all cell households on the Kreis fallback above which the call
         raises.
+    further_adult_share:
+        Share (0 <= x < 1) of the one-adult target moved to the multi-adult target (module
+        docstring, "Further adults of lone parents").
 
     Returns
     -------
@@ -183,7 +192,8 @@ def per_cell_targets(
         ASSUMPTION), ``squares_scaled_to_share_sum_1`` and ``households_in_scaled_squares``,
         and for the primary squares without any family with a minor (the true-0 ASSUMPTION)
         ``squares_primary_without_minor_family`` and
-        ``households_in_squares_primary_without_minor_family``.
+        ``households_in_squares_primary_without_minor_family``, plus ``further_adult_share`` and
+        ``households_moved_to_multi_adult`` (#927).
 
     Raises
     ------
@@ -191,8 +201,12 @@ def per_cell_targets(
         On a missing column, NaN or negative counts, duplicated square ids, negative or
         NaN cell households, NaN in ``parent_col`` or ``kreis_col``, a fallback square whose
         Kreis has no square with family-table households (no defensible share), or a
-        fallback household rate above ``fallback_raise_household_rate``.
+        fallback household rate above ``fallback_raise_household_rate``, or
+        ``further_adult_share`` outside 0 <= x < 1.
     """
+    if not 0.0 <= further_adult_share < 1.0:
+        raise ValueError(
+            f"minor_child_targets: further_adult_share must be 0 <= x < 1, got {further_adult_share!r}")
     _require_columns(cells, (parent_col, kreis_col, household_total_col), "cells")
     _validate_squares(squares)
     for key_col in (parent_col, kreis_col):
@@ -257,6 +271,10 @@ def per_cell_targets(
         work["_households"] * work[parent_col].map(one_share)).astype(float)
     targets[MULTI_ADULT_TARGET] = (
         work["_households"] * work[parent_col].map(multi_share)).astype(float)
+    moved = targets[ONE_ADULT_TARGET] * further_adult_share
+    targets[ONE_ADULT_TARGET] -= moved
+    targets[MULTI_ADULT_TARGET] += moved
+    households_moved = float(moved.sum())
 
     households_total = float(square_households.sum())
     households_fallback = float(square_households[fallback].sum())
@@ -278,7 +296,11 @@ def per_cell_targets(
         "squares_primary_without_minor_family": int(len(true_zero)),
         "households_in_squares_primary_without_minor_family": float(
             square_households[true_zero].sum()),
+        "further_adult_share": float(further_adult_share),
+        "households_moved_to_multi_adult": households_moved,
     }
+    logger.info("[minor_child_targets] further adults of lone parents: share %.3f, %.1f households moved "
+                "from the one-adult to the multi-adult target", further_adult_share, households_moved)
 
     message = (
         "[minor_child_targets] squares primary %d/%d, Kreis fallback %d "

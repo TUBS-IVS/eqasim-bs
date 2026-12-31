@@ -1,0 +1,30 @@
+{
+ "today population": {
+  "households": 558148,
+  "persons": 1129451,
+  "households_outside": 0,
+  "persons_outside": 0,
+  "cells_with_wrong_household_count": 0
+ },
+ "new population": {
+  "households": 558148,
+  "persons": 1129906,
+  "households_outside": 0,
+  "persons_outside": 0,
+  "cells_with_wrong_household_count": 0
+ },
+ "today homes": {
+  "households": 558148,
+  "persons": 1129451,
+  "households_outside": 836,
+  "persons_outside": 1327,
+  "cells_with_wrong_household_count": 3484
+ },
+ "new homes": {
+  "households": 558148,
+  "persons": 1129906,
+  "households_outside": 839,
+  "persons_outside": 1340,
+  "cells_with_wrong_household_count": 3503
+ }
+}

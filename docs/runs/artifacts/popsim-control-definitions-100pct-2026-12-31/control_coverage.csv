@@ -1,0 +1,619 @@
+arm,geography,control,family,in_every_arm,compared
+today_off,KREIS,beruflabschluss_none,beruflabschluss,True,own targets (control_errors.csv)
+today_off,KREIS,beruflabschluss_tertiary,beruflabschluss,True,own targets (control_errors.csv)
+today_off,KREIS,beruflabschluss_vocational,beruflabschluss,True,own targets (control_errors.csv)
+today_off,KREIS,economic_status_high,economic_status,True,own targets (control_errors.csv)
+today_off,KREIS,economic_status_low,economic_status,True,own targets (control_errors.csv)
+today_off,KREIS,economic_status_medium,economic_status,True,own targets (control_errors.csv)
+today_off,KREIS,economic_status_very_high,economic_status,True,own targets (control_errors.csv)
+today_off,KREIS,economic_status_very_low,economic_status,True,own targets (control_errors.csv)
+today_off,KREIS,education_0_5_edu,education_band,True,own targets (control_errors.csv)
+today_off,KREIS,education_0_5_noedu,education_band,True,own targets (control_errors.csv)
+today_off,KREIS,education_6_17_edu,education_band,True,own targets (control_errors.csv)
+today_off,KREIS,education_6_17_noedu,education_band,True,own targets (control_errors.csv)
+today_off,KREIS,employed,employed,True,own targets (control_errors.csv)
+today_off,KREIS,employment_status_erwerbstaetig_unspec,employment_status,True,own targets (control_errors.csv)
+today_off,KREIS,employment_status_geringfuegig,employment_status,True,own targets (control_errors.csv)
+today_off,KREIS,employment_status_in_ausbildung,employment_status,True,own targets (control_errors.csv)
+today_off,KREIS,employment_status_nicht_erwerbstaetig,employment_status,True,own targets (control_errors.csv)
+today_off,KREIS,employment_status_sonstiges,employment_status,True,own targets (control_errors.csv)
+today_off,KREIS,employment_status_teilzeit,employment_status,True,own targets (control_errors.csv)
+today_off,KREIS,employment_status_vollzeit,employment_status,True,own targets (control_errors.csv)
+today_off,KREIS,escort_participation_no,escort_participation,True,own targets (control_errors.csv)
+today_off,KREIS,escort_participation_yes,escort_participation,True,own targets (control_errors.csv)
+today_off,KREIS,has_ebike_no,has_ebike,True,own targets (control_errors.csv)
+today_off,KREIS,has_ebike_yes,has_ebike,True,own targets (control_errors.csv)
+today_off,KREIS,leisure_participation_no,leisure_participation,True,own targets (control_errors.csv)
+today_off,KREIS,leisure_participation_yes,leisure_participation,True,own targets (control_errors.csv)
+today_off,KREIS,number_of_bicycles_0,number_of_bicycles,True,own targets (control_errors.csv)
+today_off,KREIS,number_of_bicycles_1,number_of_bicycles,True,own targets (control_errors.csv)
+today_off,KREIS,number_of_bicycles_2,number_of_bicycles,True,own targets (control_errors.csv)
+today_off,KREIS,number_of_bicycles_3,number_of_bicycles,True,own targets (control_errors.csv)
+today_off,KREIS,number_of_bicycles_4plus,number_of_bicycles,True,own targets (control_errors.csv)
+today_off,KREIS,number_of_cars_0,number_of_cars,True,own targets (control_errors.csv)
+today_off,KREIS,number_of_cars_1,number_of_cars,True,own targets (control_errors.csv)
+today_off,KREIS,number_of_cars_2,number_of_cars,True,own targets (control_errors.csv)
+today_off,KREIS,number_of_cars_3plus,number_of_cars,True,own targets (control_errors.csv)
+today_off,KREIS,own_work_by_status_apprentice_core_other,own_work_by_status,True,own targets (control_errors.csv)
+today_off,KREIS,own_work_by_status_apprentice_core_own,own_work_by_status,True,own targets (control_errors.csv)
+today_off,KREIS,own_work_by_status_apprentice_edge_other,own_work_by_status,True,own targets (control_errors.csv)
+today_off,KREIS,own_work_by_status_apprentice_edge_own,own_work_by_status,True,own targets (control_errors.csv)
+today_off,KREIS,own_work_by_status_full_time_core_other,own_work_by_status,True,own targets (control_errors.csv)
+today_off,KREIS,own_work_by_status_full_time_core_own,own_work_by_status,True,own targets (control_errors.csv)
+today_off,KREIS,own_work_by_status_full_time_edge_other,own_work_by_status,True,own targets (control_errors.csv)
+today_off,KREIS,own_work_by_status_full_time_edge_own,own_work_by_status,True,own targets (control_errors.csv)
+today_off,KREIS,own_work_by_status_marginal_core_other,own_work_by_status,True,own targets (control_errors.csv)
+today_off,KREIS,own_work_by_status_marginal_core_own,own_work_by_status,True,own targets (control_errors.csv)
+today_off,KREIS,own_work_by_status_marginal_edge_other,own_work_by_status,True,own targets (control_errors.csv)
+today_off,KREIS,own_work_by_status_marginal_edge_own,own_work_by_status,True,own targets (control_errors.csv)
+today_off,KREIS,own_work_by_status_other,own_work_by_status,True,own targets (control_errors.csv)
+today_off,KREIS,own_work_by_status_part_time_core_other,own_work_by_status,True,own targets (control_errors.csv)
+today_off,KREIS,own_work_by_status_part_time_core_own,own_work_by_status,True,own targets (control_errors.csv)
+today_off,KREIS,own_work_by_status_part_time_edge_other,own_work_by_status,True,own targets (control_errors.csv)
+today_off,KREIS,own_work_by_status_part_time_edge_own,own_work_by_status,True,own targets (control_errors.csv)
+today_off,KREIS,pt_ticket_group4_deutschlandticket,pt_ticket_group4,True,own targets (control_errors.csv)
+today_off,KREIS,pt_ticket_group4_never_pt,pt_ticket_group4,True,own targets (control_errors.csv)
+today_off,KREIS,pt_ticket_group4_occasional_ticket,pt_ticket_group4,True,own targets (control_errors.csv)
+today_off,KREIS,pt_ticket_group4_other_flatrate,pt_ticket_group4,True,own targets (control_errors.csv)
+today_off,KREIS,school_age_high_20_29,school_age,True,own targets (control_errors.csv)
+today_off,KREIS,school_age_high_30_39,school_age,True,own targets (control_errors.csv)
+today_off,KREIS,school_age_high_40_49,school_age,True,own targets (control_errors.csv)
+today_off,KREIS,school_age_high_50_59,school_age,True,own targets (control_errors.csv)
+today_off,KREIS,school_age_high_60_69,school_age,True,own targets (control_errors.csv)
+today_off,KREIS,school_age_other_completed_20_29,school_age,True,own targets (control_errors.csv)
+today_off,KREIS,school_age_other_completed_30_39,school_age,True,own targets (control_errors.csv)
+today_off,KREIS,school_age_other_completed_40_49,school_age,True,own targets (control_errors.csv)
+today_off,KREIS,school_age_other_completed_50_59,school_age,True,own targets (control_errors.csv)
+today_off,KREIS,school_age_other_completed_60_69,school_age,True,own targets (control_errors.csv)
+today_off,KREIS,schulabschluss_high,schulabschluss,True,own targets (control_errors.csv)
+today_off,KREIS,schulabschluss_low,schulabschluss,True,own targets (control_errors.csv)
+today_off,KREIS,schulabschluss_mid,schulabschluss,True,own targets (control_errors.csv)
+today_off,KREIS,student_education_18_29_apprentice_edu,education_band,True,own targets (control_errors.csv)
+today_off,KREIS,student_education_18_29_apprentice_noedu,education_band,True,own targets (control_errors.csv)
+today_off,KREIS,student_education_18_29_other_edu,education_band,True,own targets (control_errors.csv)
+today_off,KREIS,student_education_18_29_other_noedu,education_band,True,own targets (control_errors.csv)
+today_off,KREIS,student_education_18_29_pupil_edu,education_band,True,own targets (control_errors.csv)
+today_off,KREIS,student_education_18_29_pupil_noedu,education_band,True,own targets (control_errors.csv)
+today_off,KREIS,student_education_18_29_student_edu,education_band,True,own targets (control_errors.csv)
+today_off,KREIS,student_education_18_29_student_noedu,education_band,True,own targets (control_errors.csv)
+today_off,KREIS,student_education_30plus_other_edu,education_band,True,own targets (control_errors.csv)
+today_off,KREIS,student_education_30plus_other_noedu,education_band,True,own targets (control_errors.csv)
+today_off,KREIS,student_education_30plus_student,education_band,True,own targets (control_errors.csv)
+today_off,KREIS,student_season_ticket_not_student,student_season_ticket,True,own targets (control_errors.csv)
+today_off,KREIS,student_season_ticket_student_flatrate,student_season_ticket,True,own targets (control_errors.csv)
+today_off,KREIS,student_season_ticket_student_no_flatrate,student_season_ticket,True,own targets (control_errors.csv)
+today_off,KREIS,student_work_leg_not_student,student_work_leg,True,own targets (control_errors.csv)
+today_off,KREIS,student_work_leg_student_nowork,student_work_leg,True,own targets (control_errors.csv)
+today_off,KREIS,student_work_leg_student_work,student_work_leg,True,own targets (control_errors.csv)
+today_off,KREIS,trip_class_0,trip_class,True,own targets (control_errors.csv)
+today_off,KREIS,trip_class_1_2,trip_class,True,own targets (control_errors.csv)
+today_off,KREIS,trip_class_3_4,trip_class,True,own targets (control_errors.csv)
+today_off,KREIS,trip_class_5plus,trip_class,True,own targets (control_errors.csv)
+today_off,KREIS,work_by_employment_employed_nowork,work_by_employment,True,own targets (control_errors.csv)
+today_off,KREIS,work_by_employment_employed_work,work_by_employment,True,own targets (control_errors.csv)
+today_off,KREIS,work_by_employment_nonemployed_nowork,work_by_employment,True,own targets (control_errors.csv)
+today_off,KREIS,work_by_employment_nonemployed_work,work_by_employment,True,own targets (control_errors.csv)
+today_off,KREIS,work_time_class_early,work_time_class,True,own targets (control_errors.csv)
+today_off,KREIS,work_time_class_evening,work_time_class,True,own targets (control_errors.csv)
+today_off,KREIS,work_time_class_late,work_time_class,True,own targets (control_errors.csv)
+today_off,KREIS,work_time_class_other,work_time_class,True,own targets (control_errors.csv)
+today_off,ZENSUS100m,1_Person_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+today_off,ZENSUS100m,2_Personen_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+today_off,ZENSUS100m,3_Personen_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+today_off,ZENSUS100m,4_Personen_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+today_off,ZENSUS100m,5_Personen_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+today_off,ZENSUS100m,6_Personen_und_mehr_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+today_off,ZENSUS100m,EMPLOYED_F_16_29_agg,employed_grid,True,group comparison
+today_off,ZENSUS100m,EMPLOYED_F_30_39_agg,employed_grid,True,group comparison
+today_off,ZENSUS100m,EMPLOYED_F_40_49_agg,employed_grid,True,group comparison
+today_off,ZENSUS100m,EMPLOYED_F_50_59_agg,employed_grid,True,group comparison
+today_off,ZENSUS100m,EMPLOYED_F_60plus_agg,employed_grid,True,group comparison
+today_off,ZENSUS100m,EMPLOYED_M_16_29_agg,employed_grid,True,group comparison
+today_off,ZENSUS100m,EMPLOYED_M_30_39_agg,employed_grid,True,group comparison
+today_off,ZENSUS100m,EMPLOYED_M_40_49_agg,employed_grid,True,group comparison
+today_off,ZENSUS100m,EMPLOYED_M_50_59_agg,employed_grid,True,group comparison
+today_off,ZENSUS100m,EMPLOYED_M_60plus_agg,employed_grid,True,group comparison
+today_off,ZENSUS100m,EigentuemerHH_Tenure_100m_Gitter,tenure,False,group comparison
+today_off,ZENSUS100m,F_AGE_0_9_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,F_AGE_10_14_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,F_AGE_15_17_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,F_AGE_18_19_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,F_AGE_20_29_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,F_AGE_30_39_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,F_AGE_40_49_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,F_AGE_50_59_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,F_AGE_60_69_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,F_AGE_70_79_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,F_AGE_80_plus_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m_Gitter_adj,none,True,own targets (control_errors.csv)
+today_off,ZENSUS100m,M_AGE_0_9_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,M_AGE_10_14_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,M_AGE_15_17_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,M_AGE_18_19_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,M_AGE_20_29_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,M_AGE_30_39_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,M_AGE_40_49_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,M_AGE_50_59_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,M_AGE_60_69_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,M_AGE_70_79_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,M_AGE_80_plus_agg,age_sex,True,group comparison
+today_off,ZENSUS100m,MieterHH_Tenure_100m_Gitter,tenure,False,group comparison
+today_off,ZENSUS100m,building_type_ein_zweifamilienhaus,building_type,False,own targets only (control_errors.csv): the arms count different things
+today_off,ZENSUS100m,building_type_mehrfamilienhaus,building_type,False,own targets only (control_errors.csv): the arms count different things
+today_off,ZENSUS100m,building_type_sonstiges,building_type,False,own targets only (control_errors.csv): the arms count different things
+today_off,ZENSUS1km,HH_MINOR_MULTI_ADULT_agg,household_minor,True,own targets (control_errors.csv)
+today_off,ZENSUS1km,HH_MINOR_ONE_ADULT_agg,household_minor,True,own targets (control_errors.csv)
+today_off,ZENSUS1km,Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m_Gitter_adj,none,True,own targets (control_errors.csv)
+today_off,ZENSUS1km,OWN_BIKES_0_agg,own_bikes,True,own targets (control_errors.csv)
+today_off,ZENSUS1km,OWN_BIKES_1_agg,own_bikes,True,own targets (control_errors.csv)
+today_off,ZENSUS1km,OWN_BIKES_2_agg,own_bikes,True,own targets (control_errors.csv)
+today_off,ZENSUS1km,OWN_BIKES_3_agg,own_bikes,True,own targets (control_errors.csv)
+today_off,ZENSUS1km,OWN_BIKES_4plus_agg,own_bikes,True,own targets (control_errors.csv)
+today_off,ZENSUS1km,OWN_CARS_0_agg,own_cars,True,own targets (control_errors.csv)
+today_off,ZENSUS1km,OWN_CARS_1_agg,own_cars,True,own targets (control_errors.csv)
+today_off,ZENSUS1km,OWN_CARS_2_agg,own_cars,True,own targets (control_errors.csv)
+today_off,ZENSUS1km,OWN_CARS_3plus_agg,own_cars,True,own targets (control_errors.csv)
+today_on,KREIS,beruflabschluss_none,beruflabschluss,True,own targets (control_errors.csv)
+today_on,KREIS,beruflabschluss_tertiary,beruflabschluss,True,own targets (control_errors.csv)
+today_on,KREIS,beruflabschluss_vocational,beruflabschluss,True,own targets (control_errors.csv)
+today_on,KREIS,economic_status_high,economic_status,True,own targets (control_errors.csv)
+today_on,KREIS,economic_status_low,economic_status,True,own targets (control_errors.csv)
+today_on,KREIS,economic_status_medium,economic_status,True,own targets (control_errors.csv)
+today_on,KREIS,economic_status_very_high,economic_status,True,own targets (control_errors.csv)
+today_on,KREIS,economic_status_very_low,economic_status,True,own targets (control_errors.csv)
+today_on,KREIS,education_0_5_edu,education_band,True,own targets (control_errors.csv)
+today_on,KREIS,education_0_5_noedu,education_band,True,own targets (control_errors.csv)
+today_on,KREIS,education_6_17_edu,education_band,True,own targets (control_errors.csv)
+today_on,KREIS,education_6_17_noedu,education_band,True,own targets (control_errors.csv)
+today_on,KREIS,employed,employed,True,own targets (control_errors.csv)
+today_on,KREIS,employment_status_erwerbstaetig_unspec,employment_status,True,own targets (control_errors.csv)
+today_on,KREIS,employment_status_geringfuegig,employment_status,True,own targets (control_errors.csv)
+today_on,KREIS,employment_status_in_ausbildung,employment_status,True,own targets (control_errors.csv)
+today_on,KREIS,employment_status_nicht_erwerbstaetig,employment_status,True,own targets (control_errors.csv)
+today_on,KREIS,employment_status_sonstiges,employment_status,True,own targets (control_errors.csv)
+today_on,KREIS,employment_status_teilzeit,employment_status,True,own targets (control_errors.csv)
+today_on,KREIS,employment_status_vollzeit,employment_status,True,own targets (control_errors.csv)
+today_on,KREIS,escort_participation_no,escort_participation,True,own targets (control_errors.csv)
+today_on,KREIS,escort_participation_yes,escort_participation,True,own targets (control_errors.csv)
+today_on,KREIS,has_ebike_no,has_ebike,True,own targets (control_errors.csv)
+today_on,KREIS,has_ebike_yes,has_ebike,True,own targets (control_errors.csv)
+today_on,KREIS,leisure_participation_no,leisure_participation,True,own targets (control_errors.csv)
+today_on,KREIS,leisure_participation_yes,leisure_participation,True,own targets (control_errors.csv)
+today_on,KREIS,number_of_bicycles_0,number_of_bicycles,True,own targets (control_errors.csv)
+today_on,KREIS,number_of_bicycles_1,number_of_bicycles,True,own targets (control_errors.csv)
+today_on,KREIS,number_of_bicycles_2,number_of_bicycles,True,own targets (control_errors.csv)
+today_on,KREIS,number_of_bicycles_3,number_of_bicycles,True,own targets (control_errors.csv)
+today_on,KREIS,number_of_bicycles_4plus,number_of_bicycles,True,own targets (control_errors.csv)
+today_on,KREIS,number_of_cars_0,number_of_cars,True,own targets (control_errors.csv)
+today_on,KREIS,number_of_cars_1,number_of_cars,True,own targets (control_errors.csv)
+today_on,KREIS,number_of_cars_2,number_of_cars,True,own targets (control_errors.csv)
+today_on,KREIS,number_of_cars_3plus,number_of_cars,True,own targets (control_errors.csv)
+today_on,KREIS,own_work_by_status_apprentice_core_other,own_work_by_status,True,own targets (control_errors.csv)
+today_on,KREIS,own_work_by_status_apprentice_core_own,own_work_by_status,True,own targets (control_errors.csv)
+today_on,KREIS,own_work_by_status_apprentice_edge_other,own_work_by_status,True,own targets (control_errors.csv)
+today_on,KREIS,own_work_by_status_apprentice_edge_own,own_work_by_status,True,own targets (control_errors.csv)
+today_on,KREIS,own_work_by_status_full_time_core_other,own_work_by_status,True,own targets (control_errors.csv)
+today_on,KREIS,own_work_by_status_full_time_core_own,own_work_by_status,True,own targets (control_errors.csv)
+today_on,KREIS,own_work_by_status_full_time_edge_other,own_work_by_status,True,own targets (control_errors.csv)
+today_on,KREIS,own_work_by_status_full_time_edge_own,own_work_by_status,True,own targets (control_errors.csv)
+today_on,KREIS,own_work_by_status_marginal_core_other,own_work_by_status,True,own targets (control_errors.csv)
+today_on,KREIS,own_work_by_status_marginal_core_own,own_work_by_status,True,own targets (control_errors.csv)
+today_on,KREIS,own_work_by_status_marginal_edge_other,own_work_by_status,True,own targets (control_errors.csv)
+today_on,KREIS,own_work_by_status_marginal_edge_own,own_work_by_status,True,own targets (control_errors.csv)
+today_on,KREIS,own_work_by_status_other,own_work_by_status,True,own targets (control_errors.csv)
+today_on,KREIS,own_work_by_status_part_time_core_other,own_work_by_status,True,own targets (control_errors.csv)
+today_on,KREIS,own_work_by_status_part_time_core_own,own_work_by_status,True,own targets (control_errors.csv)
+today_on,KREIS,own_work_by_status_part_time_edge_other,own_work_by_status,True,own targets (control_errors.csv)
+today_on,KREIS,own_work_by_status_part_time_edge_own,own_work_by_status,True,own targets (control_errors.csv)
+today_on,KREIS,pt_ticket_group4_deutschlandticket,pt_ticket_group4,True,own targets (control_errors.csv)
+today_on,KREIS,pt_ticket_group4_never_pt,pt_ticket_group4,True,own targets (control_errors.csv)
+today_on,KREIS,pt_ticket_group4_occasional_ticket,pt_ticket_group4,True,own targets (control_errors.csv)
+today_on,KREIS,pt_ticket_group4_other_flatrate,pt_ticket_group4,True,own targets (control_errors.csv)
+today_on,KREIS,school_age_high_20_29,school_age,True,own targets (control_errors.csv)
+today_on,KREIS,school_age_high_30_39,school_age,True,own targets (control_errors.csv)
+today_on,KREIS,school_age_high_40_49,school_age,True,own targets (control_errors.csv)
+today_on,KREIS,school_age_high_50_59,school_age,True,own targets (control_errors.csv)
+today_on,KREIS,school_age_high_60_69,school_age,True,own targets (control_errors.csv)
+today_on,KREIS,school_age_other_completed_20_29,school_age,True,own targets (control_errors.csv)
+today_on,KREIS,school_age_other_completed_30_39,school_age,True,own targets (control_errors.csv)
+today_on,KREIS,school_age_other_completed_40_49,school_age,True,own targets (control_errors.csv)
+today_on,KREIS,school_age_other_completed_50_59,school_age,True,own targets (control_errors.csv)
+today_on,KREIS,school_age_other_completed_60_69,school_age,True,own targets (control_errors.csv)
+today_on,KREIS,schulabschluss_high,schulabschluss,True,own targets (control_errors.csv)
+today_on,KREIS,schulabschluss_low,schulabschluss,True,own targets (control_errors.csv)
+today_on,KREIS,schulabschluss_mid,schulabschluss,True,own targets (control_errors.csv)
+today_on,KREIS,student_education_18_29_apprentice_edu,education_band,True,own targets (control_errors.csv)
+today_on,KREIS,student_education_18_29_apprentice_noedu,education_band,True,own targets (control_errors.csv)
+today_on,KREIS,student_education_18_29_other_edu,education_band,True,own targets (control_errors.csv)
+today_on,KREIS,student_education_18_29_other_noedu,education_band,True,own targets (control_errors.csv)
+today_on,KREIS,student_education_18_29_pupil_edu,education_band,True,own targets (control_errors.csv)
+today_on,KREIS,student_education_18_29_pupil_noedu,education_band,True,own targets (control_errors.csv)
+today_on,KREIS,student_education_18_29_student_edu,education_band,True,own targets (control_errors.csv)
+today_on,KREIS,student_education_18_29_student_noedu,education_band,True,own targets (control_errors.csv)
+today_on,KREIS,student_education_30plus_other_edu,education_band,True,own targets (control_errors.csv)
+today_on,KREIS,student_education_30plus_other_noedu,education_band,True,own targets (control_errors.csv)
+today_on,KREIS,student_education_30plus_student,education_band,True,own targets (control_errors.csv)
+today_on,KREIS,student_season_ticket_not_student,student_season_ticket,True,own targets (control_errors.csv)
+today_on,KREIS,student_season_ticket_student_flatrate,student_season_ticket,True,own targets (control_errors.csv)
+today_on,KREIS,student_season_ticket_student_no_flatrate,student_season_ticket,True,own targets (control_errors.csv)
+today_on,KREIS,student_work_leg_not_student,student_work_leg,True,own targets (control_errors.csv)
+today_on,KREIS,student_work_leg_student_nowork,student_work_leg,True,own targets (control_errors.csv)
+today_on,KREIS,student_work_leg_student_work,student_work_leg,True,own targets (control_errors.csv)
+today_on,KREIS,trip_class_0,trip_class,True,own targets (control_errors.csv)
+today_on,KREIS,trip_class_1_2,trip_class,True,own targets (control_errors.csv)
+today_on,KREIS,trip_class_3_4,trip_class,True,own targets (control_errors.csv)
+today_on,KREIS,trip_class_5plus,trip_class,True,own targets (control_errors.csv)
+today_on,KREIS,work_by_employment_employed_nowork,work_by_employment,True,own targets (control_errors.csv)
+today_on,KREIS,work_by_employment_employed_work,work_by_employment,True,own targets (control_errors.csv)
+today_on,KREIS,work_by_employment_nonemployed_nowork,work_by_employment,True,own targets (control_errors.csv)
+today_on,KREIS,work_by_employment_nonemployed_work,work_by_employment,True,own targets (control_errors.csv)
+today_on,KREIS,work_time_class_early,work_time_class,True,own targets (control_errors.csv)
+today_on,KREIS,work_time_class_evening,work_time_class,True,own targets (control_errors.csv)
+today_on,KREIS,work_time_class_late,work_time_class,True,own targets (control_errors.csv)
+today_on,KREIS,work_time_class_other,work_time_class,True,own targets (control_errors.csv)
+today_on,ZENSUS100m,1_Person_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+today_on,ZENSUS100m,2_Personen_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+today_on,ZENSUS100m,3_Personen_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+today_on,ZENSUS100m,4_Personen_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+today_on,ZENSUS100m,5_Personen_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+today_on,ZENSUS100m,6_Personen_und_mehr_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+today_on,ZENSUS100m,EMPLOYED_F_16_29_agg,employed_grid,True,group comparison
+today_on,ZENSUS100m,EMPLOYED_F_30_39_agg,employed_grid,True,group comparison
+today_on,ZENSUS100m,EMPLOYED_F_40_49_agg,employed_grid,True,group comparison
+today_on,ZENSUS100m,EMPLOYED_F_50_59_agg,employed_grid,True,group comparison
+today_on,ZENSUS100m,EMPLOYED_F_60plus_agg,employed_grid,True,group comparison
+today_on,ZENSUS100m,EMPLOYED_M_16_29_agg,employed_grid,True,group comparison
+today_on,ZENSUS100m,EMPLOYED_M_30_39_agg,employed_grid,True,group comparison
+today_on,ZENSUS100m,EMPLOYED_M_40_49_agg,employed_grid,True,group comparison
+today_on,ZENSUS100m,EMPLOYED_M_50_59_agg,employed_grid,True,group comparison
+today_on,ZENSUS100m,EMPLOYED_M_60plus_agg,employed_grid,True,group comparison
+today_on,ZENSUS100m,EigentuemerHH_Tenure_100m_Gitter,tenure,False,group comparison
+today_on,ZENSUS100m,F_AGE_0_9_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,F_AGE_10_14_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,F_AGE_15_17_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,F_AGE_18_19_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,F_AGE_20_29_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,F_AGE_30_39_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,F_AGE_40_49_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,F_AGE_50_59_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,F_AGE_60_69_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,F_AGE_70_79_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,F_AGE_80_plus_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m_Gitter_adj,none,True,own targets (control_errors.csv)
+today_on,ZENSUS100m,M_AGE_0_9_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,M_AGE_10_14_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,M_AGE_15_17_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,M_AGE_18_19_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,M_AGE_20_29_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,M_AGE_30_39_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,M_AGE_40_49_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,M_AGE_50_59_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,M_AGE_60_69_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,M_AGE_70_79_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,M_AGE_80_plus_agg,age_sex,True,group comparison
+today_on,ZENSUS100m,MieterHH_Tenure_100m_Gitter,tenure,False,group comparison
+today_on,ZENSUS100m,building_type_ein_zweifamilienhaus,building_type,False,own targets only (control_errors.csv): the arms count different things
+today_on,ZENSUS100m,building_type_mehrfamilienhaus,building_type,False,own targets only (control_errors.csv): the arms count different things
+today_on,ZENSUS100m,building_type_sonstiges,building_type,False,own targets only (control_errors.csv): the arms count different things
+today_on,ZENSUS1km,HH_MINOR_MULTI_ADULT_agg,household_minor,True,own targets (control_errors.csv)
+today_on,ZENSUS1km,HH_MINOR_ONE_ADULT_agg,household_minor,True,own targets (control_errors.csv)
+today_on,ZENSUS1km,Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m_Gitter_adj,none,True,own targets (control_errors.csv)
+today_on,ZENSUS1km,OWN_BIKES_0_agg,own_bikes,True,own targets (control_errors.csv)
+today_on,ZENSUS1km,OWN_BIKES_1_agg,own_bikes,True,own targets (control_errors.csv)
+today_on,ZENSUS1km,OWN_BIKES_2_agg,own_bikes,True,own targets (control_errors.csv)
+today_on,ZENSUS1km,OWN_BIKES_3_agg,own_bikes,True,own targets (control_errors.csv)
+today_on,ZENSUS1km,OWN_BIKES_4plus_agg,own_bikes,True,own targets (control_errors.csv)
+today_on,ZENSUS1km,OWN_CARS_0_agg,own_cars,True,own targets (control_errors.csv)
+today_on,ZENSUS1km,OWN_CARS_1_agg,own_cars,True,own targets (control_errors.csv)
+today_on,ZENSUS1km,OWN_CARS_2_agg,own_cars,True,own targets (control_errors.csv)
+today_on,ZENSUS1km,OWN_CARS_3plus_agg,own_cars,True,own targets (control_errors.csv)
+new_off,KREIS,beruflabschluss_none,beruflabschluss,True,own targets (control_errors.csv)
+new_off,KREIS,beruflabschluss_tertiary,beruflabschluss,True,own targets (control_errors.csv)
+new_off,KREIS,beruflabschluss_vocational,beruflabschluss,True,own targets (control_errors.csv)
+new_off,KREIS,economic_status_high,economic_status,True,own targets (control_errors.csv)
+new_off,KREIS,economic_status_low,economic_status,True,own targets (control_errors.csv)
+new_off,KREIS,economic_status_medium,economic_status,True,own targets (control_errors.csv)
+new_off,KREIS,economic_status_very_high,economic_status,True,own targets (control_errors.csv)
+new_off,KREIS,economic_status_very_low,economic_status,True,own targets (control_errors.csv)
+new_off,KREIS,education_0_5_edu,education_band,True,own targets (control_errors.csv)
+new_off,KREIS,education_0_5_noedu,education_band,True,own targets (control_errors.csv)
+new_off,KREIS,education_6_17_edu,education_band,True,own targets (control_errors.csv)
+new_off,KREIS,education_6_17_noedu,education_band,True,own targets (control_errors.csv)
+new_off,KREIS,employed,employed,True,own targets (control_errors.csv)
+new_off,KREIS,employment_status_erwerbstaetig_unspec,employment_status,True,own targets (control_errors.csv)
+new_off,KREIS,employment_status_geringfuegig,employment_status,True,own targets (control_errors.csv)
+new_off,KREIS,employment_status_in_ausbildung,employment_status,True,own targets (control_errors.csv)
+new_off,KREIS,employment_status_nicht_erwerbstaetig,employment_status,True,own targets (control_errors.csv)
+new_off,KREIS,employment_status_sonstiges,employment_status,True,own targets (control_errors.csv)
+new_off,KREIS,employment_status_teilzeit,employment_status,True,own targets (control_errors.csv)
+new_off,KREIS,employment_status_vollzeit,employment_status,True,own targets (control_errors.csv)
+new_off,KREIS,escort_participation_no,escort_participation,True,own targets (control_errors.csv)
+new_off,KREIS,escort_participation_yes,escort_participation,True,own targets (control_errors.csv)
+new_off,KREIS,has_ebike_no,has_ebike,True,own targets (control_errors.csv)
+new_off,KREIS,has_ebike_yes,has_ebike,True,own targets (control_errors.csv)
+new_off,KREIS,leisure_participation_no,leisure_participation,True,own targets (control_errors.csv)
+new_off,KREIS,leisure_participation_yes,leisure_participation,True,own targets (control_errors.csv)
+new_off,KREIS,number_of_bicycles_0,number_of_bicycles,True,own targets (control_errors.csv)
+new_off,KREIS,number_of_bicycles_1,number_of_bicycles,True,own targets (control_errors.csv)
+new_off,KREIS,number_of_bicycles_2,number_of_bicycles,True,own targets (control_errors.csv)
+new_off,KREIS,number_of_bicycles_3,number_of_bicycles,True,own targets (control_errors.csv)
+new_off,KREIS,number_of_bicycles_4plus,number_of_bicycles,True,own targets (control_errors.csv)
+new_off,KREIS,number_of_cars_0,number_of_cars,True,own targets (control_errors.csv)
+new_off,KREIS,number_of_cars_1,number_of_cars,True,own targets (control_errors.csv)
+new_off,KREIS,number_of_cars_2,number_of_cars,True,own targets (control_errors.csv)
+new_off,KREIS,number_of_cars_3plus,number_of_cars,True,own targets (control_errors.csv)
+new_off,KREIS,own_work_by_status_apprentice_core_other,own_work_by_status,True,own targets (control_errors.csv)
+new_off,KREIS,own_work_by_status_apprentice_core_own,own_work_by_status,True,own targets (control_errors.csv)
+new_off,KREIS,own_work_by_status_apprentice_edge_other,own_work_by_status,True,own targets (control_errors.csv)
+new_off,KREIS,own_work_by_status_apprentice_edge_own,own_work_by_status,True,own targets (control_errors.csv)
+new_off,KREIS,own_work_by_status_full_time_core_other,own_work_by_status,True,own targets (control_errors.csv)
+new_off,KREIS,own_work_by_status_full_time_core_own,own_work_by_status,True,own targets (control_errors.csv)
+new_off,KREIS,own_work_by_status_full_time_edge_other,own_work_by_status,True,own targets (control_errors.csv)
+new_off,KREIS,own_work_by_status_full_time_edge_own,own_work_by_status,True,own targets (control_errors.csv)
+new_off,KREIS,own_work_by_status_marginal_core_other,own_work_by_status,True,own targets (control_errors.csv)
+new_off,KREIS,own_work_by_status_marginal_core_own,own_work_by_status,True,own targets (control_errors.csv)
+new_off,KREIS,own_work_by_status_marginal_edge_other,own_work_by_status,True,own targets (control_errors.csv)
+new_off,KREIS,own_work_by_status_marginal_edge_own,own_work_by_status,True,own targets (control_errors.csv)
+new_off,KREIS,own_work_by_status_other,own_work_by_status,True,own targets (control_errors.csv)
+new_off,KREIS,own_work_by_status_part_time_core_other,own_work_by_status,True,own targets (control_errors.csv)
+new_off,KREIS,own_work_by_status_part_time_core_own,own_work_by_status,True,own targets (control_errors.csv)
+new_off,KREIS,own_work_by_status_part_time_edge_other,own_work_by_status,True,own targets (control_errors.csv)
+new_off,KREIS,own_work_by_status_part_time_edge_own,own_work_by_status,True,own targets (control_errors.csv)
+new_off,KREIS,pt_ticket_group4_deutschlandticket,pt_ticket_group4,True,own targets (control_errors.csv)
+new_off,KREIS,pt_ticket_group4_never_pt,pt_ticket_group4,True,own targets (control_errors.csv)
+new_off,KREIS,pt_ticket_group4_occasional_ticket,pt_ticket_group4,True,own targets (control_errors.csv)
+new_off,KREIS,pt_ticket_group4_other_flatrate,pt_ticket_group4,True,own targets (control_errors.csv)
+new_off,KREIS,school_age_high_20_29,school_age,True,own targets (control_errors.csv)
+new_off,KREIS,school_age_high_30_39,school_age,True,own targets (control_errors.csv)
+new_off,KREIS,school_age_high_40_49,school_age,True,own targets (control_errors.csv)
+new_off,KREIS,school_age_high_50_59,school_age,True,own targets (control_errors.csv)
+new_off,KREIS,school_age_high_60_69,school_age,True,own targets (control_errors.csv)
+new_off,KREIS,school_age_other_completed_20_29,school_age,True,own targets (control_errors.csv)
+new_off,KREIS,school_age_other_completed_30_39,school_age,True,own targets (control_errors.csv)
+new_off,KREIS,school_age_other_completed_40_49,school_age,True,own targets (control_errors.csv)
+new_off,KREIS,school_age_other_completed_50_59,school_age,True,own targets (control_errors.csv)
+new_off,KREIS,school_age_other_completed_60_69,school_age,True,own targets (control_errors.csv)
+new_off,KREIS,schulabschluss_high,schulabschluss,True,own targets (control_errors.csv)
+new_off,KREIS,schulabschluss_low,schulabschluss,True,own targets (control_errors.csv)
+new_off,KREIS,schulabschluss_mid,schulabschluss,True,own targets (control_errors.csv)
+new_off,KREIS,student_education_18_29_apprentice_edu,education_band,True,own targets (control_errors.csv)
+new_off,KREIS,student_education_18_29_apprentice_noedu,education_band,True,own targets (control_errors.csv)
+new_off,KREIS,student_education_18_29_other_edu,education_band,True,own targets (control_errors.csv)
+new_off,KREIS,student_education_18_29_other_noedu,education_band,True,own targets (control_errors.csv)
+new_off,KREIS,student_education_18_29_pupil_edu,education_band,True,own targets (control_errors.csv)
+new_off,KREIS,student_education_18_29_pupil_noedu,education_band,True,own targets (control_errors.csv)
+new_off,KREIS,student_education_18_29_student_edu,education_band,True,own targets (control_errors.csv)
+new_off,KREIS,student_education_18_29_student_noedu,education_band,True,own targets (control_errors.csv)
+new_off,KREIS,student_education_30plus_other_edu,education_band,True,own targets (control_errors.csv)
+new_off,KREIS,student_education_30plus_other_noedu,education_band,True,own targets (control_errors.csv)
+new_off,KREIS,student_education_30plus_student,education_band,True,own targets (control_errors.csv)
+new_off,KREIS,student_season_ticket_not_student,student_season_ticket,True,own targets (control_errors.csv)
+new_off,KREIS,student_season_ticket_student_flatrate,student_season_ticket,True,own targets (control_errors.csv)
+new_off,KREIS,student_season_ticket_student_no_flatrate,student_season_ticket,True,own targets (control_errors.csv)
+new_off,KREIS,student_work_leg_not_student,student_work_leg,True,own targets (control_errors.csv)
+new_off,KREIS,student_work_leg_student_nowork,student_work_leg,True,own targets (control_errors.csv)
+new_off,KREIS,student_work_leg_student_work,student_work_leg,True,own targets (control_errors.csv)
+new_off,KREIS,trip_class_0,trip_class,True,own targets (control_errors.csv)
+new_off,KREIS,trip_class_1_2,trip_class,True,own targets (control_errors.csv)
+new_off,KREIS,trip_class_3_4,trip_class,True,own targets (control_errors.csv)
+new_off,KREIS,trip_class_5plus,trip_class,True,own targets (control_errors.csv)
+new_off,KREIS,work_by_employment_employed_nowork,work_by_employment,True,own targets (control_errors.csv)
+new_off,KREIS,work_by_employment_employed_work,work_by_employment,True,own targets (control_errors.csv)
+new_off,KREIS,work_by_employment_nonemployed_nowork,work_by_employment,True,own targets (control_errors.csv)
+new_off,KREIS,work_by_employment_nonemployed_work,work_by_employment,True,own targets (control_errors.csv)
+new_off,KREIS,work_time_class_early,work_time_class,True,own targets (control_errors.csv)
+new_off,KREIS,work_time_class_evening,work_time_class,True,own targets (control_errors.csv)
+new_off,KREIS,work_time_class_late,work_time_class,True,own targets (control_errors.csv)
+new_off,KREIS,work_time_class_other,work_time_class,True,own targets (control_errors.csv)
+new_off,ZENSUS100m,1_Person_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+new_off,ZENSUS100m,2_Personen_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+new_off,ZENSUS100m,3_Personen_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+new_off,ZENSUS100m,4_Personen_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+new_off,ZENSUS100m,5_Personen_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+new_off,ZENSUS100m,6_Personen_und_mehr_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+new_off,ZENSUS100m,EMPLOYED_F_16_29_agg,employed_grid,True,group comparison
+new_off,ZENSUS100m,EMPLOYED_F_30_39_agg,employed_grid,True,group comparison
+new_off,ZENSUS100m,EMPLOYED_F_40_49_agg,employed_grid,True,group comparison
+new_off,ZENSUS100m,EMPLOYED_F_50_59_agg,employed_grid,True,group comparison
+new_off,ZENSUS100m,EMPLOYED_F_60plus_agg,employed_grid,True,group comparison
+new_off,ZENSUS100m,EMPLOYED_M_16_29_agg,employed_grid,True,group comparison
+new_off,ZENSUS100m,EMPLOYED_M_30_39_agg,employed_grid,True,group comparison
+new_off,ZENSUS100m,EMPLOYED_M_40_49_agg,employed_grid,True,group comparison
+new_off,ZENSUS100m,EMPLOYED_M_50_59_agg,employed_grid,True,group comparison
+new_off,ZENSUS100m,EMPLOYED_M_60plus_agg,employed_grid,True,group comparison
+new_off,ZENSUS100m,EigentuemerHH_Tenure_surroundings_one_two_family,tenure,False,"added up to EigentuemerHH_Tenure_100m_Gitter, then group comparison"
+new_off,ZENSUS100m,EigentuemerHH_Tenure_surroundings_other,tenure,False,"added up to EigentuemerHH_Tenure_100m_Gitter, then group comparison"
+new_off,ZENSUS100m,F_AGE_0_9_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,F_AGE_10_14_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,F_AGE_15_17_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,F_AGE_18_19_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,F_AGE_20_29_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,F_AGE_30_39_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,F_AGE_40_49_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,F_AGE_50_59_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,F_AGE_60_69_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,F_AGE_70_79_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,F_AGE_80_plus_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m_Gitter_adj,none,True,own targets (control_errors.csv)
+new_off,ZENSUS100m,M_AGE_0_9_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,M_AGE_10_14_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,M_AGE_15_17_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,M_AGE_18_19_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,M_AGE_20_29_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,M_AGE_30_39_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,M_AGE_40_49_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,M_AGE_50_59_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,M_AGE_60_69_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,M_AGE_70_79_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,M_AGE_80_plus_agg,age_sex,True,group comparison
+new_off,ZENSUS100m,MieterHH_Tenure_surroundings_one_two_family,tenure,False,"added up to MieterHH_Tenure_100m_Gitter, then group comparison"
+new_off,ZENSUS100m,MieterHH_Tenure_surroundings_other,tenure,False,"added up to MieterHH_Tenure_100m_Gitter, then group comparison"
+new_off,ZENSUS100m,building_type_surroundings_one_two_family,building_type,False,own targets only (control_errors.csv): the arms count different things
+new_off,ZENSUS100m,building_type_surroundings_other,building_type,False,own targets only (control_errors.csv): the arms count different things
+new_off,ZENSUS1km,HH_MINOR_MULTI_ADULT_agg,household_minor,True,own targets (control_errors.csv)
+new_off,ZENSUS1km,HH_MINOR_ONE_ADULT_agg,household_minor,True,own targets (control_errors.csv)
+new_off,ZENSUS1km,Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m_Gitter_adj,none,True,own targets (control_errors.csv)
+new_off,ZENSUS1km,OWN_BIKES_0_agg,own_bikes,True,own targets (control_errors.csv)
+new_off,ZENSUS1km,OWN_BIKES_1_agg,own_bikes,True,own targets (control_errors.csv)
+new_off,ZENSUS1km,OWN_BIKES_2_agg,own_bikes,True,own targets (control_errors.csv)
+new_off,ZENSUS1km,OWN_BIKES_3_agg,own_bikes,True,own targets (control_errors.csv)
+new_off,ZENSUS1km,OWN_BIKES_4plus_agg,own_bikes,True,own targets (control_errors.csv)
+new_off,ZENSUS1km,OWN_CARS_0_agg,own_cars,True,own targets (control_errors.csv)
+new_off,ZENSUS1km,OWN_CARS_1_agg,own_cars,True,own targets (control_errors.csv)
+new_off,ZENSUS1km,OWN_CARS_2_agg,own_cars,True,own targets (control_errors.csv)
+new_off,ZENSUS1km,OWN_CARS_3plus_agg,own_cars,True,own targets (control_errors.csv)
+new_on,KREIS,beruflabschluss_none,beruflabschluss,True,own targets (control_errors.csv)
+new_on,KREIS,beruflabschluss_tertiary,beruflabschluss,True,own targets (control_errors.csv)
+new_on,KREIS,beruflabschluss_vocational,beruflabschluss,True,own targets (control_errors.csv)
+new_on,KREIS,economic_status_high,economic_status,True,own targets (control_errors.csv)
+new_on,KREIS,economic_status_low,economic_status,True,own targets (control_errors.csv)
+new_on,KREIS,economic_status_medium,economic_status,True,own targets (control_errors.csv)
+new_on,KREIS,economic_status_very_high,economic_status,True,own targets (control_errors.csv)
+new_on,KREIS,economic_status_very_low,economic_status,True,own targets (control_errors.csv)
+new_on,KREIS,education_0_5_edu,education_band,True,own targets (control_errors.csv)
+new_on,KREIS,education_0_5_noedu,education_band,True,own targets (control_errors.csv)
+new_on,KREIS,education_6_17_edu,education_band,True,own targets (control_errors.csv)
+new_on,KREIS,education_6_17_noedu,education_band,True,own targets (control_errors.csv)
+new_on,KREIS,employed,employed,True,own targets (control_errors.csv)
+new_on,KREIS,employment_status_erwerbstaetig_unspec,employment_status,True,own targets (control_errors.csv)
+new_on,KREIS,employment_status_geringfuegig,employment_status,True,own targets (control_errors.csv)
+new_on,KREIS,employment_status_in_ausbildung,employment_status,True,own targets (control_errors.csv)
+new_on,KREIS,employment_status_nicht_erwerbstaetig,employment_status,True,own targets (control_errors.csv)
+new_on,KREIS,employment_status_sonstiges,employment_status,True,own targets (control_errors.csv)
+new_on,KREIS,employment_status_teilzeit,employment_status,True,own targets (control_errors.csv)
+new_on,KREIS,employment_status_vollzeit,employment_status,True,own targets (control_errors.csv)
+new_on,KREIS,escort_participation_no,escort_participation,True,own targets (control_errors.csv)
+new_on,KREIS,escort_participation_yes,escort_participation,True,own targets (control_errors.csv)
+new_on,KREIS,has_ebike_no,has_ebike,True,own targets (control_errors.csv)
+new_on,KREIS,has_ebike_yes,has_ebike,True,own targets (control_errors.csv)
+new_on,KREIS,leisure_participation_no,leisure_participation,True,own targets (control_errors.csv)
+new_on,KREIS,leisure_participation_yes,leisure_participation,True,own targets (control_errors.csv)
+new_on,KREIS,number_of_bicycles_0,number_of_bicycles,True,own targets (control_errors.csv)
+new_on,KREIS,number_of_bicycles_1,number_of_bicycles,True,own targets (control_errors.csv)
+new_on,KREIS,number_of_bicycles_2,number_of_bicycles,True,own targets (control_errors.csv)
+new_on,KREIS,number_of_bicycles_3,number_of_bicycles,True,own targets (control_errors.csv)
+new_on,KREIS,number_of_bicycles_4plus,number_of_bicycles,True,own targets (control_errors.csv)
+new_on,KREIS,number_of_cars_0,number_of_cars,True,own targets (control_errors.csv)
+new_on,KREIS,number_of_cars_1,number_of_cars,True,own targets (control_errors.csv)
+new_on,KREIS,number_of_cars_2,number_of_cars,True,own targets (control_errors.csv)
+new_on,KREIS,number_of_cars_3plus,number_of_cars,True,own targets (control_errors.csv)
+new_on,KREIS,own_work_by_status_apprentice_core_other,own_work_by_status,True,own targets (control_errors.csv)
+new_on,KREIS,own_work_by_status_apprentice_core_own,own_work_by_status,True,own targets (control_errors.csv)
+new_on,KREIS,own_work_by_status_apprentice_edge_other,own_work_by_status,True,own targets (control_errors.csv)
+new_on,KREIS,own_work_by_status_apprentice_edge_own,own_work_by_status,True,own targets (control_errors.csv)
+new_on,KREIS,own_work_by_status_full_time_core_other,own_work_by_status,True,own targets (control_errors.csv)
+new_on,KREIS,own_work_by_status_full_time_core_own,own_work_by_status,True,own targets (control_errors.csv)
+new_on,KREIS,own_work_by_status_full_time_edge_other,own_work_by_status,True,own targets (control_errors.csv)
+new_on,KREIS,own_work_by_status_full_time_edge_own,own_work_by_status,True,own targets (control_errors.csv)
+new_on,KREIS,own_work_by_status_marginal_core_other,own_work_by_status,True,own targets (control_errors.csv)
+new_on,KREIS,own_work_by_status_marginal_core_own,own_work_by_status,True,own targets (control_errors.csv)
+new_on,KREIS,own_work_by_status_marginal_edge_other,own_work_by_status,True,own targets (control_errors.csv)
+new_on,KREIS,own_work_by_status_marginal_edge_own,own_work_by_status,True,own targets (control_errors.csv)
+new_on,KREIS,own_work_by_status_other,own_work_by_status,True,own targets (control_errors.csv)
+new_on,KREIS,own_work_by_status_part_time_core_other,own_work_by_status,True,own targets (control_errors.csv)
+new_on,KREIS,own_work_by_status_part_time_core_own,own_work_by_status,True,own targets (control_errors.csv)
+new_on,KREIS,own_work_by_status_part_time_edge_other,own_work_by_status,True,own targets (control_errors.csv)
+new_on,KREIS,own_work_by_status_part_time_edge_own,own_work_by_status,True,own targets (control_errors.csv)
+new_on,KREIS,pt_ticket_group4_deutschlandticket,pt_ticket_group4,True,own targets (control_errors.csv)
+new_on,KREIS,pt_ticket_group4_never_pt,pt_ticket_group4,True,own targets (control_errors.csv)
+new_on,KREIS,pt_ticket_group4_occasional_ticket,pt_ticket_group4,True,own targets (control_errors.csv)
+new_on,KREIS,pt_ticket_group4_other_flatrate,pt_ticket_group4,True,own targets (control_errors.csv)
+new_on,KREIS,school_age_high_20_29,school_age,True,own targets (control_errors.csv)
+new_on,KREIS,school_age_high_30_39,school_age,True,own targets (control_errors.csv)
+new_on,KREIS,school_age_high_40_49,school_age,True,own targets (control_errors.csv)
+new_on,KREIS,school_age_high_50_59,school_age,True,own targets (control_errors.csv)
+new_on,KREIS,school_age_high_60_69,school_age,True,own targets (control_errors.csv)
+new_on,KREIS,school_age_other_completed_20_29,school_age,True,own targets (control_errors.csv)
+new_on,KREIS,school_age_other_completed_30_39,school_age,True,own targets (control_errors.csv)
+new_on,KREIS,school_age_other_completed_40_49,school_age,True,own targets (control_errors.csv)
+new_on,KREIS,school_age_other_completed_50_59,school_age,True,own targets (control_errors.csv)
+new_on,KREIS,school_age_other_completed_60_69,school_age,True,own targets (control_errors.csv)
+new_on,KREIS,schulabschluss_high,schulabschluss,True,own targets (control_errors.csv)
+new_on,KREIS,schulabschluss_low,schulabschluss,True,own targets (control_errors.csv)
+new_on,KREIS,schulabschluss_mid,schulabschluss,True,own targets (control_errors.csv)
+new_on,KREIS,student_education_18_29_apprentice_edu,education_band,True,own targets (control_errors.csv)
+new_on,KREIS,student_education_18_29_apprentice_noedu,education_band,True,own targets (control_errors.csv)
+new_on,KREIS,student_education_18_29_other_edu,education_band,True,own targets (control_errors.csv)
+new_on,KREIS,student_education_18_29_other_noedu,education_band,True,own targets (control_errors.csv)
+new_on,KREIS,student_education_18_29_pupil_edu,education_band,True,own targets (control_errors.csv)
+new_on,KREIS,student_education_18_29_pupil_noedu,education_band,True,own targets (control_errors.csv)
+new_on,KREIS,student_education_18_29_student_edu,education_band,True,own targets (control_errors.csv)
+new_on,KREIS,student_education_18_29_student_noedu,education_band,True,own targets (control_errors.csv)
+new_on,KREIS,student_education_30plus_other_edu,education_band,True,own targets (control_errors.csv)
+new_on,KREIS,student_education_30plus_other_noedu,education_band,True,own targets (control_errors.csv)
+new_on,KREIS,student_education_30plus_student,education_band,True,own targets (control_errors.csv)
+new_on,KREIS,student_season_ticket_not_student,student_season_ticket,True,own targets (control_errors.csv)
+new_on,KREIS,student_season_ticket_student_flatrate,student_season_ticket,True,own targets (control_errors.csv)
+new_on,KREIS,student_season_ticket_student_no_flatrate,student_season_ticket,True,own targets (control_errors.csv)
+new_on,KREIS,student_work_leg_not_student,student_work_leg,True,own targets (control_errors.csv)
+new_on,KREIS,student_work_leg_student_nowork,student_work_leg,True,own targets (control_errors.csv)
+new_on,KREIS,student_work_leg_student_work,student_work_leg,True,own targets (control_errors.csv)
+new_on,KREIS,trip_class_0,trip_class,True,own targets (control_errors.csv)
+new_on,KREIS,trip_class_1_2,trip_class,True,own targets (control_errors.csv)
+new_on,KREIS,trip_class_3_4,trip_class,True,own targets (control_errors.csv)
+new_on,KREIS,trip_class_5plus,trip_class,True,own targets (control_errors.csv)
+new_on,KREIS,work_by_employment_employed_nowork,work_by_employment,True,own targets (control_errors.csv)
+new_on,KREIS,work_by_employment_employed_work,work_by_employment,True,own targets (control_errors.csv)
+new_on,KREIS,work_by_employment_nonemployed_nowork,work_by_employment,True,own targets (control_errors.csv)
+new_on,KREIS,work_by_employment_nonemployed_work,work_by_employment,True,own targets (control_errors.csv)
+new_on,KREIS,work_time_class_early,work_time_class,True,own targets (control_errors.csv)
+new_on,KREIS,work_time_class_evening,work_time_class,True,own targets (control_errors.csv)
+new_on,KREIS,work_time_class_late,work_time_class,True,own targets (control_errors.csv)
+new_on,KREIS,work_time_class_other,work_time_class,True,own targets (control_errors.csv)
+new_on,ZENSUS100m,1_Person_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+new_on,ZENSUS100m,2_Personen_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+new_on,ZENSUS100m,3_Personen_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+new_on,ZENSUS100m,4_Personen_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+new_on,ZENSUS100m,5_Personen_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+new_on,ZENSUS100m,6_Personen_und_mehr_Groesse_des_privaten_Haushalts_100m_Gitter,household_size,True,group comparison
+new_on,ZENSUS100m,EMPLOYED_F_16_29_agg,employed_grid,True,group comparison
+new_on,ZENSUS100m,EMPLOYED_F_30_39_agg,employed_grid,True,group comparison
+new_on,ZENSUS100m,EMPLOYED_F_40_49_agg,employed_grid,True,group comparison
+new_on,ZENSUS100m,EMPLOYED_F_50_59_agg,employed_grid,True,group comparison
+new_on,ZENSUS100m,EMPLOYED_F_60plus_agg,employed_grid,True,group comparison
+new_on,ZENSUS100m,EMPLOYED_M_16_29_agg,employed_grid,True,group comparison
+new_on,ZENSUS100m,EMPLOYED_M_30_39_agg,employed_grid,True,group comparison
+new_on,ZENSUS100m,EMPLOYED_M_40_49_agg,employed_grid,True,group comparison
+new_on,ZENSUS100m,EMPLOYED_M_50_59_agg,employed_grid,True,group comparison
+new_on,ZENSUS100m,EMPLOYED_M_60plus_agg,employed_grid,True,group comparison
+new_on,ZENSUS100m,EigentuemerHH_Tenure_surroundings_one_two_family,tenure,False,"added up to EigentuemerHH_Tenure_100m_Gitter, then group comparison"
+new_on,ZENSUS100m,EigentuemerHH_Tenure_surroundings_other,tenure,False,"added up to EigentuemerHH_Tenure_100m_Gitter, then group comparison"
+new_on,ZENSUS100m,F_AGE_0_9_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,F_AGE_10_14_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,F_AGE_15_17_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,F_AGE_18_19_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,F_AGE_20_29_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,F_AGE_30_39_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,F_AGE_40_49_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,F_AGE_50_59_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,F_AGE_60_69_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,F_AGE_70_79_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,F_AGE_80_plus_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m_Gitter_adj,none,True,own targets (control_errors.csv)
+new_on,ZENSUS100m,M_AGE_0_9_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,M_AGE_10_14_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,M_AGE_15_17_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,M_AGE_18_19_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,M_AGE_20_29_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,M_AGE_30_39_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,M_AGE_40_49_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,M_AGE_50_59_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,M_AGE_60_69_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,M_AGE_70_79_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,M_AGE_80_plus_agg,age_sex,True,group comparison
+new_on,ZENSUS100m,MieterHH_Tenure_surroundings_one_two_family,tenure,False,"added up to MieterHH_Tenure_100m_Gitter, then group comparison"
+new_on,ZENSUS100m,MieterHH_Tenure_surroundings_other,tenure,False,"added up to MieterHH_Tenure_100m_Gitter, then group comparison"
+new_on,ZENSUS100m,building_type_surroundings_one_two_family,building_type,False,own targets only (control_errors.csv): the arms count different things
+new_on,ZENSUS100m,building_type_surroundings_other,building_type,False,own targets only (control_errors.csv): the arms count different things
+new_on,ZENSUS1km,HH_MINOR_MULTI_ADULT_agg,household_minor,True,own targets (control_errors.csv)
+new_on,ZENSUS1km,HH_MINOR_ONE_ADULT_agg,household_minor,True,own targets (control_errors.csv)
+new_on,ZENSUS1km,Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m_Gitter_adj,none,True,own targets (control_errors.csv)
+new_on,ZENSUS1km,OWN_BIKES_0_agg,own_bikes,True,own targets (control_errors.csv)
+new_on,ZENSUS1km,OWN_BIKES_1_agg,own_bikes,True,own targets (control_errors.csv)
+new_on,ZENSUS1km,OWN_BIKES_2_agg,own_bikes,True,own targets (control_errors.csv)
+new_on,ZENSUS1km,OWN_BIKES_3_agg,own_bikes,True,own targets (control_errors.csv)
+new_on,ZENSUS1km,OWN_BIKES_4plus_agg,own_bikes,True,own targets (control_errors.csv)
+new_on,ZENSUS1km,OWN_CARS_0_agg,own_cars,True,own targets (control_errors.csv)
+new_on,ZENSUS1km,OWN_CARS_1_agg,own_cars,True,own targets (control_errors.csv)
+new_on,ZENSUS1km,OWN_CARS_2_agg,own_cars,True,own targets (control_errors.csv)
+new_on,ZENSUS1km,OWN_CARS_3plus_agg,own_cars,True,own targets (control_errors.csv)

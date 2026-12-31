@@ -49,3 +49,7 @@
 - The six-member cap of the seed (ADR-0059, #278).
 - The synthetic population does not carry `hh_minor_class` (`assembly.py` unchanged); the control-fit validation derives it from the members' ages (`popsim_validation.controls`, row `household_minor`) and keeps `household_type` as a reference row only.
 - The full rerun (#648) is the region-wide evidence.
+
+## Note (2026-12-31, issue #927)
+
+A lone parent with a grown-up child at home is a lone-parent family in the census and a household with several adults in the seed. [ADR-0309](ADR-0309-controls-use-the-definitions-of-the-seed.md) adds a setting (off by code default) that moves a share of the one-adult target to the multi-adult target.

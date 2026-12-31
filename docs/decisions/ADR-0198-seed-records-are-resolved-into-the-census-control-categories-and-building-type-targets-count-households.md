@@ -98,3 +98,5 @@
 - **Regression tests:** `tests/test_popsim_seed_fills.py`, `tests/test_building_type_targets.py`,
   `tests/test_popsim_seed_contract.py`, `tests/test_popsim_income_spatial_tilt.py`,
   `tests/test_participation_universe_controls.py`.
+
+- **Note (2026-12-31, issue #927):** the building-type targets described here count the own building, while MiD `haustyp` codes the settlement block. [ADR-0309](ADR-0309-controls-use-the-definitions-of-the-seed.md) adds the mode `"surroundings"` (off by code default) and a vocational degree class for every donor person from 15.

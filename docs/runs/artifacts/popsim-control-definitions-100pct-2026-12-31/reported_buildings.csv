@@ -1,0 +1,25 @@
+arm,column,own_building,placed_in,households,share_of_own_building_percent,below_30
+today,building_type_3class,efh_zfh,efh_zfh,250935.0,96.82441687727895,False
+today,building_type_3class,efh_zfh,mfh,4598.0,1.774159319352536,False
+today,building_type_3class,efh_zfh,no building found,1968.0,0.7593617965388845,False
+today,building_type_3class,efh_zfh,sonst,1664.0,0.6420620068296259,False
+today,building_type_3class,mfh,efh_zfh,9079.0,3.3298979281205643,False
+today,building_type_3class,mfh,mfh,259865.0,95.31048849995048,False
+today,building_type_3class,mfh,no building found,1582.0,0.5802289373594816,False
+today,building_type_3class,mfh,sonst,2125.0,0.7793846345694679,False
+today,building_type_3class,sonst,efh_zfh,2847.0,10.811939845055447,False
+today,building_type_3class,sonst,mfh,1935.0,7.3484733404222995,False
+today,building_type_3class,sonst,no building found,328.0,1.245632690262798,False
+today,building_type_3class,sonst,sonst,21222.0,80.59395412425945,False
+new,own_building_type,efh_zfh,efh_zfh,256936.0,99.01309071010455,False
+new,own_building_type,efh_zfh,mfh,620.0,0.23892376405122218,False
+new,own_building_type,efh_zfh,no building found,1835.0,0.7071372694096656,False
+new,own_building_type,efh_zfh,sonst,106.0,0.040848256434563794,False
+new,own_building_type,mfh,efh_zfh,4801.0,1.7594329942243983,False
+new,own_building_type,mfh,mfh,265527.0,97.30826174909848,False
+new,own_building_type,mfh,no building found,1688.0,0.6186050602480284,False
+new,own_building_type,mfh,sonst,856.0,0.31370019642909497,False
+new,own_building_type,sonst,efh_zfh,780.0,3.02571860816944,False
+new,own_building_type,sonst,mfh,579.0,2.2460141976026997,False
+new,own_building_type,sonst,no building found,343.0,1.3305403623104077,False
+new,own_building_type,sonst,sonst,24077.0,93.39772683191745,False

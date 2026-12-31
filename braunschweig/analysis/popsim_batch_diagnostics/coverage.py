@@ -13,7 +13,9 @@ import pandas as pd
 
 from braunschweig.analysis.popsim_batch_diagnostics.batch_folder import (
     BatchFolder, control_totals)
-from braunschweig.popsim.control_groups import CONTROL_GROUPS, group_targets, seed_group_hits
+from braunschweig.popsim import attributes
+from braunschweig.popsim.control_groups import (
+    CONTROL_GROUPS, group_targets, is_exhaustive, seed_group_hits)
 
 logger = logging.getLogger(__name__)
 
@@ -22,10 +24,14 @@ COVERAGE_COLUMNS = ["group", "seed_table", "exhaustive", "n_categories", "n_univ
                     "ratio"]
 RESOLVED_COLUMNS = ["attribute", "raw_codes", "seed_table", "n_records", "seed_weight_share",
                     "synthetic_share", "ratio"]
-# (raw column, seed table, codes, True when the rows are those NOT in ``codes``)
-RESOLVED_RECORDS = (("HP_SEX_raw", "persons", (3, 9), False),
-                    ("H_MIETE_raw", "households", (1, 2), True),
-                    ("haustyp_raw", "households", (95,), False))
+# (raw column, seed table, codes, True when the rows are those NOT in ``codes``, youngest age
+# the resolution changes or None for every record)
+RESOLVED_RECORDS = (("HP_SEX_raw", "persons", (3, 9), False, None),
+                    ("H_MIETE_raw", "households", (1, 2), True, None),
+                    ("haustyp_raw", "households", (95,), False, None),
+                    ("bildung2_raw", "persons",
+                     (attributes.VOCATIONAL_DEGREE_OTHER_CODE, *attributes.VOCATIONAL_DEGREE_DRAWN_CODES),
+                     False, attributes.VOCATIONAL_DEGREE_MIN_AGE))
 UNIVERSE_COLUMNS = ["group", "geography", "target_sum", "household_total", "ratio"]
 
 
@@ -75,7 +81,7 @@ def coverage_table(batch: BatchFolder, usage: pd.Series, groups=CONTROL_GROUPS) 
             ratio = synthetic_share / seed_share
         rows.append({
             "group": group.name, "seed_table": group.seed_table,
-            "exhaustive": group.exhaustive, "n_categories": len(targets),
+            "exhaustive": is_exhaustive(group, spec, batch.total_hh_control), "n_categories": len(targets),
             "n_universe": int(in_universe.sum()), "n_uncovered": int(uncovered.sum()),
             "n_multi_hit": int((in_universe & (hits >= 2)).sum()),
             "seed_weight_share": seed_share, "synthetic_share": synthetic_share,
@@ -89,8 +95,9 @@ def coverage_table(batch: BatchFolder, usage: pd.Series, groups=CONTROL_GROUPS) 
 def resolved_record_shares(batch: BatchFolder, usage: pd.Series) -> pd.DataFrame:
     """Seed and synthetic shares of the seed records the stage resolution changed, by raw code.
 
-    A record is selected by its raw MiD code (``HP_SEX_raw``, ``H_MIETE_raw``,
-    ``haustyp_raw``) before the resolution; ``raw_codes`` is the comma-separated code list,
+    A record is selected by its raw MiD code (the columns of ``RESOLVED_RECORDS``) before the
+    resolution and, where the resolution has an age limit, by ``HP_ALTER`` from that age (younger
+    persons keep their code); ``raw_codes`` is the comma-separated code list,
     prefixed ``not `` when the complement is selected.  The denominator is the whole seed
     table, weighted as in ``coverage_table`` (same ``_record_weights``); that equals the
     universe of ``coverage_table`` for the age_sex, tenure and building_type groups (universe
@@ -101,7 +108,7 @@ def resolved_record_shares(batch: BatchFolder, usage: pd.Series) -> pd.DataFrame
     """
     frames = {"households": batch.seed_households, "persons": batch.seed_persons}
     rows, skipped = [], []
-    for column, table, codes, complement in RESOLVED_RECORDS:
+    for column, table, codes, complement, min_age in RESOLVED_RECORDS:
         frame = frames[table]
         if column not in frame.columns:
             skipped.append(column)
@@ -111,6 +118,8 @@ def resolved_record_shares(batch: BatchFolder, usage: pd.Series) -> pd.DataFrame
             selected = (raw.notna() & ~raw.isin(codes)).to_numpy()
         else:
             selected = raw.isin(codes).to_numpy()
+        if min_age is not None:
+            selected = selected & (frame["HP_ALTER"] >= min_age).to_numpy()
         weight, copies = _record_weights(batch, table, usage)
         weight_total, copies_total = weight.sum(), copies.sum()
         seed_share = weight[selected].sum() / weight_total if weight_total else np.nan
