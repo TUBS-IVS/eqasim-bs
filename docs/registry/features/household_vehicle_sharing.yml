@@ -1,9 +1,13 @@
 feature: household_vehicle_sharing
 title: Share real resident vehicles in MATSim
+plain_title: The members of a household share its cars
+plain_text: >-
+  A car of a household can serve several drivers on a day, one after the other, but never two at the same time, and
+  nobody drives a car that belongs to no household.
 area: fleet
 description: |
   Native household vehicle references, a single personal entry per mode and the matching
-  eqasim coordination and physical handover modules for the experimental C1 workflow.
+  eqasim coordination and physical handover modules.
   Optionally compare verified original respondents' usual car use in a restricted
   neutral run. The offline comparison cannot set a production parameter.
   The same switch limits the drivers on tours with fixed modes (over the border, or too long for the mode choice)
@@ -50,20 +54,29 @@ evidence:
   - tests/test_indicators.py
   - tests/test_outside_tour_household_cars.py
   - tests/test_household_car_use.py
+  - tests/test_outside_tour_modes_stage.py
   off_path_byte_identical:
-    claimed: false
-    note: The off path skips inventory export and config selection.
+    claimed: true
+    test: tests/test_outside_tour_modes_stage.py::test_execute_limits_the_drivers_over_the_border_only_when_cars_are_shared
+    note: |
+      The scenario files of a 1 % run equal those of origin/main (run household-cars-shared-2026-12-31, check 1).
   fallback_rate:
-    instrumented: false
-    note: Invalid inventory or a missing implementation stops the enabled scenario.
+    instrumented: true
+    log_marker: "household cars: car tours primary"
+    note: |
+      The coordinator logs the households without a lawful car use per pass and stops above
+      household_vehicle_max_unresolved_share; the stage of the fixed tours logs lifts and trips that become car trips.
   reference:
     kind: none
     note: The roster and actual household vehicle IDs are internal simulation contracts.
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - household-cars-shared-2026-12-31
   metric: null
-  note: Regional handovers have not yet been assessed.
+  note: |
+    The run shows that the sharing works in the whole region at 1 %. The mode shares with shared cars are not compared
+    with observed data, and no run with the full population exists yet.
 assessment:
   status: pending
   by: null
