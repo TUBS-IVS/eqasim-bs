@@ -1,0 +1,49 @@
+{
+  "diesel_to_petrol": 1.3214915661107256,
+  "bev_to_petrol": 1.394172549085496,
+  "new_to_old": 2.0633345891809594,
+  "household_car_km_share": 0.9224712633570136,
+  "household_car_km_share_oldest_first": 0.8411205619205425,
+  "strength": 1.6,
+  "seed": 1234,
+  "rounds": 40,
+  "cars": 687549,
+  "motorhomes_left_out": 14225,
+  "strata": 585,
+  "changed_owners": 217021,
+  "moved_share": {
+    "strength 1.6 seed 1234": 0.9991386019212147,
+    "strength 2.0 seed 1234": 0.9991074133700864,
+    "strength 1.6 seed 1": 0.9990687989734511,
+    "strength 1.6 seed 2": 0.9991504832740256,
+    "strength 1.6 seed 3": 0.9991133540464917
+  },
+  "left_out": [
+    "holder: all cars count as private",
+    "factor pairs of house: the archive has no kind of house",
+    "strata of the 5 km electric cell and the marque group: not in the files",
+    "distance of a person: simulated distance of all modes instead of straight lines between places",
+    "own workplace: work means the simulated activity work, business trips included, because the files hold no marker of it"
+  ],
+  "noise": {
+    "diesel_to_petrol": [
+      1.3214915661107256,
+      1.32196031269557,
+      1.3201520802200588,
+      1.3176266893492032
+    ],
+    "bev_to_petrol": [
+      1.394172549085496,
+      1.3984936545776516,
+      1.39902836883615,
+      1.3980981111781288
+    ],
+    "new_to_old": [
+      2.0633345891809594,
+      2.0451094141316193,
+      2.0775559543652617,
+      2.08620624877259
+    ]
+  },
+  "seconds": 104.6
+}

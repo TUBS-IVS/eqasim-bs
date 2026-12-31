@@ -1,0 +1,3 @@
+check,item,value,limit,passed
+4,"battery-electric, one- and two-family against multi-family houses",1.9105,at least 1.4,True
+4,"vans and utilities, four persons and more against one person",2.2723,at least 1.8,True

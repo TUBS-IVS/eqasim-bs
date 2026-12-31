@@ -48,6 +48,8 @@ OTHER_MID_FILE_READS = {
     Path("braunschweig", "analysis", "popsim_batch_diagnostics", "run.py"): frozenset({"BASISAUF"}),
     # load_mid_attributes reads driver evidence from MiD2023_Personen.csv.
     Path("braunschweig", "popsim", "mid", "donor.py"): frozenset({"P_FS_PKW", "PROXY_01"}),
+    # select_cars reads who has a licence from MiD2023_Personen.csv.
+    Path("scripts", "build_mid_car_household_factors.py"): frozenset({"P_FS_PKW"}),
     # The vehicle age calculation uses the survey year in MiD2023_Autos.csv.
     Path("scripts", "build_mid_age_by_area_holder.py"): frozenset({"ST_JAHR"}),
     # The launch preflight names the driver evidence columns it requires of MiD2023_Personen.csv.
@@ -57,6 +59,8 @@ OTHER_MID_FILE_READS = {
 #: see the narrowed frame: the drop takes no column from them, and the copy in the trip build stays unread. Exact file and
 #: column only; ``test_a_script_that_reads_the_delivery_is_no_pipeline_code`` holds them to it.
 DELIVERY_WEGE_READS = {
+    # select_cars reads the car of each trip from MiD2023_Wege.csv.
+    Path("scripts", "build_mid_car_household_factors.py"): frozenset({"W_WAUTO"}),
     # build reads the car of the way to work from MiD2023_Wege.csv.
     Path("scripts", "build_mid_commute_company_car_terms.py"): frozenset({"W_WAUTO"}),
 }

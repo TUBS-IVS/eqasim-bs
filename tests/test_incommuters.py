@@ -2366,7 +2366,7 @@ def test_the_report_counts_the_sources_and_the_model_series_of_the_cars(monkeypa
     # log of the run would say so. The draw per holder has a report of its own (test_incommuter_holder_first.py).
     import json  # noqa: PLC0415
     frames = _execute_with_the_network(monkeypatch, tmp_path, vehicles_method="household",
-                                       fleet_holder_first_incommuters_enabled=False,
+                                       fleet_holder_first_incommuters_enabled=False, fleet_car_matching_enabled=False,
                                        data_path=str(Path(__file__).resolve().parents[1] / "eqasim-data" / "data"))
     n = len(frames["persons"])
     assert n > 0
