@@ -36,6 +36,10 @@
   "sampling_rate": 1.0,
   "sources": [
    {
+    "file": "Zensus2022_Groesse_des_privaten_Haushalts_in_Gitterzellen.zip",
+    "bytes": 24208870
+   },
+   {
     "file": "vehicles.csv",
     "bytes": 97382532
    },
@@ -240,6 +244,21 @@
        0.6078
       ]
      }
+    ]
+   },
+   "electric-share": {
+    "example": "Cremlingen",
+    "district": "Wolfenbüttel",
+    "registered_share_of_the_district": 0.0303,
+    "registered_share_of_the_municipality": 0.0403,
+    "factors_of_its_cells": [
+     0.806,
+     1.195
+    ],
+    "share_of_the_household_cars": 0.0446,
+    "municipalities_with_the_share_of_their_district": [
+     "Hedeper",
+     "Wolfsburg"
     ]
    },
    "electric-cars": {

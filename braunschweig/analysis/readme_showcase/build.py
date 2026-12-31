@@ -11,7 +11,7 @@ import numpy as np
 import yaml
 
 from braunschweig.analysis.readme_showcase import cards, census_figure, day_figures, fleet_figure, hero, map_figures
-from braunschweig.analysis.readme_showcase import registry_figures, strips, svgkit as kit
+from braunschweig.analysis.readme_showcase import registry_figures, share_figure, strips, svgkit as kit
 from braunschweig.documentation import dag
 
 logger = logging.getLogger("braunschweig")
@@ -90,15 +90,16 @@ def update_run_facts(root: str, manifest: str, output: str, section: str, tables
 
 def build_fleet_figures(root: str, manifest: str, tables: str, output: str) -> None:
     """The figures of the household cars. Their run can be a draw of the fleet alone, so it has a manifest of its own."""
-    fleet = load_table(tables, "fleet")
+    fleet, places = load_table(tables, "fleet"), load_table(tables, "places")
     numbers = write_figures(
         {
             "household-cars": lambda width: fleet_figure.household_cars(fleet, width),
+            "electric-share": lambda width: share_figure.electric_share(places, fleet, root, width),
             "electric-cars": lambda width: map_figures.electric_cars(fleet, width),
         },
         output,
     )
-    update_run_facts(root, manifest, output, "fleet", [fleet], numbers)
+    update_run_facts(root, manifest, output, "fleet", [fleet, places], numbers)
 
 
 def build_run_figures(root: str, manifest: str, tables: str, iterations: int, output: str) -> None:
