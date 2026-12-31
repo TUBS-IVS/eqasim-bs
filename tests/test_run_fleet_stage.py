@@ -192,6 +192,17 @@ def _stub(config_overrides=None, path=None):
         "fleet_regional_power_enabled": True,
         "fleet_strict_engine_matching_enabled": True,
         "fleet_kba_bev_only_enabled": True,
+        "fleet_household_margins_enabled": True,
+        "fleet_powertrain_first_enabled": True,
+        "fleet_district_shares_after_place_factors_enabled": True,
+        "fleet_grid_tilt_skips_company_fleet_cities_enabled": True,
+        "fleet_euro_by_registration_year_enabled": True,
+        "fleet_registered_proportions_enabled": True,
+        "fleet_registered_proportions_max_ratio": 5,
+        # The holder before the car has a test file of its own (test_fleet_holder_first_stage.py).
+        "fleet_holder_first_enabled": False,
+        "fleet_site_marques_enabled": False,
+        "fleet_site_marque_share": 1.0,
         "fleet_district_parking_enabled": True,
         "fleet_socket_location_unknown_enabled": True,
         # Issue #317 (per-Gemeinde BEV:PHEV composition tilt) is likewise read
@@ -346,6 +357,8 @@ def _synthetic_b29_fleet(monkeypatch):
     monkeypatch.setattr(hh.power.PowerTargets, "from_data_path", lambda *a, **k: None)
     monkeypatch.setattr(hh.variant_power.VariantTargets, "read", lambda *a, **k: targets)
     monkeypatch.setattr(hh.vehicle_emissions, "read", lambda *a, **k: codes)
+    type_codes = {keys[0][:2]: hh.vehicle_type_codes.TypeCode(2010, 1300)}
+    monkeypatch.setattr(hh.vehicle_type_codes, "read", lambda *a, **k: type_codes)
     monkeypatch.setattr(hh.hsn_tsn.HsnTsnLookup, "from_data_path",
                         lambda *a, **k: SimpleNamespace(original_fuels={}, _strict_pool=lambda *args: (pool, "exact")))
     monkeypatch.setattr(hh.model_age, "match_models", lambda cars, *a, **kw: cars)
@@ -356,6 +369,9 @@ def _synthetic_b29_fleet(monkeypatch):
         "fleet_area_age_enabled": False,
         "fleet_home_parking_charging_enabled": False,
         "fleet_adac_catalogue_enabled": False,
+        # Every type has one registered car here, so with the limit all of them would be too rare to move to.
+        "fleet_registered_proportions_enabled": False,
+        "fleet_euro_by_registration_year_enabled": False,
     }
 
 
@@ -370,10 +386,10 @@ def test_stage_reports_dated_cross_age_exchange(tmp_path, _synthetic_b29_fleet):
         "cars": 4, "supported": 1, "frozen": 0, "conflicts": 3,
         "moved": 0, "rejected_stocks": 0, "unresolved": 3,
     }
-    # Model and engine draws are stubbed. Only the real Euro step has counts.
-    assert json.loads((off_path / "household_report.json").read_text(encoding="utf-8")) == {
-        "cars": 4, "model_age": {}, "engines": {}, "euro_first_pass": first_pass,
-    }
+    # Model and engine draws are stubbed. Only the real Euro step and the types added to the catalogue have counts.
+    report = json.loads((off_path / "household_report.json").read_text(encoding="utf-8"))
+    additions = report.pop("type_catalogue")
+    assert report == {"cars": 4, "model_age": {}, "engines": {}, "euro_first_pass": first_pass}
 
     baseline = off_vehicles.loc[off_vehicles.type_id.ne("default_car")]
     result = on_vehicles.loc[on_vehicles.type_id.ne("default_car")]
@@ -384,7 +400,7 @@ def test_stage_reports_dated_cross_age_exchange(tmp_path, _synthetic_b29_fleet):
     pd.testing.assert_frame_equal(baseline[fixed], result[fixed])
     assert set(on_vehicles.type_id) == set(on_types.type_id)
     assert json.loads((tmp_path / "household_report.json").read_text(encoding="utf-8")) == {
-        "model_age": {}, "engines": {}, "euro_first_pass": first_pass,
+        "model_age": {}, "engines": {}, "euro_first_pass": first_pass, "type_catalogue": additions,
         "cars": 4, "covered": 4, "credited": 1, "credited_only": 1,
         "conflicts_before": 3, "conflicts_after": 1, "blocked": 1, "moved": 2,
         "frozen_generic_euro6": 0,
@@ -425,15 +441,18 @@ def test_hbefa_targets_follow_final_b29_without_changing_the_archive(tmp_path, _
     assert xml_bytes("off", old_types, old) == xml_bytes("on", types, cars)
 
 
-def test_joint_exchange_rejects_incomplete_candidate(tmp_path, _synthetic_b29_fleet):
+@pytest.mark.parametrize("field", ["power_ps", "displacement"])
+def test_joint_exchange_rejects_incomplete_candidate(tmp_path, _synthetic_b29_fleet, field):
     lookup = hh.hsn_tsn.HsnTsnLookup.from_data_path(DATA_PATH)
     pool, _ = lookup._strict_pool("VW", "GOLF", "petrol", ["Benzin"], "kompaktklasse")
-    pool.displacement[4] = np.nan
+    getattr(pool, field)[4] = 0
     with pytest.raises(ValueError, match="Incomplete.*AAE"):
         hh.execute(_stub(_synthetic_b29_fleet, path=tmp_path))
 
 
 def test_joint_exchange_reselects_both_dated_keys_at_fixed_power(tmp_path, _synthetic_b29_fleet):
+    pool, _ = hh.hsn_tsn.HsnTsnLookup.from_data_path(DATA_PATH)._strict_pool()
+    pool.displacement[4] = np.nan  # unknown, like that of the types from the lists of the KBA
     baseline = _stub({**_synthetic_b29_fleet, "fleet_euro_variant_exchange_enabled": False}, path=tmp_path)
     old_types, old = hh.execute(baseline)
     types, new = hh.execute(_stub(_synthetic_b29_fleet, path=tmp_path))
@@ -442,7 +461,7 @@ def test_joint_exchange_reselects_both_dated_keys_at_fixed_power(tmp_path, _synt
     assert real.kba_emission_status.tolist() == ["unique_code"] * 4
     assert real.tsn.tolist() == ["AAA", "AAB", "AAE", "AAF"]
     assert real.power_source.iloc[2] == "mid_drive_age_adac"
-    assert real.displacement_ccm.tolist() == [1300, 1301, 1304, 1305]
+    np.testing.assert_array_equal(real.displacement_ccm, [1300, 1301, np.nan, 1305])
     assert real.engine_power_ps.tolist() == [100, 101, 104, 105]
     assert real.kba_emission_code.tolist() == ["36W0", "35J0", "36W0", "35J0"]
     for field in ("vehicle_id", "age_band", "engine_power_kw", "euro_before_kba"):
@@ -461,6 +480,65 @@ def test_joint_exchange_reselects_both_dated_keys_at_fixed_power(tmp_path, _synt
     assert "joint_age_power_euro" not in json.loads((tmp_path / "household_report.json").read_text())
 
 
+def test_only_the_new_order_adds_to_the_type_catalogue(tmp_path, monkeypatch, _synthetic_b29_fleet):
+    """The engine step gets the types from the lists of the KBA, with their cars, ratings, years and displacements, and later
+    steps their years."""
+    types = ft.load_vehicle_types(DATA_PATH)
+    hsn, tsn = types[["hsn", "tsn"]].iloc[0]
+    hh.vehicle_emissions.read()[hsn, tsn, 88] = {"0002": ("36W0",)}
+    added, build = [], hh.hsn_tsn.HsnTsnLookup.from_data_path
+    monkeypatch.setattr(hh.hsn_tsn.HsnTsnLookup, "from_data_path",
+                        lambda *a, **k: added.append(k["additions"]) or build(*a, **k))
+    dated, evidence = [], hh.emission_evidence.Evidence
+    monkeypatch.setattr(hh.emission_evidence, "Evidence", lambda codes, targets, **k: (
+        dated.append((hsn, tsn, 88) in targets.periods) or evidence(codes, targets, **k)))
+    for first in (True, False):
+        ctx = _stub({**_synthetic_b29_fleet, "fleet_powertrain_first_enabled": first}, path=tmp_path)
+        _, vehicles = hh.execute(ctx)
+        report = json.loads((tmp_path / "household_report.json").read_text(encoding="utf-8"))
+        assert ("type_catalogue" in report) is ("displacement_source" in vehicles) is first
+        if first:
+            assert report["type_catalogue"]["cars_by_displacement_source"] == {"catalogue": 4}
+            assert report["type_catalogue"]["types_of_the_kba_lists"]["with_rating"] == 1
+            assert report["type_catalogue"]["year_of_added_types"]["types"] == {"sv42": 0, "younger": 1}
+    assert added[1] is None
+    assert list(added[0].rated_types.tsn) == [tsn]
+    assert (hsn, tsn, 88) in added[0].periods and added[0].converted_share.any()
+    assert added[0].type_codes is hh.vehicle_type_codes.read()
+    assert dated == [True, False]
+
+
+def test_the_engine_step_gets_the_limit_and_the_fuels_of_types_without_a_code(tmp_path, monkeypatch, _synthetic_b29_fleet):
+    received, evidence = [], hh.emission_evidence.Evidence
+    added, build = [], hh.hsn_tsn.HsnTsnLookup.from_data_path
+    monkeypatch.setattr(hh.hsn_tsn.HsnTsnLookup, "from_data_path",
+                        lambda *a, **k: added.append(k.get("additions")) or build(*a, **k))
+    monkeypatch.setattr(hh.emission_evidence, "Evidence", lambda codes, targets, **k: (
+        received.append((targets.max_ratio, k["catalogue_fuels"])) or evidence(codes, targets, **k)))
+    fuels = build(DATA_PATH).original_fuels
+    on = {"fleet_registered_proportions_enabled": True, "fleet_registered_proportions_max_ratio": 3,
+          "fleet_euro_by_registration_year_enabled": True}
+    for config in (on, {}):
+        hh.execute(_stub({**_synthetic_b29_fleet, **config}, path=tmp_path))
+    assert received == [(3, fuels), (None, None)]
+    # Only a fleet that keeps the cars without a segment gets their types.
+    assert [additions.vehicle_types.segment.eq(ft.UNASSIGNED_SEGMENT).any() for additions in added] == [True, False]
+
+
+@pytest.mark.parametrize("bypass, draw, engines", [
+    ("fleet_consistency_v2", (None, True), [None]),  # the older draw knows no limit, so the engine step has none either
+    ("fleet_strict_engine_matching_enabled", (3, False), []),  # the older engine step knows no types without a segment
+])
+def test_the_draw_and_the_engine_step_agree_on_the_limit(tmp_path, monkeypatch, _synthetic_b29_fleet, bypass, draw, engines):
+    drawn, matched, sample = [], [], hh.fleet.sample_fleet
+    monkeypatch.setattr(hh.fleet, "sample_fleet", lambda *a, **k: (
+        drawn.append((k["max_ratio_to_registered"], k["keep_unassigned"])) or sample(*a, **k)))
+    monkeypatch.setattr(hh.model_age, "match_models", lambda cars, targets, *a, **k: matched.append(targets.max_ratio) or cars)
+    hh.execute(_stub({**_synthetic_b29_fleet, "fleet_registered_proportions_enabled": True,
+                      "fleet_registered_proportions_max_ratio": 3, bypass: False}, path=tmp_path))
+    assert (drawn, matched) == ([draw], engines)
+
+
 @pytest.mark.parametrize("bypass", ["fleet_kba_emissions_enabled", "fleet_consistency_v2",
                                    "fleet_strict_engine_matching_enabled"])
 def test_stage_cross_age_switch_requires_active_b29(tmp_path, _synthetic_b29_fleet, bypass):
@@ -468,8 +546,9 @@ def test_stage_cross_age_switch_requires_active_b29(tmp_path, _synthetic_b29_fle
     _, vehicles = hh.execute(ctx)
     assert "kba_emission_status" not in vehicles
     report = json.loads((tmp_path / "household_report.json").read_text(encoding="utf-8"))
-    assert report.keys() == ({"cars", "engines"} if bypass == "fleet_strict_engine_matching_enabled"
-                             else {"cars", "engines", "model_age"})
+    assert report.keys() == {"fleet_strict_engine_matching_enabled": {"cars", "engines"},
+                             "fleet_consistency_v2": {"cars", "engines", "model_age"},
+                             "fleet_kba_emissions_enabled": {"cars", "engines", "model_age", "type_catalogue"}}[bypass]
 
 
 def test_residential_context_follows_household_and_keeps_unknowns():
@@ -490,8 +569,12 @@ def test_residential_context_follows_household_and_keeps_unknowns():
 def test_survey_report_without_engines_counts_cars_and_homes_separately(_hsn_tsn_off_run):
     (_, vehicles), report = _hsn_tsn_off_run
     real = vehicles.loc[vehicles.type_id.ne("default_car")]
-    assert report.keys() == {"cars", "holder", "area_age", "home_parking"}
+    assert report.keys() == {"cars", "holder", "area_age", "home_parking", "margins", "model_series", "ages"}
     assert report["cars"] == report["holder"]["n"] == report["area_age"]["cars"] == len(real)
+    assert report["model_series"]["cars_with_a_series"] == len(real)
+    assert sum(report["ages"][source] for source in (
+        "own_survey_cell", "effect_over_all_segments", "without_registered_ages")) == len(real)
+    assert sum(source["cars"] for source in report["margins"]["drive_type_by_source"].values()) == len(real)
     assert report["holder"]["sampled"] == real.holder_type.value_counts().reindex(
         hh.holder.HOLDERS, fill_value=0).to_dict()
     assert 0 <= report["area_age"]["age_changed"] <= len(real)
@@ -542,11 +625,12 @@ def test_fleet_tokens_normalize_only_versioned_tables(tmp_path):
         *hh.holder.HOLDER_FILES, hh.age_assignment.TABLE, hh.power.PLUG_IN_POWER_FILE,
         hh.power.PLUG_IN_SUPPLEMENT, hh.power.REGIONAL_POWER_FILE,
         *hh.residential_parking.PARKING_FILES, hh.residential_parking.REGIONAL_FILE,
-        hh.residential_parking.DISTRICT_FILE,
+        hh.residential_parking.DISTRICT_FILE, *ft.HOUSEHOLD_MARGIN_TABLES, *ft.DRAW_TABLES, *ft.REGISTERED_AGE_TABLES,
+        hh.catalogue_additions.TABLE, hh.catalogue_additions.DISPLACEMENT_TABLE, ft.VEHICLE_TYPES_TABLE,
     }
     local = [derived / name for name in (
         hh.power.POWER_TARGETS_RELATIVE_PATH.name, hh.variant_power.MODEL_TABLE,
-        hh.adac.TABLE, hh.vehicle_emissions.TABLE)]
+        hh.adac.TABLE, hh.vehicle_emissions.TABLE, hh.vehicle_type_codes.TABLE)]
     local.append(tmp_path / hh.hsn_tsn.HSN_TSN_RELATIVE_PATH)
 
     def tokens(content):
@@ -560,6 +644,16 @@ def test_fleet_tokens_normalize_only_versioned_tables(tmp_path):
     assert {name for name in lf if lf[name] != crlf[name]} == {p.name for p in local}
     changed = tokens(b"one\nthree\n")
     assert all(lf[name] != changed[name] for name in lf)
+    # The former order does not read the additions to the type catalogue.
+    former = hh.validate(_stub({"data_path": str(tmp_path), "fleet_powertrain_first_enabled": False}))["fleet_inputs"]
+    assert former == {name: changed[name] for name in changed if name not in {
+        hh.catalogue_additions.TABLE, hh.catalogue_additions.DISPLACEMENT_TABLE, ft.VEHICLE_TYPES_TABLE,
+        hh.vehicle_type_codes.TABLE}}
+    # The electric shares of the grid cells belong to the setting that reads them.
+    (derived / ft.EV_GRID_TABLE).write_bytes(b"one\n")
+    assert hh.validate(ctx)["fleet_inputs"] == changed
+    grid = {"data_path": str(tmp_path), "fleet_electric_calibration": "kreis_mix_gemeinde_grid_bev_tilt"}
+    assert hh.validate(_stub(grid))["fleet_inputs"].keys() - changed.keys() == {ft.EV_GRID_TABLE}
 
 
 def test_enrichment_off_uses_no_extra_inputs(tmp_path):
@@ -569,10 +663,14 @@ def test_enrichment_off_uses_no_extra_inputs(tmp_path):
         "fleet_power_conditioning_enabled": False,
         "fleet_home_parking_charging_enabled": False,
         "fleet_hsn_tsn_attributes": False,
+        "fleet_household_margins_enabled": False,
+        "fleet_powertrain_first_enabled": False,
+        "fleet_registered_proportions_enabled": False,
     }, path=tmp_path)
     hh.configure(ctx)
     assert "synthesis.population.sampled" not in ctx.requested_stages
-    assert "fleet_inputs" not in hh.validate(ctx)
+    assert hh.validate(ctx)["fleet_inputs"].keys() - {"hsn_tsn_lookup.csv"} == {*ft.DRAW_TABLES, *ft.REGISTERED_MARGIN_TABLES}
+    assert "fleet_inputs" not in hh.validate(_stub({"fleet_model_enabled": False}))
     _, vehicles = hh.execute(ctx)
     assert "holder_type" not in vehicles
     assert "building_type_3class" not in vehicles
@@ -588,10 +686,10 @@ def test_stage_execute_produces_valid_fleet(default_run):
     active = hh.validate(_stub())["fleet_inputs"]
     assert {"fleet_model_age.json", "plug_in_power_supplement.csv"} <= active.keys()
     assert "adac_catalogue.json" in active
-    assert "fleet_emissions.json" in active
+    assert {"fleet_emissions.json", "fleet_type_codes.json"} <= active.keys()
     assert hh.validate(_stub({"fleet_euro_cross_age_enabled": False}))["fleet_inputs"] == active
     disabled = hh.validate(_stub({"fleet_kba_emissions_enabled": False}))["fleet_inputs"]
-    assert disabled.keys() == active.keys() - {"fleet_emissions.json"}
+    assert disabled.keys() == active.keys() - {"fleet_emissions.json", "fleet_type_codes.json"}
     prior = hh.validate(_stub({"fleet_adac_catalogue_enabled": False}))["fleet_inputs"]
     assert prior.keys() == active.keys() - {"adac_catalogue.json"}
     legacy = hh.validate(_stub({"fleet_model_age_matching_enabled": False}))["fleet_inputs"]
@@ -633,8 +731,12 @@ def test_stage_execute_produces_valid_fleet(default_run):
 # 2. The produced frames write a valid MATSim vehicles file (stage -> writer).
 # --------------------------------------------------------------------------- #
 @_needs_hsn_tsn_lookup
-def test_legacy_consistency_path_skips_b29_even_with_electric_cars(tmp_path):
-    config = {"fleet_consistency_v2": False, "random_seed": 5}
+@pytest.mark.parametrize("household_margins, seed", [(False, 5), (True, 12)])
+def test_legacy_consistency_path_skips_b29_even_with_electric_cars(tmp_path, household_margins, seed):
+    # Each seed draws an electric car with the tables of its setting. Two stage runs per setting (a few seconds
+    # each) are the comparison itself.
+    config = {"fleet_consistency_v2": False, "random_seed": seed,
+              "fleet_household_margins_enabled": household_margins}
     ctx = _stub(config, path=tmp_path)
     assert "fleet_emissions.json" not in hh.validate(ctx)["fleet_inputs"]
     expected = hh.execute(_stub({**config, "fleet_kba_emissions_enabled": False}, path=tmp_path))

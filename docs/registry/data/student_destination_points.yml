@@ -49,3 +49,4 @@ notes: |
   Phase 4 of the student layer (issue #140). Sibling record: student_od_balance (not edited here).
 distribution:
   route: provided
+  recompute: public_sources

@@ -1,0 +1,227 @@
+{
+  "area_age": {
+    "age_changed": 29206,
+    "area_rejected": 58312,
+    "cars": 58312,
+    "fitted": 41324,
+    "holder": 52073,
+    "holder_neutral": 6239,
+    "missing_area": 58312,
+    "no_contrast": 1757,
+    "no_variation": 9905,
+    "selected": [
+      "holder"
+    ],
+    "singleton": 5326
+  },
+  "holder_first": {
+    "draw": {
+      "by_group": {
+        "bs": {
+          "cars": 14385,
+          "expected_share": 0.1768244979527504,
+          "sampled_share": 0.17905334545200308
+        },
+        "other": {
+          "cars": 23057,
+          "expected_share": 0.14468160907162037,
+          "sampled_share": 0.14369821194941126
+        },
+        "sz": {
+          "cars": 4418,
+          "expected_share": 0.1173644640470513,
+          "sampled_share": 0.11641655297862664
+        },
+        "wob": {
+          "cars": 16452,
+          "expected_share": 0.2259072133001683,
+          "sampled_share": 0.2287286063569682
+        }
+      },
+      "by_length": {
+        "from_75_km": {
+          "cars": 31459,
+          "expected_share": 0.23926303952691413,
+          "sampled_share": 0.24049621127345974
+        },
+        "under_75_km": {
+          "cars": 26853,
+          "expected_share": 0.09636576838013315,
+          "sampled_share": 0.09687804147637942
+        }
+      },
+      "holders": {
+        "expected": {
+          "company": 10057.128866231586,
+          "other": 331.82127801829404,
+          "private": 47923.04985575012
+        },
+        "sampled": {
+          "company": 10110,
+          "other": 321,
+          "private": 47881
+        }
+      }
+    },
+    "draws": {
+      "company": {
+        "ages": {
+          "effect_over_all_segments": 180,
+          "gap_to_kba_ages": {
+            "bev": 0.0001794116868465423,
+            "diesel": 8.822412028985926e-07,
+            "gas": 9.555237510394665e-07,
+            "hybrid": 1.6306077443746843e-05,
+            "hydrogen": 0.3544923246120359,
+            "petrol": 1.8227437787454726e-06,
+            "phev": 2.1861293361347123e-05
+          },
+          "own_survey_cell": 9928,
+          "without_registered_ages": 2
+        },
+        "cars": 10110,
+        "cars_in_districts_without_private_figures": 17,
+        "margins": {
+          "drive_type_by_source": {
+            "ipf": {
+              "cars": 91,
+              "districts": 8
+            },
+            "published_electric": {
+              "cars": 10002,
+              "districts": 215
+            },
+            "registered": {
+              "cars": 17,
+              "districts": 1
+            }
+          },
+          "euro_class_by_source": {
+            "own_district": {
+              "cars": 10110,
+              "districts": 224
+            }
+          },
+          "municipalities_without_an_own_factor": {
+            "bev": [
+              "03158/HEDEPER"
+            ],
+            "phev": [
+              "03154/BEIERSTEDT",
+              "03154/JERXHEIM",
+              "03154/QUERENHORST",
+              "03158/DAHLUM",
+              "03158/UEHRDE",
+              "03158/WINNIGSTEDT"
+            ]
+          }
+        },
+        "model_series": {
+          "bev_of_electric_only_series": 506,
+          "bev_of_other_series": 327,
+          "cars_of_listed_marques": 1882,
+          "cars_with_a_series": 10110,
+          "cars_without_a_series": 0,
+          "cars_without_a_series_of_the_marques": 54
+        },
+        "segments_without_a_size_ratio": {
+          "cars": 1316,
+          "segments": [
+            "gelaendewagen",
+            "mini_vans",
+            "sonstige",
+            "wohnmobile"
+          ]
+        }
+      },
+      "private": {
+        "ages": {
+          "effect_over_all_segments": 860,
+          "gap_to_kba_ages": {
+            "bev": 0.0001794116868465423,
+            "diesel": 8.822412028985926e-07,
+            "gas": 9.555237510394665e-07,
+            "hybrid": 1.6306077443746843e-05,
+            "hydrogen": 0.3544923246120359,
+            "petrol": 1.8227437787454726e-06,
+            "phev": 2.1861293361347123e-05
+          },
+          "own_survey_cell": 47333,
+          "without_registered_ages": 9
+        },
+        "cars": 48202,
+        "cars_in_districts_without_private_figures": 43,
+        "margins": {
+          "drive_type_by_source": {
+            "ipf": {
+              "cars": 259,
+              "districts": 8
+            },
+            "published_electric": {
+              "cars": 47900,
+              "districts": 216
+            },
+            "registered": {
+              "cars": 43,
+              "districts": 1
+            }
+          },
+          "euro_class_by_source": {
+            "own_district": {
+              "cars": 48202,
+              "districts": 225
+            }
+          },
+          "municipalities_without_an_own_factor": {
+            "bev": [
+              "03158/HEDEPER"
+            ],
+            "phev": [
+              "03154/BEIERSTEDT",
+              "03154/JERXHEIM",
+              "03154/QUERENHORST",
+              "03158/DAHLUM",
+              "03158/UEHRDE",
+              "03158/WINNIGSTEDT"
+            ]
+          }
+        },
+        "model_series": {
+          "bev_of_electric_only_series": 490,
+          "bev_of_other_series": 471,
+          "cars_with_a_series": 48202,
+          "cars_without_a_series": 0
+        },
+        "segments_without_a_size_ratio": {
+          "cars": 2059,
+          "segments": [
+            "sonstige",
+            "wohnmobile"
+          ]
+        }
+      }
+    },
+    "marques": {
+      "by_site": {
+        "vw_braunschweig": 108,
+        "vw_salzgitter": 79,
+        "vw_wolfsburg_stammwerk": 1749
+      },
+      "company_cars": 10110,
+      "company_cars_at_a_listed_site": 1936,
+      "company_cars_with_a_group": 1936
+    },
+    "tables": [
+      "srv2023_company_car_rule.json",
+      "mid2023_holder.csv",
+      "srv2023_holder.json",
+      "kba_kreis_fuel_household.csv",
+      "kba_kreis_euro_household.csv",
+      "kba_kreis_fuel_private.csv",
+      "kba_kreis_euro_private.csv",
+      "mid2023_segment_by_holder.csv",
+      "fleet_site_marques.csv",
+      "mid2023_company_car_commute_terms.json"
+    ]
+  }
+}

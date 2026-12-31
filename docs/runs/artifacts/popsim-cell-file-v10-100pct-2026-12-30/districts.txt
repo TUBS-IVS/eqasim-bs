@@ -1,0 +1,3 @@
+city statistics: 3059 households of 5+ persons; populations: 4140 and 4140
+error A 236.4 households (7.73 %), B 232.0 (7.58 %)
+change B - A -4.5, 95 % [-20.5, +16.8]; districts better 33, worse 33

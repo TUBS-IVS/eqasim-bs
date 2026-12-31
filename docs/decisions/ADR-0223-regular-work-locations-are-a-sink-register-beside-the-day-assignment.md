@@ -1,6 +1,7 @@
 # ADR-0223 · 2026-12-10 · Regular work locations are a sink register beside the day assignment
 
 - **Status:** active (work half of issue #203; the education half follows in a separate change).
+- **Amendment 2026-12-30:** the register as a pure sink, read by `synthesis.output` alone, describes the switch `fleet_holder_first_enabled` off. With it on (production) the household vehicle stage also reads the register before the simulation, see [ADR-0303](ADR-0303-the-holder-of-a-household-car-is-drawn-before-the-car.md).
 - **Numbering:** ADR-0223 was reserved for this feature on 2026-12-10.
 - **Issue:** #203. **Feature record:** `regular_work_locations`. **Stage record:** `braunschweig.synthesis.regular_locations.stage`.
 - **Who decided what:** the owner decided the rules below in chat on 2026-12-10 (answers 1 to 6 of the plan

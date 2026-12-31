@@ -1,0 +1,72 @@
+feature: fleet_site_marques
+title: Marques of company cars by the work site of the owner (#910)
+plain_title: Company cars of car makers' staff carry their marques
+plain_text: >-
+  A person who works at a listed Volkswagen site and has a company car gets a car of one of the group's brands. This
+  is an assumption, because no survey asks for it.
+area: fleet
+description: |
+  A company car whose owner's regular work site is listed in fleet_site_marques.csv takes its model series from the
+  listed marques; segment and drive type stay. Settings: fleet_site_marques_enabled and fleet_site_marque_share
+  (share of these cars, in (0, 1]). Acts on household cars with fleet_holder_first_enabled and on the cars of
+  in-commuters with fleet_holder_first_incommuters_enabled (ADR-0306). Assumption and method: ADR-0303.
+stages:
+- braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
+pipelines:
+  popsim_mid: active
+  popsim_open: not_used
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - fleet_site_marques_enabled
+  - fleet_site_marque_share
+introduced:
+  issue: 910
+  pr: null
+  adr: ADR-0303
+detail_doc: null
+code_paths:
+- braunschweig/synthesis/vehicles/holder_first.py
+- braunschweig/synthesis/vehicles/fleet_sampling_de.py
+- braunschweig/synthesis/vehicles/model_age.py
+- braunschweig/data/kba/fleet_tables.py
+- braunschweig/synthesis/vehicles/cars/household.py
+- braunschweig/synthesis/incommuters.py
+evidence:
+  tests:
+  - tests/test_fleet_site_marques.py
+  - tests/test_fleet_holder_first_stage.py
+  - tests/test_incommuter_holder_first.py
+  off_path_byte_identical:
+    claimed: false
+    note: |
+      tests/test_fleet_site_marques.py::test_the_matching_without_any_group_is_the_one_without_the_column covers the
+      matching of series and ages only.
+  fallback_rate:
+    instrumented: true
+    log_marker: 'company cars of owners at a site with listed marques'
+    note: |
+      Cars without a series of the listed marques keep the unrestricted draw and are counted. Under
+      model_age.marque_groups, to_all_marques counts all cars matched to all marques, and to_all_marques_for_their_age
+      those of them whose marques have series for the segment and drive type, but none registered at the age of the car.
+      The report of the stage holds the counts, those of the owners per site. The matching acts on household cars only.
+  reference:
+    kind: assumption
+    path: eqasim-data/data/braunschweig/kba/derived/fleet_site_marques.csv
+    note: ASSUMPTION, every row and the share.
+validation:
+  state: unvalidated
+  runs:
+  - fleet-holder-first-residents-2026-12-30
+  - fleet-holder-first-incommuters-2026-12-30
+  metric: null
+  note: The run manifests are measurements with one stage each on one population, no validation.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: Waiting for the owner's reading of the measurement; no source knows employer and marque.
+  source: ADR-0303

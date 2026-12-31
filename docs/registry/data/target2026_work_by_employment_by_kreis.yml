@@ -33,8 +33,7 @@ storage:
 verification:
   verifier_entry: null
   notes: |
-    Not listed in scripts/verify_braunschweig_inputs.py and not in the README data-setup tables
-    (which list the REGENERATE command instead): the file ships committed, so a production run
+    Not listed in scripts/verify_braunschweig_inputs.py: the file ships committed, so a production run
     needs no acquisition step, and no target2026_* or srv2023_* file is listed in the verifier at
     all. requirements.production is "optional" following the target2026_* family convention
     recorded in the umbrella record blended_kreis_targets, exactly as for the sibling

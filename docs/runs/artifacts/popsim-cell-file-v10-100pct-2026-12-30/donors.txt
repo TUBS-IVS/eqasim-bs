@@ -1,0 +1,25 @@
+households drawn: 558148
+   the same donor household in the same batch: 542091 (97.12 %)
+   the same donor household in the same kreis: 542010 (97.11 %)
+   the same donor household in the same 1 km square: 541375 (96.99 %)
+   the same donor household in the same 100 m cell: 162454 (29.11 %)
+                              v8_on   v10_on  diff
+persons                     1129431  1129431     0
+households                   558148   558148     0
+below 18                     186458   186458     0
+65 and more                  257442   257404   -38
+member_imputed               142404   142468    64
+src_ends_at_home             785461   785591   130
+src_starts_arriving_home      12387    12398    11
+src_has_car_passenger_trip   195227   195232     5
+has_pt_subscription          190996   190996     0
+employed                     528460   528475    15
+studies                      179184   179193     9
+has_license                  853699   853281  -418
+housing_tenure_imputed        30935    30909   -26
+building_type_imputed         57084    57037   -47
+high_income                  377498   377414   -84
+is_urban_resident            252445   252440    -5
+   after the swap, same H_ID in the same region: 541827 of 558148 (97.08 %)
+   after the swap, same H_ID in the same 1 km square: 510786 of 558148 (91.51 %)
+   after the swap, same H_ID in the same 100 m cell: 106906 of 558148 (19.15 %)

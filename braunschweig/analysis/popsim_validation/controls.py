@@ -41,6 +41,7 @@ Column names use the cleaned notation (``-`` → ``_``; umlauts transliterated b
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -67,11 +68,11 @@ LOGGER = logging.getLogger("braunschweig.analysis.popsim_validation.controls")
 BACKBONE_AGE_BOUNDS: tuple[int, ...] = (10, 20, 30, 40, 50, 60, 70, 80)
 
 # Prepared parquet path relative to data root.
-_PARQUET_SUBPATH = "braunschweig/popsim/cells/zensus2022_grid_100m_de_v6_denoised.parquet"
+_PARQUET_SUBPATH = "braunschweig/popsim/cells/zensus2022_grid_100m_de_v8_denoised.parquet"
 # 1 km census grid relative to the data root: the file of the production key
 # braunschweig.population.popsim.cells_1km_path (configs/base_bs.yml); read for the minor-child
 # family targets (#659).
-PARQUET_1KM_SUBPATH = "braunschweig/popsim/cells/zensus2022_grid_1km_de_v6_denoised.parquet"
+PARQUET_1KM_SUBPATH = "braunschweig/popsim/cells/zensus2022_grid_1km_de_v8_denoised.parquet"
 
 # ARS column name in the prepared parquet (after clean_col_name transliteration of ü→u).
 _ARS_COLUMN_CLEAN = "RegionalSchlussel_ARS"
@@ -106,12 +107,26 @@ _BERUFABS_SOURCE = {
 }
 
 
+@dataclass(frozen=True)
+class ValidationInputs:
+    """Use the grids and county targets selected by this run."""
+
+    root: str
+    cells_100m: Path
+    cells_1km: Path
+    kreis_controls_dir: Path | None = None
+
+    def __fspath__(self):
+        return str(self.root)
+
+
 def _load_kreis_control_table(data_path: str) -> pd.DataFrame:
     """Load the merged per-Kreis control table (erwerbsstatus + schulabschluss +
     berufl_abschluss) -- the SAME GENESIS marginals the Tier-3 KREIS controls were
     fitted to. ARS_kreis is a 5-digit zero-padded string (400 Kreise)."""
     from braunschweig.popsim.mid.kreis_controls import load_kreis_control_table
-    kreis_dir = Path(data_path) / _KREIS_CONTROLS_SUBPATH
+    kreis_dir = (data_path.kreis_controls_dir if isinstance(data_path, ValidationInputs)
+                 and data_path.kreis_controls_dir else Path(data_path) / _KREIS_CONTROLS_SUBPATH)
     return load_kreis_control_table(str(kreis_dir))
 
 
@@ -143,7 +158,8 @@ def _load_cells(data_path: str) -> pd.DataFrame:
     notebook, a script) keeps the national frame in memory until it calls
     ``clear_cells_cache`` itself.
     """
-    parquet = Path(data_path) / _PARQUET_SUBPATH
+    parquet = (data_path.cells_100m if isinstance(data_path, ValidationInputs)
+               else Path(data_path) / _PARQUET_SUBPATH)
     stat = parquet.stat()
     key = (str(parquet.resolve()), stat.st_mtime_ns, stat.st_size)
     cached = _CELLS_CACHE.get(key)
@@ -377,7 +393,9 @@ def household_minor_target(data_path: str) -> pd.DataFrame:
         "ars5": cells["ars5"].to_numpy(),
         "households": households.to_numpy()})
     work = work[work["ars5"].notna()].reset_index(drop=True)
-    squares = read_columns_by_clean_name(Path(data_path) / PARQUET_1KM_SUBPATH, _mct.SQUARE_COLUMNS)
+    path = (data_path.cells_1km if isinstance(data_path, ValidationInputs)
+            else Path(data_path) / PARQUET_1KM_SUBPATH)
+    squares = read_columns_by_clean_name(path, _mct.SQUARE_COLUMNS)
     squares = squares[squares[_mct.SQUARE_ID_COLUMN].isin(set(work["parent"]))]
     targets, report = _mct.per_cell_targets(
         work, squares, parent_col="parent", kreis_col="ars5", household_total_col="households")

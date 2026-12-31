@@ -8,6 +8,7 @@ roles:
 - reference_table
 used_by:
 - braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
 acquisition:
   method: committed
   source: |
@@ -45,6 +46,8 @@ notes: |
   Read the first comment line as JSON for provenance, coverage, holdout
   comparisons and household diagnostics. CSV shares are unconditional on
   holder type within each supported cell. See ADR-0250 for selection.
+  The company shares are also an input of scripts/build_household_fleet_margins.py (ADR-0290).
+  braunschweig.synthesis.incommuters takes the national share of other cars from this table (ADR-0306).
 distribution:
   route: provided
   recompute: not_possible

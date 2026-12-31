@@ -1,0 +1,19 @@
+arm,marque,company_cars,share_pct
+off,not listed,2592,59.889
+off,VW,903,20.864
+off,SKODA,340,7.8558
+off,AUDI,284,6.5619
+off,SEAT,170,3.9279
+off,PORSCHE,39,0.90111
+on_no_marques,not listed,3628,61.191
+on_no_marques,VW,1181,19.919
+on_no_marques,AUDI,427,7.2019
+on_no_marques,SKODA,411,6.932
+on_no_marques,SEAT,240,4.0479
+on_no_marques,PORSCHE,42,0.70838
+on,VW,2612,44.055
+on,AUDI,1200,20.24
+on,SKODA,993,16.748
+on,SEAT,764,12.886
+on,not listed,247,4.166
+on,PORSCHE,113,1.9059

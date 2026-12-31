@@ -199,9 +199,15 @@ class SegmentModel:
     @classmethod
     def from_data_path(cls, data_path: str,
                        max_iterations: int = 1000,
-                       tolerance: float = 1e-12) -> "SegmentModel":
-        """Construct the model from the committed KBA / MiD derived CSVs."""
-        df_kba = ft.load_segment_powertrain(data_path)
+                       tolerance: float = 1e-12, *,
+                       holder: Optional[str] = None) -> "SegmentModel":
+        """Construct the model from the committed KBA / MiD derived CSVs.
+
+        With ``holder`` the segment marginal is that of the holder's cars
+        (:func:`braunschweig.data.kba.fleet_tables.load_segment_powertrain`). The association of
+        segment and economic status stays that of all cars.
+        """
+        df_kba = ft.load_segment_powertrain(data_path, holder=holder)
         df_bl = ft.load_mid_segment_by_status_bundesland(data_path)
         df_rt = ft.load_mid_segment_by_status_raumtyp(data_path)
 

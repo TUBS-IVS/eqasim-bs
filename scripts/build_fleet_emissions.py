@@ -6,7 +6,7 @@ import argparse
 import json
 import re
 import sys
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -32,8 +32,8 @@ _ROW = re.compile(
 )
 
 
-def _verified_bytes(path: Path, source: str) -> bytes:
-    provenance = vehicle_emissions.SOURCES[source]
+def verified_bytes(path: Path, provenance: Mapping[str, str]) -> bytes:
+    """Content of a KBA document, if it is the edition with the recorded hash."""
     data = path.read_bytes()
     if sha256(data).hexdigest() != provenance["sha256"]:
         raise ValueError(f"{path}: unexpected SHA-256 for KBA {provenance['edition']}")
@@ -95,25 +95,8 @@ def parse_pages(pages: Iterable[str]) -> tuple[vehicle_emissions.Lookup, dict[st
     return lookup, counts
 
 
-def build(sv221: Path, sv1: Path, output: Path) -> dict[str, int]:
-    """Check both source hashes and write a deterministic, versioned lookup."""
-    source = _verified_bytes(sv221, "sv221")
-    _verified_bytes(sv1, "sv1")
-    lookup, counts = parse_pages(_table_pages(source))
-    if counts != vehicle_emissions.EXPECTED_COUNTS:
-        raise ValueError(f"Unexpected KBA SV 2.2.1 extraction counts: {counts}")
-
-    snapshot = {
-        "schema_version": vehicle_emissions.SCHEMA_VERSION,
-        "sources": vehicle_emissions.SOURCES,
-        "stages": vehicle_emissions.stage_metadata(),
-        "counts": counts,
-        "rows": [
-            [hsn, tsn, kw, fuel, codes]
-            for (hsn, tsn, kw), fuels in sorted(lookup.items())
-            for fuel, codes in sorted(fuels.items())
-        ],
-    }
+def write_snapshot(snapshot: Mapping, output: Path) -> None:
+    """Write a JSON table in one step, so that an interrupted build leaves the old one."""
     payload = json.dumps(snapshot, separators=(",", ":"), sort_keys=True) + "\n"
     output.parent.mkdir(parents=True, exist_ok=True)
     handle = NamedTemporaryFile(dir=output.parent, delete=False)
@@ -124,6 +107,27 @@ def build(sv221: Path, sv1: Path, output: Path) -> dict[str, int]:
         temporary.replace(output)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def build(sv221: Path, sv1: Path, output: Path) -> dict[str, int]:
+    """Check both source hashes and write a deterministic, versioned lookup."""
+    source = verified_bytes(sv221, vehicle_emissions.SOURCES["sv221"])
+    verified_bytes(sv1, vehicle_emissions.SOURCES["sv1"])
+    lookup, counts = parse_pages(_table_pages(source))
+    if counts != vehicle_emissions.EXPECTED_COUNTS:
+        raise ValueError(f"Unexpected KBA SV 2.2.1 extraction counts: {counts}")
+
+    write_snapshot({
+        "schema_version": vehicle_emissions.SCHEMA_VERSION,
+        "sources": vehicle_emissions.SOURCES,
+        "stages": vehicle_emissions.stage_metadata(),
+        "counts": counts,
+        "rows": [
+            [hsn, tsn, kw, fuel, codes]
+            for (hsn, tsn, kw), fuels in sorted(lookup.items())
+            for fuel, codes in sorted(fuels.items())
+        ],
+    }, output)
     return counts
 
 

@@ -3,11 +3,18 @@ title: Household fleet synthesis
 layer: fleet
 description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, HSN/TSN engine
   attributes, electric-share calibration, consistency v2 (ADR-0019/0020/0021), and the fleet realism
-  upgrade -- per-Kreis fuel/euro references for all German Kreise, a within-Kreis EV-income tilt, a
+  upgrade -- per-Kreis fuel/euro references for all German Kreise (the registered cars, or with
+  fleet_household_margins_enabled on, the default, the household cars of ADR-0290), a within-Kreis EV-income tilt, a
   conditional Euro-6 substage in its own column, and an all-powertrain per-Kreis rake
-  (ADR-0081/0082/0083/0084/0085/0086). Survey tables condition holder, intact age and emission
+  (ADR-0081/0082/0083/0084/0085/0086). With fleet_powertrain_first_enabled on, the default, the drive type
+  is drawn before the model series (ADR-0291), and the engine step knows the vehicle types of every series,
+  also those that the scraped type catalogue lacks (ADR-0295). With fleet_euro_by_registration_year_enabled on, the default,
+  the Euro class follows the years in which it could be registered (ADR-0299). With fleet_registered_proportions_enabled on,
+  the default, ages, model series and vehicle types stay near those of the registered cars (ADR-0300).
+  Survey tables condition holder, intact age and emission
   packets, compatible engines, residential parking and household charging access.
-  Match sampled models to final ages within each district, segment and drive.
+  Match sampled models to final ages within each segment and drive; with fleet_registered_proportions_enabled off,
+  also within each district.
   Exact engine variants use stock counts and age overlap where available.
   Petrol and diesel class probabilities also reflect age-specific MiD
   shares across segments and the regional share at or above 100 kW.
@@ -22,10 +29,26 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   and the Euro and vehicle type counts by stock. With the fleet model enabled,
   household_report.json counts real cars before routing defaults. It records
   active holder, age, parking, model, engine and first-pass Euro decisions even
-  when the cross-age exchange is off. Parking levels count cars and charging
-  access levels count households. The optional cross-age exchange retains its
-  top-level counters. After the final audit, prepare
-  optional HBEFA target attributes in the inventory. Archived types are unchanged.'
+  when the cross-age exchange is off. With the settings of ADR-0290 and
+  ADR-0291 it also counts the cars per source of the household margins
+  (margins), the cars without a model series (model_series) and what is added
+  to or changed in the type catalogue (type_catalogue), and with ADR-0300 the
+  source of the ages (ages) and what the limit does to the model series
+  (model_age). With fleet_holder_first_enabled off, margins, model_series and ages are top-level keys. With it on
+  (production), they are under holder_first.draws.private and holder_first.draws.company, one set per draw;
+  type_catalogue and model_age stay top-level. The block holder_first also holds the holder draw and the owners
+  (work_groups, draw, owners, main_cars, tables, and marques with fleet_site_marques_enabled), and
+  model_age.marque_groups counts the cars with a marque group (present only when there is one). Parking levels count
+  cars and charging access levels count households. The optional cross-age exchange retains its top-level
+  counters. After the final audit, prepare
+  optional HBEFA target attributes in the inventory. Archived types are unchanged.
+  With fleet_holder_first_enabled on, the default, the holder of a car is drawn before the car from the register of
+  regular work locations (stage braunschweig.synthesis.regular_locations.stage) and the survey tables, private and
+  company cars are two draws, and the vehicles carry owner_main_car (ADR-0303).
+  With fleet_district_shares_after_place_factors_enabled on, the default, every district keeps its own drive type
+  shares after the electric factors of municipality and grid cell, and with
+  fleet_grid_tilt_skips_company_fleet_cities_enabled on, the default, homes in Braunschweig and Wolfsburg get no grid
+  factor; household_report.json counts these cars (grid_factor_not_applied, ADR-0304).'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -33,15 +56,21 @@ lineage:
 code:
 - braunschweig/synthesis/vehicles/cars/household.py
 - braunschweig/synthesis/vehicles/fleet_sampling_de.py
+- braunschweig/synthesis/vehicles/model_given_powertrain.py
+- braunschweig/synthesis/vehicles/registered_proportions.py
+- braunschweig/synthesis/vehicles/euro_phase_in.py
 - braunschweig/synthesis/vehicles/fleet_validation.py
 - braunschweig/synthesis/vehicles/holder.py
+- braunschweig/synthesis/vehicles/holder_first.py
 - braunschweig/synthesis/vehicles/age_assignment.py
 - braunschweig/synthesis/vehicles/power.py
 - braunschweig/synthesis/vehicles/variant_power.py
 - braunschweig/synthesis/vehicles/model_age.py
 - braunschweig/synthesis/vehicles/adac.py
 - braunschweig/data/kba/hsn_tsn.py
+- braunschweig/data/kba/catalogue_additions.py
 - braunschweig/data/kba/vehicle_emissions.py
+- braunschweig/data/kba/vehicle_type_codes.py
 - braunschweig/synthesis/vehicles/emission_evidence.py
 - braunschweig/synthesis/vehicles/hbefa_detail.py
 - braunschweig/synthesis/vehicles/emission_assignment.py
@@ -55,10 +84,18 @@ pipelines:
 production: true
 inputs:
 - kba_fleet_derived
+- kba_household_fleet_margins
 - hsn_tsn_lookup
+- type_catalogue_supplement
+- kba_vehicle_types
+- kba_model_gas_hydrogen
+- kba_segment_age
 - kba_wohnmobile_holder_age
 - mid2023_holder
 - srv2023_holder
+- srv2023_company_car_rule
+- mid2023_segment_by_holder
+- fleet_site_marques
 - mid2023_age_by_area_holder
 - mid2023_power
 - mid2023_regional_power
@@ -68,6 +105,7 @@ inputs:
 - plug_in_power_supplement
 - adac_catalogue
 - fleet_emissions
+- fleet_type_codes
 - mid2023_residential_parking
 - mid2023_home_charging
 - mid2023_regional_parking_charging
@@ -76,17 +114,30 @@ inputs:
 input_pipelines:
   # Only without fleet_model_age_matching_enabled.
   fleet_variant_power: []
+  # Only with fleet_holder_first_enabled.
+  srv2023_company_car_rule: [popsim_mid]
+  mid2023_segment_by_holder: [popsim_mid]
+  # Only with fleet_site_marques_enabled.
+  fleet_site_marques: [popsim_mid]
 features:
 - performance_equivalence
 - fleet_consistency_v2
 - fleet_electric_calibration
 - fleet_gemeinde_bev_composition_tilt
+- fleet_household_margins
+- fleet_powertrain_first
+- fleet_district_shares_after_place_factors
+- fleet_grid_tilt_skips_company_fleet_cities
+- fleet_euro_by_registration_year
+- fleet_registered_proportions
 - fleet_hsn_tsn_attributes
 - fleet_realism_upgrade
 - fleet_segment_brand_mix
 - fleet_wohnmobile_age_tilt
 - household_fleet
 - fleet_holder
+- fleet_holder_first
+- fleet_site_marques
 - fleet_area_age
 - fleet_power_conditioning
 - fleet_variant_age_power
@@ -108,6 +159,11 @@ decisions:
 - ADR-0085
 - ADR-0086
 - ADR-0125
+- ADR-0290
+- ADR-0291
+- ADR-0295
+- ADR-0299
+- ADR-0300
 - ADR-0093
 - ADR-0250
 - ADR-0238
@@ -122,3 +178,5 @@ decisions:
 - ADR-0248
 - ADR-0249
 - ADR-0251
+- ADR-0303
+- ADR-0304

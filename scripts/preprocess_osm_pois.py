@@ -273,8 +273,10 @@ def clip_pbf(pbf: Path, scope_wgs84, osmconvert: Path) -> Path:
     buf = 0.01
     bbox_arg = f"-b={minx - buf},{miny - buf},{maxx + buf},{maxy + buf}"
 
-    cmd = [str(osmconvert), str(pbf), bbox_arg,
-           f"-o={clipped}", "--complete-ways"]
+    # No --complete-ways: osmconvert 0.8.10 then writes an empty file (seen with the
+    # Geofabrik extract of 2026-12-23). A way cut at the box edge lies outside the study
+    # area, because the box is about 1 km larger, and the precise join drops it.
+    cmd = [str(osmconvert), str(pbf), bbox_arg, f"-o={clipped}"]
     log(f"PBF: clipping with osmconvert ({bbox_arg}) → {clipped.name} ...")
     t0 = time.time()
     with Heartbeat("osmconvert"):

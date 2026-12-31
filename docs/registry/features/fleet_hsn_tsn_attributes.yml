@@ -6,6 +6,7 @@ description: Attaches engine attributes (kW, ccm, fuel) to sampled vehicles via 
   and checks fuel compatibility. Documented plug-in variants can also carry
   separate maximum or system power and a source link (ADR-0239).
   Age and stock weighting for exact family matches is recorded in ADR-0242.
+  The names of the types per model series and missing types come from the feature fleet_powertrain_first.
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:

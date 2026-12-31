@@ -34,7 +34,7 @@
 ## Registry / documentation impact (docs/DOCUMENTATION_GOVERNANCE.md)
 - [ ] Stage Registry impact assessed (`docs/registry/stages/`; DAG snapshots re-extracted if stages changed)
 - [ ] Feature Registry impact assessed (`docs/registry/features/`)
-- [ ] Data Registry impact assessed (`docs/registry/data/` + input verifier + README data setup)
+- [ ] Data Registry impact assessed (`docs/registry/data/` + input verifier + `distribution` block)
 - [ ] ADR added/updated for substantive decisions (`docs/decisions/`)
 - [ ] Run manifest recorded if a significant run backs this PR (`docs/runs/`)
 - [ ] README/setup impact assessed (new inputs, paths, commands)

@@ -10,7 +10,9 @@ description: >-
   stock. Requires fleet consistency v2 and strict age-aware matching. Preserve
   the existing MATSim type vocabulary and disclose fuel proxies in the local
   vehicle inventory. ADR-0251 adds candidate HBEFA technology, concept and
-  proxy columns after reconciliation, independently of factor conversion.
+  proxy columns after reconciliation, independently of factor conversion. With
+  fleet_euro_by_registration_year_enabled on (production) petrol and diesel types
+  without an emission code take part, too (ADR-0299).
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:

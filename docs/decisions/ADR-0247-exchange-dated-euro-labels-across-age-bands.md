@@ -5,6 +5,9 @@
 Implemented and enabled by default on the strict, age-aware resident path for
 [issue #316](https://github.com/TUBS-IVS/eqasim-bs/issues/316).
 
+Pointer 2026-12-26: with `fleet_euro_by_registration_year_enabled` on (production) the introduction year of
+the model is no floor for the exchange any more ([ADR-0299](ADR-0299-euro-class-by-registration-year.md)).
+
 ## Context
 
 [ADR-0246](ADR-0246-reconcile-household-euro-groups-with-kba.md) uses reviewed

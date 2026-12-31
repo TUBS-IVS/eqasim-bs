@@ -1,0 +1,17 @@
+30.12. 18:02:08 queue starts, load 2.82 2.11 2.40, 89 GB free
+30.12. 18:02:08 sha256 preregistration.yml ca36a099591b467b237c51523ed155e3dbc12a4bed519fc36670333eeeead746
+30.12. 18:02:08 sha256 evaluate_arms.py 5be1d82f13ef0e448c27cfe50f6594e9ca03fd9cb0e27b536be5929918de0e2f
+30.12. 18:02:08 sha256 small_cells_population.py a43a02a69ff2f7310967a88b77279c59ac174bf3737de63c10ee1492c0158c31
+30.12. 18:02:08 sha256 make_off_arm.py 5d06f18c414c4ba552b2ce3853bdfa06e886125199495ee00703c540acac0489
+30.12. 18:02:08 sha256 compare_cell_files.py 940665bfb3c5c5217c923fa174bd11a95e6433170e4863654c91c230ea744444
+30.12. 18:02:08 sha256 districts_large_households.py 7f93589c302e8506dd9e955c3e7e937f70a0a3448e4d169745f9a748f9283a8c
+30.12. 18:02:08 sha256 export_exact_targets.py 0874fe45c8c6f8c4c341f80004e0483ea46decd5cbbeaa4a9812e2a26d6d9f12
+30.12. 18:02:08 sha256 setup_run.sh 2e802d0a07bd85d70eafe50d22fbabe19378e131fe64d7be56a382fdcc444150
+30.12. 18:02:08 sha256 targets.sh b1f26f6a75eca648c23289fbd88deca81f6f34c1af6a42195a41ab8665d32085
+30.12. 18:02:08 sha256 run_v10.sh 81dbe53e4dfc59f095bc1e4de8b7c807aaa41393f2b42ed5e1b0c9760655f7a7
+30.12. 18:02:45 launch v10_on, attempt 1, 79 GB free, budget 52G
+30.12. 18:16:41 sha256 judge.py 40ab76ee3cc9123487ce711f1a39a4949a7fb890b4f0ec0cd496d2743f2a4f36 (added during the run, 0 of 60 batches solved)
+30.12. 18:16:41 sha256 compare_batch_inputs.py 8c77723fa43f5df578060af153f48204d6fd27b2739758cb0c9b416d408b1c9c (added during the run, 0 of 60 batches solved)
+30.12. 19:20:31 v10_on done, evaluation starts
+30.12. 19:22:12 compare done
+30.12. 19:24:29 all done

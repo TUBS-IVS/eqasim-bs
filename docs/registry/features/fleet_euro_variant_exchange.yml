@@ -7,6 +7,8 @@ description: >-
   engine and label within the realised age by power class counts for each
   stock, area type and holder type. Preserve covered IDs, model families,
   actual fuels and stock-level type totals. Require a common year for every change.
+  With fleet_registered_proportions_enabled on (production) an exchange avoids types
+  and ages that are too rare among the registered cars (ADR-0300).
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:

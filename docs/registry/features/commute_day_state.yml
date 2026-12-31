@@ -30,7 +30,9 @@ description: 'Splits the model''s WORK plan (the BA Pendleratlas register OD, wh
   P_ARB_ENTF top-code, ASSUMPTION) a not-kept worker becomes absent with probability
   commute_day_absent_share_far (1.0, ASSUMPTION; the pre-registered sensitivity check re-runs this
   at 0.6), except a person with an active-escort leg on their own day, who may become home but
-  never absent (escort duty evidences presence at home). A home worker for whom the donor pool
+  never absent (escort duty evidences presence at home). In production the feature commute_day_far_no_travel
+  (ADR-0292) replaces this rule beyond the threshold, and commute_day_absent_share_far has no effect. A home
+  worker for whom the donor pool
   holds no day at any coarsening level (three HARD criteria -- active escort, children under 14,
   car ownership -- never coarsened, five SOFT criteria coarsened in a fixed order) is downgraded
   to at_workplace and counted, rather than silently reported as a "home" day nobody actually

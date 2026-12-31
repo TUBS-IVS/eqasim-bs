@@ -1,0 +1,17 @@
+before,after,column,cars,changed,changed_outside_the_two_cities
+base,a,household_id,687548,0,0
+base,a,owner_id,687548,0,0
+base,a,holder_type,687548,0,0
+base,a,segment,687548,0,0
+base,a,powertrain,687548,60406,39722
+base,a,model,687548,134610,90661
+base,a,age_band,687548,63140,43709
+base,a,euro_class,687548,114171,77387
+a,ab,household_id,687548,0,0
+a,ab,owner_id,687548,0,0
+a,ab,holder_type,687548,0,0
+a,ab,segment,687548,0,0
+a,ab,powertrain,687548,175792,94638
+a,ab,model,687548,362190,199019
+a,ab,age_band,687548,129935,74810
+a,ab,euro_class,687548,176413,103311

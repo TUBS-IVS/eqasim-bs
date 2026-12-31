@@ -5,6 +5,8 @@
 Accepted for [issue #316](https://github.com/TUBS-IVS/eqasim-bs/issues/316), part 1a.
 This refines the household interpretation of the registration stock in ADR-0081.
 
+**Amendment 2026-12-30:** the holder drawn after the car describes the switch `fleet_holder_first_enabled` off. With it on (production) the holder is drawn before the car, see [ADR-0303](ADR-0303-the-holder-of-a-household-car-is-drawn-before-the-car.md).
+
 ## Context
 
 KBA places cars by registration. A car available at home can be registered elsewhere.

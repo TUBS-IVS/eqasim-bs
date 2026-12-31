@@ -4,6 +4,9 @@
 
 Enabled with age-aware model matching for [issue #316](https://github.com/TUBS-IVS/eqasim-bs/issues/316).
 
+Pointer 2026-12-26: with `fleet_registered_proportions_enabled` on (production) a class gets at most a
+fixed multiple of its registered share ([ADR-0300](ADR-0300-cars-near-the-registered-proportions.md)).
+
 ## Context
 
 The [previous resident run](../runs/fleet-adac-residents-2026-12-13.yml)

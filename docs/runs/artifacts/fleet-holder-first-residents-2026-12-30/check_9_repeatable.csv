@@ -1,0 +1,5 @@
+what,rows,columns,columns_differing,equal,differing
+same seed: vehicles,1176023,57,[],true,
+same seed: types,91,10,[],true,
+rows in another order: holder_type,687548,,,,0
+rows in another order: owner_id,687548,,,,0

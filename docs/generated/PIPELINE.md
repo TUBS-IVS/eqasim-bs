@@ -7,7 +7,7 @@
 Extracted from the ACTUAL synpp dependency graph (`docs/registry/dag/production.json`,
 `synpp.run(dryrun=True)` over `configs/base_bs.yml` + `configs/overlays/test_100pct.yml`).
 
-Run targets: `braunschweig.analysis.analysis_suite`, `braunschweig.analysis.cordon_validation`, `braunschweig.analysis.simwrapper_export`, `braunschweig.analysis.synthesis.commute_distance_by_kreis`, `braunschweig.analysis.synthesis.departure_time_vs_srv`, `braunschweig.analysis.synthesis.plan_structure_vs_srv`, `braunschweig.analysis.synthesis.student_flows`, `braunschweig.analysis.synthesis.student_out_commuters`, `braunschweig.analysis.synthesis.students_vs_srv`, `braunschweig.analysis.synthesis.work_participation_by_kreis`, `braunschweig.analysis.synthesis.work_time_classes_vs_srv`, `braunschweig.analysis.verbindungen_validation`, `matsim.output`, `synthesis.output`; 114 stages, 381 dependencies.
+Run targets: `braunschweig.analysis.analysis_suite`, `braunschweig.analysis.cordon_validation`, `braunschweig.analysis.simwrapper_export`, `braunschweig.analysis.synthesis.commute_distance_by_kreis`, `braunschweig.analysis.synthesis.departure_time_vs_srv`, `braunschweig.analysis.synthesis.plan_structure_vs_srv`, `braunschweig.analysis.synthesis.student_flows`, `braunschweig.analysis.synthesis.student_out_commuters`, `braunschweig.analysis.synthesis.students_vs_srv`, `braunschweig.analysis.synthesis.work_participation_by_kreis`, `braunschweig.analysis.synthesis.work_time_classes_vs_srv`, `braunschweig.analysis.verbindungen_validation`, `matsim.output`, `synthesis.output`; 115 stages, 397 dependencies.
 
 ## Model-area flow (condensed)
 
@@ -43,6 +43,7 @@ flowchart LR
     behavior --> analysis
     behavior --> cordon
     behavior --> education
+    behavior --> fleet
     behavior --> infrastructure
     behavior --> matsim
     behavior --> secondary
@@ -85,6 +86,7 @@ flowchart LR
     population --> attributes
     population --> behavior
     population --> cordon
+    population --> fleet
     population --> home
     population --> secondary
     population --> spatial
@@ -108,6 +110,7 @@ flowchart LR
     work --> behavior
     work --> cordon
     work --> education
+    work --> home
     work --> secondary
     work --> validation
 ```
@@ -174,6 +177,7 @@ flowchart LR
 | `braunschweig.freight.trips` | freight | x | -- | -- |
 | `braunschweig.ipf.model` | population | -- | -- | x |
 | `braunschweig.ipf.prepare` | population | -- | -- | x |
+| `braunschweig.locations.synthesis.initial_primary` | work | x | -- | -- |
 | `braunschweig.locations.synthesis.replacement_education_gravity` | education | x | -- | -- |
 | `braunschweig.locations.work` | work | x | -- | -- |
 | `braunschweig.parking.zones_stage` | matsim | x | x | -- |

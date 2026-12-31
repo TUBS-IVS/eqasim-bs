@@ -1,0 +1,1478 @@
+{
+  "checks": [
+    {
+      "check": 1,
+      "item": "off equals main: vehicles, unequal frames",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 1,
+      "item": "off equals main: types, unequal frames",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 1,
+      "item": "off: another state of the generator after the draw than main",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 1,
+      "item": "on: another state of the generator after the draw than main",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 2,
+      "item": "town bs: drawn company share minus rule, points",
+      "value": 0.22182722068439797,
+      "limit": 0.9310647145216956,
+      "passed": true
+    },
+    {
+      "check": 2,
+      "item": "town other: drawn company share minus rule, points",
+      "value": 0.09979265256361558,
+      "limit": 0.6745686064940339,
+      "passed": true
+    },
+    {
+      "check": 2,
+      "item": "town sz: drawn company share minus rule, points",
+      "value": 0.07867270095548856,
+      "limit": 1.417495004681917,
+      "passed": true
+    },
+    {
+      "check": 2,
+      "item": "town wob: drawn company share minus rule, points",
+      "value": 0.2773131206039309,
+      "limit": 0.9493264655108007,
+      "passed": true
+    },
+    {
+      "check": 2,
+      "item": "length from_75_km: drawn company share minus rule, points",
+      "value": 0.11855209371941511,
+      "limit": 0.708844938074391,
+      "passed": true
+    },
+    {
+      "check": 2,
+      "item": "length under_75_km: drawn company share minus rule, points",
+      "value": 0.05118797234338751,
+      "limit": 0.5361506454282876,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from all, petrol: drawn share minus table, points",
+      "value": 0.010789880352302106,
+      "limit": 0.8678533487724241,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from all, diesel: drawn share minus table, points",
+      "value": 0.2164784925375307,
+      "limit": 0.8116673229426701,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from all, gas: drawn share minus table, points",
+      "value": 0.0103306514227435,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from all, bev: drawn share minus table, points",
+      "value": 0.052776174948670346,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from all, phev: drawn share minus table, points",
+      "value": 0.0666670177303895,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from all, hybrid: drawn share minus table, points",
+      "value": 0.10168225865743868,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from all, other: drawn share minus table, points",
+      "value": 0.005106187728509811,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 02000, petrol: drawn share minus table, points",
+      "value": 1.2132048448570187,
+      "limit": 6.808660139727463,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 02000, diesel: drawn share minus table, points",
+      "value": 0.18125335874990267,
+      "limit": 6.2433891166557824,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 02000, gas: drawn share minus table, points",
+      "value": 0.03554988744369457,
+      "limit": 1.1288853997048571,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 02000, bev: drawn share minus table, points",
+      "value": 0.42620765847551434,
+      "limit": 2.106796518501462,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 02000, phev: drawn share minus table, points",
+      "value": 0.0022568470922692055,
+      "limit": 1.5547949966345418,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 02000, hybrid: drawn share minus table, points",
+      "value": 0.9521772182004167,
+      "limit": 2.99742197732299,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 02000, other: drawn share minus table, points",
+      "value": 0.01721971342044707,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03155, petrol: drawn share minus table, points",
+      "value": 1.9618915016444416,
+      "limit": 6.23286813516031,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03155, diesel: drawn share minus table, points",
+      "value": 1.0669785560483813,
+      "limit": 5.873409132042782,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03155, gas: drawn share minus table, points",
+      "value": 0.26713427118806976,
+      "limit": 1.1400708645372408,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03155, bev: drawn share minus table, points",
+      "value": 0.03344281758309309,
+      "limit": 1.9998306407320408,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03155, phev: drawn share minus table, points",
+      "value": 0.3227012653829352,
+      "limit": 1.3240513001247296,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03155, hybrid: drawn share minus table, points",
+      "value": 0.779201779720844,
+      "limit": 2.275873149168287,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03155, other: drawn share minus table, points",
+      "value": 0.026701354097278487,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03159, petrol: drawn share minus table, points",
+      "value": 2.1832669710380004,
+      "limit": 4.437902835279303,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03159, diesel: drawn share minus table, points",
+      "value": 1.4919523179497962,
+      "limit": 4.150779941812391,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03159, gas: drawn share minus table, points",
+      "value": 0.10859384987839836,
+      "limit": 0.795575504319677,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03159, bev: drawn share minus table, points",
+      "value": 0.2868545020522459,
+      "limit": 1.4557887141790244,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03159, phev: drawn share minus table, points",
+      "value": 0.28313288417152227,
+      "limit": 0.9667679174638215,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03159, hybrid: drawn share minus table, points",
+      "value": 0.028847194265627096,
+      "limit": 1.72308852171476,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03159, other: drawn share minus table, points",
+      "value": 0.016113777279574033,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03241, petrol: drawn share minus table, points",
+      "value": 0.2232770356033975,
+      "limit": 2.15764257314193,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03241, diesel: drawn share minus table, points",
+      "value": 0.4281460169784146,
+      "limit": 1.9928860293223443,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03241, gas: drawn share minus table, points",
+      "value": 0.043797424726250284,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03241, bev: drawn share minus table, points",
+      "value": 0.0167933461558651,
+      "limit": 0.7192648747389327,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03241, phev: drawn share minus table, points",
+      "value": 0.10123200257275075,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03241, hybrid: drawn share minus table, points",
+      "value": 0.13827339685823017,
+      "limit": 0.8718851856146191,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03241, other: drawn share minus table, points",
+      "value": 0.007632339485601607,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03254, petrol: drawn share minus table, points",
+      "value": 0.5271044619101994,
+      "limit": 2.7846111905657978,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03254, diesel: drawn share minus table, points",
+      "value": 0.4447126564731785,
+      "limit": 2.5903684436611325,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03254, gas: drawn share minus table, points",
+      "value": 0.10203732560089933,
+      "limit": 0.5113947399739481,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03254, bev: drawn share minus table, points",
+      "value": 0.2829988280037353,
+      "limit": 0.931370763163676,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03254, phev: drawn share minus table, points",
+      "value": 0.031946053621287676,
+      "limit": 0.6068702940344024,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03254, hybrid: drawn share minus table, points",
+      "value": 0.300991210095845,
+      "limit": 1.0543027628429262,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03254, other: drawn share minus table, points",
+      "value": 0.005691848634715603,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03351, petrol: drawn share minus table, points",
+      "value": 0.4159502987208685,
+      "limit": 4.40313386063214,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03351, diesel: drawn share minus table, points",
+      "value": 0.6177758674844602,
+      "limit": 4.184864327725904,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03351, gas: drawn share minus table, points",
+      "value": 0.25719197241825004,
+      "limit": 0.788440510360865,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03351, bev: drawn share minus table, points",
+      "value": 0.0974841352499721,
+      "limit": 1.3835166785970239,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03351, phev: drawn share minus table, points",
+      "value": 0.14229522202253483,
+      "limit": 0.9979559638197512,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03351, hybrid: drawn share minus table, points",
+      "value": 0.17122083722053566,
+      "limit": 1.5979472288533056,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 03351, other: drawn share minus table, points",
+      "value": 0.013192116397285042,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 11000, petrol: drawn share minus table, points",
+      "value": 0.12824441565945088,
+      "limit": 3.878087668038694,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 11000, diesel: drawn share minus table, points",
+      "value": 0.2390452269327048,
+      "limit": 3.363407487657561,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 11000, gas: drawn share minus table, points",
+      "value": 0.06950267165654958,
+      "limit": 0.8646118250793903,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 11000, bev: drawn share minus table, points",
+      "value": 0.10399904845530654,
+      "limit": 1.1438600004893904,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 11000, phev: drawn share minus table, points",
+      "value": 0.5420718135874485,
+      "limit": 0.9601681191268722,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 11000, hybrid: drawn share minus table, points",
+      "value": 0.3785933008745024,
+      "limit": 1.9711804431415878,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 11000, other: drawn share minus table, points",
+      "value": 0.018181324640926724,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15003, petrol: drawn share minus table, points",
+      "value": 1.1473694025195047,
+      "limit": 4.875172726831439,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15003, diesel: drawn share minus table, points",
+      "value": 0.5086026839884822,
+      "limit": 4.427287302189349,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15003, gas: drawn share minus table, points",
+      "value": 0.2599933363075072,
+      "limit": 0.7834950619145347,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15003, bev: drawn share minus table, points",
+      "value": 0.31112934327390035,
+      "limit": 1.1940350249034566,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15003, phev: drawn share minus table, points",
+      "value": 0.05791050297534704,
+      "limit": 1.0675970622822104,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15003, hybrid: drawn share minus table, points",
+      "value": 0.7075268467225039,
+      "limit": 2.2260254354624682,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15003, other: drawn share minus table, points",
+      "value": 0.04028638175025543,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15081, petrol: drawn share minus table, points",
+      "value": 0.2703265669024013,
+      "limit": 3.442000051322981,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15081, diesel: drawn share minus table, points",
+      "value": 0.86474769890727,
+      "limit": 3.335609917149529,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15081, gas: drawn share minus table, points",
+      "value": 0.014444820058353864,
+      "limit": 0.5484097549281465,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15081, bev: drawn share minus table, points",
+      "value": 0.1357928833718814,
+      "limit": 0.7590246147622712,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15081, phev: drawn share minus table, points",
+      "value": 0.3082423173101533,
+      "limit": 0.595921825878285,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15081, hybrid: drawn share minus table, points",
+      "value": 0.10469906440951221,
+      "limit": 1.1617449957308834,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15081, other: drawn share minus table, points",
+      "value": 0.031242046854961902,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15083, petrol: drawn share minus table, points",
+      "value": 0.3664397566584987,
+      "limit": 2.457982248888915,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15083, diesel: drawn share minus table, points",
+      "value": 0.4715596412783962,
+      "limit": 2.337694997568776,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15083, gas: drawn share minus table, points",
+      "value": 0.036577478196950924,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15083, bev: drawn share minus table, points",
+      "value": 0.10345347765305171,
+      "limit": 0.5824725132465577,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15083, phev: drawn share minus table, points",
+      "value": 0.12202643188355825,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15083, hybrid: drawn share minus table, points",
+      "value": 0.13070909234366504,
+      "limit": 0.9218511498404216,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15083, other: drawn share minus table, points",
+      "value": 0.026228410769976625,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15085, petrol: drawn share minus table, points",
+      "value": 0.18064028061683945,
+      "limit": 2.499553974387194,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15085, diesel: drawn share minus table, points",
+      "value": 0.15729738152880923,
+      "limit": 2.346264724297232,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15085, gas: drawn share minus table, points",
+      "value": 0.04684862646110177,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15085, bev: drawn share minus table, points",
+      "value": 0.08128196038132088,
+      "limit": 0.5599627289873709,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15085, phev: drawn share minus table, points",
+      "value": 0.1067888342466414,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15085, hybrid: drawn share minus table, points",
+      "value": 0.07953176886332375,
+      "limit": 1.0399699020268134,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "private cars from 15085, other: drawn share minus table, points",
+      "value": 0.03484711717948942,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from all, petrol: drawn share minus table, points",
+      "value": 0.01588482396815416,
+      "limit": 1.7636335279013062,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from all, diesel: drawn share minus table, points",
+      "value": 0.48885157831884407,
+      "limit": 1.987297073245471,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from all, gas: drawn share minus table, points",
+      "value": 0.054087542904675004,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from all, bev: drawn share minus table, points",
+      "value": 0.04750369522341369,
+      "limit": 1.0967192082030959,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from all, phev: drawn share minus table, points",
+      "value": 0.6711024623214379,
+      "limit": 1.2607710130881176,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from all, hybrid: drawn share minus table, points",
+      "value": 0.1922866691284518,
+      "limit": 0.8814510114377225,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from all, other: drawn share minus table, points",
+      "value": 0.012432886523551897,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 02000, petrol: drawn share minus table, points",
+      "value": 3.5472255505436365,
+      "limit": 11.666583828713545,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 02000, diesel: drawn share minus table, points",
+      "value": 5.551023182183062,
+      "limit": 13.046365847338526,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 02000, gas: drawn share minus table, points",
+      "value": 0.3249672597476045,
+      "limit": 1.4946138298352056,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 02000, bev: drawn share minus table, points",
+      "value": 1.4658803027820688,
+      "limit": 7.63080154027165,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 02000, phev: drawn share minus table, points",
+      "value": 0.8003735191452088,
+      "limit": 8.829659898561088,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 02000, hybrid: drawn share minus table, points",
+      "value": 0.08542014913095891,
+      "limit": 6.211862483864042,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 02000, other: drawn share minus table, points",
+      "value": 0.02290907967120192,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03155, petrol: drawn share minus table, points",
+      "value": 4.113117128344576,
+      "limit": 13.407742010350104,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03155, diesel: drawn share minus table, points",
+      "value": 4.892216789111087,
+      "limit": 15.52214015042751,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03155, gas: drawn share minus table, points",
+      "value": 0.206364015528856,
+      "limit": 1.949920237281726,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03155, bev: drawn share minus table, points",
+      "value": 2.8055087608354636,
+      "limit": 9.328039186705766,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03155, phev: drawn share minus table, points",
+      "value": 4.435619268955563,
+      "limit": 9.80118950628571,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03155, hybrid: drawn share minus table, points",
+      "value": 1.0232492935588957,
+      "limit": 6.1094130243149465,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03155, other: drawn share minus table, points",
+      "value": 0.03412556932356534,
+      "limit": 0.5734186113927193,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03159, petrol: drawn share minus table, points",
+      "value": 0.4024883812668245,
+      "limit": 10.047912988150633,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03159, diesel: drawn share minus table, points",
+      "value": 0.04451777670639867,
+      "limit": 11.594502625011174,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03159, gas: drawn share minus table, points",
+      "value": 0.04174059537489449,
+      "limit": 1.4251398545527076,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03159, bev: drawn share minus table, points",
+      "value": 1.0208751834408045,
+      "limit": 7.099779976436865,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03159, phev: drawn share minus table, points",
+      "value": 2.0497470085089162,
+      "limit": 7.4754545516445265,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03159, hybrid: drawn share minus table, points",
+      "value": 0.5195266902692147,
+      "limit": 4.842016469493238,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03159, other: drawn share minus table, points",
+      "value": 0.02059838145080553,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03241, petrol: drawn share minus table, points",
+      "value": 0.49684670755866245,
+      "limit": 4.592265280118886,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03241, diesel: drawn share minus table, points",
+      "value": 1.6520388702840338,
+      "limit": 5.198189481234154,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03241, gas: drawn share minus table, points",
+      "value": 0.0434487556632019,
+      "limit": 0.6999739973808093,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03241, bev: drawn share minus table, points",
+      "value": 0.1194913473716322,
+      "limit": 3.244552755062279,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03241, phev: drawn share minus table, points",
+      "value": 0.42837083648392393,
+      "limit": 3.3699248678014175,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03241, hybrid: drawn share minus table, points",
+      "value": 0.677674267933108,
+      "limit": 2.2686011873938194,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03241, other: drawn share minus table, points",
+      "value": 0.026895533400077807,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03254, petrol: drawn share minus table, points",
+      "value": 5.4089964481560395,
+      "limit": 7.316349509670982,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03254, diesel: drawn share minus table, points",
+      "value": 2.980010685419321,
+      "limit": 8.305460858293857,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03254, gas: drawn share minus table, points",
+      "value": 0.4691065013410423,
+      "limit": 1.047720976885644,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03254, bev: drawn share minus table, points",
+      "value": 2.7273732834256785,
+      "limit": 5.1838283701572685,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03254, phev: drawn share minus table, points",
+      "value": 0.8836557323106162,
+      "limit": 5.365822818262061,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03254, hybrid: drawn share minus table, points",
+      "value": 1.0337983516445715,
+      "limit": 3.388016373808749,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03254, other: drawn share minus table, points",
+      "value": 0.020576361318114723,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03351, petrol: drawn share minus table, points",
+      "value": 1.338854624458388,
+      "limit": 9.724716260849858,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03351, diesel: drawn share minus table, points",
+      "value": 2.5855253288167237,
+      "limit": 11.583779749105897,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03351, gas: drawn share minus table, points",
+      "value": 0.2992239240840114,
+      "limit": 1.4104762256351544,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03351, bev: drawn share minus table, points",
+      "value": 2.044308050339383,
+      "limit": 6.770723314737068,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03351, phev: drawn share minus table, points",
+      "value": 3.895893374620507,
+      "limit": 7.675559604208719,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03351, hybrid: drawn share minus table, points",
+      "value": 0.8880266496917709,
+      "limit": 4.4903617369153315,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 03351, other: drawn share minus table, points",
+      "value": 0.01611189431505575,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 11000, petrol: drawn share minus table, points",
+      "value": 0.2606401906309175,
+      "limit": 7.126456725040587,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 11000, diesel: drawn share minus table, points",
+      "value": 0.5124069503517681,
+      "limit": 7.4116746789351415,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 11000, gas: drawn share minus table, points",
+      "value": 0.4391000795792444,
+      "limit": 1.1752708788394868,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 11000, bev: drawn share minus table, points",
+      "value": 0.2491424370343609,
+      "limit": 4.2640967320906675,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 11000, phev: drawn share minus table, points",
+      "value": 0.02605925506512785,
+      "limit": 5.524982606077252,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 11000, hybrid: drawn share minus table, points",
+      "value": 0.3020918915036974,
+      "limit": 4.169434973195852,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 11000, other: drawn share minus table, points",
+      "value": 0.10832461032392657,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15003, petrol: drawn share minus table, points",
+      "value": 0.8768375553357965,
+      "limit": 10.03705494155872,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15003, diesel: drawn share minus table, points",
+      "value": 0.03693298768690512,
+      "limit": 10.640364764077619,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15003, gas: drawn share minus table, points",
+      "value": 0.2646959289812416,
+      "limit": 1.2018424032908568,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15003, bev: drawn share minus table, points",
+      "value": 0.42361355319471616,
+      "limit": 5.080873459807965,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15003, phev: drawn share minus table, points",
+      "value": 0.11186245930578514,
+      "limit": 7.050542893106282,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15003, hybrid: drawn share minus table, points",
+      "value": 1.658202851621561,
+      "limit": 5.3283631234903375,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15003, other: drawn share minus table, points",
+      "value": 0.24185126110249883,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15081, petrol: drawn share minus table, points",
+      "value": 0.2245421848297402,
+      "limit": 7.393990939506069,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15081, diesel: drawn share minus table, points",
+      "value": 2.078948158569971,
+      "limit": 8.475161866212364,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15081, gas: drawn share minus table, points",
+      "value": 0.241252860177581,
+      "limit": 0.9659725453415844,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15081, bev: drawn share minus table, points",
+      "value": 0.6473336802651309,
+      "limit": 3.7258998242452526,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15081, phev: drawn share minus table, points",
+      "value": 1.3192500441662702,
+      "limit": 4.623843951152638,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15081, hybrid: drawn share minus table, points",
+      "value": 1.3832300975063085,
+      "limit": 3.2137389900963194,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15081, other: drawn share minus table, points",
+      "value": 0.040512372510356956,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15083, petrol: drawn share minus table, points",
+      "value": 3.5331076449451353,
+      "limit": 5.701942915383547,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15083, diesel: drawn share minus table, points",
+      "value": 0.6926877554283006,
+      "limit": 6.382242842916369,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15083, gas: drawn share minus table, points",
+      "value": 0.2886505958584571,
+      "limit": 0.7278183611606083,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15083, bev: drawn share minus table, points",
+      "value": 1.034647605216186,
+      "limit": 2.9687786190951546,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15083, phev: drawn share minus table, points",
+      "value": 1.2492444753639989,
+      "limit": 3.6371347383862616,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15083, hybrid: drawn share minus table, points",
+      "value": 0.3039537132968978,
+      "limit": 2.652039450871306,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15083, other: drawn share minus table, points",
+      "value": 0.03607650021871376,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15085, petrol: drawn share minus table, points",
+      "value": 0.11183215414398706,
+      "limit": 5.934226829732982,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15085, diesel: drawn share minus table, points",
+      "value": 0.2814737640156384,
+      "limit": 6.600121972856589,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15085, gas: drawn share minus table, points",
+      "value": 0.02345267871404575,
+      "limit": 0.8925487143389661,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15085, bev: drawn share minus table, points",
+      "value": 0.763133328615611,
+      "limit": 2.9095756619675432,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15085, phev: drawn share minus table, points",
+      "value": 1.1426992960192464,
+      "limit": 3.9353453042114883,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15085, hybrid: drawn share minus table, points",
+      "value": 0.058369492081492,
+      "limit": 3.0369784537197013,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "company cars from 15085, other: drawn share minus table, points",
+      "value": 0.04865676412341137,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 4,
+      "item": "company cars at a listed site with another marque, beyond the counted cars without a series",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 4,
+      "item": "cars whose segment differs between the arms with and without the marque rule",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 4,
+      "item": "cars whose powertrain differs between the arms with and without the marque rule",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 4,
+      "item": "cars whose holder_type differs between the arms with and without the marque rule",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "cars whose holder_type the age step changed",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "cars whose segment the age step changed",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "cars whose powertrain the age step changed",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "cars whose model the age step changed",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "cars too many or too few per origin district, size, drive type, status, age and Euro class",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 6,
+      "item": "on, repeated with the same seed: vehicles, unequal frames",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 6,
+      "item": "on, repeated with the same seed: types, unequal frames",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    }
+  ],
+  "failed": [],
+  "arms": {
+    "main": {
+      "code_commit": "e17876a04f0880d893f4100041f2048bdbc43e80",
+      "changed_tracked_files": [],
+      "seed": 1234,
+      "settings": {
+        "kba_bev_only": true,
+        "household_margins": true,
+        "powertrain_first": true,
+        "euro_by_registration_year": true,
+        "max_ratio_to_registered": 5.0
+      },
+      "cars": 58312,
+      "draw_seconds": 36.9,
+      "process_seconds": 38.3,
+      "python": "3.10.10",
+      "pandas": "1.5.3",
+      "numpy": "1.23.5"
+    },
+    "off": {
+      "code_commit": "2dd8ce8a85e6187da954ef365bab7037c1264022",
+      "changed_tracked_files": [],
+      "seed": 1234,
+      "settings": {
+        "kba_bev_only": true,
+        "household_margins": true,
+        "powertrain_first": true,
+        "euro_by_registration_year": true,
+        "max_ratio_to_registered": 5.0,
+        "holder_first": false
+      },
+      "cars": 58312,
+      "draw_seconds": 50.4,
+      "process_seconds": 51.3,
+      "python": "3.10.10",
+      "pandas": "1.5.3",
+      "numpy": "1.23.5"
+    },
+    "on_no_marques": {
+      "code_commit": "2dd8ce8a85e6187da954ef365bab7037c1264022",
+      "changed_tracked_files": [],
+      "seed": 1234,
+      "settings": {
+        "kba_bev_only": true,
+        "household_margins": true,
+        "powertrain_first": true,
+        "euro_by_registration_year": true,
+        "max_ratio_to_registered": 5.0,
+        "holder_first": true,
+        "area_age": true,
+        "site_marque_share": null
+      },
+      "cars": 58312,
+      "draw_seconds": 63.8,
+      "process_seconds": 64.9,
+      "python": "3.10.10",
+      "pandas": "1.5.3",
+      "numpy": "1.23.5"
+    },
+    "on_no_age_step": {
+      "code_commit": "2dd8ce8a85e6187da954ef365bab7037c1264022",
+      "changed_tracked_files": [],
+      "seed": 1234,
+      "settings": {
+        "kba_bev_only": true,
+        "household_margins": true,
+        "powertrain_first": true,
+        "euro_by_registration_year": true,
+        "max_ratio_to_registered": 5.0,
+        "holder_first": true,
+        "area_age": false,
+        "site_marque_share": 1.0
+      },
+      "cars": 58312,
+      "draw_seconds": 71.8,
+      "process_seconds": 72.9,
+      "python": "3.10.10",
+      "pandas": "1.5.3",
+      "numpy": "1.23.5"
+    },
+    "on": {
+      "code_commit": "2dd8ce8a85e6187da954ef365bab7037c1264022",
+      "changed_tracked_files": [],
+      "seed": 1234,
+      "settings": {
+        "kba_bev_only": true,
+        "household_margins": true,
+        "powertrain_first": true,
+        "euro_by_registration_year": true,
+        "max_ratio_to_registered": 5.0,
+        "holder_first": true,
+        "area_age": true,
+        "site_marque_share": 1.0
+      },
+      "cars": 58312,
+      "draw_seconds": 75.6,
+      "process_seconds": 76.4,
+      "python": "3.10.10",
+      "pandas": "1.5.3",
+      "numpy": "1.23.5"
+    },
+    "on_again": {
+      "code_commit": "2dd8ce8a85e6187da954ef365bab7037c1264022",
+      "changed_tracked_files": [],
+      "seed": 1234,
+      "settings": {
+        "kba_bev_only": true,
+        "household_margins": true,
+        "powertrain_first": true,
+        "euro_by_registration_year": true,
+        "max_ratio_to_registered": 5.0,
+        "holder_first": true,
+        "area_age": true,
+        "site_marque_share": 1.0
+      },
+      "cars": 58312,
+      "draw_seconds": 71.4,
+      "process_seconds": 72.5,
+      "python": "3.10.10",
+      "pandas": "1.5.3",
+      "numpy": "1.23.5"
+    }
+  },
+  "input_sha256": {
+    "fleet_site_marques.csv": "e720eff797f5710984cfdf63788cc8133a4d5e195907da4929c93bc06e8d4429",
+    "kba_age_fuel.csv": "8f73fa1cbf0db950b8f099f861a9f5596c01cfc12077720764b605c90950fb7a",
+    "kba_fuel_euro6_substage_nds.csv": "02d13c52923f23879223bdff49f6c953112c3d29996cc2e894e6624a41f44d5e",
+    "kba_fuel_euro_nds.csv": "463ea6ee8f660c99739ea7f8c963682c71527ffc7e44fbac822e09c5ea419cc2",
+    "kba_gemeinde_private_bev.csv": "0e06286d378dd15fc2908c13142a086fd1fb350645d635dcd253470bc25e6dc8",
+    "kba_kreis_euro_household.csv": "dc5012f24542fbd771ce39e62a404ccc9a8520c351c9dfe47ba96fc285a419c3",
+    "kba_kreis_euro_private.csv": "247ace9cdce3c2fe2249f10f4a338b105808171d9cf0dcc91b4658df6ea737ea",
+    "kba_kreis_fuel_household.csv": "f1833d1da365910ad93bea7eabdaa9ba0c5c21a3c65438e6b0503614e0bb3ed1",
+    "kba_kreis_fuel_private.csv": "6fa2e62787bc1e0c0f3b7c7880828d6afa251bbaf973dac4ac278b503f58be52",
+    "kba_kreis_powertrain.csv": "63dc4d407f93e2a10470e0defa63daf9522add92313b5b3ec2764a83bc3c66a2",
+    "kba_model_fuel.csv": "b9b0ce47ee6fe2ae80065a4914df1e585580e0ac57b6953c6e13b04539b8a5af",
+    "kba_model_gas_hydrogen.csv": "2a4fd6eeddc78efbe3200b0588dc0ac3d633b225ace20b60edca309b0ea90c04",
+    "kba_segment_age.csv": "70953b7ca33753d6f4d1b6940606481e2fd605c70beadec76d7571306c0fea0a",
+    "kba_segment_model.csv": "54d0931e6b921a4d8366c6298523c01a54a86c8362ec8d445b401fd4f6244036",
+    "kba_segment_powertrain.csv": "2aeec03a196f6375aaea7268cb18b96ad7443f59bab6736d66ab335723b003c6",
+    "kba_wohnmobile_holder_age.csv": "ccc9e2cc5bd697f4079fa5950dcb8be1651b488b4553e796d474922aac6ca863",
+    "mid2023_age_by_segment_status.csv": "1b1d2e28289bdfbbfc312aaad479a12c2e0c82ab024312e021bc6f287eb46a58",
+    "mid2023_antrieb_by_status.csv": "2e01f53819d51e2522b5098fe6c20e9679b9d925a063c2d2b96edc062473f4db",
+    "mid2023_company_car_commute_terms.json": "fbd07e6801a3a407dd18ff5d7daf05b06c627959d6ba344e9c9fa1138ba9bdf7",
+    "mid2023_holder.csv": "20ea5b7005670bf2145c7dda26ad7a840cbcd0e3c183672f80f0d85618b968f7",
+    "mid2023_segment_by_holder.csv": "5fa77f29e8dd4712144e9a24b528d6b1377b42c4f4da1419496278b35ad6a7c6",
+    "mid2023_segment_by_status_bundesland.csv": "ebf629c658dd06b2a23f21366fffe16f50311007e38b8438de56004f82a6b86c",
+    "mid2023_segment_by_status_raumtyp.csv": "a4a5518d49b6118ce4e4794bf6225933356b7672f5433c271246e7df0ab2f9d2",
+    "srv2023_company_car_rule.json": "c00a1af406d2b4d11fa4c063d31dc84110fe1fa6f2e97cf7183def6a9e3e6913",
+    "srv2023_holder.json": "1625a49ef56eba6587165749d473bbc80899091044c13064316f8d444a6a87c1"
+  }
+}

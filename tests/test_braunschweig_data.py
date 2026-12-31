@@ -349,7 +349,7 @@ class TestZensusGridLoader:
 
     # The pins live once, in the download script that verifies them on download.
     from scripts.download_zensus_grid import ARTEFACTS as _ARTEFACTS
-    EXPECTED_HASHES = {art["name"]: art["sha256"] for art in _ARTEFACTS}
+    EXPECTED_HASHES = {art["name"]: (art["sha256"], *art.get("same_content", ())) for art in _ARTEFACTS}
 
     def _ctx(self):
         return StubContext(
@@ -380,7 +380,7 @@ class TestZensusGridLoader:
             with open(path, "rb") as f:
                 for chunk in iter(lambda: f.read(1 << 20), b""):
                     h.update(chunk)
-            assert h.hexdigest() == expected, (
+            assert h.hexdigest() in expected, (
                 f"{name} hash drift: got {h.hexdigest()}, "
                 f"expected {expected}"
             )

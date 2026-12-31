@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from braunschweig.data.census.population import load_population_by_kreis
+
 from .config import DATA_DIR, ZGB8
 
 
@@ -106,23 +108,9 @@ def load_pendler_inbound() -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 @lru_cache(maxsize=1)
 def load_zensus_population() -> pd.DataFrame:
-    """Total population per ZGB-8 Kreis from DESTATIS 12411-0018."""
-    path = DATA_DIR / "12411-0018_de.csv"
-    raw = pd.read_csv(path, sep=";", encoding="utf-8-sig", header=None, dtype=str, skiprows=6)
-    rows = []
-    for _, r in raw.iterrows():
-        ags = str(r.iloc[0]).strip()
-        if ags not in ZGB8:
-            continue
-        # Sum across all 17 age classes × 2 sexes.
-        total = 0
-        for i in range(17):
-            for off in (2 + 2 * i, 36 + 2 * i):
-                try:
-                    total += int(r.iloc[off])
-                except (TypeError, ValueError):
-                    pass
-        rows.append({"ars5": ags, "kreis_name": ZGB8[ags], "zensus_2022": total})
+    """Total population per ZGB-8 Kreis from DESTATIS 12411-0018, read with the reader of the population stage."""
+    totals = load_population_by_kreis(str(DATA_DIR / "12411-0018_de.csv"), ZGB8)
+    rows = [{"ars5": ars5, "kreis_name": ZGB8[ars5], "zensus_2022": int(total)} for ars5, total in totals.items()]
     return pd.DataFrame(rows).sort_values("ars5").reset_index(drop=True)
 
 
