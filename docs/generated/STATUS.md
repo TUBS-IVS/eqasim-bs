@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 160 | stages: 151 | datasets: 189 | ADRs: 292 | run manifests: 252
+- Features: 160 | stages: 151 | datasets: 189 | ADRs: 293 | run manifests: 255
 
 ## Population synthesis
 
@@ -23,7 +23,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [Realisable normal-weekday plan sources (#365)](../registry/features/diary_plan_match.yml) | active | ON | A/-/- | measured_vs_reference (`plan-structure-fix-arm3-100pct-2026-09-07`) | [#365](https://github.com/TUBS-IVS/eqasim-bs/issues/365) |
 | [Fine teen age bands in the tier0 backbone (10-14 / 15-17 / 18-19)](../registry/features/fine_teen_age_bands.yml) | active | ON | A/A/- | unvalidated (`smoke-control-fit-03101-2026-08-19`, `smoke-control-fit-03101-v2-2026-08-19`) | [#320](https://github.com/TUBS-IVS/eqasim-bs/issues/320) |
 | [Household-size margin](../registry/features/household_size_margin.yml) | active | off | -/-/A | unvalidated |  |
-| [Swap whole households between 100 m cells after PopulationSim](../registry/features/household_swap.yml) | active | ON | A/-/- | unvalidated (`popsim-swap-denoise-100pct-2026-12-22`, `popsim-swap-denoise-final-file-100pct-2026-12-23`, `popsim-cell-file-v8-100pct-2026-12-26`) | [#864](https://github.com/TUBS-IVS/eqasim-bs/issues/864) |
+| [Swap whole households between 100 m cells after PopulationSim](../registry/features/household_swap.yml) | active | ON | A/-/- | unvalidated (`popsim-swap-denoise-100pct-2026-12-22`, `popsim-swap-denoise-final-file-100pct-2026-12-23`, `popsim-cell-file-v8-100pct-2026-12-26`, `popsim-cell-file-v10-100pct-2026-12-30`, `swap-age-weight-probe-2026-12-30`) | [#864](https://github.com/TUBS-IVS/eqasim-bs/issues/864) |
 | [Income spatial tilt (Nettokaltmiete)](../registry/features/income_spatial_tilt.yml) | active | off | i/i/- | unvalidated |  |
 | [IPF synthesis (legacy default)](../registry/features/ipf_synthesis_legacy.yml) | supported | off | -/-/A | unvalidated |  |
 | [Joint age×size margin (#3)](../registry/features/joint_age_size_margin.yml) | supported | off | -/-/A | unvalidated |  |
