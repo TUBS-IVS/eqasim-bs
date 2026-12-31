@@ -107,9 +107,15 @@ def _car(type_id, technology, size, concept, mode="car"):
                         engine=_ENGINE.format(technology=technology, size=size, concept=concept))
 
 
-def write_car_events(archive, drives):
-    """Write (person, vehicle, start time, origin, entered links, end time) in event order."""
+def write_car_events(archive, drives, beyond=()):
+    """Write (person, vehicle, start time, origin, entered links, end time) in event order.
+
+    ``beyond`` adds the ways of a person outside the area: (person, start time, exit link, entry link, end time).
+    """
     events = []
+    for person, start, exit_link, entry_link, end in beyond:
+        for time, kind, link in ((start, "departure", exit_link), (end, "arrival", entry_link)):
+            events.append((time, kind, link, f'person="{person}" legMode="outside"'))
     for person, car, start, origin, links, end in drives:
         mode = "truck" if car == "v_truck" else "car"
         driver = f'person="{person}"'

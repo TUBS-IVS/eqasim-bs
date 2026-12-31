@@ -22,6 +22,8 @@ logger = logging.getLogger(__name__)
 #: lawful car use for the whole day, so every member drives an own ``default_car`` (``<person>:car`` or
 #: ``<person>:routing``) instead of a household car, licence or not (#846).
 UNRESOLVED_ATTRIBUTE = "householdCarsUnresolved"
+#: Mode of the ways beyond the border of the simulated area, which the scenario cut leaves in a day.
+OUTSIDE_MODE = "outside"
 
 
 @dataclass
@@ -123,7 +125,11 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types):
     active, parked, drivers = {}, {}, {}
     departures, arrivals = {}, {}
     order = 0
-    waits = {"ready_requests": 0, "delayed_requests": 0, "resource_wait_s": 0.0, "open_reservations": 0}
+    # Cars that left the area with their driver, and the link where the driver last came back in (None: not yet). As in
+    # the Java class CarLocation, a car goes along when the way outside starts on the link where its driver left it.
+    last_car, outside = {}, {}
+    counts = {"ready_requests": 0, "delayed_requests": 0, "resource_wait_s": 0.0, "open_reservations": 0,
+              "entries_from_outside": 0}
 
     def event(tag, attrs):
         nonlocal order
@@ -153,7 +159,7 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types):
             raise ValueError(f"event {order}: unresolved household vehicle {attrs['vehicle']} "
                              f"for {attrs['person']}: {attrs['reason']}")
         if kind == "householdVehicleOpen":
-            waits["open_reservations"] += 1
+            counts["open_reservations"] += 1
             return
         if kind == "householdVehicleReady":
             wait = float(attrs["resourceWait"])
@@ -161,9 +167,9 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types):
                     or not math.isfinite(wait) or wait < 0
                     or not math.isclose(float(attrs["time"]) - float(attrs["requestTime"]), wait, abs_tol=1e-6)):
                 raise ValueError(f"event {order}: invalid household vehicle wait for {attrs['vehicle']}")
-            waits["ready_requests"] += 1
-            waits["delayed_requests"] += int(wait > 0)
-            waits["resource_wait_s"] += wait
+            counts["ready_requests"] += 1
+            counts["delayed_requests"] += int(wait > 0)
+            counts["resource_wait_s"] += wait
             return
         if kind not in ("departure", "arrival", "stuckAndAbort", "vehicle enters traffic", "vehicle leaves traffic"):
             return
@@ -174,6 +180,14 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types):
                 raise ValueError(f"event {order}: stuck resident driver {person}, car {drivers.get(person)}")
             return
         if kind in ("departure", "arrival"):
+            if resident and attrs.get("legMode") == OUTSIDE_MODE:
+                car = last_car.get(person)
+                if car in outside:
+                    outside[car] = attrs["link"] if kind == "arrival" else None
+                elif car in parked and kind == "departure" and (parked[car].person, parked[car].end_link) == (
+                        person, attrs["link"]):
+                    outside[car] = None
+                return
             if not resident or attrs.get("legMode") != "car":
                 return
             if kind == "departure":
@@ -210,10 +224,14 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types):
             if resident and departures.pop(person, None) != link:
                 raise ValueError(f"{where}: missing or mismatched departure")
             previous = parked.get(vehicle)
-            if previous and ((resident and previous.end_link != link) or previous.exit_s > time):
+            entered = vehicle in outside and previous.person == person and outside[vehicle] == link
+            if previous and ((resident and not entered and (previous.end_link != link or vehicle in outside))
+                             or previous.exit_s > time):
                 raise ValueError(f"{where}: last exit by {previous.person} on link {previous.end_link} at {previous.exit_s}")
+            counts["entries_from_outside"] += int(entered)
+            outside.pop(vehicle, None)
             leg = _Leg(order, person, vehicle, types[vehicle], resident, link, link, time,
-                       time - previous.exit_s if previous else None)
+                       time - previous.exit_s if previous and not entered else None)
             active[vehicle] = leg
             drivers[person] = vehicle
             rows.append(leg)
@@ -223,6 +241,7 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types):
                 raise ValueError(f"{where}: unmatched traffic exit")
             leg.exit_s = time
             parked[vehicle] = leg
+            last_car[person] = vehicle
             del drivers[person]
             if resident:
                 arrivals[person] = link
@@ -236,7 +255,7 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types):
             raise ValueError(f"unfinished {label} for {len(pending)} drivers, e.g. {next(iter(pending.items()))}")
     columns = [field.name for field in fields(_Leg)]
     legs = pd.DataFrame.from_records(map(attrgetter(*columns), rows), columns=columns).astype({"resident": bool})
-    return legs, waits
+    return legs, counts
 
 
 def reconcile_c1_events(archive: str | Path, *, fleet=None, allow_legacy=False) -> CarExecution | None:
@@ -244,7 +263,10 @@ def reconcile_c1_events(archive: str | Path, *, fleet=None, allow_legacy=False) 
 
     The indicator stage also accepts old archives without C1 household records. Direct
     callers require C1 by default. Standstill runs from traffic exit to the next entry
-    of the same vehicle. It is missing for the first use and does not measure waiting.
+    of the same vehicle. It is missing for the first use and for a car that comes back into
+    the area from outside, and does not measure waiting. A car may only start where it was
+    left or, after leaving the area with its driver, where that driver came back in
+    (``entries_from_outside`` in the summary counts these).
     """
     archive = Path(archive)
     path = archive / "output_households.xml.gz"
@@ -270,7 +292,7 @@ def reconcile_c1_events(archive: str | Path, *, fleet=None, allow_legacy=False) 
                "[vehicle_events] household cars: resolved %d/%d households (%.3f%%), unresolved on routing cars %d "
                "(%.3f%%)", len(counts) - len(unresolved), len(counts), 100.0 * (1 - len(unresolved) / len(counts)),
                len(unresolved), 100.0 * len(unresolved) / len(counts))
-    legs, waits = _car_legs(archive, members, cars, persons, eligible, unresolved, types)
+    legs, event_counts = _car_legs(archive, members, cars, persons, eligible, unresolved, types)
     legs["hbefa_technology"] = legs.vehicle_id.map(fleet.hbefa_technology)
     legs["hbefa_concept"] = legs.vehicle_id.map(fleet.hbefa_concept)
     resident = legs.loc[legs.resident]
@@ -280,7 +302,7 @@ def reconcile_c1_events(archive: str | Path, *, fleet=None, allow_legacy=False) 
     per_car = on_stock.groupby("vehicle_id").person.nunique()
     total = legs.meters.sum()
     return CarExecution(legs, {
-        **waits,
+        **event_counts,
         "stock": len(cars), "cars_used": len(per_car), "unused_cars": len(cars) - len(per_car),
         "eligible_non_drivers": len(eligible - set(resident.person)),
         "unresolved_households": len(unresolved),

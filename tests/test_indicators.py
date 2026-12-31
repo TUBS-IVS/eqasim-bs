@@ -303,6 +303,28 @@ def test_c1_counts_idle_stock_without_inventing_a_driver(tmp_path):
     assert execution.summary["unresolved_households"] == 0
 
 
+def test_c1_lets_a_car_come_back_from_outside_where_its_driver_does(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    # A leaves the area on link 2, comes back in on link 1 and drives on, then B takes the car.
+    out, back, later = (("A", "v_petrol", 10, "1", ["2"], 20), ("A", "v_petrol", 60, "1", ["2"], 70),
+                        ("B", "v_petrol", 80, "2", ["1"], 90))
+    write_car_events(archive, [out, back, later], beyond=[("A", 25, "2", "1", 55)])
+    execution = traffic.reconcile_c1_events(archive)
+    assert execution.summary["entries_from_outside"] == 1
+    # The engine ran outside, so the time until the car is back is no standstill.
+    assert execution.legs["standstill_s"].isna().tolist() == [True, True, False]
+    # A way outside that did not start at the car, one of another person and none at all leave the car where it was.
+    for beyond in ([("A", 25, "1", "1", 55)], [("B", 25, "2", "1", 55)], []):
+        write_car_events(archive, [out, back], beyond=beyond)
+        with pytest.raises(ValueError, match="last exit by A on link 2"):
+            traffic.reconcile_c1_events(archive)
+    # While the car is outside with A, B finds it neither where it left nor where A came in.
+    for link, entered in (("2", ["1"]), ("1", ["2"])):
+        write_car_events(archive, [out, ("B", "v_petrol", 60, link, entered, 70)], beyond=[("A", 25, "2", "1", 55)])
+        with pytest.raises(ValueError, match="last exit by A"):
+            traffic.reconcile_c1_events(archive)
+
+
 def _rewrite(path, old, new):
     with gzip.open(path, "rt") as source:
         original = source.read()
