@@ -12,11 +12,14 @@ attributes and traits are those of the factors.
 
 All classes are handled as labels, those of the constants below; a factor table has one row per class of the car attribute
 and one column per class of the trait, in the order of the constants.
+
+Which person of a household a private car belongs to, and so whose day describes it, is :func:`private_owners_by_day`.
 """
 from __future__ import annotations
 
 import itertools
 import json
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,6 +27,15 @@ import numpy as np
 import pandas as pd
 
 from braunschweig.data.kba.fleet_tables import KBA_SUBDIR, SEGMENT_LABELS
+from braunschweig.popsim.fallback_rates import log_fallback_rate
+
+logger = logging.getLogger(__name__)
+
+#: Minimum age of a car owner in completed years, the legal age for a car licence in Germany; the value of
+#: ``cars.household.ADULT_AGE``, which cannot be imported here because that module imports this one.
+ADULT_AGE = 18
+#: The segment of motorhomes. ASSUMPTION: a motorhome is not the car for the day, so it goes to an adult after the others.
+MOTORHOME_SEGMENT = "wohnmobile"
 
 #: The committed tables from MiD 2023 and the script that writes them.
 FACTORS_FILE = "mid2023_car_household_factors.csv"
@@ -255,3 +267,80 @@ def exchange(cars: pd.DataFrame, traits: pd.DataFrame, strata: np.ndarray, facto
                    "moved_share": float((place != np.arange(number)).mean()) if number else 0.0,
                    "accepted_last_round": float(accepted.mean()) if len(accepted) else 0.0,
                    "alone_in_stratum": int((size == 1).sum())}
+
+
+def private_owners_by_day(cars: pd.DataFrame, persons: pd.DataFrame, day_km: pd.Series) -> tuple[pd.DataFrame, dict]:
+    """Give the private cars of a household to its licensed adults with the longest day, and name each owner's main car.
+
+    ``cars``: ``household_id``, ``car_slot``, ``holder_type``, ``segment`` and today's ``owner_id``; ``persons``:
+    ``household_id``, ``person_id``, ``age``, ``has_license``; ``day_km``: distance of the day in km by ``person_id``.
+    Returns ``owner_id`` and ``is_main`` per car, with the index and the order of ``cars``, and the report. The result does
+    not depend on the order of the rows, and no input is changed.
+
+    A car with the holder ``company`` keeps its owner. Every other holder (``private`` and ``other``) is handled like a
+    private car. These go round the licensed adults without a company car, or round all licensed adults if each has one:
+    the longest day first, then the oldest, then ``person_id``; cars that are no motorhome first, then by ``car_slot``.
+    ASSUMPTION: the member who travels farthest on the day has the first car of the household. A household without a
+    licensed adult keeps its owners. ``is_main`` is true for one car per owner: a company car if there is one, then the
+    same order of cars.
+
+    The report counts ``changed_owners`` (cars), ``households_without_licensed_adult`` (households with a car) and
+    ``adults_without_day`` (licensed adults of those households without a value in ``day_km``, who count as 0 km).
+    """
+    for name, frame, columns in (("cars", cars, ("household_id", "car_slot", "holder_type", "segment", "owner_id")),
+                                 ("persons", persons, ("household_id", "person_id"))):
+        missing = [column for column in columns if column not in frame or frame[column].isna().any()]
+        if missing:
+            raise ValueError(f"The {name} need the columns {', '.join(columns)} without gaps; unusable: {', '.join(missing)}")
+    for name, repeated in (("household car slot", cars.duplicated(["household_id", "car_slot"])),
+                           ("person_id of the persons", persons["person_id"].duplicated()),
+                           ("person_id of day_km", day_km.index.duplicated())):
+        if repeated.any():
+            raise ValueError(f"Every {name} may occur once, {int(repeated.sum())} are repeated")
+    unknown = ~cars["household_id"].isin(persons["household_id"])
+    if unknown.any():
+        raise ValueError(f"{int(unknown.sum())} car(s) belong to households without persons, e.g. "
+                         f"{cars['household_id'][unknown].head(3).tolist()}")
+
+    # Licensed adults as in ``cars.household._assign_owners``.
+    able = (persons["has_license"].fillna(False) & (persons["age"] >= ADULT_AGE)).fillna(False).to_numpy(dtype=bool)
+    adults = persons.loc[able & persons["household_id"].isin(cars["household_id"]).to_numpy(),
+                         ["household_id", "person_id", "age"]]
+    days = day_km.reindex(adults["person_id"]).to_numpy(dtype=float, na_value=np.nan)
+    without_day = np.isnan(days)
+    adults = adults.assign(day_km=np.where(without_day, 0.0, days)).sort_values(
+        ["household_id", "day_km", "age", "person_id"], ascending=[True, False, False, True])
+
+    slots = pd.DataFrame({
+        "household_id": cars["household_id"].to_numpy(), "car_slot": cars["car_slot"].to_numpy(),
+        "owner_id": cars["owner_id"].to_numpy(), "row": np.arange(len(cars)),
+        "company": cars["holder_type"].eq("company").to_numpy(dtype=bool),
+        "motorhome": cars["segment"].eq(MOTORHOME_SEGMENT).to_numpy(dtype=bool)})
+    has_company_car = adults["person_id"].isin(slots.loc[slots["company"], "owner_id"])
+    all_have_one = ~adults["household_id"].isin(adults.loc[~has_company_car, "household_id"])
+    takers = adults.loc[~has_company_car | all_have_one, ["household_id", "person_id"]]
+    takers = takers.assign(turn=takers.groupby("household_id").cumcount())
+    number_of_takers = takers.groupby("household_id").size()
+
+    private = slots.loc[~slots["company"] & slots["household_id"].isin(number_of_takers.index)].sort_values(
+        ["household_id", "motorhome", "car_slot"])
+    turn = private.groupby("household_id").cumcount() % private["household_id"].map(number_of_takers)
+    new = private[["household_id", "row"]].assign(turn=turn).merge(takers, on=["household_id", "turn"], how="left",
+                                                                   validate="many_to_one")
+    owners = cars["owner_id"].to_numpy(copy=True)
+    owners[new["row"].to_numpy()] = new["person_id"].to_numpy()
+
+    by_owner = slots.assign(owner_id=owners, private=~slots["company"]).sort_values(
+        ["owner_id", "private", "motorhome", "household_id", "car_slot"])
+    is_main = np.empty(len(cars), dtype=bool)
+    is_main[by_owner["row"].to_numpy()] = ~by_owner["owner_id"].duplicated().to_numpy()
+
+    households = cars["household_id"].nunique()
+    report = {"changed_owners": int((owners != cars["owner_id"].to_numpy()).sum()),
+              "households_without_licensed_adult": int(households - adults["household_id"].nunique()),
+              "adults_without_day": int(without_day.sum())}
+    log_fallback_rate(logger, "vehicles.car_matching.owner_households", report["households_without_licensed_adult"],
+                      households, what="households with a car and no licensed adult keep their owners")
+    log_fallback_rate(logger, "vehicles.car_matching.owner_days", report["adults_without_day"], len(adults),
+                      what="licensed adults without a distance of the day count as 0 km")
+    return pd.DataFrame({"owner_id": owners, "is_main": is_main}, index=cars.index), report
