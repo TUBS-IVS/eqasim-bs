@@ -79,7 +79,7 @@ def test_production_receipt_rejects_mixed_inputs(annual_bundle):
 
 
 def test_launcher_stops_before_synpp_for_stale_or_missing_tables(annual_bundle, monkeypatch, caplog):
-    from braunschweig import logging_setup, resources
+    from braunschweig import logging_setup, provenance, resources
     from scripts import run_synpp
 
     doc, release, home = annual_bundle
@@ -98,6 +98,21 @@ def test_launcher_stops_before_synpp_for_stale_or_missing_tables(annual_bundle, 
     with caplog.at_level("INFO"), pytest.raises(Verified):
         run_synpp.main([str(path)])
     assert release["source_manifest_sha256"] in caplog.text
+
+    # The checked input is written into the run provenance, before any stage runs.
+    write = provenance.log_and_write_run_provenance
+
+    def stop_after_provenance(*args, **kwargs):
+        raise Verified(write(*args, **kwargs))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(resources, "build_report", lambda config: {})
+        patch.setattr(resources, "enforce_report", lambda report: None)
+        patch.setattr(provenance, "log_and_write_run_provenance", stop_after_provenance)
+        with pytest.raises(Verified) as stopped:
+            run_synpp.main([str(path)])
+    assert stopped.value.args[0]["regional_input"] == {
+        "release": doc["config"][annual.RELEASE], "manifest_sha256": release["source_manifest_sha256"]}
     grid = home / "private_100m.parquet"
     grid.write_bytes(b"replaced")
     with pytest.raises(ValueError, match="checksum"):

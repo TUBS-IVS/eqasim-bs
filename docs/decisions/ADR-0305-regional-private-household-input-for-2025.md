@@ -57,5 +57,5 @@ The owner decided on 2026-12-31 to finish this configuration first and then rebu
 
 ## Evidence
 
-See [the input review](../runs/bs-2025-regional-input.yml) and
+See [the input review](../runs/bs-2025-regional-input.yml), [the synthesis run](../runs/bs-2025-popsim-100pct-2026-12-30.yml) and
 [the preparation procedure](../population/DATA_LAYOUT.md#optional-annual-estimates).

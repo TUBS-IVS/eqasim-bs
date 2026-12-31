@@ -72,7 +72,8 @@ assessment:
 notes: |
   For the full 2025 model use configs/overlays/bs_2025.yml with the reviewed
   private household grids and projected county controls (ADR-0305) selected by
-  braunschweig.population.popsim.regional_release. The three
+  braunschweig.population.popsim.regional_release. That input is interim
+  (ADR-0305, "Interim basis"). Its one synthesis run is bs-2025-popsim-100pct-2026-12-30. The three
   scale overlays retain their common census-date population definition.
   With enforce_household_margins enabled, the fork preserves each selected row's
   multiplicity within the parent square. The stage checks the household count of

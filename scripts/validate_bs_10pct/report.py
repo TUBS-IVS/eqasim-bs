@@ -11,7 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import metrics, diagnostics
-from .config import MID_BASELINE, SAMPLING_RATE, THRESHOLDS, ZGB8
+from .config import MID_BASELINE, REPORT_NOTE, SAMPLING_RATE, THRESHOLDS, ZGB8
 from .style import deviation_class
 
 LOG = logging.getLogger(__name__)
@@ -475,7 +475,7 @@ def build_report(plots: dict[str, str], out_dir: Path,
             {int(pop_total['synth_sample']):,} persons &nbsp;·&nbsp;
             Generated {now} &nbsp;·&nbsp;
             git {git}
-        </div>
+        </div>{f'<p class="note">{REPORT_NOTE}</p>' if REPORT_NOTE else ""}
     </div></header>
     """
 
@@ -585,6 +585,8 @@ def write_json_summary(out_dir: Path, escort_passive_education: bool = False) ->
     contract.
     """
     payload = _build_json_payload(escort_passive_education=escort_passive_education)
+    if REPORT_NOTE:
+        payload["note"] = REPORT_NOTE
     payload["regression_guard"] = diagnostics.regression_guard_status(
         payload, payload["od_fit"]
     ).to_dict(orient="records")

@@ -35,6 +35,11 @@ LEGACY_FIXTURES = {
     25: "config_local_braunschweig_25pct.yml",
 }
 LAYOUTS = ("auto", "canonical", "legacy", "2025")
+#: What a reader must know about the references of the report, per layout.
+REPORT_NOTES = {
+    "2025": "This run describes residents of private households on 31 December 2025. The population references of this "
+            "report count all residents at the census date, so a deviation also holds the change of year and population.",
+}
 
 
 def rate_layout(rate_pct: int, repo: Path, layout: str = "auto") -> tuple[Path, Path, str]:
@@ -83,6 +88,7 @@ def _patch_config(rate_pct: int, layout: str = "auto") -> Path:
     config.OUTPUT_DIR = out_dir
     config.CACHE_DIR = cache_dir
     config.PREFIX = prefix
+    config.REPORT_NOTE = REPORT_NOTES.get(layout, "")
     return out_dir
 
 

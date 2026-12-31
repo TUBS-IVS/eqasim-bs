@@ -44,7 +44,8 @@ configured, extended, overridden, or new.
    `cleancensus` repository), plus Kreis-level controls (employment, education
    degrees, SrV-anchored trip-participation shares, economic status, car/bike
    ownership). The separate full-sample `bs_2025.yml` replaces both census grids
-   and the three county tables with the [2025 private household input](population/DATA_LAYOUT.md#optional-annual-estimates).
+   and the three county tables with the [2025 private household input](population/DATA_LAYOUT.md#optional-annual-estimates),
+   which is [interim](decisions/ADR-0305-regional-private-household-input-for-2025.md#interim-basis).
    All three scale overlays retain the census date. Every synthetic person carries a real German donor's attributes
    **and travel-day chain**. `popsim_open` is the open-data twin (ENTD seed);
    `simple_ipf_open` is the legacy in-house IPF.

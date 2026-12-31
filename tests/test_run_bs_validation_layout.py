@@ -39,6 +39,18 @@ def test_legacy_layout_refuses_a_rate_without_fixture():
         rate_layout(100, REPO, "legacy")
 
 
+@pytest.mark.parametrize("layout, noted", [("2025", True), ("auto", False)])
+def test_only_the_annual_report_says_that_its_references_describe_another_population(tmp_path, monkeypatch, layout, noted):
+    from scripts import run_bs_validation
+    from scripts.validate_bs_10pct import config
+
+    for name in ("SAMPLING_RATE", "OUTPUT_DIR", "CACHE_DIR", "PREFIX", "REPORT_NOTE"):
+        monkeypatch.setattr(config, name, getattr(config, name))  # restored after the test
+    monkeypatch.setattr(run_bs_validation, "rate_layout", lambda *args: (tmp_path, tmp_path, "run_"))
+    run_bs_validation._patch_config(100, layout)
+    assert ("private households" in config.REPORT_NOTE) is noted
+
+
 def test_annual_validation_cannot_read_the_census_run():
     overlay = yaml.safe_load((REPO / "configs/overlays/bs_2025.yml").read_text(encoding="utf-8"))
     annual = rate_layout(100, REPO, "2025")

@@ -12,6 +12,8 @@ the [download guide](../generated/DOWNLOADS.md).
 For the model on 31 December 2025 select `bs_2025.yml` explicitly. The scale
 overlays `test_1pct.yml`, `test_25pct.yml` and `test_100pct.yml` keep the
 census date and version 8. The 2025 configuration covers all 113 municipalities.
+Its input is [interim](../decisions/ADR-0305-regional-private-household-input-for-2025.md#interim-basis) and will be rebuilt.
+Do not report its population as the 2025 result.
 
 1. Request the [five prepared files](../registry/data/bs_2025_private_households.yml)
    via the [data request form](https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml).
@@ -21,7 +23,8 @@ census date and version 8. The 2025 configuration covers all 113 municipalities.
    checks exact bytes. Rewriting with another Parquet writer can change the bytes
    even when values agree. The writer used pandas 1.5.3 and pyarrow 16.1.0.
 3. Check inputs and run the 2025 configuration from the repository root.
-   The final command validates a completed annual run with its own output paths.
+   The final command validates a completed annual run with its own output paths. Its report
+   compares with all residents at the census date, so deviations hold the change of year and population too.
 
 ```bash
 python scripts/verify_braunschweig_inputs.py --config configs/base_bs.yml configs/overlays/bs_2025.yml --versions

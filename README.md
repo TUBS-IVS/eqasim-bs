@@ -53,7 +53,8 @@ detail which parts are data.
 
 For the **2025 model** use [bs_2025.yml](configs/overlays/bs_2025.yml) with the
 [five regional input tables](docs/population/DATA_LAYOUT.md#optional-annual-estimates).
-This full-sample configuration represents private households on 31 December 2025.
+This full-sample configuration represents private households on 31 December 2025. Its input is
+[interim](docs/decisions/ADR-0305-regional-private-household-input-for-2025.md#interim-basis) and will be rebuilt: do not report its population as the 2025 result.
 The 1%, 25% and 100% scale overlays all use the census date.
 
 <p align="center">
