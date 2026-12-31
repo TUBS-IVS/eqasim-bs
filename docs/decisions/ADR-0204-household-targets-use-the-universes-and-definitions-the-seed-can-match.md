@@ -53,3 +53,7 @@
 ## Note (2026-12-31, issue #927)
 
 A lone parent with a grown-up child at home is a lone-parent family in the census and a household with several adults in the seed. [ADR-0309](ADR-0309-controls-use-the-definitions-of-the-seed.md) adds a setting (off by code default) that moves a share of the one-adult target to the multi-adult target.
+
+## Note (2026-12-31, issue #938)
+
+The open point on institutional residents has a setting (off by default): [ADR-0312](ADR-0312-population-of-private-households-behind-a-switch.md) takes the residents outside private households out of the cells before the targets are derived.

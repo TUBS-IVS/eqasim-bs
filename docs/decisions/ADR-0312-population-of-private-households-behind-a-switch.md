@@ -1,0 +1,56 @@
+# ADR-0312 · 2026-12-31 · A population of private households, behind a switch
+
+- **Status:** proposed. The switch is off by default; the owner decides on the default after the three runs.
+- **Issue:** #938.
+- **Related:** [ADR-0204](ADR-0204-household-targets-use-the-universes-and-definitions-the-seed-can-match.md) (persons of household-less cells), [ADR-0278](ADR-0278-improve-residual-home-cells-within-municipalities.md) (residual home cells), [ADR-0305](ADR-0305-regional-private-household-input-for-2025.md) (2025 input), [ADR-0059](ADR-0059-large-hh-6-validation-gap-is-donor-bound-not-weight-fixable.md) (six-member cap). Rule and valid values: `braunschweig.popsim.private_households` and `KEY_PRIVATE_HOUSEHOLDS_ONLY` in `braunschweig.popsim.stage.config_keys`.
+
+## Context
+
+The 100 m census cells count every resident, including those of care homes, dormitories and other accommodation outside private households. The household tables count private households only. The model builds its persons to the resident columns, so it puts the residents of homes into private households, with the travel behaviour and the cars of households that the survey does sample. The 2025 input holds private residents only (ADR-0305), so the two years do not describe the same population.
+
+## Decision
+
+One switch, `braunschweig.population.popsim.private_households_only`, default `false`. With `true` the stage changes the cells before any target is derived. The switch has two parts:
+
+1. **Residents.** The share of residents outside private households leaves every resident column of a cell, the same share at every age and for both sexes. This is the resident rule of the 2025 input, chosen so that both years are built alike. The census publishes no sex per cell for these residents.
+2. **Household sizes.** The households of a cell stay and shift between the size classes, so that the households of a municipality need exactly its private residents (`braunschweig.popsim.private_households.to_private_households`). Part 1 alone is not enough: the published household sizes need more persons than live in private households, so size and person targets would contradict each other.
+
+The size alignment differs from the base year of the 2025 input in two points, both on purpose. It reweights the classes of every cell directly, instead of aligning the municipal sums and passing them to the cells through household membership by age. And the class "6 and more" counts as 6 persons, instead of a municipal mean above 6, because no donor household holds more (ADR-0059).
+
+The home placement (`braunschweig.synthesis.locations.home_residuals.read_grid`) and the control validation (`braunschweig.analysis.popsim_validation.controls.keep_private_households`) read the same key, so they compare with the same residents. Without that, the residual correction of ADR-0278 would move households into the cells of homes again.
+
+## What the model leaves out with the switch on
+
+- The residents outside private households are not in the population, so their trips are missing. This includes residents of shelters. The stage writes `residents_outside_households_by_municipality.csv`, with which population sums can be completed.
+- The general population validation against DESTATIS compares with all residents. It then shows too few of the oldest persons, on purpose.
+
+## Assumptions
+
+- **ASSUMPTION (structure):** the persons inside and outside private households of a cell have the same age and sex structure. It is known to be wrong in detail, because the residents of care homes are older and more often women than their neighbours.
+- **ASSUMPTION (gap):** the gap between household sizes and private residents is spread evenly within a municipality.
+- **ASSUMPTION (cause of the gap):** the household tables count household members whose main residence is elsewhere. The gap is observed; this cause is not shown.
+- **ASSUMPTION (largest class):** a household of the class "6 and more" counts as 6 persons.
+- **ASSUMPTION (limits of the decision rules):** the factor and floors of the limits are set, not measured (preregistration file).
+
+## How it is judged
+
+Three full runs up to the home placement: the switch off, the switch off with another random seed, and the switch on. The first two give the spread between equal runs and from it the limits, before any result of the third is read ([method](../codebase/notes/spread-between-equal-runs.md)). 16 rules judge the third run. They, the measures and the limits are fixed in [preregistration.yml](../runs/artifacts/popsim-private-households-100pct-2027-01-01/preregistration.yml).
+
+## Rejected
+
+1. **Only take the residents out.** An earlier attempt did this and was stopped before any run, because the household sizes need more persons than remain. Part 2 solves this.
+2. **A group of its own for the residents of homes.** The sum of residents would stay complete, but there are no data on their addresses and behaviour, and part of them would be counted twice.
+3. **A separate cell file with private residents only.** Little code, but a second file with its own checksum and upkeep, and no switch.
+4. **Remove the residents of homes by age according to the official municipal table.** It would fit age and sex better per county, but the 2025 input would have to change too, and the table would no longer be an independent check.
+5. **Estimate the number of residents of homes from municipal tables** instead of the column of the cell file. It comes closer to the official number, but widens the gap to the household sizes.
+6. **Round household sizes and ages together.** The gain was too small for the added step.
+
+## Consequences
+
+- Off, the control tables, the batch signature and the population are those of before; the step report gains a section. On, PopulationSim and everything downstream recompute.
+- On, the stage stops at a cell file without the column of the persons outside private households, or with nobody in it. This also refuses the 2025 grid, which already holds private residents only.
+- The report of the step is the section `private_households` of `census_filtered_report.json`; `enabled` says whether the switch was on.
+
+## Outcome
+
+The runs are recorded in `docs/runs/popsim-private-households-100pct-2027-01-01.yml` when they are finished.

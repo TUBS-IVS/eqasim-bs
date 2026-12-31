@@ -101,3 +101,7 @@ assumptions and limit no move. Their values and basis are in `configs/base_bs.ym
 
 If the correction does not run, the log and the report name every reason. At
 full sampling a run without any residual cell warns.
+
+## Note (2026-12-31, issue #938)
+
+The residual cells on the census-date cell file were mostly homes. With the setting of [ADR-0312](ADR-0312-population-of-private-households-behind-a-switch.md) on (off by default), the correction counts private residents only and few residual cells are left.

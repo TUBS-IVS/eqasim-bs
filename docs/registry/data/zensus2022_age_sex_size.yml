@@ -43,6 +43,9 @@ notes: |
   redistribution-forbidden urbistat table (dataset urbistat_gemeinde_age). It is local-only
   and not committed, so a fresh clone must download it before an IPF run; the popsim
   production path does not use it.
+  (3) Independent reference (issue #938, ADR-0312): the official number of persons from 65 in private households per
+  county, which judges the run with private households only. It enters no control. The derived table and its script are
+  official_65plus_by_county.csv and official_65plus.py in docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/.
 distribution:
   route: download
   account: "None. The Zensus 2022 database is free and needs no account."

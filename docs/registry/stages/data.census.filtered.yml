@@ -38,6 +38,7 @@ code:
 - braunschweig/popsim/student_level.py
 - braunschweig/popsim/student_targets.py
 - braunschweig/popsim/own_building_type.py
+- braunschweig/popsim/private_households.py
 pipelines:
   popsim_mid: active
   popsim_open: active
@@ -129,7 +130,12 @@ decisions:
 - ADR-0214
 - ADR-0219
 - ADR-0309
+- ADR-0312
 notes: >-
+  PRIVATE HOUSEHOLDS ONLY (issue #938, ADR-0312; off by default): braunschweig.population.popsim.private_households_only
+  takes the residents outside private households out of the cells and aligns the household sizes, before any target
+  is derived (braunschweig.popsim.private_households). census_filtered_report.json has the section private_households in
+  every run; while on, the stage also writes residents_outside_households_by_municipality.csv.
   DONOR RESOLUTION ONCE (ADR-0192): donor household counts and donor person attributes with
   imputed codes are resolved once, before the seed, and inherited by the clones.
   Employment status and ticket type use the donor household's RegioStaR7 with age group.

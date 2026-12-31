@@ -9,6 +9,8 @@ description: >-
   footprints, dwelling counts and floor area refine addresses after the move.
   A final pass can cross the 1 km target while keeping each square within its
   original absolute error. The solver cell remains unchanged.
+  With braunschweig.population.popsim.private_households_only (ADR-0312; off by
+  default, run pending) the adjusted population counts private residents only.
 stages:
 - synthesis.population.spatial.home.locations
 pipelines:
@@ -31,6 +33,7 @@ detail_doc: docs/features/building-potentials.md
 code_paths:
 - braunschweig/synthesis/locations/home_cell.py
 - braunschweig/synthesis/locations/home_residuals.py
+- braunschweig/popsim/private_households.py
 evidence:
   tests:
   - tests/test_home_cell.py
