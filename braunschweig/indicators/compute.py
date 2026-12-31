@@ -72,6 +72,7 @@ from braunschweig.indicators import relations as _relations
 from braunschweig.indicators import structure as _structure
 from braunschweig.indicators import traffic as _traffic
 from braunschweig.indicators import traffic_events as _traffic_events
+from braunschweig.indicators import vehicle_events as _vehicle_events
 from braunschweig.indicators import walk_network as _walk_network
 from braunschweig.indicators import zones as _zones
 
@@ -106,6 +107,7 @@ DEFAULTS = {
     "indicators_mix_activity_types": ["work", "education", "shop"],
     "indicators_low_emission_technologies": ["electricity", "plug-in hybrid petrol/electricity"],
     "indicators_max_unassigned_share": 0.01,
+    "indicators_max_lost_driver_share": _vehicle_events.MAX_LOST_DRIVER_SHARE,
     "indicators_pt_detour_factor": 1.3,
     "indicators_jobs_radius_meters": 7500.0,
     "indicators_eu_su1_mode_classes": {
@@ -213,9 +215,10 @@ def read_settings(context) -> dict:
                 "jobs_radius_meters", "pt_detour_factor"):
         if not isinstance(settings[key], (int, float)) or settings[key] <= 0:
             raise ValueError(f"indicators_{key} must be a positive number of metres, got {settings[key]!r}")
-    share = settings["max_unassigned_share"]
-    if not isinstance(share, (int, float)) or not 0.0 <= share <= 1.0:
-        raise ValueError(f"indicators_max_unassigned_share must lie in [0, 1], got {share!r}")
+    for key in ("max_unassigned_share", "max_lost_driver_share"):
+        share = settings[key]
+        if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0.0 <= share <= 1.0:
+            raise ValueError(f"indicators_{key} must lie in [0, 1], got {share!r}")
     for key in ("modes", "proximity_activity_types", "mix_activity_types", "grid_group_dimensions"):
         if not isinstance(settings[key], (list, tuple)) or not settings[key]:
             raise ValueError(f"indicators_{key} must be a non-empty list, got {settings[key]!r}")
@@ -561,7 +564,8 @@ def execute(context):
         _walk_network.check_far_snap_share(walk_report["access"], walk["max_far_snap_share"], walk["osm_path"])
         structure_metrics["transit_access_network"] = access
     fleet = _tables.read_vehicle_fleet(archive)
-    execution = _traffic.reconcile_c1_events(archive, fleet=fleet, allow_legacy=True)
+    execution = _traffic.reconcile_c1_events(archive, fleet=fleet, allow_legacy=True,
+                                             max_lost_driver_share=settings["max_lost_driver_share"])
     if execution is None:
         fleet_metrics = _traffic.fleet_person_metrics(
             metrics["person"], metrics.get("trips_car", pd.Series(0, index=metrics.index)), fleet,

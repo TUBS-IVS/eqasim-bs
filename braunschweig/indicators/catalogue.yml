@@ -1291,6 +1291,9 @@ settings:
   indicators_max_unassigned_share:
     default: 0.01
     reason: ASSUMPTION - resident homes in no municipality polygon are counted as unassigned; above this share the stage raises, because it means a wrong polygon set or CRS (ADR-0221 D5).
+  indicators_max_lost_driver_share:
+    default: 0.001
+    reason: ASSUMPTION - with shared household cars, the largest share of the resident drivers whom MATSim may give up with a car, or who may wait for such a car in vain; above it the stage raises (#846). The full run prod100_cold_20261205 gave up 120 residents in any mode, against 384,960 households with a car trip.
   indicators_eu_su1_mode_classes:
     default: {walk: walking, bicycle: cycling, car: individual_motorised, car_passenger: individual_motorised, pt: public_transport, outside: unknown_leaves_model, truck: other, other: other}
     reason: Model modes to the classes of EU indicator SU.1 (Implementing Regulation 2026/1554); outside trips leave the modelled network with unknown mode and form their own class (MB16).

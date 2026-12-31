@@ -310,9 +310,13 @@ def test_c1_lets_a_car_come_back_from_outside_where_its_driver_does(tmp_path):
                         ("B", "v_petrol", 80, "2", ["1"], 90))
     write_car_events(archive, [out, back, later], beyond=[("A", 25, "2", "1", 55)])
     execution = traffic.reconcile_c1_events(archive)
-    assert execution.summary["entries_from_outside"] == 1
+    assert execution.summary["entries_from_outside"] == execution.summary["entries_from_outside_elsewhere"] == 1
     # The engine ran outside, so the time until the car is back is no standstill.
     assert execution.legs["standstill_s"].isna().tolist() == [True, True, False]
+    # Back in on the link of the exit: nothing that a car parked there could not do.
+    write_car_events(archive, [out, ("A", "v_petrol", 60, "2", ["1"], 70)], beyond=[("A", 25, "2", "2", 55)])
+    summary = traffic.reconcile_c1_events(archive).summary
+    assert (summary["entries_from_outside"], summary["entries_from_outside_elsewhere"]) == (1, 0)
     # A way outside that did not start at the car, one of another person and none at all leave the car where it was.
     for beyond in ([("A", 25, "1", "1", 55)], [("B", 25, "2", "1", 55)], []):
         write_car_events(archive, [out, back], beyond=beyond)
@@ -346,7 +350,7 @@ def test_c1_counts_the_car_of_a_driver_who_got_lost_on_the_way(tmp_path):
     write_car_events(archive, [GOES_OUT], others=[
         _lost("A", "pt", 30), _asks_for_the_car("B"), _unresolved("A", "notRequested"), _lost("B", "car"),
         _unresolved("B", "waitingForOrder")])
-    summary = traffic.reconcile_c1_events(archive).summary
+    summary = traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0).summary
     assert (summary["cars_of_lost_drivers"], summary["drivers_waiting_for_a_lost_one"],
             summary["drivers_lost_in_traffic"]) == (1, 1, 0)
 
@@ -357,7 +361,7 @@ def test_c1_counts_a_driver_who_is_still_in_traffic_at_the_end(tmp_path):
     write_car_events(archive, [GOES_OUT, back], others=[
         _asks_for_the_car("B", 70), _unresolved("A", "notParked"), _unresolved("B", "waitingForVehicle"),
         _lost("B", "car"), _lost("A", "car")])
-    execution = traffic.reconcile_c1_events(archive)
+    execution = traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0)
     summary = execution.summary
     assert (summary["cars_of_lost_drivers"], summary["drivers_waiting_for_a_lost_one"],
             summary["drivers_lost_in_traffic"]) == (1, 1, 1)
@@ -366,8 +370,21 @@ def test_c1_counts_a_driver_who_is_still_in_traffic_at_the_end(tmp_path):
     write_car_events(archive, [GOES_OUT, back], others=[
         (108000, "householdVehicleOpen", "2", 'vehicle="v_petrol" person="A" reason="finalMovementInProgress"'),
         _lost("A", "car")])
-    summary = traffic.reconcile_c1_events(archive).summary
+    summary = traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0).summary
     assert (summary["cars_of_lost_drivers"], summary["drivers_lost_in_traffic"], summary["open_reservations"]) == (0, 1, 1)
+
+
+@pytest.mark.parametrize("limit,passes", [(0.5, True), (0.49, False), (0.001, False)])
+def test_c1_refuses_a_run_in_which_too_many_drivers_got_lost(tmp_path, limit, passes):
+    archive = write_archive(tmp_path, handover=True)
+    # B drives and comes back, A drives and gets lost on the bus: one of two drivers.
+    write_car_events(archive, [("B", "v_petrol", 1, "1", ["2"], 3), ("B", "v_petrol", 4, "2", ["1"], 6), GOES_OUT],
+                     others=[_lost("A", "pt", 30), _unresolved("A", "notRequested")])
+    if passes:
+        assert traffic.reconcile_c1_events(archive, max_lost_driver_share=limit).summary["lost_driver_share"] == 0.5
+    else:
+        with pytest.raises(ValueError, match=r"1 of 2 resident drivers \(50.000 %\)"):
+            traffic.reconcile_c1_events(archive, max_lost_driver_share=limit)
 
 
 def test_c1_counts_a_drive_after_the_end_of_the_simulation_as_open(tmp_path):
