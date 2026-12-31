@@ -12,8 +12,8 @@ and 4 walk trips at 08:00 in A, 2 car trips at 07:00 in B. The archive, the anal
 VG250 archive, the land use, run.json, the run manifests (with the digests of the files they record), the BASt verdict
 and a ``views.yml`` that knows the fixture's count manifest are written by ``write_run``.
 
-Results page v2: 50,020 residents with isOutside false plus 5 with a trip across the border (the indicator stage
-leaves those 5 out); five stuck events on three links and one without a link (MATSim's "Stuck Agents" = 4 links);
+Results page v2: 50,020 residents, 5 of them with a trip across the border (the indicator stage counts
+them, ADR-0221); five stuck events on three links and one without a link (MATSim's "Stuck Agents" = 4 links);
 per-mode figures (walk teleported at 1.25 m/s), the EU SU.1 classes, every group value of views.yml (one low_sample
 cell), the comparison and cordon outputs, Data Registry records for the about page, and optional inputs written on
 demand: a climate stage (``write_climate``) and a rerun of the MiD validation (``write_mid_rerun``).
@@ -66,7 +66,7 @@ QUALIFIED = {("US08", "education"): 575.4, ("CI11", "bev"): 4.27, ("CI11", "phev
 #: MB13 mean trip distance (km) and MB14 mean speed (km/h) by mode; walk moves at the configured 4.5 km/h.
 MB13 = {"car": 11.06, "car_passenger": 10.46, "pt": 13.55, "bicycle": 3.25, "walk": 0.58}
 MB14 = {"car": 36.29, "car_passenger": 41.51, "pt": 18.48, "bicycle": 15.007, "walk": 4.5025}
-#: Trips of the residents with main mode outside (MB13 denominator): counted under the per-mode table.
+#: Trips of the residents with main mode outside (MB03 numerator): counted under the per-mode table.
 OUTSIDE_TRIPS = 7
 MB16 = {"walking": 582181.0, "cycling": 347228.0, "individual_motorised": 1980227.0, "public_transport": 210945.0,
         "other": 0.0, "unknown_leaves_model": 0.0}
@@ -79,9 +79,8 @@ GROUPS = {"income_quintile": ["q1", "q2", "q3", "q4", "q5"], "age_band": ["0-17"
                               "other_ticket"]}
 GROUP_MB01 = {"q1": 2.6365, "q5": 3.2022}
 CI13 = {"petrol_incl_hev/euro_5_6c": 10.0, "zev/none": 2.0, "diesel_incl_hev/euro_6d": 3.0}
-#: Residents of the simulation: 50,020 with isOutside false (the indicator stage's residents) and 5 with a trip
-#: across the border (isOutside true), which the indicator stage leaves out.
-RESIDENTS_INSIDE, RESIDENTS_FLAGGED = 50020, 5
+#: Residents (persons without a subpopulation), and how many of them have a trip across the border (isOutside true).
+RESIDENTS, RESIDENTS_CROSS_BORDER = 50020, 5
 
 
 def _row(indicator, qualifier, system, zone, value, *, numerator=np.nan, denominator=np.nan, n=np.nan, low=False,
@@ -102,12 +101,9 @@ def long_table() -> pd.DataFrame:
             rows.append(_row(indicator, qualifier, system, zone, value, numerator=numerator,
                              n=20 if low else 1000, low=low))
     for indicator, values in (("MB13", MB13), ("MB14", MB14)):
-        for qualifier in [*MODES, *(["outside", "truck", "other"] if indicator == "MB13" else [])]:
+        for qualifier in [*MODES, *(["truck", "other"] if indicator == "MB13" else [])]:
             for system, zone, low in person_zones:
-                value = values.get(qualifier, 2.0 if qualifier == "outside" else np.nan)
-                denominator = (100.0 if qualifier in MODES else OUTSIDE_TRIPS if qualifier == "outside" else 0.0) \
-                    if indicator == "MB13" else np.nan
-                rows.append(_row(indicator, qualifier, system, zone, value, denominator=denominator,
+                rows.append(_row(indicator, qualifier, system, zone, values.get(qualifier, np.nan),
                                  n=20 if low else 1000, low=low))
     for name, value in MB16.items():
         rows.append(_row("MB16", name, "study_area", "study_area", value))
@@ -139,7 +135,9 @@ def long_table() -> pd.DataFrame:
     for indicator in ("MB03", "MB04"):
         for qualifier, value in SHARES.items():
             for system, zone, low in person_zones:
-                rows.append(_row(indicator, qualifier, system, zone, value, n=20 if low else 1000, low=low))
+                trips = 100.0 if qualifier in MODES else OUTSIDE_TRIPS if qualifier == "outside" else 0.0
+                rows.append(_row(indicator, qualifier, system, zone, value, n=20 if low else 1000, low=low,
+                                 numerator=trips if indicator == "MB03" else np.nan))
     for indicator, qualifier in ZONE_TOTALS:
         for system, zone in (("study_area", "study_area"), ("gemeinde", A), ("gemeinde", B), ("gemeinde", C)):
             rows.append(_row(indicator, qualifier, system, zone, VALUES[indicator]))
@@ -165,10 +163,10 @@ def long_table() -> pd.DataFrame:
     return pd.DataFrame(rows, columns=aggregate.LONG_COLUMNS)
 
 
-def _config() -> str:
+def _config(sample_size: float) -> str:
     modules = {
         "controller": {"lastIteration": "150"},
-        "eqasim": {"sampleSize": "1.0", "useScheduleBasedTransport": "true"},
+        "eqasim": {"sampleSize": str(sample_size), "useScheduleBasedTransport": "true"},
         "eqasim:termination": {"threshold": "0.001", "horizon": "10", "smoothing": "20"},
         "global": {"coordinateSystem": "EPSG:25832"},
         "qsim": {"flowCapacityFactor": "1.0", "storageCapacityFactor": "1.0", "endTime": "30:00:00"},
@@ -192,12 +190,12 @@ def _write_csv(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def write_archive(output_path: Path) -> None:
+def write_archive(output_path: Path, sample_size: float = 1.0) -> None:
     matsim = output_path / "matsim_output"
     matsim.mkdir(parents=True)
     (matsim / "output_events.xml.gz").write_bytes(gzip.compress(b"<events></events>"))
     (matsim / "ARCHIVE_INFO.json").write_text(json.dumps({"created": "2026-12-18"}), encoding="utf-8")
-    (matsim / "output_config.xml").write_text(_config(), encoding="utf-8")
+    (matsim / "output_config.xml").write_text(_config(sample_size), encoding="utf-8")
     links = ("link;from_node;to_node;length;lanes;modes;vol_car;vol_truck;osm:way:highway;geometry\n"
              "1;n1;n2;1000;2;car;50000;3000;motorway;LINESTRING (600500 5791000, 601500 5791000)\n"
              "2;n2;n3;500;1;car;3000;0;residential;LINESTRING (601500 5791000, 602000 5791000)\n"
@@ -214,8 +212,8 @@ def write_archive(output_path: Path) -> None:
                                                   "0;0.6;\n0;0.63;0.0005\n")
     _write_csv(matsim / "traveldistancestats.csv", "ITERATION;avg. Average Leg distance;avg. Average Trip distance\n"
                                                    "0;4378.9;10945.18\n1;4489.6;11202.23\n")
-    persons = ["person;subpopulation;isOutside"] + [f"r{i};;false" for i in range(RESIDENTS_INSIDE)] \
-        + [f"x{i};;true" for i in range(RESIDENTS_FLAGGED)] + ["freight_1;freight;", "c1;incommuter;true"]
+    persons = ["person;subpopulation;isOutside"] + [f"r{i};;false" for i in range(RESIDENTS - RESIDENTS_CROSS_BORDER)] \
+        + [f"x{i};;true" for i in range(RESIDENTS_CROSS_BORDER)] + ["freight_1;freight;", "c1;incommuter;true"]
     (matsim / "output_persons.csv.gz").write_bytes(gzip.compress(("\n".join(persons) + "\n").encode("utf-8")))
     (output_path / "fixture_meta.json").write_text(json.dumps({"sampling_rate": 1.0, "hts": "entd", "random_seed": 1234,
                                                                "version": "0.1.0-bs", "commit": "7ce106ac"}),
@@ -232,14 +230,14 @@ def write_archive(output_path: Path) -> None:
     analysis = output_path / "analysis"
     (analysis / "stuck").mkdir(parents=True)
     (analysis / "stuck" / "stuck_summary.json").write_text(json.dumps({"n_stuck": 5, "by_subpopulation": {"residents": {
-        "n_persons": RESIDENTS_INSIDE + RESIDENTS_FLAGGED, "n_stuck": 5, "share_stuck": 0.0001,
+        "n_persons": RESIDENTS, "n_stuck": 5, "share_stuck": 0.0001,
         "by_mode": {"walk": 3, "pt": 1, "none": 1}}}}), encoding="utf-8")
     # five stuck events on three links and one without a link (MATSim counts it as link "unknown"): 4 links
     _write_csv(analysis / "stuck" / "stuck_agents.csv", "person;time;leg_mode;link;subpopulation;frozen;at_end\n"
                "x0;108000;walk;10;residents;True;True\nr1;108000;walk;10;residents;False;True\n"
                "r2;50000;pt;11;residents;False;False\nr3;108000;walk;12;residents;False;True\n"
                "r4;108000;;;residents;False;True\n")
-    _write_compare_outputs(output_path)
+    _write_compare_outputs(output_path, sample_size)
     (analysis / "analysis_suite_summary.json").write_text(json.dumps(
         {"ran": ["mid_validation"], "skipped": [], "failed": []}), encoding="utf-8")
     metrics = ["trips_per_person", "mobility_rate", "trips_per_mobile_person", "tours_per_mobile", "participation_work",
@@ -269,7 +267,7 @@ def write_archive(output_path: Path) -> None:
                quality.replace("fit_check", "partially_independent"))
 
 
-def _write_compare_outputs(output_path: Path) -> None:
+def _write_compare_outputs(output_path: Path, sample_size: float) -> None:
     """The analysis outputs of the comparisons and cordon pages (hand-chosen values the tests assert on)."""
     analysis = output_path / "analysis"
     _write_csv(analysis / "commute_day_state_phase_a" / "work_participation_by_kreis.csv",
@@ -311,7 +309,7 @@ def _write_compare_outputs(output_path: Path) -> None:
                "1,1,real_origin,ein,car,60,gate_0000\n604000,5791500,road_gate,ein,car,25,gate_0004\n"
                "1,1,real_origin,ein,pt,15,gate_0000\n2,2,rail_station,ein,pt,10,gate_0000\n3,3,road_gate,ein,car,3,\n")
     _write_csv(cordon / "commuter_validation.csv", "ars5,direction,n,n_target,n_scaled,abs_dev,pct_dev\n"
-               "1001,ein,10,10,10,0,0.0\n1002,ein,40,41,40,-1,-2.4\n")
+               f"1001,ein,10,10,{10 / sample_size:.0f},0,0.0\n1002,ein,40,41,{40 / sample_size:.0f},-1,-2.4\n")
 
 
 def write_registry(repo_root: Path, dataset_ids: list) -> None:
@@ -350,7 +348,7 @@ def write_climate(root: Path, runs_dir: Path) -> dict:
             ("CI03", "territorial_per_resident", "study_area", "study_area", 0.0999)]
     pd.DataFrame([_row(*r) for r in rows], columns=aggregate.LONG_COLUMNS).to_csv(
         stage / "climate_indicators_long.csv", index=False)
-    report = {"settings": {"co2": "CO2_rep", "energy": "FC_MJ", "air": ["NOx"]}, "residents_scaled": float(RESIDENTS_INSIDE),
+    report = {"settings": {"co2": "CO2_rep", "energy": "FC_MJ", "air": ["NOx"]}, "residents_scaled": float(RESIDENTS),
               "per_link": {"counts": {"links_in_emission_file": 3, "links_matched": 3, "links_outside_territory": 1},
                            "pollutants": {"CO2_rep": {"study_area_kg": 5000400.0, "all_links_kg": 6000000.0,
                                                       "summary_before_24h_kg": 7000000.0, "summary_total_kg": 7070000.0}}}}
@@ -379,15 +377,15 @@ def write_mid_rerun(root: Path, runs_dir: Path, output_path: Path) -> dict:
     return {"mid_rerun_dir": folder, "mid_rerun_manifest_id": "mid-rerun-fixture"}
 
 
-def write_stage(stage_dir: Path, output_path: Path) -> None:
+def write_stage(stage_dir: Path, output_path: Path, sample_size: float = 1.0) -> None:
     stage_dir.mkdir(parents=True)
     long = long_table()
     long.to_csv(stage_dir / "indicators_long.csv.gz", index=False)
     report = {
-        "archive_info": emissions_inputs.archive_identity(output_path), "sample_size": 1.0,
+        "archive_info": emissions_inputs.archive_identity(output_path), "sample_size": sample_size,
         "catalogue_sha256": synpp_tokens.text_file_sha256(catalogue_module.CATALOGUE_FILE),
         "settings": {"proximity_threshold_meters": 1000.0},
-        "counts": {"residents": RESIDENTS_INSIDE, "links_total": 3, "homes_from_activities": 50000,
+        "counts": {"residents": RESIDENTS, "links_total": 3, "homes_from_activities": 50000,
                    "homes_from_plan_first_activity": 20, "residents_without_home": 0,
                    "resident homes_outside_municipalities": 0, "resident homes_total": 50020,
                    "links_outside_municipalities": 0, "workplaces_outside_municipalities": 0, "workplaces_total": 10,
@@ -451,11 +449,12 @@ def write_views(path: Path) -> Path:
     return path
 
 
-def write_run(root: Path) -> dict:
-    """Every input of a build under ``root``; returns the keyword arguments of ``build.build``."""
+def write_run(root: Path, sample_size: float = 1.0) -> dict:
+    """Every input of a build under ``root``; returns the keyword arguments of ``build.build``. ``sample_size`` is what
+    the config and the stage report say of the same small tables."""
     output_path = root / "output"
-    write_archive(output_path)
-    write_stage(root / "stage", output_path)
+    write_archive(output_path, sample_size)
+    write_stage(root / "stage", output_path, sample_size)
     write_vg250(root / "vg250.zip")
     write_landuse(root / "landuse.parquet")
     record = write_records(root / "runs", root / "repo", output_path, root / "stage")

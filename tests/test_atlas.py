@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import sys
+import types
 from pathlib import Path
 
 import pandas as pd
@@ -216,7 +217,7 @@ def test_the_build_writes_a_folder_that_opens_alone_with_its_rows_and_provenance
     assert provenance.startswith(build_module.PROVENANCE_MARKER) and "NOT accepted as the status quo" in provenance
     assert run["package"]["provenance"]["builder_commit"] == "unknown"  # no git repository around the fixture
     assert "--font-display: 'Barlow'" in (out / "assets" / "atlas.css").read_text(encoding="utf-8")
-    assert run["package"]["settings"] == {"proximity_km": 1.0, "residents_excluded": 5}
+    assert run["package"]["settings"] == {"proximity_km": 1.0, "residents_cross_border": 5}
     # the comparisons CSV keeps rows apart that one column alone would merge (settlement type x level, source x control)
     compare_rows = pd.read_csv(out / "data" / "compare.csv", dtype={"key": str})
     assert "72/grundschule" in set(compare_rows["key"]) and "PopulationSim/sex" in set(compare_rows["key"])
@@ -399,10 +400,7 @@ def test_a_map_logs_how_many_municipalities_have_no_value(run, caplog):
 
 def test_region_page_scales_the_trip_count_and_sums_every_transit_mode(run):
     stage, views_, gemeinden = run["stage"], run["views"], run["gemeinden"]
-    page, _ = outward.region_page(stage, views_, gemeinden, 2.0, None,
-                                  {"simulation": 50025, "indicators": 50020, "excluded": 5})
-    # the ledger counts sample persons; the outward note names them at full scale (sample 0.5 here)
-    assert (page["residents_excluded"], page["residents_all"]) == (10, 100050)
+    page, _ = outward.region_page(stage, views_, gemeinden, 2.0, None)
     facts = {f["key"]: f["value"] for f in page["facts"]}
     assert facts["region.fact_trips"] == 200000 and facts["region.fact_pt_vkm"] == 1500
     assert facts["region.fact_municipalities"] == 3 and facts["region.fact_districts"] == 3
@@ -572,15 +570,14 @@ def test_the_mid_rerun_fills_the_commute_mode_comparison_only_for_this_archive(r
 def test_the_definitions_ledger_recomputes_every_count_it_explains(run, tmp_path):
     pages = run["pages"]
     ledger = pages["run"]["ledger"]
-    # 50,025 persons without a subpopulation, 5 of them with a trip across the border (isOutside true)
-    assert ledger["residents"] == {"simulation": 50025, "indicators": 50020, "excluded": 5}
-    assert pages["region"]["residents_excluded"] == 5 and pages["about"]["residents_excluded"] == 5
+    # 50,020 persons without a subpopulation, 5 of them with a trip across the border (isOutside true)
+    assert ledger["residents"] == {"residents": 50020, "cross_border": 5}
     # MATSim's "Stuck Agents" is the number of distinct links (three links and one event without a link)
     assert ledger["stuck"] == {"events": 5, "persons": 5, "links": 4, "matsim_stuck_row": 4,
                                "matsim_mobile_agents": 49000, "stuck_analysis_last": 5}
     # each row says whether the build recomputed its definition or it was read in the code
     assert [(r["key"], r["value"], r["state"], r["checked"]) for r in ledger["car"]] == [
-        ("pro.ledger.mb03", 52.5, "defect_scope", "code"), ("pro.ledger.modestats", 52.5, "ok", "code"),
+        ("pro.ledger.mb03", 52.5, "ok", "code"), ("pro.ledger.modestats", 52.5, "ok", "code"),
         ("pro.ledger.simwrapper", None, "missing", None), ("pro.ledger.termination", 63.0, "ok", "code"),
         ("pro.ledger.mid_rerun", None, "missing", None)]
     # hand checks (event recount, bytecode) are named only for the run they were made on
@@ -594,7 +591,11 @@ def test_the_definitions_ledger_recomputes_every_count_it_explains(run, tmp_path
     assert next(r for r in page["ledger"]["car"] if r["key"] == "pro.ledger.termination")["checked"] == "events"
     archive = run["arguments"]["archive_dir"]
     with pytest.raises(ValueError, match="no longer holds"):
-        pro.residents_ledger(archive / "matsim_output", run["stage"], {"by_subpopulation": {"residents": {"n_persons": 50020}}})
+        pro.residents_ledger(archive / "matsim_output", run["stage"], {"by_subpopulation": {"residents": {"n_persons": 50015}}})
+    # a stage that still leaves the border-crossing residents out (the definition before ADR-0221 of 2026-12-23) is refused
+    old_stage = types.SimpleNamespace(report={"counts": {"residents": 50015}})
+    with pytest.raises(ValueError, match="another resident definition"):
+        pro.residents_ledger(archive / "matsim_output", old_stage, {"by_subpopulation": {"residents": {"n_persons": 50020}}})
     copy_root = tmp_path / "archive"
     (copy_root / "analysis" / "stuck").mkdir(parents=True)
     (copy_root / "matsim_output" / "analysis" / "population").mkdir(parents=True)
@@ -694,6 +695,24 @@ def test_outward_person_and_trip_counts_are_scaled_to_the_full_population(run):
     stage.report["counts"]["mb18_departures_after_24h"] = 3
     day, _ = outward.day_page(stage, run["views"], scale=10.0)
     assert day["after_24h"] == 30
+
+
+def test_the_border_limit_is_named_under_distances_and_times_only_and_at_full_scale(run, tmp_path):
+    """Distances and times of residents who cross the border end there (ADR-0221). The note belongs under the figures
+    that add them up, not under trip shares or household attributes, and counts people, not sampled persons."""
+    pages = run["pages"]
+    limited = {key.partition(":")[0] for key in pages["car"]["ends_at_border"]}
+    assert limited == {"MB04", "MB12", "MB17"} and {"MB03:car", "MB10", "MB11"}.isdisjoint(pages["car"]["ends_at_border"])
+    # H01 density against car km, H02 against the share of person-km; H03 mix against walking trips, H07 against no car
+    relations = {r["id"]: r["ends_at_border"] for r in pages["form"]["relations"]}
+    assert relations == {"H01": True, "H02": True, "H03": False, "H04": False, "H05": False, "H06": False, "H07": False,
+                         "H08": True}
+    build_module.build(**fx.write_run(tmp_path, sample_size=0.5))
+    text_js = (tmp_path / "page" / "data" / "package.js").read_text(encoding="utf-8")
+    half = json.loads(text_js[len("window.ATLAS = "):].rstrip().rstrip(";"))
+    assert half["settings"]["residents_cross_border"] == 10  # 5 sampled persons
+    ledger = next(p for p in half["pages"] if p["id"] == "run")["ledger"]
+    assert (ledger["residents"]["cross_border"], ledger["sample_size"]) == (5, 0.5)  # the ledger counts the file
 
 
 def test_srv_cells_without_a_usable_reference_are_shown_without_numbers(run, tmp_path):

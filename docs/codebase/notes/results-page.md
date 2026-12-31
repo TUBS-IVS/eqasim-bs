@@ -85,8 +85,9 @@ video manifest, by their whole ids. For a new count manifest add its entry to `v
   one row per value of the comparisons page, table rows by their identity, summaries with an empty key.
 - **A statement about one run or one manifest is bound to it in `views.yml`** (`known_defects`, `video_texts`,
   `count_comparisons`, `ledger_evidence`), never written into a text that every build shows.
-- **The resident defect is named under every affected figure** (`residentsNote` in the script, the count in the
-  package settings) until the indicator stage's resident set is corrected (ADR-0273 D11).
+- **Distances and times that end at the area border are named under every such figure** (`crossBorderNote` in the
+  script, the number of residents concerned in the package settings; ADR-0221). A stage with another resident
+  definition stops the build (`pro.residents_ledger`).
 - **Optional inputs never fill in silently.** Without a climate stage the emission block says pending; without the
   MiD rerun the commute-mode comparison is a named gap; a CI05 component the climate stage did not report is named as
   not reported. Keep the emission input a command-line input. The border warning

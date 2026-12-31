@@ -1,0 +1,67 @@
+id: climate-residents-prod100-cold-20261205-2026-12-23
+date: '2026-12-23'
+repository:
+  commit: cab84f19
+  branch: fix/resident-definition
+  notes: 'Stage code braunschweig/indicators/climate.py as of commit cab84f19 (unchanged against main 6bcd393d), in a clean
+    clone on the run server (felix:~/felix_emissions/i842-results-page/repo_rd). Called outside synpp by driver
+    felix:~/felix_emissions/i842-results-page/climate_driver_v4.py (sha256
+    13ea20f5f369624465df534bb0f5888ea4c0ac386eab68398a7a88f2f627f55b): the driver of run
+    climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21 plus the stage default of
+    indicators_max_unclassified_vehicle_share. Written to
+    felix:~/felix_emissions/i842-results-page/climate_rd_r3/stage; the first recorded run of 2026-12-23 (commit c1f6b0ed) is
+    kept in climate_rd/stage.'
+configuration:
+  notes: 'Stage defaults; air pollutants NOx, PM2_5, PM2_5_non_exhaust, PM_non_exhaust. Compute stage: run
+    indicators-residents-prod100-cold-20261205-2026-12-23. Emissions: the cordon-corrected files of method
+    StopAndGoFraction of run emissions-hbefa51-first-run-prod100-cold-2026-12-18 (per link sha256
+    bb552a38e632546a2c4c1adb4985c04f389063f38b95b4fa331e227663f15f04, per vehicle type sha256
+    cd9fdd7b7debe33936893cede224b0bdadeefe9deb2b88f4b6d2156f379dbab8). The stage needs the vehicle classes of issue 837,
+    which the summary report of that run predates. The summary stage could not be rerun (the HBEFA tables it re-checks
+    are no longer on the server), so felix:~/felix_emissions/i842-results-page/summary_classes.py (sha256
+    09c3ac29e13b5221b6e300aaad10b12cde6c059dd587f2bd56d6ab0d73ce2a5e) ran the stage''s own functions
+    (vehicle_km_by_type, totals.summarize) on the corrected per-vehicle-type file: every value of the existing corrected
+    summary came out again (relative 1e-9) and the vehicle classes were added. Report used:
+    felix:~/felix_emissions/i842-results-page/summary_classes_rd/emissions_summary_report.json (sha256
+    5509ae9ce2693cea5bdddc1c3d347dbed32ecbfa36c0e0f72ff811ca1cd4a75b).'
+sampling:
+  rate: 1.0
+  scope: 'As run climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21; 1,129,483 residents.'
+  notes: 'One simulation seed; one emission method (no primary method decided, ADR-0209 D8).'
+pipeline:
+  targets:
+  - braunschweig.indicators.climate
+  notes: 'Run outside synpp by the driver named above, for the climate page of the results page (issue 842).'
+classification:
+- smoke
+status:
+  execution: completed
+  notes: 'Recorded run on 2026-12-25 on the compute stage of the same day; its long table is byte-identical with that of the
+    run of 2026-12-23. The negative-link guard logged 8 NOx links (sum -0.2067 g, 1.64e-08 of the total), within
+    the bound. Outputs: climate_indicators_long.csv sha256
+    fb73057d218d2541f9ac450d4718ec2857dea1e952158d3ca31568249aad1887, climate_indicators_report.json sha256
+    6c7b3515aedc68272396363183c0575bfce9305afabaa5c8a6502856b3a2250f.'
+environment: 'server (felix, Linux), conda eqasim (Python 3.10.10).'
+validation:
+- metric: climate indicators (model output, compared to nothing)
+  reference: none
+  result: 'Against run climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21 (26,339 rows) five values change, all
+    per resident, by the resident count alone: CI03 5.46 to 5.04 kg CO2_rep; CI05 per resident NOx 12.2 to 11.3 g, PM2.5
+    exhaust 0.21 to 0.19 g, PM2.5 wear 0.52 to 0.48 g, PM10 wear 1.68 to 1.55 g. Six rows are new, by vehicle class (whole
+    network): CI01 car 4,703 t and heavy truck 2,398 t, CI04 car 163 g and heavy truck 740 g CO2_rep per vehicle-km, CI15
+    car 19,563 MWh and heavy truck 9,785 MWh.'
+  notes: 'No reference value; no validation. Limits of the NOx value as in the earlier run (cold-start excess beyond 2 km
+    missing, ADR-0209 B9 step 2).'
+features:
+- indicator_catalogue
+- results_page
+issues:
+- '#842'
+decisions:
+- ADR-0209
+- ADR-0221
+notes: 'Supersedes run climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21 as the input of the results page.'
+source: 'python climate_driver_v4.py --code repo_rd --compute-stage indicators_rd_r3/stage --emissions-stages
+  ~/felix_emissions/run_prod100_cold_hbefa51_v2/StopAndGoFraction/stages --summary-report
+  summary_classes_rd/emissions_summary_report.json --stage-dir climate_rd_r3/stage --air NOx PM2_5 PM2_5_non_exhaust
+  PM_non_exhaust (in felix:~/felix_emissions/i842-results-page)'
