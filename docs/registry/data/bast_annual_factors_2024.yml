@@ -72,6 +72,8 @@ notes: |
   Excluded: 6 stations without 2024 values (3341, 3366, 3407, 3408, 3415, 3424) and station 3485 (40 counted days, bound 90,
   ASSUMPTION). No station lacks SV alone, all are recording type 8+1. 11 used stations carry a BASt remark on road works
   and are kept: leaving them out gives light 0.947, heavy 0.737.
+  The bound hardly matters: without it, and with a bound of 183 days, every weighted mean over all stations moves by less than
+  0.005 (variants without_minimum_of_counted_days and at_least_183_counted_days of the summary table).
   Which value a report uses, for which indicators, and why: catalogue setting annualisation
   (braunschweig/indicators/catalogue.yml) and ADR-0221, "Decisions of 2026-12-25 (annual values)".
   Comparison: VMZ Berlin (2017), Aufbereitung der Verkehrsdaten fuer den Luftreinhalte- und Laermaktionsplan, Tabelle 2

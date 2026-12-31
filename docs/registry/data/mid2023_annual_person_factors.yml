@@ -26,9 +26,12 @@ acquisition:
     Column legs, three readings of long trips: all = whole length; up_to_100_km = longer legs left out; first_100_km and
     first_50_km = longer legs counted once, with that length and the same share of their minutes (ASSUMPTION for the
     part inside the model border).
-    Suffix _strolls_at_start (readings all, up_to_100_km, first_100_km): the 20,378 legs of strolls and dog walks that the
-    model keeps at their start (rule purpose_subtype.drop_loop_legs, ADR-0207) count as a trip without km and minutes, as
-    in the run archive. Only the five quantities this can change have these rows.
+    Suffix _strolls_at_start (readings all, up_to_100_km, first_100_km): strolls and dog walks that the model keeps at their
+    start (ADR-0207) count as a trip without km and minutes. With a detail code that is a rule (purpose_subtype.drop_loop_legs,
+    20,378 legs). For the 33,637 leisure legs on foot or by bicycle without a detail code the model draws it, so their km and
+    minutes count with one minus the model's probability (loops.estimate_loop_probabilities; 17,622 strolls expected; 99.5 %
+    of the legs have the probability of their own cell, the others that of their mode). ASSUMPTION: the probabilities, estimated on
+    weekdays as in the model, hold on every day. Only the five quantities this can change have these rows.
     Persons at home count with zero (72,307). Mobile persons without a usable diary (45,221: not collected, only
     professional trips, or emptied by the leading-leg rule) count as mobile and take the mean of the mobile persons of
     their day type, as the plan build gives them a mobile person's diary. Unknown mobility (3,879) and 312 person rows
@@ -61,9 +64,8 @@ limitations: |
   Survey residents, not the study area; transfer to it is an ASSUMPTION. Kilometres are those the residents travel
   anywhere, also outside the region. Minutes of walking and cycling are those of trips with that main mode; the model's
   MB04 and MB07 also count access and egress walks, so the walk km and active-minute factors are too high for them: with
-  10 min per public transport trip (ASSUMPTION) active minutes are about 1.03 instead of 1.06 (strolls at their start).
-  Strolls without a detail code (paper questionnaire, children) keep their length in every reading, and so does the way on
-  from a stroll that ends where it began. A factor fits a mean or a
+  10 min per public transport trip (ASSUMPTION) active minutes are about 1.00 instead of 1.03 (strolls at their start).
+  The way on from a stroll that ends where it began keeps its length in every reading. A factor fits a mean or a
   total, not percentiles or a Gini. The interval comes from a bootstrap over households (500 draws, seed 838)
   and ignores the sampling strata, so it is approximate; it does not cover reporting errors. Regular professional trips are
   left out on both sides, as in the plans. A measurement for scaling, not a validation of any model value.
@@ -81,11 +83,11 @@ notes: |
     travel minutes 0.997 (0.990-1.003); 0.990; 1.004; 1.010
     share mobile 0.962 (0.960-0.965); Tuesday to Thursday 0.965
   The same with the strolls at their start (suffix _strolls_at_start):
-    person-km 0.985 (0.976-0.995); 0.957; 1.011; 1.001
-    bicycle km 0.974 (0.955-0.994); 0.969; 0.975; 0.959
-    walk km 1.062 (1.045-1.078) in every reading; 1.081
-    active minutes 1.059 (1.044-1.073); 1.058; 1.059; 1.075
-    travel minutes 0.986 (0.980-0.993); 0.979; 0.994; 1.000
+    person-km 0.983 (0.974-0.993); 0.954; 1.010; 0.999
+    bicycle km 0.967 (0.948-0.986); 0.962; 0.968; 0.952
+    walk km 1.024 (1.008-1.039) in every reading; 1.037
+    active minutes 1.026 (1.012-1.038); 1.025; 1.026; 1.038
+    travel minutes 0.974 (0.969-0.981); 0.966; 0.982; 0.987
   Lower Saxony, first_100_km: trips 0.917 (0.903-0.932), person-km 0.999 (0.957-1.050), car driver km 0.945 (0.893-1.015),
   public transport km 0.923 (0.868-0.989). Every Germany value lies in the Lower Saxony interval.
   Recommended: Germany, first_100_km as the central value, up_to_100_km and all as the range; for distances and times that

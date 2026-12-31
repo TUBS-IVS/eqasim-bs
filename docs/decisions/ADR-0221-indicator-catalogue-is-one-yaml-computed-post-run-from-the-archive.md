@@ -427,7 +427,8 @@ indicator, with the list of what cannot be annualised yet, are in the catalogue 
   - *Why Germany:* the intervals of Lower Saxony are much wider, and all Germany values lie inside them.
   - *Strolls (review of 2026-12-31):* the model keeps a stroll that is not out-and-back at its start (ADR-0207), and the
     indicators sum the distances and times of the run archive, where its trip has none. For distances and times the factors
-    therefore come from the readings that count such a stroll as a trip without km and minutes. If the indicators apply
+    therefore come from the readings that count such a stroll as a trip without km and minutes, by the model's own rules
+    for legs with and without a detail code. If the indicators apply
     the stroll lengths one day (`docs/codebase/notes/leisure-loops.md`, "Loop lengths for analyses"), the readings with
     the full stroll length are the right ones.
   - *Known bias:* the model counts walks to stops and parked cars as walking, MiD does not. The factors for walk km (MB04)
