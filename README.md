@@ -51,6 +51,12 @@ detail which parts are data.
 
 ## Census and population synthesis
 
+For the **2025 model** use [bs_2025.yml](configs/overlays/bs_2025.yml) with the
+[five regional input tables](docs/population/DATA_LAYOUT.md#optional-annual-estimates).
+This full-sample configuration represents private households on 31 December 2025. Its input is
+[interim](docs/decisions/ADR-0305-regional-private-household-input-for-2025.md#interim-basis) and will be rebuilt: do not report its population as the 2025 result.
+The 1%, 25% and 100% scale overlays all use the census date.
+
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/census-phone.svg">
@@ -85,9 +91,9 @@ owners and buildings, are listed in the [description of cleancensus](https://git
   </picture>
 </p>
 
-The [annual CleanCensus estimate](https://github.com/TUBS-IVS/cleancensus/pull/27) supplies a separate
-input for the MiD workflow. In Greater Braunschweig the 2025 grid contains 1,133,421 residents. Around
-1,114,380 live in private households. Only these residents enter the household targets. The importer
+The [annual CleanCensus estimate](https://github.com/TUBS-IVS/cleancensus/pull/31) supplies a separate
+input for the MiD workflow. The figure illustrates the earlier pilot. In the reviewed regional grid,
+1,114,378 of 1,133,421 residents live in private households. Only these residents enter the household targets. The importer
 keeps the remaining residents in the population balance, checks the regional geography and writes
 a run configuration with its own inputs, cache, working directory and output. It applies the 2022
 employment and education rates to the private population and uses census family proportions.
@@ -831,6 +837,10 @@ general day-absence draw and how it composes with the commute-day state.
 </details>
 
 ## Outputs
+
+The 2025 configuration writes to `eqasim-data/output_bs_100pct_2025_8354ed9ae5e3/`
+and uses `eqasim-data/cache_bs_100pct_2025_8354ed9ae5e3/`. For a census run
+the paths depend on scale. The following examples use the 100% census overlay.
 
 - `working_directory` (per overlay, e.g. `eqasim-data/cache_bs_100pct_allfeat_popsim/`)
   — synpp stage cache incl. `.merged_config.yml`.

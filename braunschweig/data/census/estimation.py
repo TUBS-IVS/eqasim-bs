@@ -23,6 +23,7 @@ from braunschweig.popsim.prepared_cells import clean_col_name, read_columns_by_c
 from braunschweig.popsim.ownership_grid import RS7_CLASSES
 from braunschweig.popsim.stage.config_keys import (
     KEY_FAMILY_CONTROLS, KEY_INCOME_BALANCE, KEY_KREISE, KEY_OWNERSHIP_GRID, KEY_WORK_DIR,
+    KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS,
     EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX, KEY_EMPLOYMENT_GRID, KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE,
     KEY_KREIS_CONTROLS, KEY_STUDENT_EMPLOYMENT_CONCEPT,
 )
@@ -36,6 +37,9 @@ RAW_DWELLINGS = "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m-Gitter"
 BY_TYPE = "Insgesamt_Wohnungen_Wohnung_Gebaeudetyp_Groesse_100m-Gitter_adj"
 TWO_PERSON = "2_Personen_Groesse_des_privaten_Haushalts_100m-Gitter"
 FILES = ("cells_100m", "cells_1km", "control_keys", "household_controls", "with_minors_soft")
+RELEASE = "braunschweig.population.popsim.regional_release"
+# Canonical JSON digest of the independently issued CleanCensus receipt.
+BS2025_RECEIPT = "9141807aff569a58d5e759682709c398a54d2d057affb5de72c726a3a645ebcb"
 #: Census-date residents outside private households per cell, after ``clean_col_name``.
 OUTSIDE = "Pers_ausserhalb_HH_100m_Gitter"
 #: Largest rounding difference in persons between a cell's private and all residents.
@@ -44,6 +48,65 @@ PERSONS_TOLERANCE = 1e-6
 LAST_AGE = 100
 
 logger = logging.getLogger(__name__)
+
+
+def read_release():
+    path = Path(__file__).resolve().parents[3] / "configs/releases/bs-2025.json"
+    return json.loads(path.read_bytes())
+
+
+def bundle_id(release):
+    """Bind the stage paths and batch work directory to all input digests."""
+    encoded = json.dumps(release, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()[:12]
+
+
+def check_production(options, release):
+    """Verify the reviewed private grid, families and county controls before cache reuse."""
+    receipt = {k: v for k, v in release.items() if k not in ("prepared_sha256", "student_table_sha256")}
+    encoded = json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode()
+    if hashlib.sha256(encoded).hexdigest() != BS2025_RECEIPT:
+        raise ValueError("Unexpected CleanCensus regional receipt")
+    tag = bundle_id(release)
+    name = "bs-2025-" + tag
+    required = {
+        RELEASE: name, KEY_METHOD: "popsim_mid", KEY_FAMILY_CONTROLS: "minor_child_1km",
+        KEY_EMPLOYMENT_GRID: "on", KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE: EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX,
+        KEY_STUDENT_EMPLOYMENT_CONCEPT: True, KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS: False,
+        "cache_share_enabled": False, "cache_share_export": False,
+    }
+    for key, expected in required.items():
+        value = options.get(key)
+        if type(value) is not type(expected) or value != expected:
+            raise ValueError(f"{key} must be {expected!r}, got {value!r}")
+    counties = ["03101", "03102", "03103", "03151", "03153", "03154", "03157", "03158"]
+    if sorted(options.get(KEY_KREISE, [])) != counties:
+        raise ValueError(f"{KEY_KREISE} must include exactly {counties}")
+    # Both the synthesis and home placement stages declare the grid path. A changed
+    # input therefore invalidates their stage hashes even in a reused run cache.
+    home = Path(options[KEY_CELLS_100M]).parent
+    if home.name != name:
+        raise ValueError(f"{KEY_CELLS_100M} must be inside {name}")
+    if not Path(options[KEY_WORK_DIR]).name.endswith("_" + tag):
+        raise ValueError(f"{KEY_WORK_DIR} must end in _{tag}")
+    for key, filename in ((KEY_CELLS_100M, "private_100m.parquet"), (KEY_CELLS_1KM, "families_1km.parquet"),
+                          (KEY_KREIS_CONTROLS, "kreis_controls")):
+        if Path(options[key]) != home / filename:
+            raise ValueError(f"{key} must point to {home / filename}")
+    tables = {"private_100m.parquet", "families_1km.parquet", "kreis_controls/kreis_erwerbsstatus.parquet",
+              "kreis_controls/kreis_schulabschluss.parquet", "kreis_controls/kreis_berufl_abschluss.parquet"}
+    if set(release["prepared_sha256"]) != tables:
+        raise ValueError("Expected both grids and exactly three county tables")
+    students = Path(options["data_path"]) / student_level.STUDENT_LEVEL_TABLE_RELPATH
+    # Git checks the same tracked CSV out as CRLF on Windows and LF on Linux.
+    if hashlib.sha256(students.read_bytes().replace(b"\r\n", b"\n")).hexdigest() != release["student_table_sha256"]:
+        raise ValueError("Student employment correction checksum mismatch")
+    for filename in sorted(tables):
+        path = home / filename
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing {path}. See docs/population/DATA_LAYOUT.md#optional-annual-estimates")
+        if digest(path) != release["prepared_sha256"][filename]:
+            raise ValueError(f"Annual input checksum mismatch for {filename}")
 
 
 def digest(path: Path) -> str:
@@ -472,6 +535,8 @@ def prepare(source: Path, output: Path, year: int, config: dict, reference: Path
     if output.exists():
         raise FileExistsError(output)
     options = config["config"]
+    if RELEASE in options:
+        raise ValueError("Prepare from the census-date overlay, not an already annual run")
     if options[KEY_METHOD] != "popsim_mid" or options[KEY_FAMILY_CONTROLS] != "minor_child_1km":
         raise ValueError("Annual estimates require the MiD pipeline with 1 km child targets")
     manifest = verify(source, year)

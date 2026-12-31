@@ -9,7 +9,8 @@ description: 'THE population-method seam: upstream''s filtered census becomes th
   targets projected from 2022 employment and education rates in a separate configuration.
   Employment uses the cell county. Education uses the population-dominant county of
   each 1 km square, as in the Tier-3 crosswalk.
-  The base configuration still uses the census date.'
+  The base and three scale overlays use the census date. The bs_2025.yml overlay
+  selects bs_2025_private_households in place of both census inputs (ADR-0305).'
 lineage:
   type: overridden
   upstream: data.census.filtered
@@ -48,6 +49,7 @@ resolves_to:
 inputs:
 - zensus2022_grid_cells
 - cleancensus_kreis_controls
+- bs_2025_private_households
 - mid2023_b1
 - srv2023_reference_tables
 - mid2023_cars_by_rs7_haustyp
@@ -65,6 +67,7 @@ inputs:
 input_pipelines:
   # popsim_open draws its donors from ENTD 2008 (braunschweig.population.popsim.source: entd).
   mid2023_b1: [popsim_mid]
+  bs_2025_private_households: [popsim_mid]
 features:
 - household_vehicle_sharing
 - mid_passenger_availability

@@ -1,0 +1,67 @@
+id: bs-2025-regional-input
+date: '2026-12-30'
+repository:
+  commit: f763da33d6c52ed79c01528a273a7865a9da688f
+  branch: fix/annual-import-census-rates
+  notes: Producer snapshot. SHA-256 of braunschweig/data/census/estimation.py with LF endings was 7893107f8ee9a3ba71e325e832528949859a0d9c43c6003e37a3e4852b855cea.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: |
+    Preparation only. The runtime overlay is configs/overlays/bs_2025.yml.
+    Override both braunschweig.population.popsim.cells_*_path settings with the
+    regional v10_midctrl_dn extracts below. Use the same 100 m file for --reference.
+    Set braunschweig.population.popsim.kreis_controls_dir to the census kreis_controls/
+    directory and data_path to the census data root with the three reference CSVs.
+    Source and prepared file digests are recorded in configs/releases/bs-2025.json.
+    zensus2022_grid_100m_de_v10_midctrl_dn.parquet SHA-256 5ede0f3a80d434f4b4913b6941bc31fd73e66c57350e9aa64a4653574ead6536
+    cells_100m_path = reference_2022_100m.parquet (43660 rows) SHA-256 8e36e03ce347fde9743d005c7798cdcc7b10177f9b677f7830460448620f3c29
+    zensus2022_grid_1km_de_v10_midctrl_dn.parquet SHA-256 7797abef6a2e4f8e6c0d3c0264240b340ed413955ac88d0c9db2a1ddc10aff05
+    cells_1km_path = reference_2022_1km.parquet (4202 rows) SHA-256 9e3793f5406b3a0b9aad61698ba89216db9e53cf395690dcfad1a479b768459a
+    kreis_erwerbsstatus.parquet SHA-256 434af57bd192994e6b497478f73b3df75a3ac617b6090c751bc26dc681703cbf
+    zensus2022_employed_by_age_kreis.csv SHA-256 43d64e5d0f8bfb417385290dcb96ed94b1b1992dcd550afd82235b2c70ebb586
+    student_level_table.csv SHA-256 8ba668f327684334f729b4a0be715b3f8af7ca46b4ba1e50341fe96330a595a6 (LF line endings)
+    zensus2022_school_degree_by_kreis_age.csv SHA-256 ec71ec305f68741cd0a37427de39c51267d107627ce69ed08a9f85831916d932 (LF line endings)
+    kreis_schulabschluss.parquet SHA-256 581d0d48e55a651ddfdba3469f6729cb9afa3dbae2edf72cb98fd132f0df5f61
+    kreis_berufl_abschluss.parquet SHA-256 775f68f7036354fd4b69d3c05fca1fb3469ce1d290af3ad98e14f5ae109a1357
+sampling:
+  rate: 1.0
+  scope: Eight counties, 113 municipalities and 45,359 regional 100 m squares.
+  notes: Private-household weights before integerisation.
+pipeline:
+  targets:
+  - braunschweig.data.census.estimation
+  notes: Prepared both grids and three county control tables. Checked jobs, education and the housing input separately.
+classification:
+- wiring_proof
+status:
+  execution: completed
+  notes: Input preparation and validation only. The synthesis run with this input is bs-2025-popsim-100pct-2026-12-30.
+# The importer of main (ADR-0307 as merged) gave the same five files byte for byte on 2026-12-31.
+source: Local CleanCensus run bs-2025-regional, independent control enumeration and municipal register comparison.
+environment: Windows, eqasim Python 3.10.10 with pandas 1.5.3 and pyarrow 16.1.0 for the handover and Python 3.13 for the estimation.
+validation:
+- metric: Rebuilt annual county targets
+  reference: Same grid and private population with the earlier denominator and age split, 527161.869 employed before student adjustment.
+  result: >-
+    The two grids remained byte-identical. All three county files changed across eight counties.
+    Private denominators and separate age splits give 535755.301 employed before student adjustment.
+    The available population limits one vocational target by about 96 in Gifhorn.
+    These are model controls. No observed 2025 employment count was used for validation.
+- metric: Mean absolute population error per district
+  reference: Register totals at year end 2025 scaled to the LSN municipal totals, 189 districts in seven municipalities used in earlier experiments.
+  result: 32.97 residents, previously 33.02. Carrying forward the 2024 district shares alone gives 29.64.
+- metric: Mean absolute household share error
+  reference: Available district registers in 146 districts for singles and 112 districts for two-person households.
+  result: 6.365 percentage points for singles and 3.568 for two-person households. Household definitions differ between sources.
+- metric: Household feasibility
+  reference: Independent enumeration of admissible age and household size compositions.
+  result: All 45073 controls passed at absolute tolerance 0.000001. There were 3010 soft family warnings.
+features:
+  note: Verification of the prepared inputs for popsim_method, before the synthesis stage.
+artifacts:
+- configs/releases/bs-2025.json
+- docs/registry/data/bs_2025_private_households.yml
+decisions:
+- ADR-0305

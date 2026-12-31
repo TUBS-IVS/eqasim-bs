@@ -9,21 +9,55 @@ the [download guide](../generated/DOWNLOADS.md).
 
 ## Optional annual estimates
 
-The default configurations read the original census grids. For an annual MiD run, use
-the **regional** export from [CleanCensus](https://github.com/TUBS-IVS/cleancensus/pull/27).
+For the model on 31 December 2025 select `bs_2025.yml` explicitly. The scale
+overlays `test_1pct.yml`, `test_25pct.yml` and `test_100pct.yml` keep the
+census date and version 8. The 2025 configuration covers all 113 municipalities.
+Its input is [interim](../decisions/ADR-0305-regional-private-household-input-for-2025.md#interim-basis) and will be rebuilt.
+Do not report its population as the 2025 result.
+
+1. Request the [five prepared files](../registry/data/bs_2025_private_households.yml)
+   via the [data request form](https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml).
+   Name bundle `8354ed9ae5e3`. Distribution depends on source permissions.
+2. Install the two grids and the `kreis_controls/` subdirectory unchanged under
+   `eqasim-data/data/annual/bs-2025-8354ed9ae5e3/`. The [release record](../../configs/releases/bs-2025.json)
+   checks exact bytes. Rewriting with another Parquet writer can change the bytes
+   even when values agree. The writer used pandas 1.5.3 and pyarrow 16.1.0.
+3. Check inputs and run the 2025 configuration from the repository root.
+   The final command validates a completed annual run with its own output paths. Its report
+   compares with all residents at the census date, so deviations hold the change of year and population too.
+
+```bash
+python scripts/verify_braunschweig_inputs.py --config configs/base_bs.yml configs/overlays/bs_2025.yml --versions
+python scripts/run_synpp.py configs/base_bs.yml configs/overlays/bs_2025.yml
+python -m scripts.run_bs_validation --rate 100 --layout 2025
+```
+
+The launcher checks the bundle, the student correction and model settings
+before cache reuse. It records the release and source digest. Shared reads
+and writes are off for this configuration (ADR-0305). A different year or
+release needs new paths and validation. The [input review](../runs/bs-2025-regional-input.yml)
+records the v10 reference and the preparation code. That preparation uses
+private residents as rate denominators and separates ages 60–67 from 68+
+before projecting employment. The general trial procedure below depends on
+the checked-out importer. An older importer cannot regenerate this bundle.
+
+### Preparing a separate trial
+
+For a separate annual MiD experiment, start with a census-date overlay and use
+the **regional** export from [CleanCensus](https://github.com/TUBS-IVS/cleancensus/blob/main/docs/regional-estimates.md).
 Pass the directory containing its manifest, both grids, household controls, control keys
 and minor targets. The import needs the same eight county codes as the selected run.
 Use the project environment and run the preparation command on the machine that will run
 the scenario. The prepared input paths in the generated configuration are absolute.
 
 ```bash
-python -m braunschweig.data.census.estimation --year 2025 --source /data/estimates/2025/region --reference /data/census/region_100m.parquet --overlay configs/overlays/test_100pct.yml --output eqasim-data/annual/bs-2025
-python scripts/run_synpp.py eqasim-data/annual/bs-2025/run.yml
+python -m braunschweig.data.census.estimation --year 2025 --source /data/estimates/2025/region --reference /data/census/region_100m.parquet --overlay configs/overlays/test_25pct.yml --output eqasim-data/annual/trial
+python scripts/run_synpp.py eqasim-data/annual/trial/run.yml
 ```
 
 The first command verifies the source checksums and prepares a **new** directory.
 The second runs the selected scenario and requires the normal MiD and model inputs.
-Omit preparation and run the regular base and overlay to keep the census-date inputs.
+Use a census-date overlay without preparation to keep the original inputs.
 The prepared configuration disables shared stage reuse and export. Use a fresh directory
 for every new input or overlay. Keep the report and the original manifest together.
 
@@ -31,11 +65,12 @@ for every new input or overlay. Keep the report and the original manifest togeth
 
 The annual household model uses only residents of private households. The default assigns
 all census residents to households. For example, the regional 2025 study places about
-1,114,380 of 1,133,421 residents in the private grid. The other 19,041 remain in the
+1,114,378 of 1,133,421 residents in the private grid. The other 19,043 remain in the
 balance. A comparison with the default combines year, population definition and grid
 version. To isolate time effects, use the same grid version and household definition
-in both runs. The 2025 study is a draft with external preprocessing. Importing it
-does not clear its release blockers. Check the source status at the top of `report.json`.
+in both runs. The source remains a national draft with modelled geography and
+external preprocessing. Only the exact regional bundle has a separate eqasim
+receipt. Preparing a new trial cannot grant it this clearance.
 Missing status fields mean that release has not been demonstrated.
 
 - `private_100m.parquet` supplies annual private ages by sex and weighted households.
