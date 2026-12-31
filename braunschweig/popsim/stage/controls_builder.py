@@ -23,6 +23,8 @@ per-control aggregation map, source-column list and per-Kreis census-column map.
   active controls (catalog source only).
 - :func:`build_source_columns` -- the raw census parquet columns to load for
   the active controls (catalog source only).
+- :func:`surroundings_source_columns` -- the census columns behind the building-type and tenure
+  targets by surroundings (issue #927).
 
 Extracted verbatim from the stage module (``__init__``); see the package
 docstring for the stage-level context.
@@ -45,7 +47,8 @@ SINGLE_YEAR_MAX_AGE = 100
 def build_controls_df(*, controls_source="csv", controls_path=None, seed="mid", tiers=("tier0",),
                       employment_grid=False, ownership_grid=False, kreis_control_names=(),
                       status_kreis=False, importance_profile="uniform",
-                      fine_teen_age_bands=True, family_controls="zensus_family5"):
+                      fine_teen_age_bands=True, family_controls="zensus_family5",
+                      building_type_control="own_dwelling"):
     """Return the PopulationSim controls.csv frame.
 
     controls_source="csv": read the hand-edited file at controls_path (committed in
@@ -89,6 +92,10 @@ def build_controls_df(*, controls_source="csv", controls_path=None, seed="mid", 
     family_controls). The default "zensus_family5" keeps the catalog unchanged; the other modes
     need the catalog source (the hand-edited CSV cannot drop or add the family controls, so
     csv + another mode is a fail-fast error).
+
+    building_type_control: one of control_spec.BUILDING_TYPE_CONTROL_MODES (issue #927, config key
+    building_type_control). The default "own_dwelling" keeps the catalog unchanged; "surroundings"
+    needs the catalog source, as the other family_controls modes do.
     """
     from braunschweig.popsim import control_spec as cs
     # status_kreis is the historical alias for the economic_status entry.
@@ -108,13 +115,18 @@ def build_controls_df(*, controls_source="csv", controls_path=None, seed="mid", 
             raise ValueError(
                 f"family_controls={family_controls!r} requires controls_source='catalog'; the "
                 "hand-edited controls.csv cannot change its family controls.")
+        if building_type_control != cs.BUILDING_TYPE_CONTROL_OWN_DWELLING:
+            raise ValueError(
+                f"building_type_control={building_type_control!r} requires controls_source='catalog'; "
+                "the hand-edited controls.csv cannot change its building-type and tenure controls.")
         df = pd.read_csv(controls_path, sep=";")
     elif controls_source == "catalog":
         catalog = cs.full_catalog(include_tiers=tiers, include_employment_grid=employment_grid,
                                   include_ownership_grid=ownership_grid,
                                   kreis_control_names=effective_kreis_names,
                                   fine_teen_age_bands=fine_teen_age_bands,
-                                  family_controls=family_controls)
+                                  family_controls=family_controls,
+                                  building_type_control=building_type_control)
         df = cs.render_catalog_csv(cs.controls_for_seed(catalog, seed), seed)
     else:
         raise ValueError(f"unknown controls_source {controls_source!r}")
@@ -508,7 +520,8 @@ def _grid_geography_controls(controls, cs):
 
 
 def build_aggregation_map(*, controls_source="csv", controls_path=None, seed="mid", tiers=("tier0",),
-                          fine_teen_age_bands=True, family_controls="zensus_family5"):
+                          fine_teen_age_bands=True, family_controls="zensus_family5",
+                          building_type_control="own_dwelling"):
     """Return the multi-column aggregation map for the active controls.
 
     For ``controls_source="catalog"``: derives the aggregation map from the typed
@@ -524,19 +537,22 @@ def build_aggregation_map(*, controls_source="csv", controls_path=None, seed="mi
     :func:`braunschweig.popsim.prepared_cells.add_aggregated_controls`.
 
     ``family_controls`` (#659): the family controls of the catalog, as in
-    :func:`build_controls_df`; the default is the legacy set.
+    :func:`build_controls_df`; the default is the legacy set. ``building_type_control`` (#927)
+    likewise: the "surroundings" columns are computed per cell and need no aggregation.
     """
     if controls_source != "catalog":
         return {}
     from braunschweig.popsim import control_spec as cs
     catalog = cs.full_catalog(include_tiers=tiers, fine_teen_age_bands=fine_teen_age_bands,
-                              family_controls=family_controls)
+                              family_controls=family_controls,
+                              building_type_control=building_type_control)
     active = _grid_geography_controls(cs.controls_for_seed(catalog, seed), cs)
     return cs.build_aggregation_map(active)
 
 
 def build_source_columns(*, controls_source="csv", controls_df=None, seed="mid", tiers=("tier0",),
-                         fine_teen_age_bands=True, family_controls="zensus_family5"):
+                         fine_teen_age_bands=True, family_controls="zensus_family5",
+                         building_type_control="own_dwelling"):
     """Return the RAW census parquet columns to load for the active controls.
 
     For ``controls_source="catalog"``: returns the union of all census_source columns
@@ -550,13 +566,33 @@ def build_source_columns(*, controls_source="csv", controls_df=None, seed="mid",
     :func:`build_controls_df`. Outside the legacy set the four census family-type columns are not
     loaded; the minor-child targets are never loaded (the stage computes them per cell,
     ``stage._add_minor_child_targets``, they are not stored in the parquet).
+
+    ``building_type_control`` (#927): the same for the six columns of the "surroundings" mode
+    (``stage._add_surroundings_targets``); the census columns they are computed from are
+    :func:`surroundings_source_columns`.
     """
     if controls_source != "catalog":
         return None
     from braunschweig.popsim import control_spec as cs
     catalog = cs.full_catalog(include_tiers=tiers, fine_teen_age_bands=fine_teen_age_bands,
-                              family_controls=family_controls)
-    computed = {c.name for c in cs.minor_child_controls()}
+                              family_controls=family_controls,
+                              building_type_control=building_type_control)
+    computed = {c.name for c in (*cs.minor_child_controls(), *cs.surroundings_controls())}
     active = [c for c in _grid_geography_controls(cs.controls_for_seed(catalog, seed), cs)
               if c.name not in computed]
     return cs.source_columns_union(active)
+
+
+def surroundings_source_columns():
+    """The census columns a "surroundings" run reads besides those of its controls (issue #927).
+
+    The two tenure counts and the ten building counts give the six targets
+    (``building_type_targets.add_surroundings_targets``); the ten dwelling counts describe the own
+    buildings of the cell, which the household controls no longer carry in this mode.
+    """
+    from braunschweig.popsim import control_spec as cs
+    from braunschweig.synthesis.locations.cell_building_signals import BUILDING_COUNT_COLS, DWELLING_COUNT_COLS
+
+    return (*(name for name, _ in cs._TIER2_TENURE_ENTRIES),
+            *(column for table in (BUILDING_COUNT_COLS, DWELLING_COUNT_COLS)
+              for columns in table.values() for column in columns))

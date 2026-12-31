@@ -31,7 +31,7 @@ from braunschweig.popsim.attributes import PT_TICKET_FLATRATE, pt_ticket_group4_
 from braunschweig.popsim.control_spec import (
     HH_TOTAL_CENSUS_COLUMN,
     _TIER1_HH_SIZE_ENTRIES, _TIER2_BUILDING_TYPE_ENTRIES, _TIER2_TENURE_ENTRIES,
-    backbone_age_bands, employment_grid_controls)
+    backbone_age_bands, employment_grid_controls, surroundings_controls)
 from braunschweig.popsim.ownership_grid import BIKES_CATEGORIES, CARS_CATEGORIES
 
 logger = logging.getLogger(__name__)
@@ -70,6 +70,10 @@ EMPLOYED_COLUMNS = tuple(c.name + SUFFIX_100M for c in employment_grid_controls(
 SIZE_COLUMNS = tuple(base + SUFFIX_100M for base, _, _ in _TIER1_HH_SIZE_ENTRIES)
 TENURE_COLUMNS = tuple(base + SUFFIX_100M for base, _ in _TIER2_TENURE_ENTRIES)
 BUILDING_TYPE_COLUMNS = tuple(name + SUFFIX_100M for name, _, _ in _TIER2_BUILDING_TYPE_ENTRIES)
+# The columns of the same two partitions in the "surroundings" mode of building_type_control (#927).
+_SURROUNDINGS_COLUMNS = tuple(c.name + SUFFIX_100M for c in surroundings_controls())
+SURROUNDINGS_TENURE_COLUMNS = tuple(c for c in _SURROUNDINGS_COLUMNS if "_Tenure_" in c)
+SURROUNDINGS_BUILDING_TYPE_COLUMNS = tuple(c for c in _SURROUNDINGS_COLUMNS if "_Tenure_" not in c)
 EMPLOYMENT_LABELS = tuple(kac._EMP_STATUS_CATEGORIES)
 
 _REGISTRY = {control.name: control for control in kac.REGISTRY}
@@ -364,6 +368,8 @@ def cell_contradictions(cells: pd.DataFrame, skip_log_level: int = logging.WARNI
     at least and has no maximum.  A cell with a missing (NaN) value in a column a check needs
     is not judged by that check; the counts are in ``.attrs["nan_cells"]`` (check -> cells) and
     logged at WARNING.  A check with an absent column is named in ``.attrs["skipped"]``.
+    The tenure and building-type partitions are judged on the columns by surroundings (#927) as
+    soon as the table holds one of them, else on the plain ones.
     """
     if HH_TOTAL_COLUMN not in cells.columns:
         logger.log(skip_log_level, "%s cell_contradictions: no household total column %s; all "
@@ -390,8 +396,14 @@ def cell_contradictions(cells: pd.DataFrame, skip_log_level: int = logging.WARNI
         rows.append({"check": check, "cells": int(mask.sum()),
                      "amount": float(amount[mask].sum()), "base": float(base)})
 
-    for check, columns in (("size_partition", SIZE_COLUMNS), ("tenure_partition", TENURE_COLUMNS),
-                           ("building_type_partition", BUILDING_TYPE_COLUMNS)):
+    def columns_of_run(plain, by_surroundings):
+        return by_surroundings if any(c in frame.columns for c in by_surroundings) else plain
+
+    for check, columns in (
+            ("size_partition", SIZE_COLUMNS),
+            ("tenure_partition", columns_of_run(TENURE_COLUMNS, SURROUNDINGS_TENURE_COLUMNS)),
+            ("building_type_partition",
+             columns_of_run(BUILDING_TYPE_COLUMNS, SURROUNDINGS_BUILDING_TYPE_COLUMNS))):
         part = prepare(check, columns)
         if part is not None:
             households = part[HH_TOTAL_COLUMN]

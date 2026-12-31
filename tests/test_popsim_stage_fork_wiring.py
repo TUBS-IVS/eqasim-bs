@@ -23,6 +23,7 @@ import popsim_control_build_fixture as fixture  # noqa: E402
 
 from braunschweig.popsim import control_spec, merge, stage, tool_version  # noqa: E402
 from braunschweig.popsim.seed import HH_MINOR_CLASSES  # noqa: E402
+from braunschweig.synthesis.locations import cell_building_signals  # noqa: E402
 
 HH_MINOR_NONE = HH_MINOR_CLASSES[0]
 
@@ -62,6 +63,7 @@ def _values(**overrides):
         stage.KEY_MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS: False,
         stage.KEY_HOUSEHOLD_LESS_CELL_MAX_PERSONS: 20.0,
         stage.KEY_FAMILY_CONTROLS: "zensus_family5",
+        stage.KEY_BUILDING_TYPE_CONTROL: "own_dwelling",  # the code default (#927)
         "random_seed": 4711,
     }
     values.update(overrides)
@@ -686,6 +688,53 @@ def test_execute_hands_the_household_universe_keys_on(monkeypatch, tmp_path, key
     assert seen.get("minor_targets_path") == (_CELLS_1KM if family == "minor_child_1km" else None)
 
 
+@pytest.mark.parametrize("mode", ["own_dwelling", "surroundings"])
+def test_execute_adds_the_surroundings_before_the_ownership_grid_and_hands_the_sources_on(
+        monkeypatch, tmp_path, mode):
+    # The building-type mode (#927) must reach every builder; the car and bicycle shape reads the household
+    # columns by surroundings, so they are on the cells before the ownership grid is injected.
+    controls_df, base_cols = stage._build_control_frame(
+        "catalog", None, "mid", fixture.CONTROL_TIERS, False, [], fixture.IMPORTANCE_PROFILE,
+        building_type_control=mode)
+    cells = fixture.make_cells()
+    for columns in cell_building_signals.BUILDING_COUNT_COLS.values():
+        for column in columns:
+            cells[column] = 1.0
+    seen = _stub_execute_steps(
+        monkeypatch, tmp_path, [], tiers=fixture.CONTROL_TIERS, controls_source="catalog", cells=cells)
+    modes = {}
+
+    def keep_mode(name, result):
+        def step(*args, **kwargs):
+            modes[name] = kwargs["building_type_control"]
+            return result(*args)
+        monkeypatch.setattr(stage, name, step)
+
+    keep_mode("_build_control_frame", lambda *a: (controls_df, base_cols))
+    keep_mode("_resolve_cell_load_columns", lambda *a: [])
+    keep_mode("_add_aggregated_control_columns", lambda frame, *a: (frame, None))
+
+    def ownership_grid(context, frame, *args, **kwargs):
+        seen["ownership_grid_columns"] = set(frame.columns)
+        return frame
+
+    monkeypatch.setattr(stage, "_inject_ownership_grid_columns", ownership_grid)
+    with pytest.raises(_Stop):
+        stage.execute(_context(_values(**{stage.KEY_BUILDING_TYPE_CONTROL: mode}), stage_path=tmp_path))
+
+    on = mode == "surroundings"
+    assert set(modes.values()) == {mode} and len(modes) == 3
+    follow = seen["batches_kwargs"]["follow_cols"]
+    section = json.loads((tmp_path / stage.CENSUS_FILTERED_REPORT_FILE).read_text("utf-8"))[
+        "building_type_surroundings"]
+    if on:
+        assert len(follow) == 6 and set(follow) <= seen["ownership_grid_columns"] & set(base_cols)
+        assert section["enabled"] is True and section["report"]["share_tiers"]["own"]["cells"] == len(cells)
+    else:
+        assert not follow and section == {"enabled": False, "report": None}
+        assert not [c for c in seen["ownership_grid_columns"] if "surroundings" in c]
+
+
 def test_run_populationsim_batches_passes_the_move_to_run_popsim_mid(monkeypatch, tmp_path):
     captured = {}
 
@@ -703,8 +752,9 @@ def test_run_populationsim_batches_passes_the_move_to_run_popsim_mid(monkeypatch
     stage._run_populationsim_batches(
         _context(_values()), pd.DataFrame(), [], pd.DataFrame(), pd.DataFrame(), pd.DataFrame(),
         tmp_path, "settings.yaml", logging_path, 10, "run_one", 1, None, False, None, None,
-        set(), {}, None, household_less_kwargs=move)
+        set(), {}, None, household_less_kwargs=move, follow_cols={"control": "source"})
     assert {key: captured[key] for key in move} == move
+    assert captured["follow_cols"] == {"control": "source"}
 
 
 # --- execute: the household swap -------------------------------------------------------------

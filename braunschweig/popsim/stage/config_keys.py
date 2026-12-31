@@ -240,6 +240,18 @@ KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE = (
 # dwelling sums byte-identically.
 KEY_BUILDING_TYPE_TARGETS_TO_HOUSEHOLDS = (
     "braunschweig.population.popsim.building_type_targets_to_households")
+# What the 100 m building-type and tenure controls count (issue #927; the modes are owned by
+# braunschweig.popsim.control_spec.BUILDING_TYPE_CONTROL_MODES).
+#   "own_dwelling" (code default): the building type of the census dwellings of the cell in three classes, and
+#       owners and renters without a building type. Leaves every control table as before the key existed.
+#   "surroundings": every cell has ONE kind of surroundings, the one most of its buildings have, because MiD
+#       haustyp codes the settlement block and not the own building (rule, fallback tiers and ASSUMPTION:
+#       braunschweig.popsim.building_type_targets); owners and renters are controlled within it. The key switches
+#       every step that reads the building type of a cell together. Needs controls_source "catalog", the "mid"
+#       source and the ten building counts (*_Geb_*) in the 100 m cell file; KEY_BUILDING_TYPE_TARGETS_TO_HOUSEHOLDS
+#       has nothing to rescale then.
+KEY_BUILDING_TYPE_CONTROL = "braunschweig.population.popsim.building_type_control"
+BUILDING_TYPE_CONTROL_DEFAULT = "own_dwelling"
 # Warn bound of the work_time_class seed (issue #709, ADR-0219 decision 2, "Known limit (imputed times)"):
 # share in [0, 1] of the real MiD donors whose early, late or evening class the seed censors because the
 # trip build imputes a time of their legs (``mid.participation._classes_censored_by_imputed_times``; in practice
@@ -1375,3 +1387,26 @@ def validate_household_universe_keys(move_persons, max_persons, family_controls,
     if family_controls not in tuple(family_controls_modes):
         raise ValueError(f"{KEY_FAMILY_CONTROLS} must be one of {tuple(family_controls_modes)}, "
                          f"got {family_controls!r}")
+
+
+def validate_building_type_control(mode, modes, *, controls_source, source_name) -> None:
+    """Reject an unknown ``building_type_control``, or "surroundings" in a run that cannot carry it.
+
+    ``modes`` is the accepted set (owned by ``braunschweig.popsim.control_spec.BUILDING_TYPE_CONTROL_MODES``;
+    passed in because this module is a leaf).
+
+    Raises:
+        ValueError: the value is not one of ``modes``, or it is "surroundings" while the controls come from
+            the hand-edited CSV or the seed source is not "mid" (only the MiD seed has ``haustyp``). The
+            message names both keys.
+    """
+    if mode not in tuple(modes):
+        raise ValueError(f"{KEY_BUILDING_TYPE_CONTROL} must be one of {tuple(modes)}, got {mode!r}")
+    if mode == BUILDING_TYPE_CONTROL_DEFAULT:
+        return
+    if controls_source != "catalog":
+        raise ValueError(f"{KEY_BUILDING_TYPE_CONTROL} is {mode!r} but {KEY_CONTROLS_SOURCE} is "
+                         f"{controls_source!r}: only the controls of the 'catalog' can count the surroundings.")
+    if source_name != "mid":
+        raise ValueError(f"{KEY_BUILDING_TYPE_CONTROL} is {mode!r} but {KEY_SOURCE} is {source_name!r}: the "
+                         "controls read the seed column haustyp, which only the 'mid' seed carries.")

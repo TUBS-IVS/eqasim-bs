@@ -31,6 +31,8 @@ def _sample_controls() -> pd.DataFrame:
         "Paare_ohneKind_Typ_priv_HH_Familie_100m_Gitter_ZENSUS100m",        # hhtype
         "EigentuemerHH_Tenure_100m_Gitter_ZENSUS100m",       # tenure
         "building_type_ein_zweifamilienhaus_ZENSUS100m",     # bld
+        "building_type_surroundings_other_ZENSUS100m",       # bld
+        "MieterHH_Tenure_surroundings_other_ZENSUS100m",     # tenure
         "building_type_sonstiges_ZENSUS100m",                # son
         "EMPLOYED_M_16_29_agg_ZENSUS100m",                   # employed
         "employed_KREIS",                                    # employed
@@ -56,6 +58,9 @@ def test_group_classifier_matches_optimizer_prefixes():
     assert g("MieterHH_Tenure_100m_Gitter_ZENSUS100m") == "tenure"
     assert g("3_Personen_Groesse_des_privaten_Haushalts_100m_Gitter_ZENSUS100m") == "size15"
     assert g("building_type_mehrfamilienhaus_ZENSUS100m") == "bld"
+    assert g("building_type_surroundings_one_two_family_ZENSUS100m") == "bld"
+    assert g("building_type_surroundings_other_ZENSUS100m") == "bld"
+    assert g("EigentuemerHH_Tenure_surroundings_one_two_family_ZENSUS100m") == "tenure"
     assert g("EMPLOYED_F_60plus_agg_ZENSUS100m") == "employed"
     assert g("employed_KREIS") == "employed"
     assert g("beruflabschluss_tertiary_KREIS") == "edu"
@@ -84,6 +89,9 @@ def test_optimized_profile_sets_expected_weights():
     # groups NOT in the profile keep the uniform 1000 (tenure, bld, edu)
     assert by["EigentuemerHH_Tenure_100m_Gitter_ZENSUS100m"] == 1000
     assert by["building_type_ein_zweifamilienhaus_ZENSUS100m"] == 1000
+    # The controls by surroundings (#927) take none of the raised weights, unlike "sonstiges".
+    assert by["building_type_surroundings_other_ZENSUS100m"] == 1000
+    assert by["MieterHH_Tenure_surroundings_other_ZENSUS100m"] == 1000
     assert by["schulabschluss_low_KREIS"] == 1000
 
 

@@ -267,6 +267,9 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_SEED_RESOLVE_BINARY_SEX,
     KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE,
     KEY_BUILDING_TYPE_TARGETS_TO_HOUSEHOLDS,
+    KEY_BUILDING_TYPE_CONTROL,
+    BUILDING_TYPE_CONTROL_DEFAULT,
+    validate_building_type_control,
     KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE,
     DEFAULT_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE,
     KEY_TIME_IMPUTATION_MODE,
@@ -432,6 +435,7 @@ from .controls_builder import (  # noqa: F401  (re-exports)
     build_aggregation_map,
     build_controls_df,
     build_source_columns,
+    surroundings_source_columns,
     person_band_census_columns,
     person_total_by_kreis,
     person_total_by_kreis_age_range,
@@ -634,8 +638,10 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     # validate() docstring's boundary statement for why they are explicit exceptions to the
     # one-level rule (the first two were added after the 2026-08-19 hazard).
     "braunschweig.popsim.attributes",
-    # Imported inside _add_aggregated_control_columns (building-type targets per household, #647).
+    # Imported inside _add_aggregated_control_columns (building-type targets per household, #647)
+    # and _add_surroundings_targets (#927); it reads the building columns of the home placement.
     "braunschweig.popsim.building_type_targets",
+    "braunschweig.synthesis.locations.cell_building_signals",
     # Imported inside configure and _limit_owner_targets_to_dwellings (owner limit, #657).
     "braunschweig.popsim.tenure_targets",
     # Reached through seed_contract (the contract check before PopulationSim, #647).
@@ -1112,6 +1118,9 @@ def configure(context):
     context.config(KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE, True)
     # Building-type targets rescaled from dwellings to households per cell (#647). Default True.
     context.config(KEY_BUILDING_TYPE_TARGETS_TO_HOUSEHOLDS, True)
+    # What the building-type and tenure controls count (#927; meaning: config_keys). Checked against
+    # the controls source and the seed source at the end of this function.
+    building_type_control = context.config(KEY_BUILDING_TYPE_CONTROL, BUILDING_TYPE_CONTROL_DEFAULT)
     # Warn bound of the work_time_class seed's imputed-time censoring (meaning: config_keys). Volatile: it
     # only decides the level of a log line, so a changed bound does not devalidate the cached stage.
     context.config(KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE,
@@ -1146,7 +1155,7 @@ def configure(context):
     context.config(KEY_MID_PASSENGER_AVAILABILITY, True)
     context.config(KEY_HOUSEHOLD_DRIVER_PREFERENCE, False)
     # Controls source (Task 5). Default "csv" = byte-identical to today's behaviour.
-    context.config(KEY_CONTROLS_SOURCE, DEFAULT_CONTROLS_SOURCE)
+    controls_source = context.config(KEY_CONTROLS_SOURCE, DEFAULT_CONTROLS_SOURCE)
     # Control tiers (Task 7). Default "tier0" = byte-identical to pre-Task-7 baseline.
     context.config(KEY_CONTROL_TIERS, DEFAULT_CONTROL_TIERS)
     context.config(KEY_SCHOOL_AGE, False)
@@ -1431,6 +1440,9 @@ def configure(context):
 
     source_name = context.config(KEY_SOURCE, "mid")
     _require_family_controls_source(family_controls, source_name)
+    from braunschweig.popsim import control_spec as _cs
+    validate_building_type_control(building_type_control, _cs.BUILDING_TYPE_CONTROL_MODES,
+                                   controls_source=controls_source, source_name=source_name)
     # Household swap after PopulationSim (meaning: config_keys). Default False in code.
     _household_swap_enabled(context.config(KEY_HOUSEHOLD_SWAP, HOUSEHOLD_SWAP_DEFAULT), source_name)
     # Member completion (D3) runs for the MiD source only. When active, the donor
@@ -1640,13 +1652,14 @@ def _read_control_config(context, source_name: str):
 
 def _placement_income_catalog(control_tiers, employment_grid_on: bool, active_entries,
                               fine_teen_age_bands: bool, family_controls: str,
-                              ownership_grid_on: bool):
+                              ownership_grid_on: bool,
+                              building_type_control: str = BUILDING_TYPE_CONTROL_DEFAULT):
     """Catalog the donor signatures of the income placement are built from.
 
     ``active_entries``: the run's active KREIS entries (or their REGISTRY names), as for
     ``_build_control_frame``. The signatures must cover every control PopulationSim enforced
-    (``_build_control_frame``), so the teen bands, the family-control mode (#659) and the 1 km ownership grid
-    (ADR-0092) follow the run with the same flags. The grid controls select the same
+    (``_build_control_frame``), so the teen bands, the family-control mode (#659), the building-type mode
+    (#927) and the 1 km ownership grid (ADR-0092) follow the run with the same flags. The grid controls select the same
     households as the KREIS car/bicycle ownership controls, which the grid requires to be
     active (``_inject_ownership_grid_columns``), so including them leaves the signatures'
     donor partition unchanged; they are included so the signature catalog is the enforced
@@ -1660,19 +1673,23 @@ def _placement_income_catalog(control_tiers, employment_grid_on: bool, active_en
         kreis_control_names=active_entries,
         fine_teen_age_bands=fine_teen_age_bands,
         family_controls=family_controls,
+        building_type_control=building_type_control,
     )
 
 
 def _build_control_frame(controls_source, controls_path, source_name: str, control_tiers,
         employment_grid_on: bool, active_entries, importance_profile: str,
         fine_teen_age_bands: bool = True, ownership_grid_on: bool = False,
-        family_controls: str = FAMILY_CONTROLS_DEFAULT):
+        family_controls: str = FAMILY_CONTROLS_DEFAULT,
+        building_type_control: str = BUILDING_TYPE_CONTROL_DEFAULT):
     """Build the PopulationSim ``controls.csv`` frame and its base cell columns.
 
     ``active_entries``: the run's active KREIS entries (``active_kreis_entries``) or their REGISTRY
     names; the entries carry a substituted variant's own categories (the role split, ADR-0228).
     ``family_controls`` (config key ``family_controls``, #659): the family controls of the
     catalog (``control_spec.apply_family_controls``); the default is the legacy set.
+    ``building_type_control`` (config key of the same name, #927): likewise the building-type and
+    tenure controls (``control_spec.apply_building_type_control``).
 
     Returns: ``(controls_df, base_cols)``.
     Mutates: nothing.
@@ -1688,6 +1705,7 @@ def _build_control_frame(controls_source, controls_path, source_name: str, contr
         importance_profile=importance_profile,
         fine_teen_age_bands=fine_teen_age_bands,
         family_controls=family_controls,
+        building_type_control=building_type_control,
     )
     if importance_profile and importance_profile != "uniform":
         logger.info("[popsim.stage] importance profile applied: %s", importance_profile)
@@ -2317,7 +2335,7 @@ def _update_stage_report(context, key: str, entry) -> Path:
     """Set ``key`` to ``entry`` in ``<context.path()>/CENSUS_FILTERED_REPORT_FILE``, keeping the other keys.
 
     The stage report is ONE file with one top-level entry per step (``zgb_cell_filter``,
-    ``building_type_rescale`` and ``tenure_owner_limited_to_dwellings`` written by
+    ``building_type_rescale``, ``building_type_surroundings`` and ``tenure_owner_limited_to_dwellings`` written by
     ``_write_census_filtered_report``, ``kreis_input_consistency`` of #658); each writer replaces only
     its own entries, so the
     order in which they run does not matter. The four writers (``_write_census_filtered_report``,
@@ -2470,11 +2488,16 @@ def _resolve_cell_load_columns(context, controls_source, source_name: str, contr
         employment_grid_on: bool, cells_path, active_entries, fine_teen_age_bands: bool = True,
         ownership_grid_on: bool = False, kreis_batch_apportionment: str = "population",
         tier3_control_names=(), tenure_owner_limited_to_dwellings: bool = False,
-        family_controls: str = FAMILY_CONTROLS_DEFAULT):
+        family_controls: str = FAMILY_CONTROLS_DEFAULT,
+        building_type_control: str = BUILDING_TYPE_CONTROL_DEFAULT):
     """Resolve the column set loaded from the prepared-cells parquet.
 
     ``family_controls`` (#659): passed to ``build_source_columns`` (the census family-type columns
     are loaded only in the legacy mode).
+
+    ``building_type_control`` (#927): "surroundings" adds the tenure, building and dwelling counts of
+    ``controls_builder.surroundings_source_columns``. A cell file without one of them raises
+    ``ValueError`` here (the loader would leave the column out without a word); the default adds nothing.
 
     ``tenure_owner_limited_to_dwellings`` (issue #657): with the key on and a tenure control
     active (``_tenure_control_active``) the rooms-table dwelling column the owner limit reads
@@ -2498,7 +2521,7 @@ def _resolve_cell_load_columns(context, controls_source, source_name: str, contr
     Returns: ``load_cols`` (rebound by the employment-grid, ownership-grid,
     universe-denominator and income-tilt blocks, so the caller MUST reassign it).
     Mutates: nothing; reads only the parquet SCHEMA when the employment grid or
-    ownership grid control is on.
+    ownership grid control is on or the building-type controls count the surroundings.
     """
     source_cols_override = build_source_columns(
         controls_source=controls_source,
@@ -2506,6 +2529,7 @@ def _resolve_cell_load_columns(context, controls_source, source_name: str, contr
         tiers=control_tiers,
         fine_teen_age_bands=fine_teen_age_bands,
         family_controls=family_controls,
+        building_type_control=building_type_control,
     )
     load_cols = source_cols_override if source_cols_override is not None else base_cols
 
@@ -2556,6 +2580,16 @@ def _resolve_cell_load_columns(context, controls_source, source_name: str, contr
         from braunschweig.popsim import ownership_grid as _og
 
         load_cols = _og.select_load_columns(load_cols, _cells_columns_available())
+
+    if building_type_control != BUILDING_TYPE_CONTROL_DEFAULT:
+        _surroundings_cols = surroundings_source_columns()
+        _absent = sorted(set(_surroundings_cols) - set(_cells_columns_available()))
+        if _absent:
+            raise ValueError(
+                f"[popsim.stage] {KEY_BUILDING_TYPE_CONTROL} is {building_type_control!r} but the 100 m cell "
+                f"file {cells_path} ({KEY_CELLS}) lacks the column(s) {_absent}; use a cell file with the "
+                "building, dwelling and tenure counts.")
+        load_cols = list(dict.fromkeys([*load_cols, *_surroundings_cols]))
 
     # Participation-universe denominators (Plan B, issue #368): every ACTIVE person-level
     # REGISTRY entry with an age universe partitions the single-year census total of its
@@ -2617,10 +2651,13 @@ def _resolve_cell_load_columns(context, controls_source, source_name: str, contr
 def _add_aggregated_control_columns(cells: pd.DataFrame, controls_source, source_name: str, control_tiers,
         fine_teen_age_bands: bool = True,
         building_type_targets_to_households: bool = False, return_report: bool = False,
-        family_controls: str = FAMILY_CONTROLS_DEFAULT):
+        family_controls: str = FAMILY_CONTROLS_DEFAULT,
+        building_type_control: str = BUILDING_TYPE_CONTROL_DEFAULT):
     """Derive the multi-column aggregated control columns on the cells frame.
 
-    ``family_controls`` (#659): passed to ``build_aggregation_map``; the default is the legacy set.
+    ``family_controls`` (#659) and ``building_type_control`` (#927): passed to
+    ``build_aggregation_map``; the defaults are the legacy set. In "surroundings" mode there is no
+    building-type column to derive or rescale here (``_add_surroundings_targets`` follows).
 
     Derive the multi-column aggregated control columns (e.g. building_type_*).
     For tier0-only: agg_map is empty -> add_aggregated_controls returns cells
@@ -2646,6 +2683,7 @@ def _add_aggregated_control_columns(cells: pd.DataFrame, controls_source, source
         tiers=control_tiers,
         fine_teen_age_bands=fine_teen_age_bands,
         family_controls=family_controls,
+        building_type_control=building_type_control,
     )
     cells = prepared_cells.add_aggregated_controls(cells, agg_map)
     rescale_report = None
@@ -2659,7 +2697,8 @@ def _add_aggregated_control_columns(cells: pd.DataFrame, controls_source, source
         if not building_type_cols:
             logger.info(
                 "[popsim.stage] building_type_targets_to_households is on but no building_type "
-                "control is active (tiers %s); nothing to rescale.", tuple(control_tiers))
+                "control is active (tiers %s, building_type_control %s); nothing to rescale.",
+                tuple(control_tiers), building_type_control)
             return (cells, None) if return_report else cells
         # The Kreis level of the share fallback comes from the cell ARS, derived on a copy
         # so the cells frame the stage carries on is not widened by an extra column.
@@ -2675,6 +2714,27 @@ def _add_aggregated_control_columns(cells: pd.DataFrame, controls_source, source
         for column in building_type_cols:
             cells[column] = work[column]
     return (cells, rescale_report) if return_report else cells
+
+
+def _add_surroundings_targets(cells: pd.DataFrame):
+    """Add the six building-type and tenure targets by surroundings (issue #927) to the cells.
+
+    Runs after the owner limit, whose changed tenure counts it takes over, and before the ownership
+    grid. Rule, fallback tiers and log: ``braunschweig.popsim.building_type_targets``. The Kreis level
+    of the fallback comes from the cell ARS on a copy, so the cells do not gain a Kreis column.
+
+    Returns: ``(cells, report)``; the cells frame MUST be reassigned.
+    Mutates: nothing in place.
+    """
+    from braunschweig.popsim import building_type_targets as _btt
+
+    if mid._ARS_COLUMN not in cells.columns:
+        raise ValueError(
+            f"[popsim.stage] {KEY_BUILDING_TYPE_CONTROL} counts the surroundings but the cells frame "
+            f"carries no {mid._ARS_COLUMN!r} column; cannot derive the Kreis level of the building counts.")
+    work = cells.assign(**{folders.GEO_KREIS: derive_geo_kreis_from_ars(cells[mid._ARS_COLUMN])})
+    work, report = _btt.add_surroundings_targets(work)
+    return cells.assign(**{column: work[column] for column in _btt.SURROUNDINGS_COLUMNS}), report
 
 
 #: Report file of this stage (written into ``context.path()`` on every run): the counts of the ZGB
@@ -2753,10 +2813,11 @@ def _limit_owner_targets_to_dwellings(cells: pd.DataFrame, controls_source, sour
 
 def _write_census_filtered_report(context, *, zgb_cell_filter: dict,
         building_type_enabled: bool, building_type_report, enabled: bool,
-        min_households_outside: float, report, no_tenure_control_reason: str | None = None) -> dict:
+        min_households_outside: float, report, no_tenure_control_reason: str | None = None,
+        surroundings_report=None) -> dict:
     """Write ``census_filtered_report.json`` (every step that drops, filters or replaces records).
 
-    The file always has three sections, written on every run:
+    The file always has four sections, written on every run:
 
     * ``zgb_cell_filter``: the cell counts of ``mid.filter_zgb_cells_with_report`` (given).
     * ``building_type_rescale`` (ADR-0198): ``enabled``, ``status`` (``disabled``, ``applied`` or
@@ -2767,6 +2828,8 @@ def _write_census_filtered_report(context, *, zgb_cell_filter: dict,
       cases apart: ``disabled`` (key off), ``no_tenure_control`` (key on, report ``None``;
       ``reason`` says which condition failed, ``no_tenure_control_reason`` is then required) and
       ``applied`` (the rule ran, ``report`` holds its counts).
+    * ``building_type_surroundings`` (#927): ``enabled`` and ``report`` (``surroundings_report``, the
+      count dict of ``_add_surroundings_targets``, or ``None`` when the controls count own dwellings).
 
     Returns: the tenure entry, also published with ``set_info``.
     Mutates: writes ``CENSUS_FILTERED_REPORT_FILE`` into ``context.path()``.
@@ -2801,6 +2864,10 @@ def _write_census_filtered_report(context, *, zgb_cell_filter: dict,
             "enabled": bool(building_type_enabled),
             "status": building_type_status,
             "report": building_type_report,
+        },
+        "building_type_surroundings": {
+            "enabled": surroundings_report is not None,
+            "report": surroundings_report,
         },
         "tenure_owner_limited_to_dwellings": entry,
     }
@@ -3790,13 +3857,15 @@ def _run_populationsim_batches(context, cells: pd.DataFrame, base_cols, controls
         settings_path, logging_path, max_cells: int, run_one, num_workers: int,
         source, stratify_regiostar: bool, kreis_table, kreis_controls_map,
         household_control_names: set, settings_overrides, integerizer_seed_base,
-        consistency=None, household_less_kwargs=None, own_work_weekday_factors=None):
+        consistency=None, household_less_kwargs=None, own_work_weekday_factors=None, follow_cols=None):
     """Run PopulationSim per 1 km batch and merge the expanded households.
 
     ``consistency`` (#658, Task A6): a ``KreisConsistencySettings`` with its recorder; ``None``
     keeps the legacy call (nothing measured, the population share, no following, survey level).
     ``household_less_kwargs`` (#659): ``HouseholdUniverseSettings.run_popsim_mid_kwargs``; ``None``
     or ``{}`` keeps the plain control build.
+    ``follow_cols`` (#927): the controls whose integer target follows a source column
+    (``building_type_targets.surroundings_follow_columns``); ``None`` or ``{}`` keeps the plain build.
 
     Returns: ``merge_report`` (its ``combined`` frame is the merged expanded
     household table).
@@ -3820,6 +3889,7 @@ def _run_populationsim_batches(context, cells: pd.DataFrame, base_cols, controls
         **({} if consistency is None else consistency.run_popsim_mid_kwargs()),
         **(household_less_kwargs or {}),
         **({} if own_work_weekday_factors is None else {"own_work_weekday_factors": own_work_weekday_factors}),
+        **({"follow_cols": follow_cols} if follow_cols else {}),
     )
     context.set_info("popsim_n_households", merge_report.n_rows)
     context.set_info("popsim_n_cells", merge_report.n_cells)
@@ -4513,6 +4583,11 @@ def execute(context) -> pd.DataFrame:
     # Household universes (#659, Part B): read before the control frame, which the
     # family_controls mode shapes.
     household_universes = _read_household_universe_config(context)
+    from braunschweig.popsim import control_spec as _cs_building
+    building_type_control = context.config(KEY_BUILDING_TYPE_CONTROL)
+    validate_building_type_control(building_type_control, _cs_building.BUILDING_TYPE_CONTROL_MODES,
+                                   controls_source=controls_source, source_name=source_name)
+    surroundings_on = building_type_control == _cs_building.BUILDING_TYPE_CONTROL_SURROUNDINGS
     # The ACTIVE entries, not their names: a substituted variant (the role split of the 18-to-29
     # student education entry, ADR-0228) is rendered with its own categories.
     controls_df, base_cols = _build_control_frame(
@@ -4520,6 +4595,7 @@ def execute(context) -> pd.DataFrame:
         employment_grid_on, active_entries, importance_profile,
         fine_teen_age_bands=fine_teen_bands_on, ownership_grid_on=ownership_grid_on,
         family_controls=household_universes.family_controls,
+        building_type_control=building_type_control,
     )
     kreis_table, kreis_controls_map, household_control_names = _load_tier3_kreis_controls(
         context, control_tiers, controls_source, source_name, kreise,
@@ -4590,6 +4666,7 @@ def execute(context) -> pd.DataFrame:
         tier3_control_names=tier3_control_names,
         tenure_owner_limited_to_dwellings=tenure_owner_limited,
         family_controls=household_universes.family_controls,
+        building_type_control=building_type_control,
     )
 
     cells = mid.load_control_cells(cells_path, load_cols)
@@ -4601,10 +4678,16 @@ def execute(context) -> pd.DataFrame:
         building_type_targets_to_households=building_type_rescaled,
         return_report=True,
         family_controls=household_universes.family_controls,
+        building_type_control=building_type_control,
     )
     cells, tenure_limit_report = _limit_owner_targets_to_dwellings(
         cells, controls_source, source_name, control_tiers,
         enabled=tenure_owner_limited, min_households_outside=tenure_min_households_outside)
+    surroundings_report, follow_cols = None, None
+    if surroundings_on:
+        from braunschweig.popsim import building_type_targets as _btt_surroundings
+        cells, surroundings_report = _add_surroundings_targets(cells)
+        follow_cols = _btt_surroundings.surroundings_follow_columns(base_cols)
     # Minor-child household targets (#659): on the final household totals, i.e. after the
     # building-type rescale and the owner limit.
     from braunschweig.popsim import control_spec as _cs_family
@@ -4619,7 +4702,8 @@ def execute(context) -> pd.DataFrame:
         min_households_outside=tenure_min_households_outside, report=tenure_limit_report,
         no_tenure_control_reason=(
             _tenure_control_inactive_reason(controls_source, source_name, control_tiers)
-            if tenure_owner_limited else None))
+            if tenure_owner_limited else None),
+        surroundings_report=surroundings_report)
     cells = _inject_employment_grid_columns(
         context, cells, employment_grid_on, student_employment=student_employment)
     _update_stage_report(context, STUDENT_EMPLOYMENT_REPORT_KEY, student_employment.report())
@@ -4761,7 +4845,7 @@ def execute(context) -> pd.DataFrame:
                 source, stratify_regiostar, kreis_table, kreis_controls_map,
                 household_control_names, settings_overrides, integerizer_seed_base,
                 consistency=consistency, household_less_kwargs=household_less_kwargs,
-                own_work_weekday_factors=own_work_weekday_factors,
+                own_work_weekday_factors=own_work_weekday_factors, follow_cols=follow_cols,
             ))
     finally:
         # Written also when a batch fails: the batch folders, and with them the move counts,
@@ -4825,7 +4909,8 @@ def execute(context) -> pd.DataFrame:
         # PopulationSim fitted, including the 1 km car/bicycle ownership grid.
         _pi_catalog = _placement_income_catalog(
             control_tiers, employment_grid_on, active_entries, fine_teen_bands_on,
-            household_universes.family_controls, ownership_grid_on)
+            household_universes.family_controls, ownership_grid_on,
+            building_type_control=building_type_control)
         if school_age_on:
             _pi_catalog.extend(extra_controls)
         _pi_controls = _cs_pi.controls_for_seed(_pi_catalog, source_name)
