@@ -13,7 +13,7 @@ the stage record is `docs/registry/stages/data.census.filtered.yml`. No figures 
    with a 1 km control) joins the pairs of `control_spec.kreis_grid_pairs` (read by `control_spec.kreis_controls_following_grids`), so that the batch's KREIS
    target is the sum of its finer-level controls. Otherwise the two layers contradict each other.
    A control also needs the same definition in the census target and in the seed, not only the same name
-   (issue #927, [ADR-0308](../../decisions/ADR-0308-controls-use-the-definitions-of-the-seed.md)).
+   (issue #927, [ADR-0309](../../decisions/ADR-0309-controls-use-the-definitions-of-the-seed.md)).
 2. **A new person control declares its age universe**: `min_age` / `max_age` in its registry entry, or, for
    a Tier-3 control, the universe `control_spec.TIER3_PERSON_MIN_AGE`. The batch split of the KREIS
    target uses the persons of that universe (`controls_builder.add_universe_weight_columns`); a control

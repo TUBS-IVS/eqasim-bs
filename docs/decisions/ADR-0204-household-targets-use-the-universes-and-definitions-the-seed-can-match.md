@@ -52,4 +52,4 @@
 
 ## Note (2026-12-31, issue #927)
 
-A lone parent with a grown-up child at home is a lone-parent family in the census and a household with several adults in the seed. [ADR-0308](ADR-0308-controls-use-the-definitions-of-the-seed.md) adds a setting (off by code default) that moves a share of the one-adult target to the multi-adult target.
+A lone parent with a grown-up child at home is a lone-parent family in the census and a household with several adults in the seed. [ADR-0309](ADR-0309-controls-use-the-definitions-of-the-seed.md) adds a setting (off by code default) that moves a share of the one-adult target to the multi-adult target.

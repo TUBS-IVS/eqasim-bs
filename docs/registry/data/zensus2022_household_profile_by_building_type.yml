@@ -39,7 +39,7 @@ limitations: |
   size. ASSUMPTION: households in cells of one kind of building stand for the households of that kind of building
   everywhere.
 notes: |
-  Weights of the own-building draw (issue #927, ADR-0308), used only while
+  Weights of the own-building draw (issue #927, ADR-0309), used only while
   braunschweig.population.popsim.building_type_control is surroundings.
 distribution:
   route: provided

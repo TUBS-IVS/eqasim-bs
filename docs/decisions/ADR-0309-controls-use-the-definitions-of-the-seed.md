@@ -1,4 +1,4 @@
-# ADR-0308 · 2026-12-31 · Three controls use the definitions of the seed: surroundings, vocational degree, lone parents
+# ADR-0309 · 2026-12-31 · Three controls use the definitions of the seed: surroundings, vocational degree, lone parents
 
 - **Status:** proposed (2026-12-31). The three switches are off by code default and not set in the production configuration. The full control run decides about production. Not validated.
 - **Outcome: open, the control run is computing.** (To be replaced with the verdict.)

@@ -69,7 +69,7 @@ assessment:
     ADR-0008 documents the design (ZGB-8 scope only, national generalisation explicitly out of scope); no owner verdict on realised type-match quality has been recorded.
   source: ADR-0008
 notes: |
-  With braunschweig.population.popsim.building_type_control surroundings (issue #927, ADR-0308, off in production
+  With braunschweig.population.popsim.building_type_control surroundings (issue #927, ADR-0309, off in production
   today) the household attribute building_type_3class describes the settlement block. The PopulationSim stage then
   draws own_building_type per household (braunschweig.popsim.own_building_type), and the placement and its
   validation use that column (home_cell.household_type_column).
