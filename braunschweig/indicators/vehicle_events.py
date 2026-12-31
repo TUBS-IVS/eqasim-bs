@@ -117,6 +117,25 @@ class _Leg:
     meters_after_day_end: float = 0.0
 
 
+def _follow_up(unresolved_uses, lost) -> tuple[set, set]:
+    """The cars whose driver got lost, and the drivers who waited for one of them in vain.
+
+    ``unresolved_uses`` are the planned uses of household cars that did not happen, as (event, car, person, reason), per
+    car in the planned order. MATSim gives up a person who does not finish the day (``stuckAndAbort``), for example one
+    who misses the last bus. If that person had a household car, it stays where it is, and later uses of it fail as well.
+    Anything else is an error of the hand-over.
+    """
+    cars, waiting = set(), set()
+    for order, car, person, reason in unresolved_uses:
+        if car in cars:
+            waiting.add(person)
+        elif person in lost and reason in ("notRequested", "notParked"):
+            cars.add(car)
+        else:
+            raise ValueError(f"event {order}: unresolved household vehicle {car} for {person}: {reason}")
+    return cars, waiting
+
+
 def _car_legs(archive, members, cars, persons, eligible, unresolved, types):
     lengths = _link_lengths(archive)
 
@@ -128,8 +147,8 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types):
     # Cars that left the area with their driver, and the link where the driver last came back in (None: not yet). As in
     # the Java class CarLocation, a car goes along when the way outside starts on the link where its driver left it.
     last_car, outside = {}, {}
-    counts = {"ready_requests": 0, "delayed_requests": 0, "resource_wait_s": 0.0, "open_reservations": 0,
-              "entries_from_outside": 0}
+    lost, lost_in_traffic, unresolved_uses, open_cars = set(), set(), [], set()
+    counts = {"ready_requests": 0, "delayed_requests": 0, "resource_wait_s": 0.0, "entries_from_outside": 0}
 
     def event(tag, attrs):
         nonlocal order
@@ -155,11 +174,11 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types):
             if time >= DAY_END_SECONDS:
                 leg.meters_after_day_end += lengths[link]
             return
+        if kind == "householdVehicleOpen" or attrs.get("reason") == "afterHorizon":
+            open_cars.add(attrs["vehicle"])
+            return
         if kind == "householdVehicleUnresolved":
-            raise ValueError(f"event {order}: unresolved household vehicle {attrs['vehicle']} "
-                             f"for {attrs['person']}: {attrs['reason']}")
-        if kind == "householdVehicleOpen":
-            counts["open_reservations"] += 1
+            unresolved_uses.append((order, attrs["vehicle"], attrs["person"], attrs["reason"]))
             return
         if kind == "householdVehicleReady":
             wait = float(attrs["resourceWait"])
@@ -176,8 +195,10 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types):
         person = attrs["person"]
         resident = person in members
         if kind == "stuckAndAbort":
-            if resident and (attrs.get("legMode") == "car" or person in departures or person in drivers):
-                raise ValueError(f"event {order}: stuck resident driver {person}, car {drivers.get(person)}")
+            if resident:
+                lost.add(person)
+                if person in drivers:
+                    lost_in_traffic.add(person)
             return
         if kind in ("departure", "arrival"):
             if resident and attrs.get("legMode") == OUTSIDE_MODE:
@@ -250,6 +271,15 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types):
     parser.StartElementHandler = event
     with gzip.open(archive / "output_events.xml.gz", "rb") as source:
         parser.ParseFile(source)
+    lost_cars, waiting = _follow_up(unresolved_uses, lost)
+    counts.update(open_reservations=len(open_cars), cars_of_lost_drivers=len(lost_cars),
+                  drivers_waiting_for_a_lost_one=len(waiting), drivers_lost_in_traffic=len(lost_in_traffic))
+    if lost_cars or waiting or lost_in_traffic:
+        logger.warning("[vehicle_events] residents who did not finish their day: %d; of them in traffic with a car %d, "
+                       "household cars they left somewhere %d, drivers who waited for such a car in vain %d", len(lost),
+                       len(lost_in_traffic), len(lost_cars), len(waiting))
+    departures = {person: link for person, link in departures.items() if person not in waiting}
+    drivers = {person: car for person, car in drivers.items() if person not in lost_in_traffic}
     for label, pending in (("departure", departures), ("traffic", drivers), ("arrival", arrivals)):
         if pending:
             raise ValueError(f"unfinished {label} for {len(pending)} drivers, e.g. {next(iter(pending.items()))}")
@@ -266,7 +296,9 @@ def reconcile_c1_events(archive: str | Path, *, fleet=None, allow_legacy=False) 
     of the same vehicle. It is missing for the first use and for a car that comes back into
     the area from outside, and does not measure waiting. A car may only start where it was
     left or, after leaving the area with its driver, where that driver came back in
-    (``entries_from_outside`` in the summary counts these).
+    (``entries_from_outside`` in the summary counts these). ``exit_s`` is missing for a
+    drive that MATSim gave up in traffic. What follows from persons whom MATSim gave up is
+    counted (``_follow_up``), every other use that did not happen is refused.
     """
     archive = Path(archive)
     path = archive / "output_households.xml.gz"

@@ -107,12 +107,13 @@ def _car(type_id, technology, size, concept, mode="car"):
                         engine=_ENGINE.format(technology=technology, size=size, concept=concept))
 
 
-def write_car_events(archive, drives, beyond=()):
+def write_car_events(archive, drives, beyond=(), others=()):
     """Write (person, vehicle, start time, origin, entered links, end time) in event order.
 
     ``beyond`` adds the ways of a person outside the area: (person, start time, exit link, entry link, end time).
+    ``others`` adds events as (time, type, link, attributes). A drive with the end time None stays in traffic.
     """
-    events = []
+    events = list(others)
     for person, start, exit_link, entry_link, end in beyond:
         for time, kind, link in ((start, "departure", exit_link), (end, "arrival", entry_link)):
             events.append((time, kind, link, f'person="{person}" legMode="outside"'))
@@ -128,6 +129,8 @@ def write_car_events(archive, drives, beyond=()):
             events.append((start + i, "left link", link, vehicle))
             events.append((start + i, "entered link", next_link, vehicle))
             link = next_link
+        if end is None:
+            continue
         events.append((end, "vehicle leaves traffic", link, traffic))
         events.append((end, "arrival", link, f'{driver} legMode="{mode}"'))
     _gz(archive / "output_events.xml.gz", '<events version="1.0">\n' + "".join(

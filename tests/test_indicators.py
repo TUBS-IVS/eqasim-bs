@@ -325,6 +325,77 @@ def test_c1_lets_a_car_come_back_from_outside_where_its_driver_does(tmp_path):
             traffic.reconcile_c1_events(archive)
 
 
+def _lost(person, mode, time=108000):
+    return time, "stuckAndAbort", "2", f'person="{person}" legMode="{mode}"'
+
+
+def _unresolved(person, reason):
+    return 108000, "householdVehicleUnresolved", "2", f'vehicle="v_petrol" person="{person}" reason="{reason}"'
+
+
+def _asks_for_the_car(person, time=50):
+    return time, "departure", "1", f'person="{person}" legMode="car"'
+
+
+GOES_OUT = ("A", "v_petrol", 10, "1", ["2"], 20)
+
+
+def test_c1_counts_the_car_of_a_driver_who_got_lost_on_the_way(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    # A parks, takes the bus and never gets off it. B waits for the car in vain, and MATSim reports B as stuck, too.
+    write_car_events(archive, [GOES_OUT], others=[
+        _lost("A", "pt", 30), _asks_for_the_car("B"), _unresolved("A", "notRequested"), _lost("B", "car"),
+        _unresolved("B", "waitingForOrder")])
+    summary = traffic.reconcile_c1_events(archive).summary
+    assert (summary["cars_of_lost_drivers"], summary["drivers_waiting_for_a_lost_one"],
+            summary["drivers_lost_in_traffic"]) == (1, 1, 0)
+
+
+def test_c1_counts_a_driver_who_is_still_in_traffic_at_the_end(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    back = ("A", "v_petrol", 60, "2", ["1"], None)
+    write_car_events(archive, [GOES_OUT, back], others=[
+        _asks_for_the_car("B", 70), _unresolved("A", "notParked"), _unresolved("B", "waitingForVehicle"),
+        _lost("B", "car"), _lost("A", "car")])
+    execution = traffic.reconcile_c1_events(archive)
+    summary = execution.summary
+    assert (summary["cars_of_lost_drivers"], summary["drivers_waiting_for_a_lost_one"],
+            summary["drivers_lost_in_traffic"]) == (1, 1, 1)
+    assert execution.legs["exit_s"].isna().tolist() == [False, True]
+    # The last drive of a car that nobody else needs is reported as open, not as unresolved.
+    write_car_events(archive, [GOES_OUT, back], others=[
+        (108000, "householdVehicleOpen", "2", 'vehicle="v_petrol" person="A" reason="finalMovementInProgress"'),
+        _lost("A", "car")])
+    summary = traffic.reconcile_c1_events(archive).summary
+    assert (summary["cars_of_lost_drivers"], summary["drivers_lost_in_traffic"], summary["open_reservations"]) == (0, 1, 1)
+
+
+def test_c1_counts_a_drive_after_the_end_of_the_simulation_as_open(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    write_car_events(archive, [GOES_OUT], others=[_unresolved("A", "afterHorizon")])
+    summary = traffic.reconcile_c1_events(archive).summary
+    assert (summary["open_reservations"], summary["cars_of_lost_drivers"]) == (1, 0)
+
+
+@pytest.mark.parametrize("others,reason", [
+    # Nobody got lost: the hand-over itself failed.
+    ([_unresolved("A", "notRequested")], "unresolved household vehicle v_petrol for A: notRequested"),
+    # B is stuck only because the hand-over failed; the driver before B is fine.
+    ([_asks_for_the_car("B"), _unresolved("B", "waitingForVehicle"), _lost("B", "car")],
+     "unresolved household vehicle v_petrol for B: waitingForVehicle"),
+    # A lost driver of another car explains nothing.
+    ([_lost("A", "pt", 30), _asks_for_the_car("B"), _unresolved("B", "waitingForVehicle"), _lost("B", "car")],
+     "for B: waitingForVehicle"),
+    # Stuck at a departure without any word about the car.
+    ([_asks_for_the_car("B"), _lost("B", "car")], "unfinished departure"),
+])
+def test_c1_still_refuses_a_failed_handover(tmp_path, others, reason):
+    archive = write_archive(tmp_path, handover=True)
+    write_car_events(archive, [GOES_OUT], others=others)
+    with pytest.raises(ValueError, match=reason):
+        traffic.reconcile_c1_events(archive)
+
+
 def _rewrite(path, old, new):
     with gzip.open(path, "rt") as source:
         original = source.read()

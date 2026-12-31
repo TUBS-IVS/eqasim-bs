@@ -568,7 +568,8 @@ def execute(context):
             settings["low_emission_technologies"])
     else:
         expected = legs.loc[legs["mode"] == "car", "person"].value_counts()
-        observed = execution.legs["person"].value_counts()
+        # The legs table leaves out a drive that MATSim gave up in traffic.
+        observed = execution.legs.loc[execution.legs["exit_s"].notna(), "person"].value_counts()
         resident_ids = persons.loc[_groups.resident_mask(persons), "person"]
         difference = expected.sub(observed, fill_value=0).reindex(resident_ids, fill_value=0)
         if difference.ne(0).any():
