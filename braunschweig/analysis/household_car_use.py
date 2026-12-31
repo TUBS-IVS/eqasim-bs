@@ -179,8 +179,8 @@ def car_use(archive: Path, prefix: str) -> dict:
       own cars of a class, divided by ALL own cars of residents of the class, used or not (``None`` for an age class
       without a car; routing cars are no cars of a household and have no such figure);
     * ``mode_shares`` of the residents' trips by ``main_mode``, and ``mode_shares_by_holder`` and
-      ``mode_shares_by_drive`` by the main car of the person, which is the first own car of the person in the order of
-      the vehicles table (``no_own_car`` for a person who owns none).
+      ``mode_shares_by_drive`` by the main car of the person: the first company car, else the first own car in the
+      order of the vehicles table, as in the fleet stage (``no_own_car`` for a person who owns none).
 
     The two figures by holder are ``None`` for a vehicles table without ``holder_type``. A missing file, an unknown
     car of a resident or an incomplete own car raises ``ValueError``.
@@ -218,8 +218,10 @@ def car_use(archive: Path, prefix: str) -> dict:
     age = pd.cut(own["age"], AGE_BOUNDS_YEARS, right=False, labels=AGE_CLASSES).astype(str)
 
     modes = sorted(trips["main_mode"].unique())
-    main_car = own.drop_duplicates("owner_id").set_index("owner_id")
     holder = HOLDER_COLUMN in own
+    # The rule of the fleet stage (cars.household._owner_main_car): the first company car, else the first car.
+    ranked = own.sort_values(HOLDER_COLUMN, key=lambda column: column.ne("company"), kind="stable") if holder else own
+    main_car = ranked.drop_duplicates("owner_id").set_index("owner_id")
     return {
         "drivers": int(drivers),
         "car_legs": int(len(legs)),

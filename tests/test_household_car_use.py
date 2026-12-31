@@ -31,7 +31,7 @@ VEHICLES = """owner_id;household_id;mode;vehicle_id;type_id;powertrain;age;holde
 2;10;car_passenger;2:passenger;default_car_passenger;;;
 3;20;car;3:car:0;car_b;bev;12;company
 5;30;car;5:car:0;car_c;diesel;22;private
-5;30;car;5:car:1;car_d;petrol;7;private
+5;30;car;5:car:1;car_d;petrol;7;company
 """
 MODES = {"1": ["car"] * 2, "2": ["car"] * 2, "3": ["car", "car", "walk", "walk"], "4": ["car"] * 2,
          "5": ["car"] * 2, "99": ["pt"]}
@@ -90,14 +90,13 @@ def test_the_report_reproduces_the_hand_computed_use_of_the_cars(tmp_path):
     # Per car of the class, used or not: one of the two petrol cars is 1:car:0, the other 5:car:1; neither moves.
     assert result["km_per_day_by_drive"] == {"bev": 30.0, "diesel": 6.0, "petrol": 0.0}
     assert result["km_per_day_by_age"] == {"0-4": 0.0, "5-9": 0.0, "10-14": 30.0, "15-19": None, "20+": 6.0}
-    assert result["km_per_day_by_holder"] == {"company": 30.0, "private": 2.0}
+    assert result["km_per_day_by_holder"] == {"company": 15.0, "private": 3.0}
     assert result["mode_shares"] == pytest.approx({"car": 10 / 12, "walk": 2 / 12})
-    # The main car is the first own car of the person in the table (5: the diesel); 2 and 4 own none.
-    assert result["mode_shares_by_holder"] == {"company": {"car": 0.5, "walk": 0.5},
+    # The main car is the company car, also where it is listed second (5: the petrol car); 2 and 4 own none.
+    assert result["mode_shares_by_holder"] == {"company": pytest.approx({"car": 4 / 6, "walk": 2 / 6}),
                                                "private": {"car": 1.0, "walk": 0.0},
                                                "no_own_car": {"car": 1.0, "walk": 0.0}}
-    assert result["mode_shares_by_drive"] == {"bev": {"car": 0.5, "walk": 0.5}, "diesel": {"car": 1.0, "walk": 0.0},
-                                              "petrol": {"car": 1.0, "walk": 0.0},
+    assert result["mode_shares_by_drive"] == {"bev": {"car": 0.5, "walk": 0.5}, "petrol": {"car": 1.0, "walk": 0.0},
                                               "no_own_car": {"car": 1.0, "walk": 0.0}}
 
     _write_households(archive, marked=False)
