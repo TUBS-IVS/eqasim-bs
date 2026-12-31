@@ -48,7 +48,14 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   With fleet_district_shares_after_place_factors_enabled on, the default, every district keeps its own drive type
   shares after the electric factors of municipality and grid cell, and with
   fleet_grid_tilt_skips_company_fleet_cities_enabled on, the default, homes in Braunschweig and Wolfsburg get no grid
-  factor; household_report.json counts these cars (grid_factor_not_applied, ADR-0304).'
+  factor; household_report.json counts these cars (grid_factor_not_applied, ADR-0304).
+  With fleet_car_matching_enabled on, the default, the private cars of a household go to its licensed adults with the longest
+  day, and then the finished cars of residents change places inside strata of municipality, grid cell, economic status, holder
+  and marque group (fleet_car_matching_rounds offers per car), by factors from MiD 2023 for the day distance, the kind of house
+  and the household size (issue 929). No count of any kind of car changes in a stratum, motorhomes stay in their household, and
+  parking and charging are drawn afterwards. The main car of an owner is then the company car, else the first car that is
+  no motorhome. household_report.json has the block car_matching.
+  Needs fleet_holder_first_enabled and the stages of the day.'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -62,6 +69,8 @@ code:
 - braunschweig/synthesis/vehicles/fleet_validation.py
 - braunschweig/synthesis/vehicles/holder.py
 - braunschweig/synthesis/vehicles/holder_first.py
+- braunschweig/synthesis/vehicles/car_matching.py
+- braunschweig/synthesis/vehicles/day_distance.py
 - braunschweig/synthesis/vehicles/age_assignment.py
 - braunschweig/synthesis/vehicles/power.py
 - braunschweig/synthesis/vehicles/variant_power.py
@@ -96,6 +105,7 @@ inputs:
 - srv2023_company_car_rule
 - mid2023_segment_by_holder
 - fleet_site_marques
+- mid2023_car_household_factors
 - mid2023_age_by_area_holder
 - mid2023_power
 - mid2023_regional_power
@@ -119,6 +129,8 @@ input_pipelines:
   mid2023_segment_by_holder: [popsim_mid]
   # Only with fleet_site_marques_enabled.
   fleet_site_marques: [popsim_mid]
+  # Only with fleet_car_matching_enabled.
+  mid2023_car_household_factors: [popsim_mid]
 features:
 - performance_equivalence
 - fleet_consistency_v2

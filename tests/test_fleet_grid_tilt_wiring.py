@@ -496,6 +496,8 @@ def test_missing_ev_grid_csv_logs_exactly_one_warning(monkeypatch, caplog):
               "fleet_holder_first_enabled": False,
               "fleet_site_marques_enabled": False,
               "fleet_site_marque_share": 1.0,
+              "fleet_car_matching_enabled": False,
+              "fleet_car_matching_rounds": 40,
               "fleet_home_parking_charging_enabled": False,
               "fleet_regional_parking_charging_enabled": False,
               "fleet_district_parking_enabled": False,

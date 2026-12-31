@@ -29,7 +29,9 @@ OFF = {SWITCH: False, MARQUES_SWITCH: False}
 DISTRICT_SHARES_SWITCH = "fleet_district_shares_after_place_factors_enabled"
 CITIES_SWITCH = "fleet_grid_tilt_skips_company_fleet_cities_enabled"
 #: The steps after the matching of series and ages need the local type catalogue. Everything else has its default.
-SETTINGS = {"data_path": DATA_PATH, "random_seed": 1234, "fleet_adac_catalogue_enabled": False, "fleet_kba_emissions_enabled": False}
+#: The exchange of finished cars has a test file of its own (test_fleet_car_matching_stage.py).
+SETTINGS = {"data_path": DATA_PATH, "random_seed": 1234, "fleet_adac_catalogue_enabled": False, "fleet_kba_emissions_enabled": False,
+            "fleet_car_matching_enabled": False}
 BRAUNSCHWEIG, WOLFSBURG, GIFHORN = "031010000000", "031030000000", "031510009009"
 SITES = {BRAUNSCHWEIG: "vw_braunschweig", WOLFSBURG: "vw_wolfsburg_stammwerk"}
 

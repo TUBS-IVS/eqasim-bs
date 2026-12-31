@@ -31,8 +31,7 @@ from braunschweig.popsim.fallback_rates import log_fallback_rate
 
 logger = logging.getLogger(__name__)
 
-#: Minimum age of a car owner in completed years, the legal age for a car licence in Germany; the value of
-#: ``cars.household.ADULT_AGE``, which cannot be imported here because that module imports this one.
+#: Minimum age of a car owner in completed years, the legal age for a car licence in Germany.
 ADULT_AGE = 18
 #: The segment of motorhomes. ASSUMPTION: a motorhome is not the car for the day, so it goes to an adult after the others.
 MOTORHOME_SEGMENT = "wohnmobile"
@@ -50,6 +49,9 @@ SIZES = ("small", "compact", "larger", "van")
 DAYS = ("none", "home_10", "home_25", "home_50", "home_100", "home_more",
         "work_10", "work_25", "work_50", "work_100", "work_more")
 HOUSES = ("one_two_family", "multi_family", "unknown")
+#: Kind of house per ``building_type_3class`` of the population, the class of the block around the home, as ``haustyp`` of
+#: MiD 2023. Every other class and a missing one is ``unknown``.
+HOUSE_OF_BUILDING_TYPE: dict[str, str] = {"ein_zweifamilienhaus": "one_two_family", "mehrfamilienhaus": "multi_family"}
 #: Members and cars of the household.
 PERSONS = ("1", "2", "3", "4_plus")
 CARS = ("1", "2", "3_plus")
