@@ -305,7 +305,7 @@ def remode_outside_tours(*, trips: pd.DataFrame, locations, persons: pd.DataFram
         # After the pt check (it may switch a tour to car and move times), before the post-condition on the final modes.
         drivers = _household_cars.driver_table(persons, availability)
         modes, household_report = _household_cars.limit_fixed_drivers(
-            remoded, tour_ids, outside, drivers, endpoints, dest_outside, portal_leg,
+            remoded, tour_ids, outside, drivers, endpoints, _tours.origin_outside(endpoints, polygon), dest_outside, portal_leg,
             _tours.outside_tour_flags(ordered, tour_ids, _tours.destination_outside(endpoints, municipality_polygon)),
             shared_cars_max_tour_length)
         remoded = remoded.assign(mode=modes)
@@ -422,17 +422,20 @@ def _log_report(report: dict) -> None:
                        "gate class cannot be respected", _LOG_TAG, PORTAL_LEG_COLUMN,
                        report["n_portal_legs_as_all_group"])
     if "household_cars" in report:
-        _log_household_cars(report["household_cars"])
+        _log_household_cars(report["household_cars"], report["warn_share"])
 
 
-def _log_household_cars(counts: dict) -> None:
-    """One line: the car tours that keep the car (primary) against those lifted, by the three reasons."""
+def _log_household_cars(counts: dict, warn_share: float) -> None:
+    """One line: the car tours that keep the car (primary) against those lifted, by the three reasons. A warning above
+    ``warn_share`` of lifted tours: then the persons table probably has no licences, car availability or cars."""
     total, lifted = counts["fixed_car_tours"] + counts["near_border_car_tours"], counts["tours_lifted"]
     not_allowed, at_rail_gate = counts["tours_lifted_not_allowed_to_drive"], counts["tours_lifted_car_at_rail_gate"]
-    logger.info("%s household cars: car tours primary (car kept) %d/%d (%.1f%%; over the border %d, too long for the "
-                "mode choice %d, near the border %d), lifted to car_passenger %d (%.1f%%): not allowed to drive (no licence, no car availability or under %d) %d tours of %d persons, "
-                "car needed at a rail gate %d tours, no car of the household free %d tours; persons lifted %d, households "
-                "%d (without a car %d). The car went along on %d trips of %d tours, because it was needed elsewhere", _LOG_TAG,
+    logger.log(logging.WARNING if lifted > warn_share * total else logging.INFO,
+               "%s household cars: car tours primary (car kept) %d/%d (%.1f%%; over the border %d, too long for the mode "
+               "choice %d, near the border %d), lifted to car_passenger %d (%.1f%%): not allowed to drive (no licence, no "
+               "car availability or under %d) %d tours of %d persons, car needed at a rail gate %d tours, no car of the "
+               "household free %d tours; persons lifted %d, households %d (without a car %d). The car went along on %d "
+               "trips of %d tours, because it was needed elsewhere", _LOG_TAG,
                 total - lifted, total, 100.0 * (total - lifted) / total if total else 0.0,
                 counts["fixed_car_tours"] - counts["long_car_tours"], counts["long_car_tours"],
                 counts["near_border_car_tours"], lifted,

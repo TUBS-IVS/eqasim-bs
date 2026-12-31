@@ -727,7 +727,8 @@ def test_execute_limits_the_drivers_over_the_border_only_when_cars_are_shared(sh
         "fixed_car_tours": 3, "long_car_tours": 0, "near_border_car_tours": 0, "tours_lifted": 2, "persons_lifted": 2, "households_lifted": 1,
         "households_without_car": 0, "tours_lifted_not_allowed_to_drive": 1, "persons_lifted_not_allowed_to_drive": 1,
         "tours_lifted_car_at_rail_gate": 0, "tours_driven_throughout": 0, "legs_driven_throughout": 0}
-    assert len(lines) == 1
+    # Two of three tours are lifted, more than warn_share (0.5): a sign of an error in the persons table.
+    assert [line.levelno for line in lines] == [logging.WARNING]
 
 
 @pytest.mark.parametrize("initial, loop, fixed", [(11, 11, 0), (1, 11, 3), (11, 1, 3)])
@@ -777,7 +778,7 @@ def _execute_with_shared_cars(sharing, tmp_path, monkeypatch, caplog, area=None,
     with caplog.at_level(logging.INFO):
         out = stage.execute(_Context())
     report = json.loads((tmp_path / keys.REPORT_FILE_NAME).read_text(encoding="utf-8"))
-    return trips, out, report, [r.getMessage() for r in caplog.records if "household cars: car tours" in r.getMessage()]
+    return trips, out, report, [r for r in caplog.records if "household cars: car tours" in r.getMessage()]
 
 
 @pytest.mark.parametrize("column, value", [("age", np.nan), ("age", None), ("household_id", None)])

@@ -27,6 +27,10 @@ never ends, because the day is cut there.
    tours than ``number_of_cars`` overlap it (touching times do not overlap), otherwise it becomes a lift.
 
 A lift turns every ``car`` trip of the tour into ``car_passenger`` and leaves its other trips as they are.
+
+ASSUMPTION (rule 2): the driver takes the car along instead of leaving it. The diary cannot say which, because the places
+are those of the model. ASSUMPTION (rules 1 and 3): somebody outside the household drives, whom the model does not name,
+and the lift adds no car to the traffic.
 """
 from __future__ import annotations
 
@@ -107,21 +111,23 @@ def _trips_without_the_car(car: np.ndarray, origins: list, destinations: list, f
 
 
 def limit_fixed_drivers(trips: pd.DataFrame, tour_ids: np.ndarray, outside: np.ndarray, persons: pd.DataFrame,
-                        endpoints: pd.DataFrame, dest_outside: np.ndarray, portal_leg: np.ndarray,
-                        near_border: np.ndarray, max_tour_length: int) -> tuple[pd.Series, dict]:
+                        endpoints: pd.DataFrame, origin_outside: np.ndarray, dest_outside: np.ndarray,
+                        portal_leg: np.ndarray, near_border: np.ndarray, max_tour_length: int
+                        ) -> tuple[pd.Series, dict]:
     """The new modes of ``trips`` (same index) and the report; see the module docstring for the rules.
 
     ``trips`` must be in the order of (``person_id``, ``trip_index``), and in the order of its rows: ``tour_ids``
     (home-based tour within the person), ``outside`` (leg of a tour over the border), ``endpoints`` (coordinates of
-    ``tours.leg_endpoints``), ``dest_outside`` (destination beyond the border), ``portal_leg`` (leg at a portal gate) and
-    ``near_border`` (leg of a tour with a place outside the municipalities). ``persons`` needs ``person_id``, ``household_id``,
-    ``number_of_cars`` (of the household) and the boolean ``may_drive``. ``max_tour_length`` is the number of trips up to which the mode choice changes a tour in the area.
+    ``tours.leg_endpoints``), ``origin_outside`` and ``dest_outside`` (origin or destination beyond the border),
+    ``portal_leg`` (leg at a portal gate) and ``near_border`` (leg of a tour with a place outside the municipalities).
+    ``persons`` needs ``person_id``, ``household_id``, ``number_of_cars`` (of the household) and the boolean ``may_drive``. ``max_tour_length`` is the number of trips up to which the mode choice changes a tour in the area.
     """
     _require_columns(trips, _TRIP_COLUMNS, "trips")
     _validate_persons(persons)
-    if any(len(values) != len(trips) for values in (tour_ids, outside, endpoints, dest_outside, portal_leg, near_border)):
-        raise ValueError("[outside_tour_modes] household cars: tour_ids, outside, endpoints, dest_outside, portal_leg and "
-                         "near_border must have one entry per trip")
+    if any(len(values) != len(trips) for values in (tour_ids, outside, endpoints, origin_outside, dest_outside, portal_leg,
+                                                    near_border)):
+        raise ValueError("[outside_tour_modes] household cars: tour_ids, outside, endpoints, origin_outside, dest_outside, "
+                         "portal_leg and near_border must have one entry per trip")
     unknown = ~trips["person_id"].isin(persons["person_id"]).to_numpy()
     if unknown.any():
         raise ValueError(f"[outside_tour_modes] household cars: {trips.loc[unknown, 'person_id'].nunique()} persons "
@@ -130,10 +136,8 @@ def limit_fixed_drivers(trips: pd.DataFrame, tour_ids: np.ndarray, outside: np.n
     person = trips["person_id"].to_numpy()
     tour = np.asarray(tour_ids)
     car = trips["mode"].eq(CAR_MODE).to_numpy()
-    dest_outside = np.asarray(dest_outside, dtype=bool)
-    # A trip starts where the previous one of the person ended.
-    beyond = np.zeros(len(trips), dtype=bool)
-    beyond[1:] = dest_outside[1:] & dest_outside[:-1] & (person[1:] == person[:-1])
+    origin_outside, dest_outside = np.asarray(origin_outside, dtype=bool), np.asarray(dest_outside, dtype=bool)
+    beyond = origin_outside & dest_outside
     outside = np.asarray(outside, dtype=bool)
     too_long = pd.Series(tour).groupby([person, tour]).transform("size").to_numpy() > max_tour_length
     fixed = outside | too_long
@@ -165,8 +169,8 @@ def limit_fixed_drivers(trips: pd.DataFrame, tour_ids: np.ndarray, outside: np.n
     to_drive, at_rail_gate = {}, np.zeros(len(first), dtype=bool)
     for number in np.flatnonzero(mixed):
         rows = np.arange(first[number], last[number] + 1)
+        origins = [_BEYOND if origin_outside[row] else (xy[row, 0], xy[row, 1]) for row in rows]
         destinations = [_BEYOND if dest_outside[row] else (xy[row, 2], xy[row, 3]) for row in rows]
-        origins = [(xy[rows[0], 0], xy[rows[0], 1])] + destinations[:-1]
         driven = rows[_trips_without_the_car(car[rows], origins, destinations, from_home[number], to_home[number])]
         if pt_at_gate[driven].any():
             at_rail_gate[number] = True

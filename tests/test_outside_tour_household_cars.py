@@ -33,7 +33,7 @@ def day(inside=(), **tours):
     to_work = trips["following_purpose"].eq("work").to_numpy()
     return dict(trips=trips, tour_ids=np.zeros(len(trips), dtype=int), outside=outside,
                 endpoints=pd.DataFrame({"ox": 50.0 * ~to_work, "oy": 0.0, "dx": 50.0 * to_work, "dy": 0.0}, index=index),
-                dest_outside=outside & to_work, portal_leg=np.zeros(len(trips), dtype=bool),
+                origin_outside=outside & ~to_work, dest_outside=outside & to_work, portal_leg=np.zeros(len(trips), dtype=bool),
                 near_border=np.zeros(len(trips), dtype=bool), max_tour_length=11)
 
 
@@ -119,6 +119,7 @@ def tour(text, person="a", start_s=21600.0, inside=False, near=False):
                 near_border=np.full(len(legs), near),
                 endpoints=pd.DataFrame({"ox": legs["origin"].map(PLACES), "oy": 0.0,
                                         "dx": legs["destination"].map(PLACES), "dy": 0.0}),
+                origin_outside=legs["origin"].isin(["city", "town"]).to_numpy(),
                 dest_outside=legs["destination"].isin(["city", "town"]).to_numpy(),
                 portal_leg=(legs["origin"].eq("gate") | legs["destination"].eq("gate")).to_numpy(),
                 max_tour_length=11)
@@ -199,11 +200,11 @@ def test_no_car_drives_to_a_rail_gate_so_the_tour_becomes_a_lift_and_leaves_the_
     assert report["tours_driven_throughout"] == 0
 
 
-def test_a_car_that_is_only_used_beyond_the_border_takes_none_from_the_household():
-    abroad = tour("home pt city car town pt home")
+@pytest.mark.parametrize("abroad", ["home pt city car town pt home", "city car town pt home"])
+def test_a_car_that_is_only_used_beyond_the_border_takes_none_from_the_household(abroad):
     later = tour("home car city car home", person="b", start_s=25200.0)
-    result, report = limit_fixed_drivers(**together(abroad, later), persons=household(cars=1))
-    assert result.tolist() == ["pt", "car", "pt", "car", "car"]
+    result, report = limit_fixed_drivers(**together(tour(abroad), later), persons=household(cars=1))
+    assert result.tolist() == abroad.split()[1::2] + ["car", "car"]
     assert report["fixed_car_tours"] == 1
 
 

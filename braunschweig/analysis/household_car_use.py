@@ -187,7 +187,9 @@ def car_use(archive: Path, prefix: str) -> dict:
 
     * ``drivers_on_routing_car_share``, ``km_on_routing_car_share``: of the resident car drivers and kilometres;
     * ``households_with_car_trip``, ``households_over_stock`` (more cars away from home at one time than the
-      household owns) and ``households_over_stock_unmarked`` (those without ``householdCarsUnresolved``);
+      household owns) and ``households_over_stock_unmarked`` (those without ``householdCarsUnresolved``). Cars are
+      counted, so with shared cars the last one is zero as soon as every driver uses a car of the household. That no car
+      serves two drivers at one time is checked by ``indicators.vehicle_events.reconcile_c1_events``;
     * ``km_share_by_drive``: share of the resident car kilometres by drive type, ``routing_car`` for routing cars;
     * ``km_per_day_by_drive``, ``km_per_day_by_age``, ``km_per_day_by_holder``: kilometres residents drive on their
       own cars of a class, divided by ALL own cars of residents of the class, used or not (``None`` for an age class
