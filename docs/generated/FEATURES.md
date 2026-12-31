@@ -85,7 +85,7 @@ may only name run manifests (no run, no claim).
 | [household_fleet](../registry/features/household_fleet.yml) | fleet | active | ON | A/A/A | 1 | proven | marker | committed | unvalidated | pending |
 | [household_income_distribution](../registry/features/household_income_distribution.yml) | attributes | active | off | -/-/A | 1 | proven | marker | committed | unvalidated | pending |
 | [household_size_margin](../registry/features/household_size_margin.yml) | population | active | off | -/-/A | 2 | -- | none | none | unvalidated | pending |
-| [household_swap](../registry/features/household_swap.yml) | population | active | ON | A/-/- | 3 | proven | marker | none | unvalidated (`popsim-swap-denoise-100pct-2026-12-22`, `popsim-swap-denoise-final-file-100pct-2026-12-23`, `popsim-cell-file-v8-100pct-2026-12-26`) | pending |
+| [household_swap](../registry/features/household_swap.yml) | population | active | ON | A/-/- | 3 | proven | marker | none | unvalidated (`popsim-swap-denoise-100pct-2026-12-22`, `popsim-swap-denoise-final-file-100pct-2026-12-23`, `popsim-cell-file-v8-100pct-2026-12-26`, `popsim-cell-file-v10-100pct-2026-12-30`, `swap-age-weight-probe-2026-12-30`) | pending |
 | [household_vehicle_sharing](../registry/features/household_vehicle_sharing.yml) | fleet | experimental | off | s/-/- | 4 | not claimed | none | none | unvalidated | pending |
 | [housing_tenure](../registry/features/housing_tenure.yml) | attributes | active | ON | A/A/A | 1 | -- | marker | committed | unvalidated (`popsim-ladder-tenure-2026-11-18`) | pending |
 | [income_aware_cars](../registry/features/income_aware_cars.yml) | attributes | active | off | -/-/A | 1 | proven | marker | committed | unvalidated | pending |
