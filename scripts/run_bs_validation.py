@@ -10,7 +10,7 @@ when called as a fresh Python process (no prior import of the
 submodules).
 
 Usage:
-    python -m scripts.run_bs_validation --rate {1|10|25|100} [--layout {auto|canonical|legacy}] [--out PATH]
+    python -m scripts.run_bs_validation --rate {1|10|25|100} [--layout {auto|canonical|legacy|2025}] [--out PATH]
 """
 from __future__ import annotations
 
@@ -22,11 +22,8 @@ from pathlib import Path
 import yaml
 
 
-# Rates with a canonical overlay in configs/overlays/ (test_1pct.yml, test_25pct.yml,
-# test_100pct.yml): those write output_bs_<rate>pct_allfeat_popsim,
-# cache_bs_<rate>pct_allfeat_popsim and the file prefix
-# braunschweig_<rate>pct_allfeat_popsim_. The 10 % rate has no overlay; it keeps the
-# legacy layout that scripts.validate_bs_10pct was written for.
+# The canonical overlays own their output paths and prefixes. The 10 % rate
+# has no overlay and keeps the original validation layout.
 CANONICAL_RATES = (1, 25, 100)
 # "auto" picks the canonical layout for CANONICAL_RATES and the legacy one otherwise;
 # "legacy" reads a run of the legacy fixtures (configs/fixtures/config_local_braunschweig_*pct.yml,
@@ -37,7 +34,12 @@ LEGACY_FIXTURES = {
     10: "config_local_braunschweig_10pct.yml",
     25: "config_local_braunschweig_25pct.yml",
 }
-LAYOUTS = ("auto", "canonical", "legacy")
+LAYOUTS = ("auto", "canonical", "legacy", "2025")
+#: What a reader must know about the references of the report, per layout.
+REPORT_NOTES = {
+    "2025": "This run describes residents of private households on 31 December 2025. The population references of this "
+            "report count all residents at the census date, so a deviation also holds the change of year and population.",
+}
 
 
 def rate_layout(rate_pct: int, repo: Path, layout: str = "auto") -> tuple[Path, Path, str]:
@@ -49,24 +51,24 @@ def rate_layout(rate_pct: int, repo: Path, layout: str = "auto") -> tuple[Path, 
             f"rate {rate_pct}% has no canonical overlay in configs/overlays/; "
             f"canonical rates are {CANONICAL_RATES}, use --layout legacy"
         )
-    if layout != "legacy" and rate_pct in CANONICAL_RATES:
-        suffix = f"{rate_pct}pct_allfeat_popsim"
-        return (repo / "eqasim-data" / f"output_bs_{suffix}",
-                repo / "eqasim-data" / f"cache_bs_{suffix}",
-                f"braunschweig_{suffix}_")
-    fixture_name = LEGACY_FIXTURES.get(rate_pct)
-    if fixture_name is None:
-        raise ValueError(
-            f"rate {rate_pct}% has no legacy fixture in configs/fixtures/; "
-            f"legacy rates are {tuple(LEGACY_FIXTURES)}"
-        )
-    # The fixture owns its own layout (the 1 % fixture writes eqasim-data/output_bs, the others
-    # output_bs_<rate>pct), so read it instead of re-deriving the names here.
-    fixture_path = repo / "configs" / "fixtures" / fixture_name
-    fixture = yaml.safe_load(fixture_path.read_text(encoding="utf-8"))
-    return (repo / fixture["config"]["output_path"],
-            repo / fixture["working_directory"],
-            fixture["config"]["output_prefix"])
+    if layout == "2025":
+        path = repo / "configs" / "overlays" / "bs_2025.yml"
+    elif layout != "legacy" and rate_pct in CANONICAL_RATES:
+        path = repo / "configs" / "overlays" / f"test_{rate_pct}pct.yml"
+    else:
+        fixture_name = LEGACY_FIXTURES.get(rate_pct)
+        if fixture_name is None:
+            raise ValueError(
+                f"rate {rate_pct}% has no legacy fixture in configs/fixtures/; "
+                f"legacy rates are {tuple(LEGACY_FIXTURES)}"
+            )
+        path = repo / "configs" / "fixtures" / fixture_name
+    settings = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if layout == "2025" and settings["config"]["sampling_rate"] != rate_pct / 100:
+        raise ValueError("The 2025 overlay requires --rate 100")
+    return (repo / settings["config"]["output_path"],
+            repo / settings["working_directory"],
+            settings["config"]["output_prefix"])
 
 
 def _patch_config(rate_pct: int, layout: str = "auto") -> Path:
@@ -86,6 +88,7 @@ def _patch_config(rate_pct: int, layout: str = "auto") -> Path:
     config.OUTPUT_DIR = out_dir
     config.CACHE_DIR = cache_dir
     config.PREFIX = prefix
+    config.REPORT_NOTE = REPORT_NOTES.get(layout, "")
     return out_dir
 
 
@@ -95,7 +98,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=None,
                         help="Output directory (default: <output>/validation)")
     parser.add_argument("--layout", choices=LAYOUTS, default="auto",
-                        help="Run layout to read: 'auto' (canonical overlay layout for "
+                        help="Use '2025' for the annual model, 'auto' (canonical overlay layout for "
                              "1/25/100 %%, legacy for 10 %%), 'canonical' or 'legacy' "
                              "(a run of configs/fixtures/config_local_braunschweig_*pct.yml)")
     args = parser.parse_args()

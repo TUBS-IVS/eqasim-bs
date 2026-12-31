@@ -1,0 +1,13 @@
+commit ad626900552f78db87fe3db9e6e44ea872f3fa02 dirty: 0
+432:  # range: config_keys.py). OFF because the 100 m cell file of cells_100m_path already carries this
+816:  braunschweig.population.popsim.cells_1km_path: eqasim-data/data/braunschweig/popsim/cells/cleancensus_2022_1km.parquet
+817:  braunschweig.population.popsim.cells_100m_path: eqasim-data/data/braunschweig/popsim/cells/cleancensus_2022_100m.parquet
+input check exit 0
+uv exit 0
+export exit 0
+43598 cells, 246 numeric columns, 2 others identical
+household sizes (7 columns): largest difference 0.00e+00, cells above 0.001: 0, summed absolute difference 0.0000
+all other columns (239 columns): largest difference 0.00e+00, cells above 0.001: 0, summed absolute difference 0.0000
+largest difference of a column sum over the region: 0.00e+00
+206a00604bac54bcf07adde94d35fafe8c9b2f57ac98cd92382cfe0458b55681  exact_targets_national.parquet
+206a00604bac54bcf07adde94d35fafe8c9b2f57ac98cd92382cfe0458b55681  exact_targets_switch.parquet

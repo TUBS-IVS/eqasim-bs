@@ -333,8 +333,8 @@ def _write_columns(tmp_path, entry, columns, n_rows=1):
 def test_census_entries_are_blocking_generated_and_name_the_cleancensus_source():
     verify = _load_script()
     paths = {
-        "H1a": "braunschweig/popsim/cells/zensus2022_grid_100m_de_v8_denoised.parquet",
-        "H1b": "braunschweig/popsim/cells/zensus2022_grid_1km_de_v8_denoised.parquet",
+        "H1a": "braunschweig/popsim/cells/cleancensus_2022_100m.parquet",
+        "H1b": "braunschweig/popsim/cells/cleancensus_2022_1km.parquet",
         "H2a": "braunschweig/popsim/kreis_controls/kreis_erwerbsstatus.parquet",
         "H2b": "braunschweig/popsim/kreis_controls/kreis_schulabschluss.parquet",
         "H2c": "braunschweig/popsim/kreis_controls/kreis_berufl_abschluss.parquet",
@@ -802,6 +802,43 @@ def _run_main(verify, monkeypatch, capsys, inputs, *argv):
     return code, capsys.readouterr().out
 
 
+def test_full_sample_preflight_checks_only_the_configured_census_tables(tmp_path, monkeypatch, capsys):
+    from dataclasses import replace
+    from braunschweig.popsim import employment_grid, school_age
+
+    verify = _load_script()
+    inputs = [_entry(verify, key) for key in ("H1a", "H1b", "H2a", "H2b", "H2c")]
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(verify, "stages_of", lambda paths: set())
+    monkeypatch.setattr(verify, "load_ways", lambda *args: ({}, ""))
+    args = ("--config", os.path.join(_REPO_ROOT, "configs/base_bs.yml"),
+            os.path.join(_REPO_ROOT, "configs/overlays/bs_2025.yml"))
+    cfg = verify.run_config(list(args[1:]))
+    bundle = tmp_path / "eqasim-data/data/annual" / cfg["braunschweig.population.popsim.regional_release"]
+    names = ["private_100m.parquet", "families_1km.parquet",
+             *("kreis_controls/" + os.path.basename(inp.rel_path) for inp in inputs[2:])]
+    employment = ["annual_target_year", *(f"annual_share_{sex}_{band}" for sex in ("M", "F")
+                                          for band, _, _ in employment_grid.AGE_GROUPS)]
+    school = [control.name for control in school_age.controls()]
+    for inp, name, extra in zip(inputs, names, [[], [], employment, school, []]):
+        _write_columns(bundle, replace(inp, rel_path=name), _file_columns(inp) + extra)
+    code, output = _run_main(verify, monkeypatch, capsys, inputs, *args)
+    assert code == 0, output
+    assert "H1a Configured 100 m cell file" in output and "CleanCensus 2022" not in output
+    # A complete legacy table must never rescue a missing annual one.
+    _write_columns(tmp_path / "eqasim-data/data", inputs[0], _file_columns(inputs[0]))
+    (bundle / names[0]).unlink()
+    # Keep the original county columns but omit the annual employment and education data.
+    for index in (2, 3):
+        _write_columns(bundle, replace(inputs[index], rel_path=names[index]), _file_columns(inputs[index]))
+    code, output = _run_main(verify, monkeypatch, capsys, inputs, *args)
+    assert code == 1 and "private_100m.parquet" in output
+    sections = _sections(output)
+    assert set(sections) == {"H1a", "H2a", "H2b"}
+    assert all(column in output for column in employment + school)
+    assert all("on_request (data record bs_2025_private_households)" in block for block in sections.values())
+
+
 def _sections(output):
     """The text of each ``[ ] name`` block of the download checklist, by the first word of the name."""
     blocks = output.split("\n[ ] ")[1:]
@@ -924,7 +961,8 @@ def test_a_missing_file_production_does_not_read_does_not_stop_the_run(tmp_path,
 ])
 def test_the_workflow_comes_from_the_run_config_and_the_open_ones_ask_for_entd(configs, workflow):
     verify = _load_script()
-    assert verify.pipeline_of([os.path.join(_REPO_ROOT, path) for path in configs]) == workflow
+    config = verify.run_config([os.path.join(_REPO_ROOT, path) for path in configs])
+    assert verify.pipeline_of(config) == workflow
     records, _ = verify.load_records()
     ways, _ = verify.load_ways()
     entd = [inp for inp in verify.INPUTS if verify.entry_key(inp) == "A3"]
@@ -941,7 +979,7 @@ def test_the_stages_of_the_config_decide_and_not_its_workflow(config, freight):
     verify = _load_script()
     configs = [os.path.join(_REPO_ROOT, "configs", "fixtures", config)]
     records, _ = verify.load_records()
-    workflow = verify.pipeline_of(configs)
+    workflow = verify.pipeline_of(verify.run_config(configs))
     ways, problem = verify.load_ways(workflow, verify.stages_of(configs))
     assert problem == ""
 

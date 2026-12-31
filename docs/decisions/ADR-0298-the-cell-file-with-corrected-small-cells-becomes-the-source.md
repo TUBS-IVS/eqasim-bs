@@ -1,6 +1,6 @@
 # ADR-0298 · 2026-12-25 · The cell file with corrected small cells becomes the source
 
-- **Status:** accepted (owner decision of 2026-12-24). Production values: `configs/base_bs.yml`. The [PopulationSim control run](../runs/popsim-cell-file-v8-100pct-2026-12-26.yml) passed on 2026-12-27.
+- **Status:** accepted (owner decision of 2026-12-24). Production values: `configs/base_bs.yml`. The [PopulationSim control run](../runs/popsim-cell-file-v8-100pct-2026-12-26.yml) passed on 2026-12-27. The cell files are replaced by those of [ADR-0308](ADR-0308-cleancensus-2022-becomes-the-source-of-the-census-cells.md); the other points stay.
 - **Numbering:** ADR-0295 and ADR-0297 are taken by open pull requests (checked on 2026-12-26).
 - **Issue:** #864.
 - **Related:** [ADR-0293](ADR-0293-denoised-census-cells-and-household-swap-become-the-default.md) (the former files, the household swap and the owner limit), [ADR-0204](ADR-0204-household-targets-use-the-universes-and-definitions-the-seed-can-match.md) (moves the persons of cells without a household).

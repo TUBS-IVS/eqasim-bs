@@ -60,9 +60,9 @@ and licences is the Data Registry (`docs/registry/data/*.yml`, `docs/generated/D
   the BBS education level.
 
 ### C. Preprocessed geospatial (LGLN + OSM)
-- **ALKIS Hausumringe Niedersachsen** (LGLN, dl-de/zero-2-0) -> `alkis_buildings.parquet`
+- **ALKIS Hausumringe Niedersachsen** (LGLN, CC BY 4.0) -> `alkis_buildings.parquet`
   via `scripts/preprocess_alkis_landuse.py`.
-- **ALKIS Landnutzung** (LGLN, land use derived from ALKIS) -> `landuse.parquet` via
+- **ALKIS Landnutzung** (LGLN, land use derived from ALKIS, CC BY 4.0) -> `landuse.parquet` via
   `scripts/preprocess_alkis_landuse.py`.
 - **OSM Niedersachsen PBF** (Geofabrik, ODbL 1.0) -> `osm_pois.parquet` via
   `scripts/preprocess_osm_pois.py`.
@@ -95,7 +95,7 @@ STACK.md) and is developed in that fork, not in this repo.
 
 ## Licences (re-distribution constraints)
 
-dl-de/by-2-0, dl-de/zero-2-0 (LGLN), ODbL 1.0 (OSM), BA terms, urbistat terms
+dl-de/by-2-0, CC BY 4.0 (LGLN), ODbL 1.0 (OSM), BA terms, urbistat terms
 (non-redistributable), and **BMDV non-commercial** for MiD 2023 — the most
 restrictive: any output depending on MiD 2023 inherits non-commercial use
 (README "License"; Data Registry licence fields).

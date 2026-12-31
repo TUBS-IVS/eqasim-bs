@@ -281,25 +281,24 @@ def test_configure_declares_both_keys_and_rejects_a_non_positive_threshold():
             stage.configure(_Recorder(bad))
 
 
-def test_production_config_couples_denoised_cell_file_owner_limit_and_swap():
-    """While the 100 m cell file is the denoised one (ADR-0293), the owner limit is off and the swap is on.
-
-    The denoised file already carries the corrected owner and renter households; leaving the owner limit
-    (ADR-0202) on would correct them twice. Cell file and owner limit must change together.
-    """
-    import os
-
+@pytest.mark.parametrize("overlay", ["test_1pct", "test_25pct", "test_100pct", "bs_2025"])
+def test_production_config_couples_prepared_cell_files_owner_limit_and_swap(overlay):
+    """Keep the upstream tenure correction for the census and annual grids (ADR-0293, ADR-0305)."""
     from braunschweig.config_compose import compose
+    from braunschweig.population.config import KEY_CELLS_100M, KEY_CELLS_1KM
     from braunschweig.popsim.stage import config_keys as ck
 
     root = Path(__file__).resolve().parent.parent
     config = compose(str(root / "configs" / "base_bs.yml"),
-                     str(root / "configs" / "overlays" / "test_100pct.yml"))["config"]
-    path = str(config["braunschweig.population.popsim.cells_100m_path"])
-    assert os.path.basename(path) == "zensus2022_grid_100m_de_v8_denoised.parquet"
-    assert os.path.basename(str(config["braunschweig.population.popsim.cells_1km_path"])
-                            ) == "zensus2022_grid_1km_de_v8_denoised.parquet"
+                     str(root / "configs" / "overlays" / f"{overlay}.yml"))["config"]
+    if overlay == "bs_2025":
+        folder = Path("eqasim-data/data/annual") / config["braunschweig.population.popsim.regional_release"]
+        assert Path(config[KEY_CELLS_100M]) == folder / "private_100m.parquet"
+        assert Path(config[KEY_CELLS_1KM]) == folder / "families_1km.parquet"
+    else:
+        assert Path(config[KEY_CELLS_100M]).name == "cleancensus_2022_100m.parquet"
+        assert Path(config[KEY_CELLS_1KM]).name == "cleancensus_2022_1km.parquet"
     assert str(config[ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS]).lower() == "false", (
-        "the denoised 100 m cell file already carries the owner correction (ADR-0293): "
+        "the prepared 100 m cell file already carries the owner correction (ADR-0293, ADR-0305): "
         "tenure_owner_limited_to_dwellings must be false, else owners are corrected twice")
     assert str(config[ck.KEY_HOUSEHOLD_SWAP]).lower() == "true", "household_swap is on in production (ADR-0293)"

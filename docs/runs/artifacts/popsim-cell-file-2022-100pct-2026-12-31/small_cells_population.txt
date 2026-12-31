@@ -1,0 +1,75 @@
+v8_off    persons 1129431, households 558148, cells 43116, of these not among the inhabited cells of the census 4 (13 persons)
+v8_on     persons 1129431, households 558148, cells 43116, of these not among the inhabited cells of the census 4 (13 persons)
+neu_off   persons 1129427, households 558148, cells 43116, of these not among the inhabited cells of the census 4 (16 persons)
+neu_on    persons 1129427, households 558148, cells 43116, of these not among the inhabited cells of the census 4 (16 persons)
+
+1. Households per cell, study region
+                cells  published  expected  v8_off  v8_on  neu_off  neu_on
+k                                                                         
+none, 3 res.   2287.0       0.00      1.13    1.05   1.05     1.05    1.05
+none, 4-5      1411.0       0.00      1.34    1.20   1.20     1.20    1.20
+none, 6-9       906.0       0.00      1.87    1.98   1.98     1.98    1.98
+none, 10-19     187.0       0.00      2.51    2.48   2.48     2.48    2.48
+none, 20+        93.0       0.00      0.24    0.02   0.02     0.02    0.02
+3              4989.0       3.00      2.77    3.01   3.01     3.01    3.01
+4              2812.0       4.00      4.06    4.13   4.13     4.13    4.13
+5              2337.0       5.00      5.02    5.04   5.04     5.04    5.04
+6-9            8767.0       7.51      7.45    7.46   7.46     7.46    7.46
+10-19         12533.0      13.32     13.27   13.23  13.23    13.23   13.23
+20-49          5208.0      29.66     29.68   29.61  29.61    29.61   29.61
+50+            1681.0      76.21     76.21   76.14  76.14    76.14   76.14
+   households in cells of the wrong class (condition 6): {'v8_off': 1545, 'v8_on': 1545, 'neu_off': 1545, 'neu_on': 1545}
+
+2. Residents and households of the population by group of cells
+  none published, 20 and more: 93 cells, 7556 published residents, 22 expected households
+     v8_off    cells with persons      1 | persons       3 | summed deviation from the published residents    7553 (100.0 %) | households      2 | persons per household 1.50
+     v8_on     cells with persons      1 | persons       7 | summed deviation from the published residents    7549 ( 99.9 %) | households      2 | persons per household 3.50
+     neu_off   cells with persons      1 | persons       3 | summed deviation from the published residents    7553 (100.0 %) | households      2 | persons per household 1.50
+     neu_on    cells with persons      1 | persons       7 | summed deviation from the published residents    7549 ( 99.9 %) | households      2 | persons per household 3.50
+  none published, below 20 residents: 4791 cells, 21663 published residents, 6636 expected households
+     v8_off    cells with persons   4787 | persons   15053 | summed deviation from the published residents    8496 ( 39.2 %) | households   6347 | persons per household 2.37
+     v8_on     cells with persons   4787 | persons   17678 | summed deviation from the published residents    5155 ( 23.8 %) | households   6347 | persons per household 2.79
+     neu_off   cells with persons   4787 | persons   15204 | summed deviation from the published residents    8299 ( 38.3 %) | households   6347 | persons per household 2.40
+     neu_on    cells with persons   4787 | persons   18028 | summed deviation from the published residents    4965 ( 22.9 %) | households   6347 | persons per household 2.84
+  published 10 and more: 19422 cells, 859491 published residents, 449007 expected households
+     v8_off    cells with persons  19422 | persons  886836 | summed deviation from the published residents   71409 (  8.3 %) | households 447979 | persons per household 1.98
+     v8_on     cells with persons  19422 | persons  878643 | summed deviation from the published residents   43090 (  5.0 %) | households 447979 | persons per household 1.96
+     neu_off   cells with persons  19422 | persons  884070 | summed deviation from the published residents   63121 (  7.3 %) | households 447979 | persons per household 1.97
+     neu_on    cells with persons  19422 | persons  874872 | summed deviation from the published residents   36229 (  4.2 %) | households 447979 | persons per household 1.95
+  published 3 to 9: 18905 cells, 240776 published residents, 102262 expected households
+     v8_off    cells with persons  18902 | persons  227526 | summed deviation from the published residents   47216 ( 19.6 %) | households 103810 | persons per household 2.19
+     v8_on     cells with persons  18902 | persons  233090 | summed deviation from the published residents   31644 ( 13.1 %) | households 103810 | persons per household 2.25
+     neu_off   cells with persons  18902 | persons  230134 | summed deviation from the published residents   44288 ( 18.4 %) | households 103810 | persons per household 2.22
+     neu_on    cells with persons  18902 | persons  236504 | summed deviation from the published residents   27922 ( 11.6 %) | households 103810 | persons per household 2.28
+     of these: none, 3 res.: 2287 cells, 6861 published residents, 2574 expected households
+     v8_off    cells with persons   2283 | persons    4865 | summed deviation from the published residents    2602 ( 37.9 %) | households   2396 | persons per household 2.03
+     v8_on     cells with persons   2283 | persons    5189 | summed deviation from the published residents    2000 ( 29.2 %) | households   2396 | persons per household 2.17
+     neu_off   cells with persons   2283 | persons    4892 | summed deviation from the published residents    2705 ( 39.4 %) | households   2396 | persons per household 2.04
+     neu_on    cells with persons   2283 | persons    5265 | summed deviation from the published residents    1982 ( 28.9 %) | households   2396 | persons per household 2.20
+     of these: none, 4-5: 1411 cells, 6186 published residents, 1896 expected households
+     v8_off    cells with persons   1411 | persons    3814 | summed deviation from the published residents    3000 ( 48.5 %) | households   1690 | persons per household 2.26
+     v8_on     cells with persons   1411 | persons    5036 | summed deviation from the published residents    1564 ( 25.3 %) | households   1690 | persons per household 2.98
+     neu_off   cells with persons   1411 | persons    3823 | summed deviation from the published residents    2937 ( 47.5 %) | households   1690 | persons per household 2.26
+     neu_on    cells with persons   1411 | persons    5080 | summed deviation from the published residents    1492 ( 24.1 %) | households   1690 | persons per household 3.01
+     of these: none, 6-9: 906 cells, 6411 published residents, 1695 expected households
+     v8_off    cells with persons    906 | persons    4972 | summed deviation from the published residents    2069 ( 32.3 %) | households   1798 | persons per household 2.77
+     v8_on     cells with persons    906 | persons    5697 | summed deviation from the published residents    1104 ( 17.2 %) | households   1798 | persons per household 3.17
+     neu_off   cells with persons    906 | persons    5020 | summed deviation from the published residents    1877 ( 29.3 %) | households   1798 | persons per household 2.79
+     neu_on    cells with persons    906 | persons    5864 | summed deviation from the published residents    1057 ( 16.5 %) | households   1798 | persons per household 3.26
+     of these: none, 10-19: 187 cells, 2205 published residents, 469 expected households
+     v8_off    cells with persons    187 | persons    1402 | summed deviation from the published residents     825 ( 37.4 %) | households    463 | persons per household 3.03
+     v8_on     cells with persons    187 | persons    1756 | summed deviation from the published residents     487 ( 22.1 %) | households    463 | persons per household 3.79
+     neu_off   cells with persons    187 | persons    1469 | summed deviation from the published residents     780 ( 35.4 %) | households    463 | persons per household 3.17
+     neu_on    cells with persons    187 | persons    1819 | summed deviation from the published residents     434 ( 19.7 %) | households    463 | persons per household 3.93
+
+3. Mean age per cell against the published mean age (years, weighted by residents, after one constant offset per arm)
+   none published, 20 and more          v8_off 0.00 (1 cells) | v8_on 0.00 (1 cells) | neu_off 0.00 (1 cells) | neu_on 0.00 (1 cells)
+   none published, below 20 residents   v8_off 16.18 (4787 cells) | v8_on 10.80 (4787 cells) | neu_off 16.29 (4787 cells) | neu_on 10.84 (4787 cells)
+   published 10 and more                v8_off 2.50 (19422 cells) | v8_on 1.98 (19422 cells) | neu_off 2.49 (19422 cells) | neu_on 1.93 (19422 cells)
+   published 3 to 9                     v8_off 6.45 (18666 cells) | v8_on 5.15 (18666 cells) | neu_off 6.36 (18666 cells) | neu_on 5.02 (18666 cells)
+
+4. Households with a target and in the population, cells without a published number and below 20 residents
+   v8_off    exact targets: households 6842, households with a size 6842, persons 21780 | population: households 6347, persons 15053
+   v8_on     exact targets: households 6842, households with a size 6842, persons 21780 | population: households 6347, persons 17678
+   neu_off   exact targets: households 6842, households with a size 6842, persons 21780 | population: households 6347, persons 15204
+   neu_on    exact targets: households 6842, households with a size 6842, persons 21780 | population: households 6347, persons 18028
