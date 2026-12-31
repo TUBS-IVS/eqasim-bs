@@ -56,7 +56,8 @@ validation:
   reference: Zensus 2022 published mean age, population weighted with an offset, at most 3 percent above v8
   result: >-
     Region 2.5055 to 2.5452 (+1.58 percent, limit 2.5807). Holds. The 95 percent interval of the change
-    is +0.021 to +0.060 years (metrics.csv). Ladder 2.0128 to 2.0748 (+3.08 percent, limit 2.0731).
+    is +0.021 to +0.060 years (metrics.csv, on the 37,877 of these 37,882 cells that are populated in both
+    arms). Ladder 2.0128 to 2.0748 (+3.08 percent, limit 2.0731).
     Missed by 0.0016 years. The interval of the change on the ladder is +0.011 to +0.129 years, so the
     limit of +0.060 years lies inside it.
   artifact: docs/runs/artifacts/popsim-cell-file-tolerance-100pct-2026-12-31/yardstick.csv
@@ -156,7 +157,7 @@ validation:
     first four criteria are assumptions.
   notes: >-
     Measured on cell files, so it says nothing about a population. The age share is the only criterion
-    that does not come from the published household values.
+    that uses neither the published household sizes nor the published residents.
   artifact: docs/runs/artifacts/popsim-cell-file-tolerance-100pct-2026-12-31/pretest_criteria.csv
 - metric: Headline measures recomputed with separate code (written after the result)
   reference: The cell tables of both populations from compare_cell_files.py and the fixed table of published values
@@ -205,9 +206,10 @@ artifacts:
 - docs/runs/artifacts/popsim-cell-file-tolerance-100pct-2026-12-31/yardstick.csv
 notes: >-
   Both populations have 1,129,431 persons in 558,148 households and 43,116 populated cells. The swap moved
-  263,394 households with v8 and 265,007 with the candidate. The new arm logged the same solver and
-  fallback messages as the reference run: 28 of 2,624 parent zones met the tolerance of the weighting step,
-  the income balance kept the best allocation after 60 sweeps, and the home placement reported 1,635
+  263,394 households with v8 and 265,007 with the candidate. The four solver and fallback messages of the
+  new arm are word for word those of the v10 arm in popsim-cell-file-v10-100pct-2026-12-30, whose record
+  gives the same counts for the reference run: 28 of 2,624 parent zones met the tolerance of the weighting
+  step, the income balance kept the best allocation after 60 sweeps, and the home placement reported 1,635
   households without a building in their cell and 514,901 with reapportioned building slots
   (solver_warnings.txt). The population meets the size targets of its own file more closely than the v8
   population meets its own (67,399 against 74,478 households, metrics.csv).
