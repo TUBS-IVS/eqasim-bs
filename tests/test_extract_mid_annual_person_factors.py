@@ -35,6 +35,9 @@ def _run(tmp_path, people):
     # from home, 60 minutes, no way home: 710 is a stroll, 701 (a visit) is not, so the probability is 1/2.
     legs += [dict(H_ID=10**6 + i, P_ID=1, W_ID=1, W_GEW=1.0, **_leg(4, minutes=60, hvm=1, purpose=7, detail=detail))
              for i, detail in enumerate((710, 701) * COPIES)]
+    # A second cell without strolls: the share of the mode over both cells is 1/4, so 1/2 proves the lookup of the own cell.
+    legs += [dict(H_ID=2 * 10**6 + i, P_ID=1, W_ID=1, W_GEW=1.0, **_leg(1, minutes=10, hvm=1, purpose=7, detail=701))
+             for i in range(2 * COPIES)]
     kernwo = {person["H_ID"]: person["kernwo"] for person in persons}
     legs = [{**leg, "kernwo": kernwo.get(leg["H_ID"], 2)} for leg in legs]
     pd.DataFrame(persons).to_csv(tmp_path / "MiD2023_Personen.csv", index=False)
