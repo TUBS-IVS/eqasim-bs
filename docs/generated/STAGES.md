@@ -73,6 +73,12 @@ the DAG node names; aliased seams list their per-workflow resolution).
 | [braunschweig.freight.extraction_tool](../registry/stages/braunschweig.freight.extraction_tool.yml) | freight | braunschweig_new | x | A/-/- | -- | freight_longhaul_v3 |
 | [braunschweig.freight.trips](../registry/stages/braunschweig.freight.trips.yml) | freight | braunschweig_new | x | A/-/- | -- | freight_longhaul_v3 |
 | [braunschweig.gravity.distance_matrix_taz](../registry/stages/braunschweig.gravity.distance_matrix_taz.yml) | work | braunschweig_new | -- | -/-/- | -- | taz_work_location_choice |
+| [braunschweig.immission.buildings](../registry/stages/braunschweig.immission.buildings.yml) | analysis | braunschweig_new | -- | -/-/- | -- | traffic_nox_immission |
+| [braunschweig.immission.concentration](../registry/stages/braunschweig.immission.concentration.yml) | analysis | braunschweig_new | -- | -/-/- | -- | traffic_nox_immission |
+| [braunschweig.immission.dispersion](../registry/stages/braunschweig.immission.dispersion.yml) | analysis | braunschweig_new | -- | -/-/- | -- | traffic_nox_immission |
+| [braunschweig.immission.exposure](../registry/stages/braunschweig.immission.exposure.yml) | analysis | braunschweig_new | -- | -/-/- | -- | traffic_nox_immission |
+| [braunschweig.immission.meteorology](../registry/stages/braunschweig.immission.meteorology.yml) | analysis | braunschweig_new | -- | -/-/- | -- | traffic_nox_immission |
+| [braunschweig.immission.sources](../registry/stages/braunschweig.immission.sources.yml) | analysis | braunschweig_new | -- | -/-/- | -- | traffic_nox_immission |
 | [braunschweig.indicators.climate](../registry/stages/braunschweig.indicators.climate.yml) | analysis | braunschweig_new | -- | -/-/- | -- | indicator_catalogue |
 | [braunschweig.indicators.compute](../registry/stages/braunschweig.indicators.compute.yml) | analysis | braunschweig_new | -- | -/-/- | -- | indicator_catalogue |
 | [braunschweig.ipf.model](../registry/stages/braunschweig.ipf.model.yml) | population | braunschweig_new | -- | -/-/A | -- | employment_margin, household_size_margin, ipf_synthesis_legacy |
