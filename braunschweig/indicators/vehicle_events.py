@@ -246,7 +246,9 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types):
                 raise ValueError(f"{where}: missing or mismatched departure")
             previous = parked.get(vehicle)
             entered = vehicle in outside and previous.person == person and outside[vehicle] == link
-            if previous and ((resident and not entered and (previous.end_link != link or vehicle in outside))
+            # The routing cars of a marked household follow no hand-over, so they may start where they were not left.
+            if previous and ((resident and not marked and not entered
+                              and (previous.end_link != link or vehicle in outside))
                              or previous.exit_s > time):
                 raise ValueError(f"{where}: last exit by {previous.person} on link {previous.end_link} at {previous.exit_s}")
             counts["entries_from_outside"] += int(entered)

@@ -423,6 +423,12 @@ def test_c1_accepts_routing_cars_and_unlicensed_drivers_only_in_a_marked_househo
     # The routing cars are no household stock, and B, who may not drive, is not taken off the eligible persons.
     assert (summary["cars_used"], summary["unused_cars"], summary["eligible_non_drivers"]) == (0, 1, 0)
     assert summary["resident_meters_by_type"] == {"default_car": 1000}
+    # Its day does not work out, so a routing car may start where it was not left. It is still in one place at a time.
+    write_car_events(archive, [drives[0], ("A", "A:car", 30, "1", ["2"], 40)])
+    assert traffic.reconcile_c1_events(archive).summary["unresolved_households"] == 1
+    write_car_events(archive, [drives[0], ("A", "A:car", 19, "1", ["2"], 40)])
+    with pytest.raises(ValueError, match="overlap"):
+        traffic.reconcile_c1_events(archive)
     # A marked household drives no household car, and nobody drives the routing car of another person.
     for second, reason in ((("B", "v_petrol", 15, "1", ["2"], 25), "unresolved household"),
                            (("B", "A:car", 30, "2", ["1"], 40), "unresolved household")):
