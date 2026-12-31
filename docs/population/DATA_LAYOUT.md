@@ -188,7 +188,8 @@ declarative-controls wave wants it.)
 - **Cell parquets:** produced by the **cleancensus** pipeline
   ([TUBS-IVS/cleancensus](https://github.com/TUBS-IVS/cleancensus)), a
   config-driven, sanity-gated preprocessing pipeline for German Zensus 2022 INSPIRE
-  grids. The outputs are config-reproducible: `config_denoise.toml` builds the
+  grids. The outputs are config-reproducible: `config_cleancensus_2022.toml`
+  (`config_denoise.toml` in the recorded build) builds the
   current files (topics Whg_Gebaeudetyp, Geb_Gebaeudetyp, HH_Seniorenstatus and
   HH_Familientyp; ages and households denoised). `config_mid_controls.toml` builds
   the same content without denoising and is not used. The large parquets are
