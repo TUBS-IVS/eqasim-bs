@@ -79,6 +79,17 @@ def test_residents_outside_households_leave_every_resident_column_in_proportion(
     assert report["persons_limited"] == pytest.approx(5.0)
 
 
+def test_float_noise_beyond_the_residents_is_no_limited_cell():
+    # The real cells hold sums of floats: a cell inhabited only by persons outside may exceed its residents by 1e-6.
+    cells = frame([(ARS_A, 20, 20 + 1e-6, (0,) * 6), (ARS_A, 7, 7.5, (0,) * 6), (ARS_A, 9, 0, (4, 1, 1, 0, 0, 0))])
+
+    result, report = ph.to_private_households(cells, size_cols=SIZE_COLS)
+
+    assert result[ph.RESIDENTS_COLUMN].tolist() == [0.0, 0.0, 9.0]
+    assert report["cells_limited"] == 1
+    assert report["persons_limited"] == pytest.approx(0.5, abs=1e-9)
+
+
 def two_cells(outside_b):
     return frame([(ARS_A, 16, 0, (2, 4, 2, 0, 0, 0)), (ARS_A, 19, outside_b, (1, 1, 0, 0, 0, 1))])
 

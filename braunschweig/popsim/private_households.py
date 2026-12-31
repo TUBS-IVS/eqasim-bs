@@ -41,6 +41,8 @@ RESIDENTS_COLUMN = "POP_TOTAL_100m_adj"
 MUNICIPALITY_COLUMN = "RegionalSchlussel_ARS"
 LARGEST_HOUSEHOLD = 6
 UNALIGNED_WARN_SHARE = 0.01
+# Persons outside beyond the residents of a cell up to this many are float noise of the input sums, not a limit.
+LIMITED_MIN_PERSONS = 1e-3
 
 _AGE_OR_TOTAL_COLUMN = re.compile(r"^(?:[MF]_)?(?:AGE_\d+(?:_(?:\d+|plus)_agg)?|TOTAL)$")
 _LAMBDA_BOUND = 3.0
@@ -70,8 +72,8 @@ def to_private_households(cells: pd.DataFrame, *, size_cols: Sequence[str]) -> t
 
     Report keys: ``residents``, ``residents_outside_households`` (the persons taken out),
     ``private_residents``, ``cells``, ``cells_changed``, ``cells_limited`` and
-    ``persons_limited`` (cells with more persons outside than residents, and the persons beyond
-    their residents), and ``household_sizes`` with ``municipalities``,
+    ``persons_limited`` (cells with more persons outside than residents, by more than
+    ``LIMITED_MIN_PERSONS``, and the persons beyond their residents), and ``household_sizes`` with ``municipalities``,
     ``aligned``, ``not_aligned`` (their ARS), ``households``, ``households_not_aligned``,
     ``households_moved``, ``persons_needed_before`` and ``persons_needed_after``.
     """
@@ -100,7 +102,7 @@ def to_private_households(cells: pd.DataFrame, *, size_cols: Sequence[str]) -> t
         elif _AGE_OR_TOTAL_COLUMN.match(str(col)):
             _replace(result, col, changed, cells[col].to_numpy(dtype="float64", na_value=np.nan) * keep)
 
-    limited = outside > residents
+    limited = outside - residents > LIMITED_MIN_PERSONS
     report = {
         "residents": float(residents.sum()),
         "residents_outside_households": float((residents - private).sum()),
