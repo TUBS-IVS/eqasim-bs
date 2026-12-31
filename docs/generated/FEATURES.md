@@ -47,7 +47,7 @@ may only name run manifests (no run, no claim).
 | [explicit_w_zweck_purposes](../registry/features/explicit_w_zweck_purposes.yml) | behavior | active | ON | A/-/- | 2 | proven | marker | none | unvalidated (`smoke-control-fit-03101-2026-08-19`, `smoke-control-fit-03101-v2-2026-08-19`) | pending |
 | [fine_teen_age_bands](../registry/features/fine_teen_age_bands.yml) | population | active | ON | A/A/- | 5 | proven | marker | none | unvalidated (`smoke-control-fit-03101-2026-08-19`, `smoke-control-fit-03101-v2-2026-08-19`) | pending |
 | [fleet_adac_catalogue](../registry/features/fleet_adac_catalogue.yml) | fleet | active | ON | A/A/- | 2 | proven | marker | none | unvalidated | pending |
-| [fleet_area_age](../registry/features/fleet_area_age.yml) | fleet | active | ON | A/A/- | 2 | not claimed | marker | committed | unvalidated (`fleet-age-holdout-2026-12-14`) | pending |
+| [fleet_area_age](../registry/features/fleet_area_age.yml) | fleet | active | ON | A/A/- | 3 | not claimed | marker | committed | unvalidated (`fleet-age-holdout-2026-12-14`, `fleet-holder-first-incommuters-2026-12-30`) | pending |
 | [fleet_consistency_v2](../registry/features/fleet_consistency_v2.yml) | fleet | active | ON | A/A/- | 4 | proven | marker | committed | unvalidated | pending |
 | [fleet_district_shares_after_place_factors](../registry/features/fleet_district_shares_after_place_factors.yml) | fleet | active | ON | A/A/- | 2 | not claimed | none | committed | unvalidated (`fleet-district-shares-residents-2026-12-30`) | pending |
 | [fleet_electric_calibration](../registry/features/fleet_electric_calibration.yml) | fleet | active | ON | A/A/- | 1 | -- | marker | committed | unvalidated | pending |
@@ -57,6 +57,7 @@ may only name run manifests (no run, no claim).
 | [fleet_grid_tilt_skips_company_fleet_cities](../registry/features/fleet_grid_tilt_skips_company_fleet_cities.yml) | fleet | active | ON | A/A/- | 1 | not claimed | marker | assumption | unvalidated (`fleet-district-shares-residents-2026-12-30`) | pending |
 | [fleet_holder](../registry/features/fleet_holder.yml) | fleet | active | ON | A/A/- | 1 | not claimed | marker | committed | unvalidated | pending |
 | [fleet_holder_first](../registry/features/fleet_holder_first.yml) | fleet | active | ON | A/-/- | 6 | not claimed | marker | committed | unvalidated (`fleet-holder-first-residents-2026-12-30`) | pending |
+| [fleet_holder_first_incommuters](../registry/features/fleet_holder_first_incommuters.yml) | fleet | active | ON | A/A/- | 3 | not claimed | marker | committed | unvalidated (`fleet-holder-first-incommuters-2026-12-30`) | pending |
 | [fleet_home_parking_charging](../registry/features/fleet_home_parking_charging.yml) | fleet | active | ON | A/A/- | 1 | not claimed | marker | committed | unvalidated | pending |
 | [fleet_household_margins](../registry/features/fleet_household_margins.yml) | fleet | active | ON | A/A/- | 4 | proven | marker | committed | unvalidated (`fleet-household-margins-residents-2026-12-23`) | pending |
 | [fleet_hsn_tsn_attributes](../registry/features/fleet_hsn_tsn_attributes.yml) | fleet | active | ON | A/A/- | 4 | -- | marker | none | unvalidated | pending |
@@ -68,7 +69,7 @@ may only name run manifests (no run, no claim).
 | [fleet_realism_upgrade](../registry/features/fleet_realism_upgrade.yml) | fleet | active | ON | A/A/- | 13 | not claimed | marker | committed | unvalidated | merge of issue #277, 2026-08-17 |
 | [fleet_registered_proportions](../registry/features/fleet_registered_proportions.yml) | fleet | active | ON | A/A/- | 8 | proven | marker | committed | unvalidated (`fleet-registered-proportions-residents-2026-12-26`) | pending |
 | [fleet_segment_brand_mix](../registry/features/fleet_segment_brand_mix.yml) | fleet | active | ON | A/A/- | 1 | -- | marker | committed | unvalidated | pending |
-| [fleet_site_marques](../registry/features/fleet_site_marques.yml) | fleet | active | ON | A/-/- | 2 | not claimed | marker | assumption | unvalidated (`fleet-holder-first-residents-2026-12-30`) | pending |
+| [fleet_site_marques](../registry/features/fleet_site_marques.yml) | fleet | active | ON | A/-/- | 3 | not claimed | marker | assumption | unvalidated (`fleet-holder-first-residents-2026-12-30`, `fleet-holder-first-incommuters-2026-12-30`) | pending |
 | [fleet_variant_age_power](../registry/features/fleet_variant_age_power.yml) | fleet | active | ON | A/A/- | 3 | proven | marker | none | unvalidated | pending |
 | [fleet_wohnmobile_age_tilt](../registry/features/fleet_wohnmobile_age_tilt.yml) | fleet | active | ON | A/A/- | 1 | proven | marker | committed | unvalidated | pending |
 | [freight_analysis_exclusion](../registry/features/freight_analysis_exclusion.yml) | freight | active | ON | A/-/- | 1 | -- | marker | none | unvalidated | pending |
