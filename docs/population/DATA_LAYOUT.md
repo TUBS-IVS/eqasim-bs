@@ -46,7 +46,7 @@ Missing status fields mean that release has not been demonstrated.
   `RegioStaR7` code even there.
 - The configured census grid can differ from this baseline. In the first 2025 pilot,
   43,597 IDs matched among 43,598 production cells. The sum of absolute differences
-  in two-person households between the v8 production grid and the v9 baseline was
+  in two-person households between the production grid of that time (v8) and the v9 baseline was
   about 19,149 across shared cells. The importer recomputes these comparisons by ID
   for each input pair under `population_basis`.
 - Dwellings by building type retain their census values. In the study these total
@@ -188,11 +188,13 @@ declarative-controls wave wants it.)
 - **Cell parquets:** produced by the **cleancensus** pipeline
   ([TUBS-IVS/cleancensus](https://github.com/TUBS-IVS/cleancensus)), a
   config-driven, sanity-gated preprocessing pipeline for German Zensus 2022 INSPIRE
-  grids. The outputs are config-reproducible: `config_cleancensus_2022.toml`
-  (`config_denoise.toml` in the recorded build) builds the
-  current files (topics Whg_Gebaeudetyp, Geb_Gebaeudetyp, HH_Seniorenstatus and
-  HH_Familientyp; ages and households denoised). `config_mid_controls.toml` builds
-  the same content without denoising and is not used. The large parquets are
+  grids. The outputs are config-reproducible. The current files need two runs, first the
+  base grids and then the finished grids (topics Whg_Gebaeudetyp, Geb_Gebaeudetyp,
+  HH_Seniorenstatus and HH_Familientyp; ages and households denoised, household sizes
+  reconciled with the residents). Commit, profiles and commands: steps of the data record
+  [`zensus2022_grid_cells`](../registry/data/zensus2022_grid_cells.yml). The profile
+  `config_mid_controls.toml` fits the same topics without these corrections and is not
+  used. The large parquets are
   gitignored; **cleancensus is the source of record**. A new build gets its own
   file name, the previous files stay in `popsim/cells/` (ADR-0293).
 - **MiD 2023 raw:** BMDV / infas MiD 2023 B1 scientific-use file (Datensatzpaket),

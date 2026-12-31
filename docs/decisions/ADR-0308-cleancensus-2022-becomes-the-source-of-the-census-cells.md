@@ -25,7 +25,7 @@ Rules, reasons and measurements: its [design note](https://github.com/TUBS-IVS/c
 ## Why
 
 - **All ten conditions of the control run hold.** They are those of the v10 run and were fixed in writing before the start. Figures: run record.
-- **The benefit has no such price as in v10.** The residents per cell come closer to the census by less than with v10, but the persons per household and the ages improve as well instead of moving away.
+- **The benefit has no such price as in v10.** The residents per cell and the persons per household come closer to the census with both versions, with v10 even more. With v10, however, the ages and the published household sizes moved away. With the new file, the ages come closer, and the sizes keep their distance as a whole (see below for what this does not show).
 - **The choice does not rest on the region alone.** The strength of the household step was chosen after seeing regional figures. The national file was then judged outside the region against the published mean age, which is no input of any step ([CleanCensus release notes](https://github.com/TUBS-IVS/cleancensus/blob/main/docs/RELEASES.md)).
 
 ## What the evidence does not show

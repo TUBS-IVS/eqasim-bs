@@ -70,9 +70,9 @@ limitations: 'This record describes the census-date input. An optional annual co
   tenure_owner_limited_to_dwellings) must stay off with it; the files before ADR-0293 applied the quote to
   ALL households and need the rule. The household
   counts carry a third limitation: the census suppresses them in most 100 m cells with few residents.
-  The current file gives such a cell with up to 20 residents the average number of households of its
-  kind (ADR-0298), which is no count of the cell. The remaining populated cells read as 0, as did nearly
-  all of them in the previous files (ASSUMPTION that the households are counted in neighbouring cells; repair
+  The files since ADR-0298 give such a cell with up to 20 residents the average number of households of its
+  kind, which is no count of the cell. The remaining populated cells read as 0, as did nearly
+  all of them in the files before ADR-0298 (ASSUMPTION that the households are counted in neighbouring cells; repair
   and its switch: braunschweig.popsim.household_less_cells, issue #659, ADR-0204). The two family-type
   tables differ in their child definition: Typ_priv_HH_Familie (100 m, the four family-type controls
   of control_spec) counts a child of ANY age, Typ_der_Kernfamilie_nach_Kindern (1 km, read by

@@ -92,8 +92,10 @@ validation:
     rests on the blank classes. After home placement +1.20 and -2.83 percent. Conditions 7 and 9 would also hold on the numbers
     alone.
   notes: >-
-    A blank class can also stand for a small number changed to zero. The mean deviation per number is 1.07 and 1.09 households. The
-    census noise alone shifts a number by 1.08 on average (noise model of CleanCensus). Neither file is shown to be closer.
+    A blank class can also stand for a small number changed to zero. The mean deviation per number is 1.07 and 1.09 households. In
+    the noise model of CleanCensus, the census alone shifts a true count from 1 on by 0.9 to 1.3 households on average (expected
+    absolute shift by true count, noise_floor.txt of popsim-cell-file-v10-100pct-2026-12-30). A deviation of this size is
+    therefore no error of a file, and neither file is shown to be closer to the true counts.
   artifact: docs/runs/artifacts/popsim-cell-file-2022-100pct-2026-12-31/stated_sizes.txt
 - metric: Households of five and more persons over the 74 districts of Braunschweig (condition 8)
   reference: >-
