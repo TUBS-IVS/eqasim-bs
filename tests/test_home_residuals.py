@@ -214,6 +214,7 @@ def stage_context(tmp_path, monkeypatch, homes, persons, buildings, **config):
     cfg = {home_cell.KEY_HOME_MATCHING: "typed", home_cell.KEY_HOME_BATCH_COORDINATES: True,
            home_cell.KEY_HOME_RESIDUALS: True, home_cell.KEY_MOVE_PERSONS: True,
            home_cell.KEY_RECOVER_MFH: False, home_cell.KEY_ALLOW_1KM_OVERSHOOT: True,
+           home_cell.KEY_BUILDING_TYPE_CONTROL: "own_dwelling",
            home_cell.KEY_LONG_MOVE_M: 100., home_cell.KEY_CELL_ONLY_WARN_SHARE: 0.1,
            home_cell.KEY_RESIDUAL_THRESHOLD: 20., home_cell.KEY_CELLS_100M: tmp_path / "cells.parquet",
            "sampling_rate": 1.0, "random_seed": 1234, **config}

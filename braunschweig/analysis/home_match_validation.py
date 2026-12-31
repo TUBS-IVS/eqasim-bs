@@ -8,6 +8,9 @@ population on ``household_id``, with at least the following columns:
     household_id          -- unique per household
     building_type_3class  -- MiD label: "ein_zweifamilienhaus" | "mehrfamilienhaus"
                              | "sonstiges"
+    own_building_type     -- optional, same labels: the own building the run drew (issue #927).
+                             When present the type match is measured on it, as the placement
+                             aims at it (``home_cell.household_type_column``)
     household_size        -- integer
     home_location_id      -- building_id that the household was matched to
                              (may be pd.NA for zero-building-cell fallbacks)
@@ -32,7 +35,11 @@ from braunschweig.synthesis.locations.cell_building_signals import (
     THREE_CLASSES,
     cell_signals,
 )
-from braunschweig.synthesis.locations.home_cell import building_cell_id
+from braunschweig.synthesis.locations.home_cell import (
+    KEY_BUILDING_TYPE_CONTROL,
+    building_cell_id,
+    household_type_column,
+)
 
 _BTYPE_MAP = {"ein_zweifamilienhaus": "efh_zfh", "mehrfamilienhaus": "mfh", "sonstiges": "sonst"}
 
@@ -43,7 +50,9 @@ _VACANT_COL = "LeerstehendWhg_Leerstand_100m_Gitter"
 _OCCUPIED_COL = "BewohntWhg_Leerstand_100m_Gitter"
 
 
-def home_match_metrics(placed: pd.DataFrame, buildings_btype: pd.DataFrame) -> dict:
+def home_match_metrics(
+    placed: pd.DataFrame, buildings_btype: pd.DataFrame, *, building_type_control: str | None = None,
+) -> dict:
     """Return ``type_match_share``, ``size_assortativity`` and ``n_households``.
 
     ``type_match_share`` is the share of matched households whose building type equals the
@@ -51,7 +60,12 @@ def home_match_metrics(placed: pd.DataFrame, buildings_btype: pd.DataFrame) -> d
     "not assignable" (haustyp 95) used to count as mismatches; since the seed resolution of
     issue #647 they carry a drawn type, so the share is unchanged in definition but now
     includes them. When ``building_type_imputed`` is present, the number of such households
-    among the matched set is logged so the share can be read with that in mind.
+    among the matched set is logged so the share can be read with that in mind. A run with the own
+    building (issue #927) is measured on that column, where every household carries a drawn type.
+
+    ``building_type_control`` is the run's config key of the same name, None when the caller does not know
+    it. Without the own-building column, "surroundings" raises (``home_cell.household_type_column``) and
+    None warns.
     """
     df = placed.merge(buildings_btype, left_on="home_location_id", right_on="building_id", how="inner")
     # Join-coverage transparency (CLAUDE.md no-silent-fallback): households
@@ -64,7 +78,15 @@ def home_match_metrics(placed: pd.DataFrame, buildings_btype: pd.DataFrame) -> d
         "unmatched are excluded from type_match_share/size_assortativity.",
         n_matched, n_total, 100.0 * n_matched / n_total if n_total else 0.0,
     )
-    if "building_type_imputed" in df.columns:
+    type_col = household_type_column(placed, building_type_control)
+    logging.getLogger(__name__).info("[home_match] type match measured on column '%s'.", type_col)
+    if type_col == "building_type_3class" and building_type_control is None:
+        logging.getLogger(__name__).warning(
+            "[home_match] type match measured on column 'building_type_3class' and %s is unknown here: in a "
+            "'surroundings' run that column is the settlement block, not the own building.",
+            KEY_BUILDING_TYPE_CONTROL,
+        )
+    if type_col == "building_type_3class" and "building_type_imputed" in df.columns:
         n_imputed = int(df["building_type_imputed"].fillna(False).astype(bool).sum())
         logging.getLogger(__name__).info(
             "[home_match] %d/%d matched households carry a drawn building type "
@@ -88,7 +110,7 @@ def home_match_metrics(placed: pd.DataFrame, buildings_btype: pd.DataFrame) -> d
             "building_id -- derive buildings_btype over the same building frame "
             "the legacy draw used, or compare only the typed path.".format(n=n_total)
         )
-    hh_btype = df["building_type_3class"].map(_BTYPE_MAP)
+    hh_btype = df[type_col].map(_BTYPE_MAP)
     match = (hh_btype == df["btype"]).mean() if len(df) else float("nan")
     finite_mask = df["household_size"].notna() & df["size"].notna() & (df["size"] > 0)
     df_fin = df[finite_mask]
@@ -252,6 +274,7 @@ def home_match_report(
     *,
     n_overcapacity: int = 0,
     n_zero_building_cells: int = 0,
+    building_type_control: str | None = None,
 ) -> dict:
     """Return C3 metrics: all base metrics from home_match_metrics plus vacancy / overflow.
 
@@ -269,6 +292,8 @@ def home_match_report(
     n_zero_building_cells:
         Number of households whose cell had no building (from
         ``TypedHomeReport.n_zero_building_cells``).
+    building_type_control:
+        Passed to ``home_match_metrics``.
 
     Returns
     -------
@@ -276,7 +301,7 @@ def home_match_report(
         Keys: everything from ``home_match_metrics`` plus ``realized_vacancy``,
         ``overflow_rate``, ``orphan_cells``.
     """
-    base = home_match_metrics(placed, buildings_btype)
+    base = home_match_metrics(placed, buildings_btype, building_type_control=building_type_control)
 
     # Realized vacancy = LeerstehendWhg / (BewohntWhg + LeerstehendWhg)
     occupied_total = (
@@ -311,6 +336,8 @@ def compare_typed_vs_legacy(
     placed_typed: pd.DataFrame,
     placed_legacy: pd.DataFrame,
     buildings_btype: pd.DataFrame,
+    *,
+    building_type_control: str | None = None,
 ) -> dict:
     """Compare type-match share between typed and legacy placed frames.
 
@@ -330,6 +357,8 @@ def compare_typed_vs_legacy(
         Home outputs (same schema as ``placed`` in module docstring).
     buildings_btype:
         Output of :func:`derive_buildings_btype`.
+    building_type_control:
+        Passed to ``home_match_metrics``.
 
     Returns
     -------
@@ -337,8 +366,8 @@ def compare_typed_vs_legacy(
         Keys: ``type_match_typed``, ``type_match_legacy``, ``delta``
         (= typed - legacy).
     """
-    m_typed = home_match_metrics(placed_typed, buildings_btype)
-    m_legacy = home_match_metrics(placed_legacy, buildings_btype)
+    m_typed = home_match_metrics(placed_typed, buildings_btype, building_type_control=building_type_control)
+    m_legacy = home_match_metrics(placed_legacy, buildings_btype, building_type_control=building_type_control)
     typed_val = m_typed["type_match_share"]
     legacy_val = m_legacy["type_match_share"]
     return {
@@ -367,7 +396,7 @@ def main() -> None:
         description=(
             "Validate a typed home placement run. "
             "--placed is a parquet with columns: household_id, building_type_3class, "
-            "household_size, home_location_id."
+            "household_size, home_location_id, and own_building_type where the run drew it."
         )
     )
     parser.add_argument("--placed", required=True, metavar="PARQUET",
@@ -389,6 +418,9 @@ def main() -> None:
                         help="n_overcapacity from TypedHomeReport (default: 0).")
     parser.add_argument("--orphans", type=int, default=0, metavar="INT",
                         help="n_zero_building_cells from TypedHomeReport (default: 0).")
+    parser.add_argument("--building-type-control", default=None, choices=["own_dwelling", "surroundings"],
+                        help=f"The run's {KEY_BUILDING_TYPE_CONTROL}. Omitted: unknown, and a placed file "
+                             "without own_building_type is measured with a warning.")
     args = parser.parse_args()
     if bool(args.alkis) != bool(args.building_potentials):
         parser.error("--alkis and --building-potentials are only useful together")
@@ -416,13 +448,15 @@ def main() -> None:
         placed, btype, cells,
         n_overcapacity=args.overcapacity,
         n_zero_building_cells=args.orphans,
+        building_type_control=args.building_type_control,
     )
     print(_fmt_report(report))
 
     if args.legacy:
         placed_legacy = pd.read_parquet(args.legacy)
         print("\n=== Typed vs Legacy ===")
-        comp = compare_typed_vs_legacy(placed, placed_legacy, btype)
+        comp = compare_typed_vs_legacy(placed, placed_legacy, btype,
+                                       building_type_control=args.building_type_control)
         print(_fmt_report(comp))
 
 

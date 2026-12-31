@@ -1,0 +1,38 @@
+rule,measure,today,new,limit,passed
+1,"mean age per cell, error in years",2.4945110285444145,2.5325460029749145,2.569346359400747,True
+2,"persons per household, error in percent",4.110239661302041,4.159953150991873,4.233546851141102,True
+3,"published household sizes, summed deviation in households",171573.0,172085.0,176720.19,True
+4,"published residents per cell, summed deviation in persons",86527.0,86763.0,89122.81,True
+5,"owners and renters per cell, deviation in percent",5.936084838929938,4.857028401362703,6.114167384097836,True
+5,"owners and renters per km2, deviation in percent",0.4513151450032205,0.4103341305923393,1.0,True
+6,"employed per cell, all age groups, deviation in percent",15.552158704955124,15.778791310819576,16.01872346610378,True
+6,"employed: 16_29, deviation in percent",18.900697547930207,19.253732755808308,20.79076730272323,True
+6,"employed: 30_39, deviation in percent",14.422771373323243,14.638056082204988,15.86504851065557,True
+6,"employed: 40_49, deviation in percent",14.088653110852492,14.419087783661656,15.497518421937743,True
+6,"employed: 50_59, deviation in percent",11.02922601249532,11.21573645651711,12.132148613744853,True
+6,"employed: 60plus, deviation in percent",24.989782029675588,24.988132347706298,27.48876023264315,True
+7,"Kreis controls beruflabschluss, deviation in percent",0.30439439633315896,0.1651189258713885,0.504394396333159,True
+7,"Kreis controls economic_status, deviation in percent",0.13319347323086098,0.1864004515393121,0.333193473230861,True
+7,"Kreis controls education_band, deviation in percent",0.3931929281714942,0.37711239115892137,0.5931929281714943,True
+7,"Kreis controls employed, deviation in percent",0.35619807421520666,0.3687228866276753,0.5561980742152066,True
+7,"Kreis controls employment_status, deviation in percent",0.2982234547246064,0.32120400385100584,0.4982234547246064,True
+7,"Kreis controls escort_participation, deviation in percent",0.1875694573330526,0.1552967683873403,0.3875694573330526,True
+7,"Kreis controls has_ebike, deviation in percent",0.04526605122887628,0.05394301147295953,0.2452660512288763,True
+7,"Kreis controls leisure_participation, deviation in percent",0.18352767452652868,0.14846740688808874,0.3835276745265287,True
+7,"Kreis controls number_of_bicycles, deviation in percent",0.1612585332640519,0.1788197181887247,0.3612585332640519,True
+7,"Kreis controls number_of_cars, deviation in percent",0.10501867396898902,0.13851184876584688,0.305018673968989,True
+7,"Kreis controls own_work_by_status, deviation in percent",0.47925283546701164,0.5037897677581348,0.6792528354670117,True
+7,"Kreis controls pt_ticket_group4, deviation in percent",0.22038197623884534,0.29318733497064464,0.4203819762388453,True
+7,"Kreis controls school_age, deviation in percent",0.5380669848901013,0.5717299097917455,0.7380669848901014,True
+7,"Kreis controls schulabschluss, deviation in percent",0.35540714897058995,0.3671485615900896,0.55540714897059,True
+7,"Kreis controls student_season_ticket, deviation in percent",0.5285924365764373,0.5834759439990816,0.7285924365764374,True
+7,"Kreis controls student_work_leg, deviation in percent",0.4872003587328314,0.5424679061476737,0.6872003587328315,True
+7,"Kreis controls trip_class, deviation in percent",0.19432036082965762,0.16650321430800374,0.3943203608296576,True
+7,"Kreis controls work_by_employment, deviation in percent",0.2066263820236889,0.21791818767894042,0.40662638202368895,True
+7,"Kreis controls work_time_class, deviation in percent",0.1673812622872388,0.170868663290588,0.3673812622872388,True
+8,"after placement: mean age per cell, error in years",2.513652,2.548258,2.58906156,True
+8,"after placement: persons per household, error in percent",4.323766,4.383806,4.45347898,True
+8,"after placement: published household sizes, summed deviation in households",176572.0,177242.0,181869.16,True
+9,"donor from other surroundings than the cell, percent of households",20.41125292933057,3.25110902484645,10.0,True
+10,effective number of donors,14776.32167642176,21286.92079916528,16253.953844063937,True
+11,"households with a member answered for by proxy, percent",3.0366497774783703,8.854640704615981,7.0,True

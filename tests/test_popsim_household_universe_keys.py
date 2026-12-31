@@ -280,6 +280,36 @@ def test_invalid_family_controls_value_raises(key, value):
         stage.configure(_ConfigureContext({key: value}))
 
 
+@pytest.mark.parametrize("share", [-0.1, 1.0, "0.27", True])
+def test_invalid_further_adult_share_raises(share):
+    key = config_keys.KEY_LONE_PARENT_FURTHER_ADULT_SHARE
+    with pytest.raises(ValueError, match=key.replace(".", r"\.")):
+        stage.configure(_ConfigureContext({
+            config_keys.KEY_FAMILY_CONTROLS: "minor_child_1km", key: share}))
+
+
+@pytest.mark.parametrize("family", ["zensus_family5", "none"])
+def test_further_adult_share_needs_the_minor_child_controls(family):
+    key = config_keys.KEY_LONE_PARENT_FURTHER_ADULT_SHARE
+    with pytest.raises(ValueError, match=key.replace(".", r"\.") + ".*minor_child_1km"):
+        stage.configure(_ConfigureContext({config_keys.KEY_FAMILY_CONTROLS: family, key: 0.27}))
+
+
+def test_further_adult_share_reaches_the_targets_and_the_signature(tmp_path):
+    cells = fixture.make_cells()
+    path = _write_family_table(tmp_path, sorted(cells["ZENSUS1km"].unique()))
+    settings = stage.HouseholdUniverseSettings(False, 20.0, "minor_child_1km", 0.27)
+
+    out, report = stage._add_minor_child_targets(cells, path, settings.further_adult_share)
+
+    households = out[control_spec.HH_TOTAL_CENSUS_COLUMN]
+    assert out[minor_child_targets.ONE_ADULT_TARGET].to_numpy() == pytest.approx(0.073 * households.to_numpy())
+    assert out[minor_child_targets.MULTI_ADULT_TARGET].to_numpy() == pytest.approx(0.227 * households.to_numpy())
+    assert report["further_adult_share"] == 0.27
+    assert settings.key_values()[config_keys.KEY_LONE_PARENT_FURTHER_ADULT_SHARE] == 0.27
+    assert not settings.is_legacy()
+
+
 def test_minor_child_controls_refuse_the_entd_source():
     # The ENTD seed has no hh_minor_class: fail at DAG-build time, not after the seed build.
     with pytest.raises(ValueError, match="is 'minor_child_1km' but .* is 'entd'"):
@@ -343,6 +373,7 @@ def _legacy_signature(settings):
     ((True, 20.0, "zensus_family5"), False),
     ((False, 20.0, "none"), False),
     ((False, 20.0, "minor_child_1km"), False),
+    ((False, 20.0, "minor_child_1km", 0.27), False),
 ])
 def test_legacy_keys_keep_the_seed_and_signature_of_the_base_commit(keys, legacy):
     seed_hh, signature, base_commit = _legacy_signature(stage.HouseholdUniverseSettings(*keys))

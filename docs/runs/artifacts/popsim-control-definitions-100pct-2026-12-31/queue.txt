@@ -1,0 +1,42 @@
+31.12. 12:57:26 queue starts, load 17.59 19.47 21.92, 77 GB of memory free
+31.12. 12:57:26 commit 6a0c7614b03db9d77eb9de4b5a571fc7a40be865 in both arms
+31.12. 12:57:26 sha256 preregistration.yml 1242fa7cc55549792f979a1f0e34c4f2d3530aaaf19aa300724cdf487548d0c2
+31.12. 12:57:26 sha256 judge.py 77f7f842076a17d4477a2277f8e551e0a9728355b83fa8d153f19c9e9b77457c
+31.12. 12:57:26 sha256 evaluate.sh 180e8c79c6813d1a95836c1aec1d2a188db759c822bd155a14c9e0cc278235d4
+31.12. 12:57:26 sha256 evaluate_arms.py da97b7bf274d4d3eb6f0175407a9d024d7e5f01da747cd7f570f181e86701c4c
+31.12. 12:57:26 sha256 surroundings_columns.py 102f604041e627bd43af2c61dca1d54766a8004b6084014f9aca0bace8ccfaaa
+31.12. 12:57:26 sha256 make_off_arm.py 5d06f18c414c4ba552b2ce3853bdfa06e886125199495ee00703c540acac0489
+31.12. 12:57:26 sha256 compare_cell_files.py 940665bfb3c5c5217c923fa174bd11a95e6433170e4863654c91c230ea744444
+31.12. 12:57:26 sha256 reported_only.py c3a55f6be38823b7b5099e06b458e0dde73574c61b31e3ca1e813af7d38b86eb
+31.12. 12:57:26 sha256 check_targets.py 9b34e7fdc59965bd3a7fcea61365e0d53d5792691a517fbb1f11a70cd4979ece
+31.12. 12:57:26 sha256 export_exact_targets.py 0874fe45c8c6f8c4c341f80004e0483ea46decd5cbbeaa4a9812e2a26d6d9f12
+31.12. 12:57:26 sha256 targets.sh 035b5fef31a2e9c9e7e0ad1b452b5bdb972c28d9064c8889c09bd801c5c7d150
+31.12. 12:57:26 sha256 setup_run.sh 473c2890c3dd8b7785311c545f2b19d14562335a6887c5ce74b8bc13fb16f900
+31.12. 12:57:26 sha256 common.sh d83049d02138007666c193d21faa8f1752e83b4eb90ffeabf428c56cf742089d
+31.12. 12:57:26 sha256 run_two_arms.sh a0ff15bb957c886a813942777a88ffca4596d595e142cd8f3631562962958831
+31.12. 12:57:26 sha256 source_today.yml eeea60310bb7c203a0937ad0d00f966d08fa5c81a39b3acea4a50c8604042533
+31.12. 12:57:26 sha256 source_new.yml 60cbd620eeee46e3bcfae5f243deb48cf0b8b207949bf4a8f6f7d471398a07d6
+31.12. 12:57:26 sha256 targets.parquet 2479c0057c606c483c492f2dde7a9e6c9ce2ef48889c9a823ff07f2dca7d7520
+31.12. 12:59:16 sha256 zensus2022_grid_100m_de_v8_denoised.parquet b8136e6130fc22eaed1bc3ccb992728a6d6303a21ce1d8fbae11f5cf29d9d111
+31.12. 12:59:16 sha256 zensus2022_grid_1km_de_v8_denoised.parquet 7797abef6a2e4f8e6c0d3c0264240b340ed413955ac88d0c9db2a1ddc10aff05
+31.12. 12:59:16 sha256 zensus2022_grid_100m_de_prepared.parquet 31857326c85d11288a9143caa8c7cfbe36e3582e64bffb9ec18f232865643177
+31.12. 12:59:16 before the targets: 123 GB of disk free
+31.12. 13:21:57 exact targets of today: sha256 3402c173440f6d81611f471df59974f7e9ef8f2740b5fb245b8a8a4d33152d0e
+31.12. 13:21:58 completed donors of the targets run copied into both arms
+31.12. 13:23:22 exact targets of new: sha256 acafe09e79fb8915af110ef9dcbc034257542fd03bbd1c283a809c9dc01e1a66
+31.12. 13:23:26 targets checked: 43598 cells, 243 columns in both arms, 0 problems
+31.12. 13:23:26 before arm today: 122 GB of disk free
+31.12. 13:24:06 today environment differs: conda brotli-1.1.1-h505cf86_0 missing; conda brotli-bin-1.1.1-h9908984_0 missing; conda libbrotlicommon-1.1.1-h39a168f_0 missing; conda libbrotlidec-1.1.1-ha411449_0 missing; conda libbrotlienc-1.1.1-h018ffa1_0 missing; pip brotli 1.2.1 wanted, 1.1.0 installed; pip brotlicffi 1.2.1.0 wanted, 1.2.0.1 installed.  # package versions, not an address; secret-scan: allow
+31.12. 13:24:06 today stale: braunschweig.popsim.stage braunschweig.popsim.trips_stage braunschweig.synthesis.locations.home_cell synthesis.population.sampled 
+31.12. 13:24:06 launch today, attempt 1, 77 GB free, budget 52G
+31.12. 15:19:54 today done, 12G of disk
+31.12. 15:19:54 before arm new: 105 GB of disk free
+31.12. 15:20:36 new environment differs: conda brotli-1.1.1-h505cf86_0 missing; conda brotli-bin-1.1.1-h9908984_0 missing; conda libbrotlicommon-1.1.1-h39a168f_0 missing; conda libbrotlidec-1.1.1-ha411449_0 missing; conda libbrotlienc-1.1.1-h018ffa1_0 missing; pip brotli 1.2.1 wanted, 1.1.0 installed; pip brotlicffi 1.2.1.0 wanted, 1.2.0.1 installed.  # package versions, not an address; secret-scan: allow
+31.12. 15:20:36 new stale: braunschweig.popsim.stage braunschweig.popsim.trips_stage braunschweig.synthesis.locations.home_cell synthesis.population.sampled 
+31.12. 15:20:36 launch new, attempt 1, 62 GB free, budget 48G
+31.12. 17:25:03 new done, 13G of disk
+31.12. 17:25:03 before the evaluation: 81 GB of disk free
+31.12. 17:30:41 cell measures done
+31.12. 17:32:27 VERDICT: all eleven rules hold, the new state becomes the default
+31.12. 17:40:25 reported-only measures done
+31.12. 17:40:25 all done

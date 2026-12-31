@@ -428,6 +428,11 @@ config:
   braunschweig.population.popsim.seed_resolve_binary_sex: true
   braunschweig.population.popsim.seed_resolve_tenure_building_type: true
   braunschweig.population.popsim.building_type_targets_to_households: true
+  # Control definitions that match the MiD seed (ADR-0309; rules: config_keys.py). Unlike the keys above they are
+  # OFF in code: "own_dwelling", false and 0.0 restore the former behaviour. The share 0.27 is an ASSUMPTION.
+  braunschweig.population.popsim.building_type_control: "surroundings"
+  braunschweig.population.popsim.seed_resolve_vocational_degree: true
+  braunschweig.population.popsim.lone_parent_further_adult_share: 0.27
   # Owner-household targets limited to the dwellings of the cell (issue #657; meaning and valid
   # range: config_keys.py). OFF because the 100 m cell file of cells_100m_path already carries this
   # correction (decision ADR-0293); the rule of ADR-0202 stays available for a cell file without it.

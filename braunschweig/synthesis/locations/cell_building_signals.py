@@ -27,6 +27,10 @@ DWELLING_COUNT_COLS = {
 # add up to it; it never enters the home assignment.
 BUILDING_TOTAL_COLS = (f"Insgesamt_Gebaeude_Geb_Gebaeudetyp_Groesse{_S}_adj",
                        f"Insgesamt_Gebaeude_Geb_Gebaeudetyp_Groesse{_S}")
+#: Household column with the own building drawn after PopulationSim (issue #927,
+#: ``braunschweig.popsim.own_building_type``); values as in ``building_type_3class``. Defined here because the
+#: home placement reads it without importing the PopulationSim modules that draw it.
+OWN_BUILDING_TYPE_COLUMN = "own_building_type"
 OCCUPIED_COL = f"BewohntWhg_Leerstand{_S}"
 _SIZE_DEF = [("unter30", 25.0), ("30bis39", 35.0), ("40bis49", 45.0), ("50bis59", 55.0),
              ("60bis69", 65.0), ("70bis79", 75.0), ("80bis89", 85.0), ("90bis99", 95.0),

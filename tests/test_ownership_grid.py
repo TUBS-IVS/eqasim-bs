@@ -543,3 +543,189 @@ def test_rake_stays_quiet_when_the_rows_already_sum_to_one(caplog):
                                   np.array(["03101", "03102"]), targets, cond_cols, "cars")
     assert not [r for r in caplog.records
                 if r.levelno >= logging.WARNING and "renormalis" in r.getMessage()]
+
+
+# --- Car / bicycle shape by surroundings (#927) -------------------------------
+
+_SURROUNDINGS_COLS = ("building_type_surroundings_one_two_family", "building_type_surroundings_other")
+
+
+def _surroundings_conditional(share_columns, class_1_share=0.0):
+    """Share on category 0 (rest on the last one) per class; classes 2..4 with unequal n_unweighted."""
+    first = {1: class_1_share, 2: 0.5, 3: 0.1, 4: 0.3}
+    counts = {1: 80, 2: 100, 3: 50, 4: 50}
+    rows = []
+    for r in range(71, 78):
+        for h in (1, 2, 3, 4):
+            row = {"rs7": r, "ht": h, "n_unweighted": counts[h], **{c: 0.0 for c in share_columns}}
+            row[share_columns[0]] = first[h]
+            row[share_columns[-1]] = 1.0 - first[h]
+            rows.append(row)
+    return pd.DataFrame(rows).set_index(["rs7", "ht"]).sort_index()
+
+
+def test_surroundings_prior_mixes_class_1_with_the_n_weighted_mean_of_classes_2_to_4():
+    cond = _surroundings_conditional(list(og._CARS_SHARE_COLUMNS))
+    prior = og.surroundings_priors(np.array([71]), np.array([[3.0, 1.0]]), cond,
+                                   og._CARS_SHARE_COLUMNS, "cars")
+    # 0.75 * 0.0 + 0.25 * (0.5*100 + 0.1*50 + 0.3*50) / 200
+    assert prior[0, 0] == pytest.approx(0.0875, abs=1e-12)
+    np.testing.assert_allclose(prior.sum(axis=1), 1.0, rtol=1e-12)
+
+
+def test_surroundings_prior_without_households_takes_the_area_type_marginal_and_counts_it(caplog):
+    cond = _surroundings_conditional(list(og._CARS_SHARE_COLUMNS))
+    with caplog.at_level("INFO"):
+        prior = og.surroundings_priors(np.array([71, 71]), np.array([[3.0, 1.0], [0.0, 0.0]]), cond,
+                                       og._CARS_SHARE_COLUMNS, "cars")
+    # n-weighted over all four classes: (0*80 + 50 + 5 + 15) / 280
+    assert prior[1, 0] == pytest.approx(0.25, abs=1e-12)
+    np.testing.assert_allclose(prior.sum(axis=1), 1.0, rtol=1e-12)
+    assert "primary 1/2 (50.0%), fallback 1 (50.0%)" in caplog.text
+
+
+def test_surroundings_prior_raises_when_no_row_carries_households():
+    cond = _surroundings_conditional(list(og._CARS_SHARE_COLUMNS))
+    with pytest.raises(ValueError, match="ALL 2"):
+        og.surroundings_priors(np.array([71, 72]), np.zeros((2, 2)), cond, og._CARS_SHARE_COLUMNS, "cars")
+
+
+@pytest.mark.parametrize("bad", [np.nan, -1.0])
+def test_surroundings_prior_rejects_missing_or_negative_households(bad):
+    cond = _surroundings_conditional(list(og._CARS_SHARE_COLUMNS))
+    with pytest.raises(ValueError, match="households"):
+        og.surroundings_priors(np.array([71]), np.array([[bad, 1.0]]), cond, og._CARS_SHARE_COLUMNS, "cars")
+
+
+def test_surroundings_prior_raises_on_zero_weight_of_classes_2_to_4():
+    cond = _surroundings_conditional(list(og._CARS_SHARE_COLUMNS))
+    cond.loc[(71, [2, 3, 4]), "n_unweighted"] = 0
+    with pytest.raises(ValueError, match="71"):
+        og.surroundings_priors(np.array([71]), np.array([[1.0, 1.0]]), cond, og._CARS_SHARE_COLUMNS, "cars")
+
+
+def _surroundings_cells():
+    """The mini cells with the household total on one side: parent A other, B and C one/two-family."""
+    cells, kreis_per_cell = _mini_cells()
+    cells[_SURROUNDINGS_COLS[0]] = [0.0, 0.0, 20.0, 40.0]
+    cells[_SURROUNDINGS_COLS[1]] = [30.0, 10.0, 0.0, 0.0]
+    return cells, kreis_per_cell
+
+
+def _even_targets(share_columns):
+    """A share of 1/3 on category 0 and 2/3 on the last one, feasible for _surroundings_conditional."""
+    row = [1 / 3, *[0.0] * (len(share_columns) - 2), 2 / 3]
+    return pd.DataFrame([row, row], columns=list(share_columns),
+                        index=pd.Index(["03101", "03102"], name="ars5"))
+
+
+def test_add_ownership_grid_columns_by_surroundings_rakes_to_the_kreis_targets():
+    cells, kreis_per_cell = _surroundings_cells()
+    # The dwelling columns do not enter the surroundings mix, so their absence is not a fallback.
+    cells = cells.drop(columns=[c for c in og.DWELLING_INPUT_COLUMNS if c in cells.columns])
+    report = {}
+    out = og.add_ownership_grid_columns(
+        cells, _even_targets(og._CARS_SHARE_COLUMNS), _even_targets(og._BIKES_SHARE_COLUMNS),
+        _surroundings_conditional(list(og._CARS_SHARE_COLUMNS), 0.9),
+        _surroundings_conditional(list(og._BIKES_SHARE_COLUMNS), 0.9),
+        kreis_per_cell=kreis_per_cell, surroundings_cols=_SURROUNDINGS_COLS, report=report)
+
+    hh = out["Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m_Gitter_adj"]
+    for columns in (og.CARS_COLUMNS, og.BIKES_COLUMNS):
+        np.testing.assert_allclose(out[list(columns)].sum(axis=1), hh, rtol=1e-9)
+        for kreis, total in (("03101", 60.0), ("03102", 40.0)):
+            sums = out.loc[kreis_per_cell == kreis, list(columns)].sum()
+            assert sums.iloc[0] == pytest.approx(total / 3, rel=1e-9)
+            assert sums.iloc[-1] == pytest.approx(2 * total / 3, rel=1e-9)
+    # Parent A ("other", 0.35 on category 0) stays below parent B (one/two-family, 0.9) of the same Kreis.
+    share_0 = out["OWN_CARS_0_agg"] / hh
+    assert share_0.iloc[0] < share_0.iloc[2]
+    assert report == {"parents": 3, "area_type_marginal_parents": 0, "area_type_marginal_households": 0.0}
+
+
+def test_add_ownership_grid_columns_by_surroundings_requires_both_columns():
+    cells, kreis_per_cell = _surroundings_cells()
+    with pytest.raises(ValueError, match=_SURROUNDINGS_COLS[1]):
+        og.add_ownership_grid_columns(
+            cells.drop(columns=_SURROUNDINGS_COLS[1]), _even_targets(og._CARS_SHARE_COLUMNS),
+            _even_targets(og._BIKES_SHARE_COLUMNS), _surroundings_conditional(list(og._CARS_SHARE_COLUMNS)),
+            _surroundings_conditional(list(og._BIKES_SHARE_COLUMNS)),
+            kreis_per_cell=kreis_per_cell, surroundings_cols=_SURROUNDINGS_COLS)
+
+
+def test_add_ownership_grid_columns_without_surroundings_cols_keeps_the_dwelling_mix():
+    """Values computed by the code before the keyword existed: the default path is unchanged."""
+    def conditional(share_columns):
+        rows = []
+        for r in range(71, 78):
+            for h in (1, 2, 3, 4):
+                v = np.arange(1, len(share_columns) + 1, dtype=float) ** (h / 2.0)
+                rows.append({"rs7": r, "ht": h, "n_unweighted": 40 + h, **dict(zip(share_columns, v / v.sum()))})
+        return pd.DataFrame(rows).set_index(["rs7", "ht"])
+
+    def uniform_targets(share_columns):
+        return pd.DataFrame([[1.0 / len(share_columns)] * len(share_columns)] * 2, columns=list(share_columns),
+                            index=pd.Index(["03101", "03102"], name="ars5"))
+
+    cells, kreis_per_cell = _surroundings_cells()  # the two columns are present but must be ignored
+    out = og.add_ownership_grid_columns(
+        cells, uniform_targets(og._CARS_SHARE_COLUMNS), uniform_targets(og._BIKES_SHARE_COLUMNS),
+        conditional(list(og._CARS_SHARE_COLUMNS)), conditional(list(og._BIKES_SHARE_COLUMNS)),
+        kreis_per_cell=kreis_per_cell)
+    expected = [
+        [5.45512394221423, 7.347463516843117, 8.308139603509723, 8.889272937432935, 4.012317285629995,
+         5.550257465885127, 6.3632829420394454, 6.86617639978506, 7.207965906660374],
+        [1.8183746474047433, 2.449154505614372, 2.769379867836574, 2.9630909791443116, 1.3374390952099982,
+         1.8500858219617091, 2.1210943140131486, 2.28872546659502, 2.4026553022201247],
+        [7.726501408352269, 5.203381977391176, 3.922480529455475, 3.147636084801078, 6.650243611414679,
+         4.599656710400669, 3.5156227453629985, 2.845098136995118, 2.3893787958265373],
+        [10.0, 10.0, 10.0, 10.0, 8.0, 8.0, 8.0, 8.0, 8.0],
+    ]
+    np.testing.assert_allclose(out[list(og.OWNERSHIP_COLUMNS)].to_numpy(), expected, rtol=1e-12)
+
+
+@pytest.mark.parametrize("surroundings_on", [False, True])
+def test_stage_injection_passes_the_surroundings_columns_and_reports_the_marginal_count(
+        monkeypatch, tmp_path, surroundings_on):
+    import json
+
+    from braunschweig.popsim import kreis_attribute_control as kac
+    from braunschweig.popsim import stage
+
+    cells, kreis_per_cell = _surroundings_cells()
+    conditionals = (_surroundings_conditional(list(og._CARS_SHARE_COLUMNS)),
+                    _surroundings_conditional(list(og._BIKES_SHARE_COLUMNS)))
+    targets = {"number_of_cars": _even_targets(og._CARS_SHARE_COLUMNS),
+               "number_of_bicycles": _even_targets(og._BIKES_SHARE_COLUMNS)}
+    seen = {}
+    monkeypatch.setattr(kac, "load_kreis_target", lambda path, entry, **kwargs: targets[entry.name])
+    monkeypatch.setattr(kac, "kreis_rows_indexed_by_ars5", lambda frame: frame)
+    monkeypatch.setattr(stage.mid, "resolved_kreis_per_cell", lambda frame: kreis_per_cell)
+    monkeypatch.setattr(og, "load_ownership_conditionals", lambda path: conditionals)
+
+    def add(frame, *args, **kwargs):
+        seen["surroundings_cols"] = kwargs.get("surroundings_cols")
+        if kwargs.get("report") is not None:
+            kwargs["report"].update(parents=3, area_type_marginal_parents=0, area_type_marginal_households=0.0)
+        return frame
+
+    monkeypatch.setattr(og, "add_ownership_grid_columns", add)
+
+    class _Context:
+        def config(self, key):
+            return str(tmp_path)
+
+        def path(self):
+            return str(tmp_path)
+
+    stage._inject_ownership_grid_columns(
+        _Context(), cells, True, tuple(targets), ("03101", "03102"), surroundings_on=surroundings_on)
+
+    report_path = tmp_path / stage.CENSUS_FILTERED_REPORT_FILE
+    if surroundings_on:
+        assert seen["surroundings_cols"] == _SURROUNDINGS_COLS
+        assert json.loads(report_path.read_text("utf-8"))["ownership_grid_surroundings"] == {
+            "parents": 3, "area_type_marginal_parents": 0, "area_type_marginal_households": 0.0}
+    else:
+        assert seen["surroundings_cols"] is None
+        assert not report_path.exists()

@@ -378,6 +378,7 @@ def assemble_batch_folder(
     threshold_cols: Sequence[str] | None = None,
     move_persons_max: float | None = None,
     household_less_report: dict | None = None,
+    follow_cols: Mapping[str, str] | None = None,
 ) -> dict[str, Path]:
     """Assemble one PopulationSim run folder for a subset of cells.
 
@@ -441,6 +442,10 @@ def assemble_batch_folder(
     ``move_persons_max`` are passed to :func:`build_control_totals` (meaning there); the move's
     counts are written into ``household_less_report`` when given. ``move_persons_max`` ``None``
     (default) -> the plain build, unchanged.
+
+    Controls that follow a source (#927): ``follow_cols`` (control column to source column of
+    ``cells_subset``) is passed to :func:`build_control_totals` (meaning there); a source that is no
+    control is read but not written into a table. ``None`` (default) -> unchanged.
     """
     if consistency_recorder is not None and not (kreis_table is not None and bool(kreis_controls_map)):
         raise ValueError(
@@ -476,11 +481,12 @@ def assemble_batch_folder(
         resolve_parent_kreis=tier3,
         kreis_weight_col=(kreis_weight_col if tier3 else None),
     )
-    targets = cells_subset[["ZENSUS100m", *base_cols]].copy()
+    follow_sources = [c for c in dict.fromkeys((follow_cols or {}).values()) if c not in base_cols]
+    targets = cells_subset[["ZENSUS100m", *base_cols, *follow_sources]].copy()
     control_totals = build_control_totals(
         targets, geo_crosswalk, base_cols, household_total_col=household_total_col,
         person_cols=person_cols, threshold_cols=threshold_cols,
-        move_persons_max=move_persons_max, report=household_less_report)
+        move_persons_max=move_persons_max, report=household_less_report, follow_cols=follow_cols)
     if tier3:
         apportion_weights = None
         if kreis_total_pop is not None:
@@ -713,6 +719,7 @@ def run_popsim_mid(
     threshold_cols: Sequence[str] | None = None,
     move_persons_max: float | None = None,
     household_less_reports: list | None = None,
+    follow_cols: Mapping[str, str] | None = None,
 ) -> mergemod.MergeReport:
     """Batch the cells into PopulationSim runs, execute them, and merge the output.
 
@@ -801,6 +808,9 @@ def run_popsim_mid(
         ``None`` (default) or a list that receives, while the move is on, one
         ``{"batch": <folder name>, **<move counts>}`` per batch. The folders are assembled in this
         process before any batch runs, so the list is complete when the batches start.
+    follow_cols:
+        ``None`` (default) or the controls whose integer target follows a source column (#927),
+        passed to every :func:`assemble_batch_folder` (meaning: :func:`build_control_totals`).
     """
     if employment_level_source not in EMPLOYMENT_LEVEL_SOURCES:
         raise ValueError(f"employment_level_source must be one of {EMPLOYMENT_LEVEL_SOURCES}, "
@@ -939,6 +949,7 @@ def run_popsim_mid(
                 employed_bridge=employed_bridge,
                 own_work_weekday_factors=own_work_weekday_factors,
                 consistency_recorder=consistency_recorder,
+                follow_cols=follow_cols,
                 **_household_less_kwargs(folder),
             )
             batch_folders.append(str(folder))
@@ -1014,6 +1025,7 @@ def run_popsim_mid(
                 employed_bridge=employed_bridge,
                 own_work_weekday_factors=own_work_weekday_factors,
                 consistency_recorder=consistency_recorder,
+                follow_cols=follow_cols,
                 **_household_less_kwargs(folder),
             )
             batch_folders_stratified.append(str(folder))

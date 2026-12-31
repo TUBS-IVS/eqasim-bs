@@ -20,8 +20,9 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Iterable, Sequence, Union
+from typing import Iterable, Mapping, Sequence, Union
 
+import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
@@ -196,6 +197,38 @@ def _rounded_parent_totals(work: pd.DataFrame, col: str, parent_col: str) -> dic
             for parent, group in work.groupby(parent_col, sort=False)}
 
 
+def _check_follow_columns(work: pd.DataFrame, base_cols: Sequence[str], follow_cols: Mapping[str, str]) -> None:
+    """Raise ``ValueError`` when a control of ``follow_cols`` or a source column is absent."""
+    not_base = [c for c in follow_cols if c not in base_cols]
+    if not_base:
+        raise ValueError(f"follow_cols names controls that are not among the base columns: {not_base}")
+    absent = sorted({source for source in follow_cols.values() if source not in work.columns})
+    if absent:
+        raise ValueError(f"source column(s) {absent} of follow_cols are absent from the cells frame")
+
+
+def _follow_sources(work: pd.DataFrame, follow_cols: Mapping[str, str], source_integers: Mapping[str, np.ndarray],
+                    cell_col: str) -> dict[str, np.ndarray]:
+    """``{control: integer target}``: the integer source where the float target is above 0, else 0.
+
+    Raises ``ValueError`` naming the cells whose integer source is above 0 while not exactly one of
+    its controls has a positive float target: the source would be lost or counted twice.
+    """
+    integers = {}
+    for source, source_values in source_integers.items():
+        controls = [c for c, s in follow_cols.items() if s == source]
+        positive = work[controls].to_numpy(dtype="float64") > 0
+        wrong = (source_values > 0) & (positive.sum(axis=1) != 1)
+        if wrong.any():
+            raise ValueError(
+                f"[popsim.controls] {int(wrong.sum())} cell(s) have an integer {source!r} above 0 but not "
+                f"exactly one positive target among {controls}, for example "
+                f"{work.loc[wrong, cell_col].head(5).tolist()}")
+        for position, control in enumerate(controls):
+            integers[control] = np.where(positive[:, position], source_values, 0)
+    return integers
+
+
 def build_control_totals(
     per_cell_targets: pd.DataFrame,
     geo_crosswalk: pd.DataFrame,
@@ -208,6 +241,7 @@ def build_control_totals(
     threshold_cols: Sequence[str] | None = None,
     move_persons_max: float | None = None,
     report: dict | None = None,
+    follow_cols: Mapping[str, str] | None = None,
 ) -> dict[str, pd.DataFrame]:
     """Build the four control-total tables with per-geography suffixed columns.
 
@@ -234,6 +268,14 @@ def build_control_totals(
     value over the person columns) is 0 by construction, and a non-zero value raises.
     The move report is written into ``report`` (updated in place) when given.
     With ``move_persons_max`` None the output is exactly that of the plain build.
+
+    Controls that follow a source (#927): ``follow_cols`` maps a control column to a source column
+    of ``per_cell_targets`` that need not be a control itself. The source is integerized like a
+    control; the integer 100 m target of the control is that integer where its float target is
+    above 0, else 0, and the 1 km value is the sum. So the controls that split one count (the
+    surroundings of the households, owners or renters of a cell) add up to it exactly, which
+    rounding each column alone does not give. A cell whose integer source is above 0 and that has
+    not exactly one positive control for it raises. ``None`` leaves the output unchanged.
     """
     move_persons = move_persons_max is not None
     if move_persons:
@@ -264,8 +306,11 @@ def build_control_totals(
     # observable per the no-silent-fallback policy: the affected cell count and rate
     # are logged, and a high rate (> 1 %) is flagged as a likely data/load problem
     # rather than genuine Zensus suppression.
+    follow_cols = dict(follow_cols or {})
+    _check_follow_columns(work, base_cols, follow_cols)
+    extra_sources = [c for c in dict.fromkeys(follow_cols.values()) if c not in base_cols]
     n_cells = len(work)
-    for col in base_cols:
+    for col in [*base_cols, *extra_sources]:
         n_nan = int(work[col].isna().sum())
         if n_nan:
             rate = n_nan / n_cells if n_cells else 0.0
@@ -301,11 +346,17 @@ def build_control_totals(
     else:
         pre_move_totals = {}
 
+    def integers_of(col: str) -> np.ndarray:
+        return ctrl.integerize_within_parents(
+            work, value_col=col, parent_col=parent_col, targets=pre_move_totals.get(col)).to_numpy()
+
+    source_integers = {source: integers_of(source) for source in dict.fromkeys(follow_cols.values())}
+    following = _follow_sources(work, follow_cols, source_integers, cell_col)
     df_100m = pd.DataFrame({cell_col: work[cell_col].to_numpy()})
     for col in base_cols:
-        df_100m[f"{col}{SUFFIX_100M}"] = ctrl.integerize_within_parents(
-            work, value_col=col, parent_col=parent_col, targets=pre_move_totals.get(col)
-        ).to_numpy()
+        df_100m[f"{col}{SUFFIX_100M}"] = (
+            following[col] if col in following
+            else source_integers[col] if col in source_integers else integers_of(col))
 
     if move_persons:
         max_change = 0

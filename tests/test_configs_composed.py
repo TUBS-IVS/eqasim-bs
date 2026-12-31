@@ -128,6 +128,10 @@ def test_all_feature_flags_on_everywhere(overlay):
     assert cfg["braunschweig.population.method"] == "popsim_mid"
     assert cfg["braunschweig.population.popsim.control_tiers"] == "tier0,tier1,tier2,tier3"
     assert cfg["braunschweig.population.popsim.employment_grid"] == "on"
+    # the control definitions of ADR-0309 (#927)
+    assert cfg["braunschweig.population.popsim.building_type_control"] == "surroundings"
+    assert cfg["braunschweig.population.popsim.seed_resolve_vocational_degree"] is True
+    assert cfg["braunschweig.population.popsim.lone_parent_further_adult_share"] == 0.27
     assert cfg["vehicles_method"] == "household"
     # Grid mode since issue #277: the sub-communal 5 km EV tilt input
     # (kba_ev_grid.csv, 714 cells) is committed, so the Gemeinde-only legacy mode is

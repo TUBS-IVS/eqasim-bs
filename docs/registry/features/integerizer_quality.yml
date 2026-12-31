@@ -6,7 +6,7 @@ description: Per-cell integerizer error map quantifying where PopulationSim's in
 stages: []
 pipelines:
   popsim_mid: active
-  popsim_open: supported
+  popsim_open: inactive
   simple_ipf_open: not_used
 lifecycle: active
 production:
@@ -22,6 +22,7 @@ code_paths:
 evidence:
   tests:
   - tests/test_integerizer_quality.py
+  - tests/test_seed_weight_ab_comparator.py
   off_path_byte_identical:
     claimed: not_applicable
     note: Always-invoked analysis package (CLI report); there is no OFF path to test.
@@ -47,3 +48,10 @@ assessment:
   pending_reason: |
     ADR-0032 documents the design and an illustrative measurement; no owner verdict tying a current run's per-cell error map to an accept/reject judgement has been recorded.
   source: ADR-0032
+notes: |
+  popsim_open is not scored (issue #927): the report evaluates the controls with their MiD expressions, which an
+  ENTD seed cannot satisfy, so analysis_suite skips it for every method but popsim_mid.
+  The realised counts are read from the seed each batch was balanced on (data/seed_households.csv, data/seed_persons.csv).
+  Until #927 the donors were rebuilt from the MiD files without the completion of tenure and building type, so
+  households of such donors counted in no tenure or building-type control. Tables written before that change are not
+  comparable for these controls.

@@ -81,6 +81,19 @@ def label_de(base):
         return "Alleinerziehende"
     if b.startswith("MehrpersHH"):
         return "Mehrpers.-HH o. Kernfam."
+    # by surroundings (building_type_control "surroundings"), before the plain tenure prefixes
+    if b.startswith("EigentuemerHH_Tenure_surroundings_one_two"):
+        return "Eigentümer-HH, Umfeld 1-2 Fam."
+    if b.startswith("EigentuemerHH_Tenure_surroundings_other"):
+        return "Eigentümer-HH, sonst. Umfeld"
+    if b.startswith("MieterHH_Tenure_surroundings_one_two"):
+        return "Mieter-HH, Umfeld 1-2 Fam."
+    if b.startswith("MieterHH_Tenure_surroundings_other"):
+        return "Mieter-HH, sonst. Umfeld"
+    if b.startswith("building_type_surroundings_one_two"):
+        return "Umfeld Ein-/Zweifamilienhaus"
+    if b.startswith("building_type_surroundings_other"):
+        return "Sonstiges Umfeld"
     if b.startswith("EigentuemerHH"):
         return "Eigentümer-HH"
     if b.startswith("MieterHH"):

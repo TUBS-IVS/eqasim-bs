@@ -48,7 +48,7 @@ the same expressions PopulationSim uses (`donor_control_matrix`). Columns, by gr
 | `age` | age bands, men and women added up | the cell columns |
 | `persons` | sum of the age bands | sum of the age targets |
 | `employed` | employed persons per age band, both sexes added up | the cell columns |
-| `tenure`, `building` | tenure and building-type controls | the cell columns |
+| `tenure`, `building` | tenure and building-type controls | the cell columns; where tenure is controlled within the surroundings (ADR-0309), the two surroundings columns of a tenure class added up |
 
 The household total of the cell is not a column: a swap never changes the number of households of a cell.
 `employed`, `tenure` and `building` are left out, with a warning, when the run has no such 100 m controls;
