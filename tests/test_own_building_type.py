@@ -20,6 +20,7 @@ from shapely.geometry import Point
 
 from braunschweig.popsim import own_building_type as own
 from braunschweig.popsim import mid, stage
+from braunschweig.popsim.stage import config_keys
 from braunschweig.synthesis.locations import home_cell
 from braunschweig.synthesis.locations.cell_building_signals import DWELLING_COUNT_COLS
 from synthesis.population import sampled
@@ -158,6 +159,28 @@ def _persons(households: pd.DataFrame) -> pd.DataFrame:
                           building_type_3class=ONE_TWO, weight=1.0)
 
 
+def _home_inputs(tmp_path, cells: pd.DataFrame) -> gpd.GeoDataFrame:
+    """One house (id 0) and one large apartment building (id 1); writes the cell signals of the home stage."""
+    buildings = gpd.GeoDataFrame(
+        {"building_id": [0, 1], "weight": [80.0, 1000.0], "area_m2": [80.0, 1000.0], "commune_id": BRAUNSCHWEIG},
+        geometry=[Point(4337050, 2689150)] * 2, crs="EPSG:3035").to_crs("EPSG:25832")
+    signals = cells.assign(**{
+        "FreiEFH_Geb_Gebaeudetyp_Groesse_100m_Gitter": 1.0,
+        "MFH_3bis6Wohnungen_Geb_Gebaeudetyp_Groesse_100m_Gitter": 1.0,
+        "BewohntWhg_Leerstand_100m_Gitter": 40.0,
+        "90bis99_Flaeche_der_Wohnung_10m2_Intervalle_100m_Gitter": 40.0})
+    signals.drop(columns="ZENSUS1km").to_parquet(tmp_path / "cells.parquet", index=False)
+    return buildings
+
+
+def _home_config(tmp_path, building_type_control: str) -> dict:
+    return {
+        home_cell.KEY_HOME_MATCHING: "typed", home_cell.KEY_HOME_BATCH_COORDINATES: True,
+        home_cell.KEY_HOME_RESIDUALS: True, home_cell.KEY_MOVE_PERSONS: True, home_cell.KEY_RECOVER_MFH: False,
+        home_cell.KEY_CELLS_100M: str(tmp_path / "cells.parquet"),
+        home_cell.KEY_BUILDING_TYPE_CONTROL: building_type_control}
+
+
 def test_a_sample_is_placed_by_the_own_buildings_of_the_full_population(tmp_path, monkeypatch):
     households = _households(A, 16, 24)
     cells = _cells({A: (10, 30, 0)})
@@ -177,16 +200,7 @@ def test_a_sample_is_placed_by_the_own_buildings_of_the_full_population(tmp_path
     assert 0 < len(in_sample) < 40
     assert (in_sample[own.OWN_BUILDING_TYPE_COLUMN].to_numpy() == drawn[in_sample.census_household_id].to_numpy()).all()
 
-    # One house (id 0) and one large apartment building (id 1).
-    buildings = gpd.GeoDataFrame(
-        {"building_id": [0, 1], "weight": [80.0, 1000.0], "area_m2": [80.0, 1000.0], "commune_id": BRAUNSCHWEIG},
-        geometry=[Point(4337050, 2689150)] * 2, crs="EPSG:3035").to_crs("EPSG:25832")
-    signals = cells.assign(**{
-        "FreiEFH_Geb_Gebaeudetyp_Groesse_100m_Gitter": 1.0,
-        "MFH_3bis6Wohnungen_Geb_Gebaeudetyp_Groesse_100m_Gitter": 1.0,
-        "BewohntWhg_Leerstand_100m_Gitter": 40.0,
-        "90bis99_Flaeche_der_Wohnung_10m2_Intervalle_100m_Gitter": 40.0})
-    signals.drop(columns="ZENSUS1km").to_parquet(tmp_path / "cells.parquet", index=False)
+    buildings = _home_inputs(tmp_path, cells)
     seen = {}
     place = home_cell.assign_homes_typed
 
@@ -195,10 +209,7 @@ def test_a_sample_is_placed_by_the_own_buildings_of_the_full_population(tmp_path
         return place(*args, **kwargs)
 
     monkeypatch.setattr(home_cell, "assign_homes_typed", _spy)
-    config.update({
-        home_cell.KEY_HOME_MATCHING: "typed", home_cell.KEY_HOME_BATCH_COORDINATES: True,
-        home_cell.KEY_HOME_RESIDUALS: True, home_cell.KEY_MOVE_PERSONS: True, home_cell.KEY_RECOVER_MFH: False,
-        home_cell.KEY_CELLS_100M: str(tmp_path / "cells.parquet")})
+    config.update(_home_config(tmp_path, "surroundings"))
     stages = {"braunschweig.data.buildings": buildings, "synthesis.population.sampled": sample,
               "data.census.filtered": full}
     homes = home_cell.execute(_Context(tmp_path, config, stages)).set_index("household_id")
@@ -210,3 +221,38 @@ def test_a_sample_is_placed_by_the_own_buildings_of_the_full_population(tmp_path
     stages["data.census.filtered"] = persons
     with pytest.raises(ValueError, match=own.OWN_BUILDING_TYPE_COLUMN):
         home_cell.execute(_Context(tmp_path, config, stages))
+
+
+def test_the_home_stage_reads_the_building_type_control_with_the_code_default():
+    declared = {}
+
+    class Context:
+        def stage(self, _name):
+            pass
+
+        def config(self, key, default=None):
+            declared[key] = default
+            return 1.0 if key == "sampling_rate" else default
+
+    home_cell.configure(Context())
+    assert home_cell.KEY_BUILDING_TYPE_CONTROL == config_keys.KEY_BUILDING_TYPE_CONTROL
+    assert declared[config_keys.KEY_BUILDING_TYPE_CONTROL] == config_keys.BUILDING_TYPE_CONTROL_DEFAULT
+
+
+@pytest.mark.parametrize("control", ["surroundings", "own_dwelling"])
+def test_homes_without_the_own_building_are_placed_only_where_the_block_is_the_dwelling(tmp_path, control):
+    """In a "surroundings" run building_type_3class is the settlement block: without the drawn column the
+    stage must stop. In the default mode the same frame is placed as before."""
+    persons = _persons(_households(A, 16, 24))
+    buildings = _home_inputs(tmp_path, _cells({A: (10, 30, 0)}))
+    config = {"random_seed": 1, "sampling_rate": 1.0, home_cell.KEY_MOVE_PERSONS: False,
+              **_home_config(tmp_path, control), home_cell.KEY_HOME_RESIDUALS: False}
+    context = _Context(tmp_path, config, {"braunschweig.data.buildings": buildings,
+                                          "synthesis.population.sampled": persons})
+    if control == "surroundings":
+        with pytest.raises(ValueError) as caught:
+            home_cell.execute(context)
+        assert config_keys.KEY_BUILDING_TYPE_CONTROL in str(caught.value)
+        assert own.OWN_BUILDING_TYPE_COLUMN in str(caught.value)
+    else:
+        assert len(home_cell.execute(context)) == persons.household_id.nunique()

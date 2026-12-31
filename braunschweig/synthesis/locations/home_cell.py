@@ -96,6 +96,10 @@ _DEFAULT_HOME_BATCH_COORDINATES = True
 KEY_CELLS_100M = "braunschweig.population.popsim.cells_100m_path"
 KEY_MOVE_PERSONS = "braunschweig.population.popsim.move_persons_of_household_less_cells"
 KEY_RESIDUAL_THRESHOLD = "braunschweig.population.popsim.household_less_cell_max_persons"
+# What ``building_type_3class`` describes (issue #927); key and default are owned by
+# braunschweig.popsim.stage.config_keys, a test keeps the copies here equal.
+KEY_BUILDING_TYPE_CONTROL = "braunschweig.population.popsim.building_type_control"
+_DEFAULT_BUILDING_TYPE_CONTROL = "own_dwelling"
 
 # MiD ``building_type_3class`` label -> the matcher's 3-class building type.
 _BTYPE_MAP = {
@@ -601,13 +605,24 @@ def _batch_home_points_for_cells(
     return dict(zip(unique_pairs, points_in_buildings_crs))
 
 
-def household_type_column(frame: pd.DataFrame) -> str:
+def household_type_column(frame: pd.DataFrame, building_type_control: Optional[str] = None) -> str:
     """The column with the building type the placement aims at.
 
     The own building drawn after PopulationSim when ``frame`` carries it (``building_type_3class`` then describes
     the settlement surroundings, issue #927), else ``building_type_3class``.
+
+    ``building_type_control`` is the run's config key :data:`KEY_BUILDING_TYPE_CONTROL`; None when the caller
+    does not know the run. Raises ``ValueError`` for "surroundings" without the own-building column, where
+    ``building_type_3class`` would silently place or measure homes by the settlement block.
     """
-    return cbs.OWN_BUILDING_TYPE_COLUMN if cbs.OWN_BUILDING_TYPE_COLUMN in frame.columns else "building_type_3class"
+    if cbs.OWN_BUILDING_TYPE_COLUMN in frame.columns:
+        return cbs.OWN_BUILDING_TYPE_COLUMN
+    if building_type_control == "surroundings":
+        raise ValueError(
+            f"[home_cell] {KEY_BUILDING_TYPE_CONTROL} is 'surroundings' but the households have no column "
+            f"'{cbs.OWN_BUILDING_TYPE_COLUMN}': 'building_type_3class' is the settlement block in such a run, "
+            "not the own building. Re-run the PopulationSim stage that draws it.")
+    return "building_type_3class"
 
 
 def full_households_per_cell_type(
@@ -1324,6 +1339,7 @@ def configure(context):
     context.config(KEY_CELL_ONLY_WARN_SHARE, 0.7)
     move_persons = context.config(KEY_MOVE_PERSONS, False)
     context.config(KEY_RESIDUAL_THRESHOLD, 20.0)
+    context.config(KEY_BUILDING_TYPE_CONTROL, _DEFAULT_BUILDING_TYPE_CONTROL)
     recover = context.config(KEY_RECOVER_MFH, True)
     correct = not _residual_skip_reasons(residuals, mode, sampling_rate, move_persons)
     if correct or (mode == "typed" and recover):
@@ -1374,7 +1390,7 @@ def execute(context):
 
     # Typed path: type- and size-matched placement against ALKIS footprints,
     # calibrated by the prepared 100 m cell signals.
-    type_col = household_type_column(df_sampled)
+    type_col = household_type_column(df_sampled, context.config(KEY_BUILDING_TYPE_CONTROL))
     logger.info("[home_typed] Households are placed by the building type in '%s'.", type_col)
     typed_cols = ["household_id", "ZENSUS100m", "commune_id", type_col, "household_size"]
     missing = [c for c in typed_cols if c not in df_sampled.columns]
