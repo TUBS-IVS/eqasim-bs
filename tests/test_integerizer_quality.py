@@ -364,28 +364,34 @@ def test_a_log_with_both_formats_keeps_the_sequential_status_and_fills_the_rest_
     assert "upper bound" in summary and "nan" not in summary
 
 
-def test_cell_error_table_counts_the_surroundings_controls_only_with_the_runs_mode(tmp_path, monkeypatch):
+def _write_batch(folder, seed_households, seed_persons, donors, targets):
+    """A finished batch with one cell ``c1``: the seed it was balanced on, the drawn donors, the 100 m targets."""
+    (folder / "output").mkdir(parents=True)
+    (folder / "data").mkdir()
+    seed_households.to_csv(folder / "data" / "seed_households.csv", index=False)
+    seed_persons.to_csv(folder / "data" / "seed_persons.csv", index=False)
+    pd.DataFrame({"ZENSUS100m": "c1", "H_ID": donors}).to_csv(
+        folder / "output" / "synthetic_households.csv", index=False)
+    pd.DataFrame({"ZENSUS100m": ["c1"], **{field: [value] for field, value in targets.items()}}).to_csv(
+        folder / "data" / "control_totals_ZENSUS100m.csv", index=False)
+
+
+_SEED_PERSONS = pd.DataFrame({"H_ID": [1, 2], "HP_ALTER": [40, 40], "HP_SEX": [1, 2]})
+_TIER2 = dict(tiers=("tier2",), employment_grid=False)
+
+
+def test_cell_error_table_counts_the_surroundings_controls_only_with_the_runs_mode(tmp_path):
     """A "surroundings" run is scored on its two building and four tenure controls, never without them (#927).
 
     Defect caught: the table built the own-dwelling catalog, so the six new targets dropped out with a warning.
     """
     from braunschweig.popsim.building_type_targets import SURROUNDINGS_COLUMNS
-    from braunschweig.popsim.mid import donor as midmod
 
-    donor_hh = pd.DataFrame({"H_ID": [1, 2], "haustyp": [1, 3], "H_MIETE": [2, 1]})
-    donor_p = pd.DataFrame({"H_ID": [1, 2], "HP_ALTER": [40, 40], "HP_SEX": [1, 2]})
-    monkeypatch.setattr(midmod, "load_completed_donor", lambda *a, **k: (donor_hh, donor_p, None, None))
-    batch = tmp_path / "batch_000"
-    (batch / "output").mkdir(parents=True)
-    (batch / "data").mkdir()
-    pd.DataFrame({"ZENSUS100m": ["c1", "c1"], "H_ID": [1, 2]}).to_csv(
-        batch / "output" / "synthetic_households.csv", index=False)
     fields = [f"{name}_ZENSUS100m" for name in SURROUNDINGS_COLUMNS]
-    pd.DataFrame({"ZENSUS100m": ["c1"], **{field: [1] for field in fields}}).to_csv(
-        batch / "data" / "control_totals_ZENSUS100m.csv", index=False)
-    kwargs = dict(random_seed=1, tiers=("tier2",), employment_grid=False, weekend=False)
+    _write_batch(tmp_path / "batch_000", pd.DataFrame({"H_ID": [1, 2], "haustyp": [1, 3], "H_MIETE": [2, 1]}),
+                 _SEED_PERSONS, [1, 2], dict.fromkeys(fields, 1))
 
-    table = ce.cell_error_table(tmp_path, tmp_path, building_type_control="surroundings", **kwargs)
+    table = ce.cell_error_table(tmp_path, building_type_control="surroundings", **_TIER2)
 
     realised = table.set_index("control")["realised"].to_dict()
     assert set(realised) == set(fields)
@@ -393,4 +399,50 @@ def test_cell_error_table_counts_the_surroundings_controls_only_with_the_runs_mo
     assert realised["EigentuemerHH_Tenure_surroundings_one_two_family_ZENSUS100m"] == 1
     assert realised["MieterHH_Tenure_surroundings_other_ZENSUS100m"] == 1
     with pytest.raises(ValueError, match="building_type_control"):
-        ce.cell_error_table(tmp_path, tmp_path, **kwargs)
+        ce.cell_error_table(tmp_path, building_type_control="own_dwelling", **_TIER2)
+
+
+def test_cell_error_table_counts_donors_whose_tenure_and_building_type_were_completed(tmp_path):
+    """The households are counted by the attributes PopulationSim balanced on, not by the survey answers.
+
+    Defect caught: the table rebuilt the donors from the survey files without the completion of the stage, so a
+    household whose donor gave no tenure or building type counted in none of these controls.
+    """
+    from braunschweig.popsim.building_type_targets import SURROUNDINGS_COLUMNS
+
+    seed = pd.DataFrame({"H_ID": [1, 2], "haustyp": [1, 3], "H_MIETE": [2, 1],
+                         "haustyp_raw": [95, 3], "H_MIETE_raw": [2, 9]})
+    fields = [f"{name}_ZENSUS100m" for name in SURROUNDINGS_COLUMNS]
+    _write_batch(tmp_path / "batch_000", seed, _SEED_PERSONS, [1, 2, 2], dict.fromkeys(fields, 1))
+
+    realised = ce.cell_error_table(tmp_path, building_type_control="surroundings", **_TIER2).set_index("control")[
+        "realised"]
+
+    building = [field for field in fields if field.startswith("building_type")]
+    tenure = [field for field in fields if "Tenure" in field]
+    assert len(building) == 2 and len(tenure) == 4
+    assert realised[building].sum() == realised[tenure].sum() == 3
+
+
+def test_cell_error_table_reads_the_seed_of_each_batch(tmp_path):
+    """Two batches with different seeds: the same donor id is an owner in the first and a renter in the second."""
+    targets = {"EigentuemerHH_Tenure_100m_Gitter_ZENSUS100m": 1, "MieterHH_Tenure_100m_Gitter_ZENSUS100m": 1}
+    for number, tenure in enumerate((2, 1)):
+        _write_batch(tmp_path / f"batch_{number:03d}", pd.DataFrame({"H_ID": [1], "haustyp": [1], "H_MIETE": [tenure]}),
+                     _SEED_PERSONS, [1], targets)
+    table = ce.cell_error_table(tmp_path, building_type_control="own_dwelling", **_TIER2)
+    realised = table.set_index(["batch", "control"])["realised"]
+    owner, renter = targets
+    assert realised[("batch_000", owner)] == 1 and realised[("batch_000", renter)] == 0
+    assert realised[("batch_001", owner)] == 0 and realised[("batch_001", renter)] == 1
+
+
+def test_cell_error_table_raises_on_a_donor_or_seed_that_is_missing(tmp_path):
+    seed = pd.DataFrame({"H_ID": [1], "haustyp": [1], "H_MIETE": [2]})
+    _write_batch(tmp_path / "batch_000", seed, _SEED_PERSONS, [1, 7],
+                 {"EigentuemerHH_Tenure_100m_Gitter_ZENSUS100m": 1})
+    with pytest.raises(ValueError, match="batch_000.*not in the seed"):
+        ce.cell_error_table(tmp_path, building_type_control="own_dwelling", **_TIER2)
+    (tmp_path / "batch_000" / "data" / "seed_persons.csv").unlink()
+    with pytest.raises(FileNotFoundError, match="seed_persons.csv"):
+        ce.cell_error_table(tmp_path, building_type_control="own_dwelling", **_TIER2)

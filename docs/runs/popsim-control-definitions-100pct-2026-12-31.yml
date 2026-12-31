@@ -175,6 +175,13 @@ validation:
     replaced by one that rests on CleanCensus 2022; assemble_files.sh 2025 has to be repeated with it (bundle id and paths change).
     The building tiers and vocational factors of all three states are in definition_reports.json.
   artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/file_targets.txt
+- metric: Correction of the integerizer quality analysis, 100 m tenure and building-type controls (reported, not judged)
+  reference: The same solved batches, evaluated with the MiD answers before the completion of tenure and building type
+  result: >-
+    Summed absolute error over these controls 9.79 to 3.40 percent of the targets in arm new and 9.62 to 6.47 percent in arm
+    today. The gap was an error of the analysis, which counted households with a completed donor nowhere; with the seed of the
+    batch all 558,148 households count. The eleven rules do not use this analysis.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/integerizer_quality_seed.txt
 - metric: Sums of the 100 m controls by 1 km square and Kreis after the swap (reported, not judged)
   reference: The same solved batches before the swap
   result: No sum changes at either level, in either arm.
@@ -198,6 +205,7 @@ artifacts:
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/input_files_same.txt
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/inputs_new.txt
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/inputs_today.txt
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/integerizer_quality_seed.txt
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/judge.py
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/metrics.csv
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/perfect_population.csv

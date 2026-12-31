@@ -60,7 +60,7 @@ def _base_config(output_path, **overrides):
         "simwrapper_include_matsim": False,
         "braunschweig.population.popsim.work_dir": None,
         "braunschweig.population.method": None,
-        "data_path": str(output_path),  # any dir; mid_dir won't exist -> skip
+        "data_path": str(output_path),
         "analysis_working_directory": None,
     }
     cfg.update(overrides)
@@ -182,7 +182,6 @@ def test_popsim_and_integerizer_run_when_ready(tmp_path, monkeypatch):
     _write_min_output(tmp_path)
     _install_pop_spy(monkeypatch, [])
     work = tmp_path / "work"; work.mkdir()
-    mid = tmp_path / "braunschweig" / "popsim" / "mid2023_raw"; mid.mkdir(parents=True)
     pv_calls, iq_calls = [], []
     monkeypatch.setattr(PV, "_parse_args", lambda argv: {"argv": argv})
     monkeypatch.setattr(PV, "run", lambda ns: pv_calls.append(ns))
@@ -194,7 +193,7 @@ def test_popsim_and_integerizer_run_when_ready(tmp_path, monkeypatch):
            "data_path": str(tmp_path)})
     AS.execute(ctx)
     assert len(pv_calls) == 1
-    assert len(iq_calls) == 1 and "--work-dir" in iq_calls[0] and "--mid-dir" in iq_calls[0]
+    assert len(iq_calls) == 1 and "--work-dir" in iq_calls[0]
 
 
 def test_control_validation_uses_the_grids_and_county_targets_selected_for_synthesis(tmp_path, monkeypatch):
@@ -274,7 +273,7 @@ def test_popsim_validation_receives_the_runs_tenure_limit(
     assert (ns.building_type_target_basis, ns.vocational_from_15, ns.lone_parent_further_adult_share) == (
         "surroundings", True, 0.27)
     IQ = pytest.importorskip("braunschweig.analysis.run_integerizer_quality")
-    assert IQ._parse(["--work-dir", "w", "--mid-dir", "m", "--output-dir", "o"]).building_type_control == "surroundings"
+    assert IQ._parse(["--work-dir", "w", "--output-dir", "o"]).building_type_control == "surroundings"
 
 
 def test_dashboard_and_education_skip_without_inputs(tmp_path, monkeypatch):
@@ -535,7 +534,6 @@ def test_popsim_analyses_receive_the_runs_control_definitions(tmp_path, monkeypa
     _write_min_output(tmp_path)
     _install_pop_spy(monkeypatch, [])
     work = tmp_path / "work"; work.mkdir()
-    (tmp_path / "braunschweig" / "popsim" / "mid2023_raw").mkdir(parents=True)
     seen, iq_calls = [], []
     monkeypatch.setattr(PV, "run", lambda ns: seen.append(
         (ns.building_type_target_basis, ns.vocational_from_15, ns.lone_parent_further_adult_share)))

@@ -238,7 +238,6 @@ def configure(context):
     context.config(KEY_STUCK_AGENTS, True)
     context.config("output_path")
     context.config("sampling_rate")
-    context.config("data_path")
     context.config(KEY_INCLUDE_MATSIM, False)
     context.config(KEY_WORK_DIR, None)
     context.config(KEY_METHOD, None)
@@ -340,7 +339,6 @@ def execute(context):
     method = context.config(KEY_METHOD)
     is_popsim = bool(method) and "popsim" in str(method)
     work_dir = context.config(KEY_WORK_DIR)
-    data_path = context.config("data_path")
     sampling_rate = float(context.config("sampling_rate"))
     working_directory = context.config("analysis_working_directory")
 
@@ -461,18 +459,16 @@ def execute(context):
     _run(summary, "popsim_validation",
          context.config(KEY_POPSIM_VALIDATION), is_popsim, "not a popsim run", _popsim)
 
-    mid_dir = (str(Path(data_path) / "braunschweig" / "popsim" / "mid2023_raw")
-               if data_path else None)
-    iq_ready = (is_popsim and bool(work_dir) and Path(work_dir).is_dir()
-                and mid_dir is not None and Path(mid_dir).is_dir())
+    # the controls are evaluated with their MiD expressions, so an ENTD seed cannot be scored
+    iq_ready = (context.config(KEY_METHOD) == "popsim_mid" and bool(work_dir) and Path(work_dir).is_dir())
     def _iq():
         from braunschweig.analysis import run_integerizer_quality as R
-        argv = ["--work-dir", work_dir, "--mid-dir", mid_dir, "--output-dir", str(output_path),
+        argv = ["--work-dir", work_dir, "--output-dir", str(output_path),
                 "--building-type-control", str(building_type_control)]
         R.main(argv)
     _run(summary, "integerizer_quality",
          context.config(KEY_INTEGERIZER_QUALITY), iq_ready,
-         "popsim work_dir / mid_dir not resolvable", _iq)
+         "not a popsim_mid run, or its work_dir does not exist", _iq)
 
     # education_validation uniquely reads synpp CACHE stage pickles (named
     # "<stage>__<hash>.p"), not the output dir. Gate on the cache dir existing AND

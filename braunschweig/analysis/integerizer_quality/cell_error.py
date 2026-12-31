@@ -1,17 +1,17 @@
 """Per-100m-cell realised-vs-target error for the ZENSUS100m PopulationSim controls.
 
-Realised counts are recomputed from the ID-only synthetic output joined to the
-completed-donor attributes; control definitions come from control_spec (not
-re-encoded). Target = the per-batch control_totals_ZENSUS100m.csv that PopulationSim
-balanced against.
+Realised counts are recomputed from the ID-only synthetic output joined to the seed the
+batch was balanced on (``data/seed_households.csv`` and ``data/seed_persons.csv``); control
+definitions come from control_spec (not re-encoded). Target = the per-batch
+control_totals_ZENSUS100m.csv that PopulationSim balanced against.
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 from pathlib import Path
 from typing import Iterable, Tuple, Union
 
-import numpy as np
 import pandas as pd
 
 # Moved to braunschweig.popsim.control_groups (second consumer: the stage's contract check);
@@ -112,98 +112,118 @@ def _load_targets(control_totals_path: Union[str, Path]) -> pd.DataFrame:
     return long.rename(columns={id_col: "zensus100m"})
 
 
-def cell_error_table(work_dir, mid_dir, *, random_seed: int, tiers, employment_grid: bool,
-                     weekend: bool, building_type_control: str = "own_dwelling") -> pd.DataFrame:
+class BatchSeeds:
+    """Seed households and persons of finished batches; equal files (by content) are parsed once.
+
+    The seed carries the attributes PopulationSim balanced on, including those the stage completes (tenure,
+    building type, sex, family type). Donors rebuilt from the survey files lack that completion, and such
+    households would count in none of the controls that need it.
+    """
+
+    def __init__(self) -> None:
+        self._digests, self._frames = None, None
+
+    def read(self, batch_dir: Path) -> Tuple[pd.DataFrame, pd.DataFrame]:
+        paths = [Path(batch_dir) / "data" / name for name in ("seed_households.csv", "seed_persons.csv")]
+        for path in paths:
+            if not path.is_file():
+                raise FileNotFoundError(f"[integerizer_quality] batch {Path(batch_dir).name}: {path} is missing; "
+                                        "the realised counts need the seed the batch was balanced on")
+        digests = [hashlib.sha256(path.read_bytes()).hexdigest() for path in paths]
+        if digests != self._digests:
+            self._frames, self._digests = tuple(pd.read_csv(path) for path in paths), digests
+            logger.info("[integerizer_quality] seed read from %s: %d households, %d persons",
+                        paths[0].parent, *map(len, self._frames))
+        return self._frames
+
+
+def batch_controls(tiers, employment_grid: bool, building_type_control: str) -> list:
+    """The ZENSUS100m controls of a run; ``building_type_control`` is its config key of the same name (#927)."""
+    from braunschweig.popsim import control_spec
+
+    catalog = control_spec.full_catalog(include_tiers=tuple(tiers), include_employment_grid=employment_grid,
+                                        building_type_control=building_type_control)
+    return [control for control in catalog if getattr(control, "geography", None) == _CELL]
+
+
+def batch_errors(batch_dir, controls: Iterable, seeds: BatchSeeds) -> Tuple[pd.DataFrame, int, int]:
+    """Long [zensus100m, control, realised, target, abs_error] of one batch, and the resolved and skipped controls.
+
+    Raises ``ValueError`` when a synthetic household has no donor in the seed of the batch, or when the
+    targets count the surroundings (#927) and ``controls`` do not, or the other way round.
+    """
+    from braunschweig.popsim import control_spec
+
+    batch_dir = Path(batch_dir)
+    controls = list(controls)
+    seed_households, seed_persons = seeds.read(batch_dir)
+    syn_hh = pd.read_csv(batch_dir / "output" / "synthetic_households.csv")
+    unknown = ~syn_hh["H_ID"].isin(seed_households["H_ID"])
+    if unknown.any():
+        raise ValueError(f"[integerizer_quality] batch {batch_dir.name}: {int(unknown.sum())} of {len(syn_hh)} "
+                         "synthetic households have a donor that is not in the seed of the batch")
+    realised, n_resolved, n_skipped, resolved_fields = realised_counts(
+        syn_hh, seed_households, seed_persons, controls)
+    target = _load_targets(batch_dir / "data" / "control_totals_ZENSUS100m.csv")
+    surroundings_fields = {f"{c.name}_{c.geography}" for c in control_spec.surroundings_controls()}
+    expects_surroundings = bool(surroundings_fields & {f"{c.name}_{c.geography}" for c in controls})
+    in_target = surroundings_fields & set(target["control"])
+    if in_target - resolved_fields or (expects_surroundings and not in_target):
+        raise ValueError(
+            f"[integerizer_quality] batch {batch_dir.name}: the targets and the building_type_control of the "
+            f"evaluated controls disagree (surroundings targets not evaluated: "
+            f"{sorted(in_target - resolved_fields)}; surroundings targets in the file: {len(in_target)}); pass the "
+            "run's braunschweig.population.popsim.building_type_control and check the seed columns haustyp and H_MIETE")
+    # Only score controls that were actually EVALUATED against the synthetic
+    # population. A skipped control (missing seed column / no expression)
+    # produces no realised rows; keeping its target and filling realised=0
+    # fabricates a 100% error for a control we simply could not measure
+    # (2026-07-12 validation audit). Dropped target controls are logged.
+    dropped = sorted(set(target["control"]) - resolved_fields)
+    if dropped:
+        logger.warning(
+            "batch %s: %d target control(s) were not evaluated and are "
+            "EXCLUDED from the error table (not scored as 100%% error): %s",
+            batch_dir.name, len(dropped), dropped[:5])
+    target = target[target["control"].isin(resolved_fields)]
+    merged = target.merge(realised, on=["zensus100m", "control"], how="left")
+    merged["realised"] = merged["realised"].fillna(0).astype(int)
+    merged["abs_error"] = (merged["realised"] - merged["target"]).abs()
+    # Carry the KREIS column forward from synthetic_households when available.
+    if "KREIS" in syn_hh.columns:
+        cell_kreis = syn_hh[[_CELL, "KREIS"]].drop_duplicates(_CELL)
+        merged = merged.merge(cell_kreis.rename(columns={_CELL: "zensus100m"}), on="zensus100m", how="left")
+    return merged, n_resolved, n_skipped
+
+
+def cell_error_table(work_dir, *, tiers, employment_grid: bool, building_type_control: str) -> pd.DataFrame:
     """Long [zensus100m, control, realised, target, abs_error, batch, KREIS] over all batches.
 
-    ``building_type_control`` is the run's config key of the same name (#927). Raises ``ValueError``
-    when the run's targets count the surroundings and these controls are not evaluated, or the mode is
-    "surroundings" and tier2 targets carry none of them.
+    ``building_type_control`` is the run's config key of the same name (#927); see :func:`batch_errors` for
+    the errors raised when it does not match the targets.
     """
-    from braunschweig.popsim import control_spec, seed as seedmod
-    from braunschweig.popsim.mid import donor as midmod
-
     from tqdm import tqdm
 
     work_dir = Path(work_dir)
-    controls = control_spec.full_catalog(include_tiers=tuple(tiers),
-                                         include_employment_grid=employment_grid,
-                                         building_type_control=building_type_control)
-    surroundings_fields = {f"{c.name}_{c.geography}" for c in control_spec.surroundings_controls()}
-    expects_surroundings = (building_type_control == control_spec.BUILDING_TYPE_CONTROL_SURROUNDINGS
-                            and "tier2" in tuple(tiers))
-    controls = [c for c in controls if getattr(c, "geography", None) == _CELL]
-    logger.info("[integerizer_quality] %d ZENSUS100m controls; loading completed donor "
-                "(member completion + weekend match) -- this is the slow phase...",
-                len(controls))
-    rng = np.random.RandomState(random_seed + 74513)
-    day_filter = seedmod.ALL_REPORTING_KERNWO if weekend else None
-    donor_hh, donor_p, _creport, _mreport = midmod.load_completed_donor(
-        mid_dir, completion_rng=rng, day_filter_values=day_filter)
-    # Attach the derived hh_type5 (Zensus Familientyp) onto the donor households so the
-    # household-type controls (Typ_priv_HH_Familie, whose mid expression is
-    # ``households.hh_type5 == '<class>'``) are MEASURABLE. load_completed_donor does not
-    # carry hh_type5 -- it is derived in project_completed_seed -- so we reuse the SAME
-    # helper here (no reimplementation), keeping the realised count consistent with the
-    # seed convention. Without it those expressions raise (missing column) -> skipped ->
-    # fabricated -100% fit.
-    hh_type5 = seedmod.derive_hh_type5(donor_p, household_id_col="H_ID", age_col="HP_ALTER")
-    donor_hh = donor_hh.copy()
-    donor_hh["hh_type5"] = donor_hh["H_ID"].map(hh_type5)
-    # No hh_minor_class here: the 1 km HH_MINOR_* controls (#659) are not evaluated at 100 m.
-    logger.info("[integerizer_quality] donor loaded: %d households, %d persons; "
-                "hh_type5 attached (%d classified); evaluating controls per batch...",
-                len(donor_hh), len(donor_p), int(donor_hh["hh_type5"].notna().sum()))
+    controls = batch_controls(tiers, employment_grid, building_type_control)
+    logger.info("[integerizer_quality] %d ZENSUS100m controls, evaluated per batch on its own seed", len(controls))
 
     parts = []
     total_resolved = 0
     total_skipped = 0
+    seeds = BatchSeeds()
     batch_dirs = sorted(work_dir.glob("batch_*"))
-    # Progress bar over the per-batch realised-vs-target evaluation so the run's
-    # duration is visible (the donor load above emits its own progress heartbeats).
+    # Progress bar over the per-batch realised-vs-target evaluation so the run's duration is visible.
     for batch_dir in tqdm(batch_dirs, desc="[integerizer_quality] batches", unit="batch"):
-        out = batch_dir / "output"
-        targets_path = batch_dir / "data" / "control_totals_ZENSUS100m.csv"
-        syn_hh_path = out / "synthetic_households.csv"
-        if not (syn_hh_path.is_file() and targets_path.is_file()):
+        if not ((batch_dir / "output" / "synthetic_households.csv").is_file()
+                and (batch_dir / "data" / "control_totals_ZENSUS100m.csv").is_file()):
             logger.warning("batch %s: missing synthetic_households or control_totals; skipped",
                            batch_dir.name)
             continue
-        syn_hh = pd.read_csv(syn_hh_path)
-        realised, n_resolved, n_skipped, resolved_fields = realised_counts(
-            syn_hh, donor_hh, donor_p, controls)
+        merged, n_resolved, n_skipped = batch_errors(batch_dir, controls, seeds)
         total_resolved += n_resolved
         total_skipped += n_skipped
-        target = _load_targets(targets_path)
-        in_target = surroundings_fields & set(target["control"])
-        if in_target - resolved_fields or (expects_surroundings and not in_target):
-            raise ValueError(
-                f"[integerizer_quality] batch {batch_dir.name}: the targets and "
-                f"building_type_control={building_type_control!r} disagree (surroundings targets not "
-                f"evaluated: {sorted(in_target - resolved_fields)}; surroundings targets in the file: "
-                f"{len(in_target)}); pass the run's braunschweig.population.popsim.building_type_control "
-                "and check the donor columns haustyp and H_MIETE")
-        # Only score controls that were actually EVALUATED against the synthetic
-        # population. A skipped control (missing donor column / no expression)
-        # produces no realised rows; keeping its target and filling realised=0
-        # fabricates a 100% error for a control we simply could not measure
-        # (2026-07-12 validation audit). Dropped target controls are logged.
-        dropped = sorted(set(target["control"]) - resolved_fields)
-        if dropped:
-            logger.warning(
-                "batch %s: %d target control(s) were not evaluated and are "
-                "EXCLUDED from the error table (not scored as 100%% error): %s",
-                batch_dir.name, len(dropped), dropped[:5])
-        target = target[target["control"].isin(resolved_fields)]
-        merged = target.merge(realised, on=["zensus100m", "control"], how="left")
-        merged["realised"] = merged["realised"].fillna(0).astype(int)
-        merged["abs_error"] = (merged["realised"] - merged["target"]).abs()
         merged["batch"] = batch_dir.name
-        # Carry the KREIS column forward from synthetic_households when available.
-        if "KREIS" in syn_hh.columns:
-            cell_kreis = syn_hh[[_CELL, "KREIS"]].drop_duplicates(_CELL)
-            merged = merged.merge(cell_kreis.rename(columns={_CELL: "zensus100m"}),
-                                  on="zensus100m", how="left")
         parts.append(merged)
 
     logger.info("[integerizer_quality] control expressions resolved %d, skipped %d",
@@ -212,7 +232,7 @@ def cell_error_table(work_dir, mid_dir, *, random_seed: int, tiers, employment_g
         raise RuntimeError(
             "integerizer_quality: NO control expression resolved against the synthetic "
             "population -- realised counts would be all-zero (fabricated 100%% error). "
-            "Check the control_spec expression format / donor attribute columns."
+            "Check the control_spec expression format / seed attribute columns."
         )
 
     long = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(
