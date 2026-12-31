@@ -403,6 +403,20 @@ def test_c1_lets_a_car_come_back_from_outside_where_its_driver_does(tmp_path):
             traffic.reconcile_c1_events(archive)
 
 
+def test_c1_follows_the_car_and_not_another_member_who_travels_outside(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    # B drives out and home. A takes the car over the border from link 2 and comes back in on link 1 at 60.
+    before = [("B", "v_petrol", 1, "1", ["2"], 3), ("B", "v_petrol", 4, "2", ["1"], 6), ("A", "v_petrol", 10, "1", ["2"], 20)]
+    back = ("A", "v_petrol", 80, "1", ["2"], 90)
+    # Meanwhile B, who had the car last before A, leaves the area by another mode, or comes back.
+    for b in (("B", 65, "1", "2", 70), ("B", 30, "1", "2", 65)):
+        write_car_events(archive, [*before, back], beyond=[("A", 25, "2", "1", 60), b])
+        assert traffic.reconcile_c1_events(archive).summary["entries_from_outside_elsewhere"] == 1
+    # A car that is home stays there for the others, also when its last driver leaves the area right from home.
+    write_car_events(archive, [*before[:2], ("A", "v_petrol", 80, "1", ["2"], 90)], beyond=[("B", 30, "1", "2", 65)])
+    assert traffic.reconcile_c1_events(archive).summary["entries_from_outside"] == 0
+
+
 def _lost(person, mode, time=108000):
     return time, "stuckAndAbort", "2", f'person="{person}" legMode="{mode}"'
 

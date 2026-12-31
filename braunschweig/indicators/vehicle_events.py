@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 UNRESOLVED_ATTRIBUTE = "householdCarsUnresolved"
 #: Mode of the ways beyond the border of the simulated area, which the scenario cut leaves in a day.
 OUTSIDE_MODE = "outside"
+HOME = "home"
 #: ASSUMPTION: largest share of the resident drivers whom MATSim may give up with a household car, or who may wait for
 #: such a car in vain. Above it the run is refused, because the car use of the others is no longer that of their plans.
 #: The full run prod100_cold_20261205 gave up 120 residents in any mode, against 384,960 households with a car trip
@@ -202,8 +203,8 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types, max_
             if person in members and not attrs["actType"].endswith("interaction"):
                 stands[person] = place = attrs.get("facility", attrs["link"])
                 if kind == "actstart":
-                    if person in parking:
-                        car_place[parking.pop(person)] = place
+                    if person in parking:  # a car that is home waits for the next driver
+                        car_place[parking.pop(person)] = None if attrs["actType"] == HOME else place
                     if person in coming_in:
                         outside[coming_in.pop(person)] = place
             return
@@ -220,11 +221,12 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types, max_
         if kind in ("departure", "arrival"):
             if resident and attrs.get("legMode") == OUTSIDE_MODE:
                 car = last_car.get(person)
+                if car not in parked or parked[car].person != person:
+                    return  # another member has driven the car since
                 if kind == "arrival":
                     if car in outside:
                         coming_in[person] = car
-                elif car in outside or (car in parked and parked[car].person == person
-                                        and car_place.get(car) == stands[person]):
+                elif car in outside or car_place.get(car) == stands[person]:
                     outside[car] = None
                 return
             if not resident or attrs.get("legMode") != "car":

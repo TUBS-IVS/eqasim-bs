@@ -112,12 +112,14 @@ def write_car_events(archive, drives, beyond=(), others=()):
 
     ``beyond`` adds the ways of a person outside the area: (person, start time, exit link, entry link, end time) and,
     if it is not the facility of the exit link, the one the way starts at. ``others`` adds events as (time, type, link,
-    attributes). A drive with the end time None stays in traffic. Every way starts and ends at an activity.
+    attributes). A drive with the end time None stays in traffic. Every way starts and ends at an activity, ``home`` on
+    link 1 and ``work`` elsewhere.
     """
     events = list(others)
 
     def activity(time, kind, person, link, facility=None):
-        events.append((time, kind, link, f'person="{person}" facility="{facility or "at_" + link}" actType="work"'))
+        purpose = "home" if link == "1" and facility is None else "work"
+        events.append((time, kind, link, f'person="{person}" facility="{facility or "at_" + link}" actType="{purpose}"'))
 
     for person, start, exit_link, entry_link, end, *facility in beyond:
         activity(start, "actend", person, exit_link, *facility)
