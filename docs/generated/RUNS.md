@@ -10,6 +10,7 @@ WAS; a completed run is not validation and convergence is not validation.
 | Run | Date | Classification | Sampling | Execution | First validation entry |
 |---|---|---|---|---|---|
 | [25pct-parking](../runs/25pct-parking.yml) | unknown | ab_test | 25% | unknown | MiD validation report (parking vs no-parking): referenced in docs/features/run-analysis.md; date unknown |
+| [popsim-cell-file-2022-100pct-2026-12-31](../runs/popsim-cell-file-2022-100pct-2026-12-31.yml) | 2026-12-31 | ab_test, production_candidate | 1.0 | completed | Mean age error per 100 m cell in years (condition 1): Region 2.5055 to 2.4623 (-1.72 percent, limit 2.5807). The 95 percent interval o |
 | [swap-age-weight-probe-2026-12-30](../runs/swap-age-weight-probe-2026-12-30.yml) | 2026-12-30 | ab_test | 1.0 | completed | Mean age error per 100 m cell in years: Region: v8 2.5055, v10 2.5859, v10 with age weight 2.8 2.3457, with 4.2 2.2400.  |
 | [popsim-env-without-pyarrow-2026-12-30](../runs/popsim-env-without-pyarrow-2026-12-30.yml) | 2026-12-30 | ab_test | 1.0 | completed | Check 1, identity: per batch, the sha256 of final_expanded_household_ids.csv, synthetic_households.csv and synthetic_persons.csv of arm new equal those of arm old; bound: all nine pairs equal: MET. All nine pairs equal. |
 | [popsim-cell-file-v10-100pct-2026-12-30](../runs/popsim-cell-file-v10-100pct-2026-12-30.yml) | 2026-12-30 | ab_test, production_candidate | 1.0 | completed | Mean age error per 100 m cell in years (condition 1): Region 2.5055 to 2.5859 (+3.21 percent, limit 2.5807). Missed. The 95 percent in |
