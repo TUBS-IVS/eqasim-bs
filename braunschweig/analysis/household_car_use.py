@@ -183,7 +183,8 @@ def car_use(archive: Path, prefix: str) -> dict:
     resident drives (``default_car`` and ``<person>:routing``) is a routing car. Distances are kilometres of the one
     simulated day, not scaled to the population, so a sample run compares like with like.
 
-    Returns the plain counts ``drivers``, ``car_legs``, ``trips`` and ``unresolved_households`` and
+    Returns the plain counts ``drivers``, ``car_legs``, ``trips`` and ``unresolved_households``, the kilometres of all car
+    legs ``car_km`` and
 
     * ``drivers_on_routing_car_share``, ``km_on_routing_car_share``: of the resident car drivers and kilometres;
     * ``households_with_car_trip``, ``households_over_stock`` (more cars away from home at one time than the
@@ -242,6 +243,7 @@ def car_use(archive: Path, prefix: str) -> dict:
     return {
         "drivers": int(drivers),
         "car_legs": int(len(legs)),
+        "car_km": float(legs["km"].sum()),
         "trips": int(trips["trips"].sum()),
         "unresolved_households": len(unresolved),
         "drivers_on_routing_car_share": float(legs.loc[on_routing_car, "person"].nunique() / drivers),

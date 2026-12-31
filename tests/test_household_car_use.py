@@ -86,6 +86,7 @@ def test_the_report_reproduces_the_hand_computed_use_of_the_cars(tmp_path):
     result = json.loads(out.read_text())
 
     assert (result["drivers"], result["car_legs"], result["trips"], result["unresolved_households"]) == (5, 10, 12, 1)
+    assert result["car_km"] == pytest.approx(46)
     assert result["drivers_on_routing_car_share"] == pytest.approx(2 / 5)
     assert result["km_on_routing_car_share"] == pytest.approx(10 / 46)
     assert result["households_with_car_trip"] == 3
