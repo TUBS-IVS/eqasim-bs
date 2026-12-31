@@ -30,6 +30,7 @@ One key switches items 1 to 4 together, so no step reads the building type of a 
 - **ASSUMPTION (block):** the 100 m census cell stands for the MiD settlement block. The MiD names no cell, so the rule cannot be checked cell by cell.
 - **ASSUMPTION (other degree):** code 4 of `bildung2` counts as a vocational degree.
 - **ASSUMPTION (missing degrees):** missing degrees are missing at random within age, school degree and activity.
+- **ASSUMPTION (scaling range):** the county degree targets are scaled to the persons from 15 only while the factor lies within `braunschweig.popsim.mid.kreis_controls.SCALE_FACTOR_BOUNDS`; a larger difference is taken as a wrong table or age basis and stops the run (reasoning at the constant).
 - **ASSUMPTION (share 0.27):** 0.27 of the lone-parent households with a minor have a further adult. The assumed range is 0.19 to 0.42. It comes from age gaps between household members in the MiD, which has no kinship variable; it is not a measurement.
 - **ASSUMPTION (own building):** tenure and household size act independently on the own building, and households in cells of one kind of building stand for those buildings everywhere.
 - **ASSUMPTION (limits of the decision rules):** the limits of the eleven rules that judge the control run, fixed before its start, are assumptions, not observed tolerances.

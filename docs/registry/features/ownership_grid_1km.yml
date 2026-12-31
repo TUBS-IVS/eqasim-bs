@@ -4,9 +4,11 @@ area: population
 description: 'Nine ZENSUS1km PopulationSim controls (OWN_CARS_{0,1,2,3plus}_agg +
   OWN_BIKES_{0,1,2,3,4plus}_agg, issue #240) that give car/bike ownership a finer-than-KREIS
   spatial shape without moving its level. SHAPE is a MODELLED prior from the committed MiD B1
-  RS7 x haustyp conditionals (mid2023_{cars,bikes}_by_rs7_haustyp.csv), mixed per 1km cell by its
-  Zensus dwelling composition (ASSUMPTION: the national MiD ownership <-> RS7 x building-type
-  relationship transfers spatially within the ZGB). LEVEL is the SAME blended
+  RS7 x haustyp conditionals (mid2023_{cars,bikes}_by_rs7_haustyp.csv). MiD haustyp codes the
+  settlement block, so with braunschweig.population.popsim.building_type_control surroundings (issue
+  #927, ADR-0309, on in production) they are mixed per 1km cell by its households per kind of
+  surroundings; with own_dwelling (code default) by its Zensus dwelling composition (ASSUMPTION: the
+  national MiD ownership <-> RS7 x building-type relationship transfers spatially within the ZGB). LEVEL is the SAME blended
   target2026_{number_of_cars,number_of_bicycles} KREIS tables the existing KREIS ownership
   controls already consume: the per-cell priors are IPF-raked per Kreis (tol=1e-9 relative
   margin error) so the two layers cannot conflict by construction. The nine controls reuse the
@@ -65,11 +67,14 @@ evidence:
       separately tested.
   fallback_rate:
     instrumented: true
-    log_marker: '[ownership_grid] %s prior: primary (dwelling-mixed)'
+    log_marker: 'surroundings prior'
     note: |
-      per_cell_ownership_priors logs primary (dwelling-mixed) vs RS7-marginal-fallback counts and
-      rates per attribute (cars/bikes) and raises if ALL cells hit the fallback (a 100% rate means
-      the dwelling columns are broken, not a data property). add_ownership_grid_columns
+      surroundings_priors (production) logs primary vs RS7-marginal fallback per attribute as
+      "[ownership_grid.cars surroundings prior] ..." and "[ownership_grid.bikes surroundings prior] ...";
+      per_cell_ownership_priors (building_type_control own_dwelling) logs
+      "[ownership_grid] <cars|bikes> prior: primary (dwelling-mixed) ...". Both raise if ALL cells hit
+      the fallback (a 100% rate means the household or dwelling columns are broken, not a data
+      property). add_ownership_grid_columns
       separately logs the 1km-parent RS7-mixing rate and raises on a Kreis-mixed parent (would
       break the KREIS-layer aggregation identity) and on any RS7 outside 71..77. The stage guard
       (_read_control_config) logs and turns the flag into a no-op for a non-MiD source rather than
@@ -140,8 +145,4 @@ notes: 'Sibling of employment_grid (ADR-0016): the SAME per-cell shape-then-rake
   pattern, one geography coarser (ZENSUS1km, not ZENSUS100m) because 1km carries markedly less
   integerisation noise on already-fractional car/bike counts (issue #240). Directly motivated by
   the #240 control-fit measurement (car-free -3.6pp, bicycle-free -4.7pp against the 100% run,
-  both urban-core concentrated) that the coarse KREIS-only control could not address.
-
-  With braunschweig.population.popsim.building_type_control surroundings (issue #927, ADR-0309, on in production)
-  the shape is mixed by the households per kind of surroundings of a cell instead of its dwelling composition, because
-  MiD haustyp codes the settlement block. The county anchors do not change.'
+  both urban-core concentrated) that the coarse KREIS-only control could not address.'

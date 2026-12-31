@@ -134,8 +134,10 @@ def load_kreis_control_table(
     return merged
 
 
-#: A Kreis whose column sum differs from its persons by more than this range is not a rounding or reference
-#: date difference but a wrong table or age basis, so the scaling raises.
+#: ASSUMPTION: a Kreis whose persons divided by its column sum lie outside this range has a wrong table or age
+#: basis, not a difference of rounding or reference date, so the scaling raises. No source gives the limits: they
+#: leave room for such differences and stop a grossly wrong table. A factor inside them does not show that the age
+#: basis is right.
 SCALE_FACTOR_BOUNDS = (0.9, 1.1)
 
 

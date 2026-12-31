@@ -20,6 +20,7 @@ production:
   enabled: true
   flags:
   - braunschweig.population.popsim.family_controls
+  - braunschweig.population.popsim.lone_parent_further_adult_share
 introduced:
   issue: '#659'
   pr: null

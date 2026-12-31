@@ -17,6 +17,7 @@ production:
   flags:
   - braunschweig.population.popsim.control_tiers
   - braunschweig.population.popsim.school_age_kreis_control
+  - braunschweig.population.popsim.seed_resolve_vocational_degree
 introduced:
   issue: null
   pr: null
@@ -38,9 +39,12 @@ evidence:
     claimed: not_applicable
     note: control_tiers is a list-valued config key (tier0..tier3), not a boolean toggle.
   fallback_rate:
-    instrumented: false
+    instrumented: true
+    log_marker: 'popsim.seed.vocational_degree'
     note: |
-      No rate-style fallback log found; missing kreis_controls data raises FileNotFoundError/ ValueError (fail-fast), not a silent fallback with a rate to log.
+      attributes.resolve_vocational_degree (key seed_resolve_vocational_degree) logs the persons from 15 with a
+      reported class against the re-coded and drawn ones, and as popsim.seed.vocational_degree_coarse_tier the
+      draws below the first tier. Missing kreis_controls data raises FileNotFoundError/ ValueError (fail-fast).
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/popsim/zensus2022_employment_by_age_ref.csv

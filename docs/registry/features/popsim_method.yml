@@ -18,6 +18,7 @@ production:
   enabled: true
   flags:
   - braunschweig.population.method
+  - braunschweig.population.popsim.building_type_control
 introduced:
   issue: null
   pr: null
