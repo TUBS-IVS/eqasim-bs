@@ -36,8 +36,8 @@ verification:
     requirements.production is "required" since braunschweig.analysis.synthesis.plan_structure_vs_srv
     entered the production run lists (issue #369): that stage ABORTS with a FileNotFoundError
     naming the path when the reference is missing, rather than degrading to a model-only report
-    that would read like a measured result. The README derived-inputs row was added with the same
-    flip. Deliberately NOT added to scripts/verify_braunschweig_inputs.py: that verifier checks
+    that would read like a measured result.
+    Deliberately NOT added to scripts/verify_braunschweig_inputs.py: that verifier checks
     inputs a contributor has to acquire, and NO SrV table is listed there at all, because they all
     ship committed with every clone (checked 2026-09-06: the verifier contains no SrV entry).
     Definitions and the metric set live in braunschweig/calibration/srv_plan_structure.py; unit

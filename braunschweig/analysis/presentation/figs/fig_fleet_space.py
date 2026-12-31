@@ -116,7 +116,7 @@ SEGMENTS = [
     (["oberklasse"], "Oberklasse", "#fb7185"),
     (["suv"], "SUV", "#fbbf24"),
     (["gelaendewagen"], "Geländewagen", "#f97316"),
-    (["mini_vans", "grossraum_vans", "utilities", "wohnmobile", "sportwagen"],
+    (["mini_vans", "grossraum_vans", "utilities", "wohnmobile", "sportwagen", "sonstige"],
      "Übrige (Vans, Utilities, Wohnmobile, Sportwagen)", "#55607a"),
 ]
 

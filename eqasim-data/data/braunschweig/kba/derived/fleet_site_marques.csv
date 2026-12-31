@@ -1,0 +1,7 @@
+# Marques of the company cars whose holder works at a pinned work site (#910). Written by hand, read by load_site_marques of braunschweig/data/kba/fleet_tables.py.
+# site_id: a site of svb/workplace_pinned_sites.csv. marques: first words of the model series in kba_segment_model.csv, which counts Cupra as SEAT.
+# ASSUMPTION in every row: no survey knows the employer and the marque of a car.
+site_id,marques,basis,note
+vw_wolfsburg_stammwerk,VW|AUDI|SEAT|SKODA|PORSCHE,assumption,Employees of a car manufacturer get their company car from its own group
+vw_braunschweig,VW|AUDI|SEAT|SKODA|PORSCHE,assumption,Employees of a car manufacturer get their company car from its own group
+vw_salzgitter,VW|AUDI|SEAT|SKODA|PORSCHE,assumption,Employees of a car manufacturer get their company car from its own group

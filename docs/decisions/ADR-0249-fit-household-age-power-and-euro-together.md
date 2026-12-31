@@ -5,6 +5,9 @@
 Implemented and enabled by default on the eligible household path for
 [issue #316](https://github.com/TUBS-IVS/eqasim-bs/issues/316).
 
+Pointer 2026-12-26: with `fleet_registered_proportions_enabled` on (production) an exchange only leads to
+types and ages that are common enough among the registered cars ([ADR-0300](ADR-0300-cars-near-the-registered-proportions.md)).
+
 ## Context
 
 [ADR-0248](ADR-0248-exchange-euro-labels-and-equal-power-variants.md)

@@ -196,8 +196,9 @@ def test_non_electric_powertrains_always_carry_factor_one():
 # --------------------------------------------------------------------------- #
 # (b) Placement: within-Kreis redistribution + aggregate preservation
 # --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("powertrain_first", [False, True])
 def test_ev_income_tilt_redistributes_within_kreis_and_preserves_aggregate(
-    sampler, monkeypatch,
+    sampler, monkeypatch, powertrain_first,
 ):
     """End-to-end through the real ``sample_fleet`` PASS-1 + Task 7 rake.
 
@@ -250,6 +251,7 @@ def test_ev_income_tilt_redistributes_within_kreis_and_preserves_aggregate(
     df_cars = _make_status_cars(kreis, ["very_high", "very_low"], n_per_status)
     df_spec, _df_types, _summary = fs.sample_fleet(
         df_cars, DATA_PATH, random_seed=7, sampler=sampler, ev_income_tilt=True,
+        powertrain_first=powertrain_first,
     )
 
     bev_high = float((df_spec.loc[df_spec["economic_status"] == "very_high", "powertrain"] == "bev").mean())
@@ -393,7 +395,8 @@ def test_thin_cell_is_per_cell_not_per_status(caplog):
 # --------------------------------------------------------------------------- #
 # (e) Flag OFF -> byte-identical, even with an ACTIVE tilt model
 # --------------------------------------------------------------------------- #
-def test_flag_off_byte_identical_to_no_tilt(sampler):
+@pytest.mark.parametrize("powertrain_first", [False, True])
+def test_flag_off_byte_identical_to_no_tilt(sampler, powertrain_first):
     """ev_income_tilt=False must equal the tilt being entirely absent."""
     df_cars = _make_status_cars(
         ft.ZGB_KREISE_AGS5[0], list(ft.STATUS_LABELS), n_per_status=50)
@@ -403,14 +406,16 @@ def test_flag_off_byte_identical_to_no_tilt(sampler):
     sampler.ev_income_tilt = fs.EvIncomeTiltModel._from_dataframe(antrieb_df)
 
     df_spec_flag_off, df_types_flag_off, _ = fs.sample_fleet(
-        df_cars, DATA_PATH, random_seed=99, sampler=sampler, ev_income_tilt=False)
+        df_cars, DATA_PATH, random_seed=99, sampler=sampler, ev_income_tilt=False,
+        powertrain_first=powertrain_first)
 
     # A second sampler with the tilt entirely absent (what the absent-CSV case
     # builds) must produce the exact same output for the same seed.
     sampler_no_tilt = copy.copy(sampler)
     sampler_no_tilt.ev_income_tilt = None
     df_spec_no_model, df_types_no_model, _ = fs.sample_fleet(
-        df_cars, DATA_PATH, random_seed=99, sampler=sampler_no_tilt, ev_income_tilt=True)
+        df_cars, DATA_PATH, random_seed=99, sampler=sampler_no_tilt, ev_income_tilt=True,
+        powertrain_first=powertrain_first)
 
     pdt.assert_frame_equal(df_spec_flag_off, df_spec_no_model)
     pdt.assert_frame_equal(df_types_flag_off, df_types_no_model)

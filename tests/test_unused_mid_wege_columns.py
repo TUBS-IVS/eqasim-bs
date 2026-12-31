@@ -53,6 +53,13 @@ OTHER_MID_FILE_READS = {
     # The launch preflight names the driver evidence columns it requires of MiD2023_Personen.csv.
     Path("scripts", "verify_braunschweig_inputs.py"): frozenset({"P_FS_PKW"}),
 }
+#: Scripts outside the pipeline that read the Wege file of the delivery themselves and write a committed table. They never
+#: see the narrowed frame: the drop takes no column from them, and the copy in the trip build stays unread. Exact file and
+#: column only; ``test_a_script_that_reads_the_delivery_is_no_pipeline_code`` holds them to it.
+DELIVERY_WEGE_READS = {
+    # build reads the car of the way to work from MiD2023_Wege.csv.
+    Path("scripts", "build_mid_commute_company_car_terms.py"): frozenset({"W_WAUTO"}),
+}
 
 
 def _is_scanned_file(path, relative):
@@ -190,7 +197,7 @@ def test_no_listed_column_is_read_by_first_party_code():
     for relative, path in _first_party_files():
         scanned_python_files += path.suffix == ".py"
         text = path.read_text(encoding="utf-8", errors="replace")
-        exempt = OTHER_MID_FILE_READS.get(relative, frozenset())
+        exempt = OTHER_MID_FILE_READS.get(relative, frozenset()) | DELIVERY_WEGE_READS.get(relative, frozenset())
         for number, line in enumerate(text.splitlines(), 1):
             for match in token.finditer(line):
                 if match.group(1) in exempt:
@@ -205,6 +212,16 @@ def test_no_listed_column_is_read_by_first_party_code():
         "column read but prose or an unrelated identifier that happens to spell a listed name, "
         "such as 'tempo', rephrase or rename it instead):\n"
         + "\n".join(hits))
+
+
+def test_a_script_that_reads_the_delivery_is_no_pipeline_code():
+    """A stage that imported such a script could hand it the narrowed frame, which lacks the column."""
+    for script in DELIVERY_WEGE_READS:
+        assert script.parts[0] == "scripts" and (REPO_ROOT / script).is_file(), script
+        imported = re.compile(rf"(?m)^\s*(?:from|import)\s[^#\n]*\b{re.escape(script.stem)}\b")
+        users = [str(relative) for relative, path in _first_party_files()
+                 if path.suffix == ".py" and imported.search(path.read_text(encoding="utf-8", errors="replace"))]
+        assert not users, users
 
 
 def test_every_registered_code_path_lies_in_a_scanned_root():

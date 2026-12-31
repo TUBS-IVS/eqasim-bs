@@ -17,8 +17,10 @@ acquisition:
     https://www.kba.de/SharedDocs/Downloads/DE/Statistik/SV/sv1_2025_03_pdf.pdf?__blob=publicationFile
     Run python scripts/build_fleet_emissions.py --sv221 SV221.pdf --sv1 SV1.pdf
     --output eqasim-data/data/braunschweig/kba/derived/fleet_emissions.json
-    with pypdfium2. Keep the two original PDFs for reproduction. Both SHA-256
-    digests, the source editions and reviewed registration limits are pinned
+    with pypdfium2. Keep the two original PDFs for reproduction, as
+    kba_sv221_20260915.pdf and kba_sv1_202503.pdf in
+    eqasim-data/data/braunschweig/kba/raw. Both SHA-256 digests, the source
+    editions and reviewed registration limits are pinned
     in braunschweig/data/kba/vehicle_emissions.py. The URLs may change content.
     Review new editions before rebuilding. No network or PDF reader is needed
     at synthesis time.
@@ -45,5 +47,11 @@ limitations: |
   and handling of missing, exceptional and unreviewed codes.
 distribution:
   route: generate
+  steps:
+  - action: "Download the two KBA lists as PDF: SV 2.2.1 (Schadstoff-Typpruefwerte, class M1, edition of 15 September 2026) and SV 1 (edition of March 2025). The addresses are in the source of this record and in braunschweig/data/kba/vehicle_emissions.py. KBA sends a script to a bot check (captcha) on its site; if your browser shows one, solve it yourself. KBA replaces the file under the same address: search results show SV 2.2.1 editions of September 2025, June 2026, September 2026 and December 2026. The build script checks both PDFs against SHA-256 values pinned in that module and refuses another edition, so you need exactly the pinned ones (78de1cdd... for SV 2.2.1, 38927f1c... for SV 1). Keep the original PDFs."
+  - action: "Save the two files as eqasim-data/data/braunschweig/kba/raw/kba_sv221_20260915.pdf and eqasim-data/data/braunschweig/kba/raw/kba_sv1_202503.pdf, and run the command in 'prepare'. It needs the Python package pypdfium2. No network is needed for the run."
+  prepare: "python scripts/build_fleet_emissions.py --sv221 eqasim-data/data/braunschweig/kba/raw/kba_sv221_20260915.pdf --sv1 eqasim-data/data/braunschweig/kba/raw/kba_sv1_202503.pdf --output eqasim-data/data/braunschweig/kba/derived/fleet_emissions.json"
   version_used:
     label: "Emission tables from the KBA documents SV 2.2.1 (2026-09-15) and SV 1 (2025-03). The file was rebuilt on 2026-12-14, after the reference run started; the file of the reference run is no longer kept, so no hash is given."
+    newest_only: true
+  verified: "unverified: KBA asks a program for a captcha, so the two PDFs were not downloaded; the pinned editions may no longer be served"

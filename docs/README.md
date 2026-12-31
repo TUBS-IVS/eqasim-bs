@@ -12,6 +12,7 @@ Governance: [`DOCUMENTATION_GOVERNANCE.md`](DOCUMENTATION_GOVERNANCE.md)
 | `registry/dag/*.json` | Extracted synpp DAG snapshots per workflow | `python -m braunschweig.documentation dag` |
 | `decisions/ADR-*.md` | One file per architecture decision record | by hand (append-only ids) |
 | `runs/*.yml` | One manifest per significant run (validation evidence) | by hand at run close-out |
+| `generated/DOWNLOADS.md` | **Generated** download guide: where every input comes from and how to get it | `python -m braunschweig.documentation build`, never edit |
 | `generated/*.md` | **Generated** views (STATUS, PIPELINE, STAGES, FEATURES, DATA, LINEAGE, DECISIONS, RUNS) | `python -m braunschweig.documentation build` — never edit |
 | `features/*.md` | Per-feature scientific method deep-dives (no live state) | by hand |
 | `codebase/*.md` | Architecture/conventions/testing notes for contributors | by hand |

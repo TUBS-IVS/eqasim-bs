@@ -5,6 +5,8 @@ description: |
   Assigns private, company or other after fleet sampling. SrV adjusts company
   odds within comparable coverage and quantifies registration elsewhere.
   Holder type leaves the physical stock and driver permissions unchanged.
+  With fleet_holder_first_enabled on (production) the holder is drawn before the car instead (feature
+  fleet_holder_first, ADR-0303); this step then serves the switch off.
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:

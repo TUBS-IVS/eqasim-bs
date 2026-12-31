@@ -13,7 +13,7 @@ A person who wants to run the model has to find out which inputs a way needs, wh
 
 1. **Input facts live only in the records.** The page `docs/generated/DOWNLOADS.md` (`render.render_downloads`) is rendered from them, for the three ways to run the model. It replaces the README tables; the README links to it. The block layout and how to add a dataset or record a new version: `docs/codebase/notes/download-guide.md`.
 2. **No data is redistributed.** The page says where an input comes from and how to get it. Applying for access, creating an account and logging in stay with the person.
-3. **Check `D10-download-guide`** (`checks.check_distribution_complete`) warns once per record that lists everything the page still lacks. It is WARN until the README tables are retired (task 3.9), where it takes the place of `D4` (the README mentions the dataset). Records that no pipeline reads are outside the page and the check.
+3. **Check `D10-download-guide`** (`checks.check_distribution_complete`) fails once per record that lists everything the page still lacks. It replaces the former check that the README mentions each dataset; it was a warning while the README still held tables. Records that no pipeline reads are outside the page and the check.
 4. **A view that main does not have yet is a warning on a branch.** A branch may not commit a generated view (ADR-0168), so the first branch that adds a page cannot satisfy the missing-view check. Check `D1-generated` now treats a missing view like a stale one: WARN on a branch, FAIL with `--strict-views` after main's rebuild.
 
 ## Consequences

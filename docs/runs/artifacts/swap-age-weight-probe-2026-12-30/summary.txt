@@ -1,0 +1,44 @@
+1. Mean-age error (years) and error in persons per household (percent), yardstick of evaluate_arms.py
+             m1_years         m2_percent        
+area              all  ladder        all  ladder
+arm                                             
+v8, age 1.4    2.5055  2.0128     4.1587  3.3232
+v10, age 1.4   2.5859  2.0385     3.4132  2.7982
+v10, age 2.8   2.3457  1.8767     3.4720  2.8588
+v10, age 4.2   2.2400  1.8009     3.4479  2.7337 
+
+2. 100 m WAPE from the arm's own targets, percent
+area                                  all                                             ladder                                       
+arm                           v8, age 1.4 v10, age 1.4 v10, age 2.8 v10, age 4.2 v8, age 1.4 v10, age 1.4 v10, age 2.8 v10, age 4.2
+group                                                                                                                              
+age                                19.837       19.850       17.734       16.670      15.846       15.721       14.193       13.397
+building_type                       7.401        7.521        8.703        9.667       7.248        7.291        8.077        8.735
+employed                           15.594       15.668       16.619       17.102      11.595       11.694       12.391       12.773
+employed: EMPLOYED_16_29_agg       19.032       19.010       20.672       21.557      11.693       11.688       12.738       13.484
+employed: EMPLOYED_30_39_agg       14.414       14.445       15.174       15.540       9.289        9.306        9.776       10.087
+employed: EMPLOYED_40_49_agg       14.217       14.252       15.034       15.423      10.741       10.878       11.318       11.696
+employed: EMPLOYED_50_59_agg       11.002       11.173       11.660       12.009       9.670        9.845       10.305       10.590
+employed: EMPLOYED_60plus_agg      25.009       25.135       26.772       27.358      21.240       21.442       22.921       23.052
+household_size                     13.344       11.896       13.222       14.578       9.645        8.641        9.505       10.536
+tenure                              5.987        6.012        6.472        6.881       4.947        4.987        5.300        5.520 
+
+3. Against the published census values, region, change against v8 with paired 95 % interval
+arm             measure  cells  reference_value       value      change         low        high  change_percent
+v10 residents_published  42974       86477.0000  68906.0000 -17571.0000 -18695.0250 -16465.9500        -20.3187
+v10     sizes_published  38327      171495.0000 180257.0000   8762.0000   7988.0000   9520.2000          5.1092
+v10      mean_age_years  37877           2.5052      2.5855      0.0804      0.0601      0.1027          3.2075
+v10   mean_size_percent  10770           4.1587      3.4132     -0.7455     -0.8235     -0.6665        -17.9268
+a28 residents_published  42974       86477.0000  69702.0000 -16775.0000 -17916.0750 -15724.8000        -19.3982
+a28     sizes_published  38327      171495.0000 183291.0000  11796.0000  10899.6500  12700.0500          6.8783
+a28      mean_age_years  37877           2.5052      2.3454     -0.1598     -0.1821     -0.1384         -6.3781
+a28   mean_size_percent  10770           4.1587      3.4720     -0.6867     -0.7590     -0.6062        -16.5117
+a42 residents_published  42974       86477.0000  69892.0000 -16585.0000 -17826.1000 -15448.6750        -19.1785
+a42     sizes_published  38327      171495.0000 186707.0000  15212.0000  14094.0000  16326.1000          8.8702
+a42      mean_age_years  37877           2.5052      2.2397     -0.2655     -0.2887     -0.2419        -10.5965
+a42   mean_size_percent  10770           4.1587      3.4479     -0.7108     -0.7854     -0.6319        -17.0921 
+
+4. Reading fixed in plan.yml
+   v10, age 2.8: mean age 2.3457 against v8 2.5055 (at most v8); residents change [-17,916, -15,725] (below zero); published sizes 183,291 against the limit 176,640 (above)
+      -> the higher age weight alone does not remove the loss
+   v10, age 4.2: mean age 2.2400 against v8 2.5055 (at most v8); residents change [-17,826, -15,449] (below zero); published sizes 186,707 against the limit 176,640 (above)
+      -> the higher age weight alone does not remove the loss

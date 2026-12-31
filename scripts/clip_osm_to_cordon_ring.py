@@ -10,7 +10,7 @@ gates (A2 Magdeburg, A39, B188 Wolfsburg) are created by derive_road_gates.
 Usage example::
 
     python scripts/clip_osm_to_cordon_ring.py \\
-        --germany-pbf eqasim-data/data/osm/germany-latest.osm.pbf \\
+        --germany-pbf eqasim-data/data/osm_source/germany-latest.osm.pbf \\
         --vg250 eqasim-data/data/germany/vg250-ew_12-31.utm32s.gpkg.ebenen.zip \\
         --out eqasim-data/data/osm/cordon/germany-latest.zgb_ring.osm.pbf
 

@@ -27,8 +27,8 @@ def dated_variants(pool, band, evidence):
         match = evidence.match(key, band)
         if not match.move_groups:
             continue
-        if not (np.isfinite(pool.power_ps[j]) and pool.power_ps[j] > 0
-                and np.isfinite(pool.displacement[j]) and pool.displacement[j] > 0):
+        # The displacement of a type from the lists of the KBA can be unknown (NaN).
+        if not (np.isfinite(pool.power_ps[j]) and pool.power_ps[j] > 0) or pool.displacement[j] <= 0:
             raise ValueError(f"Incomplete conventional engine variant: {key}")
         yield j, match, prior[j], evidence.targets.period_source(key, band)
 
@@ -66,6 +66,8 @@ def _options(cars, rows, matches, evidence, lookup, choices):
                         continue
                     for label in match.move_groups:
                         candidates[GROUPS.index(label)].append((j, match, weight, source))
+                candidates = {group: variants for group, variants in candidates.items()
+                              if evidence.targets.common_enough(sum(v[2] for v in variants))}
                 cache[key] = sum(1 << group for group in candidates), candidates
             bits, candidates = cache[key]
             if bits & ~choices[i]:

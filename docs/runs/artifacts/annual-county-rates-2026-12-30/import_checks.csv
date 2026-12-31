@@ -1,0 +1,17 @@
+measure,scope,kreis,age,value
+county_rates,all,,,136
+county_rates_limited,all,,,1
+limited_count_persons,vocational,03151,,96.0763
+limited_count_percent_of_table,vocational,03151,,0.0661
+counties,employment,,,8
+counties_on_fallback,employment,,,0
+single_ages_below_zero,employment,,,2
+persons_below_zero,employment,,,0.6167
+persons_below_zero_of_age,employment,03102,M_AGE_99,0.4796
+persons_below_zero_of_age,employment,03102,M_AGE_100,0.137
+counties,education,,,8
+counties_on_fallback,education,,,0
+single_ages_below_zero,education,,,2
+persons_below_zero,education,,,0.6167
+persons_below_zero_of_age,education,03102,M_AGE_99,0.4796
+persons_below_zero_of_age,education,03102,M_AGE_100,0.137

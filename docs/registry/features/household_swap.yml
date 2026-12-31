@@ -62,10 +62,15 @@ validation:
   runs:
   - popsim-swap-denoise-100pct-2026-12-22
   - popsim-swap-denoise-final-file-100pct-2026-12-23
+  - popsim-cell-file-v8-100pct-2026-12-26
+  - popsim-cell-file-v10-100pct-2026-12-30
+  - swap-age-weight-probe-2026-12-30
   metric: null
-  note: 'The two runs compare the cell fit with and without the swap against perturbed census values that are
-    partly tied to the targets (figures and conditions: the manifests). That is a fit comparison, not a
-    behavioural validation. No production run with the swap on exists yet (ADR-0293).'
+  note: 'The runs compare the cell fit with and without the swap against perturbed census values that are
+    partly tied to the targets (figures and conditions: the manifests). They measure cell fit through PopulationSim.
+    The v8 control run stops before home placement (ADR-0298). The v10 control run compares two cell files and
+    goes on to the home placement. The probe of 2026-12-30 varies only the age weight of the swap and stops
+    before the home placement.'
 assessment:
   status: pending
   by: null

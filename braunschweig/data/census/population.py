@@ -155,9 +155,26 @@ DESTATIS_SKIP_WARN_FRACTION: float = 0.05
 DESTATIS_SKIP_RAISE_FRACTION: float = 0.50
 
 
+def _without_date_column(raw: pd.DataFrame, path: str) -> pd.DataFrame:
+    """The rows of the export with the Kreis key in the first column, for both layouts of DESTATIS.
+
+    Until 2026-04 the reference date stood in a line of its own above the Kreise. Since 2026-12 (seen on
+    2026-12-24) every row starts with it, so all columns are shifted by one. More than one date in the file would
+    count every Kreis several times and is refused.
+    """
+    first = raw.iloc[:, 0].astype(str).str.strip()
+    dates = sorted(first[first.str.fullmatch(r"\d{2}\.\d{2}\.\d{4}")].unique())
+    if len(dates) > 1:
+        raise RuntimeError(f"{path} holds {len(dates)} reference dates {dates[:5]}; export table 12411-0018 for one.")
+    if not dates or (first == dates[0]).sum() == 1:
+        return raw
+    return raw.iloc[:, 1:]
+
+
 def _load_destatis(path: str, scope_kreise: set[str]) -> pd.DataFrame:
     raw = pd.read_csv(path, sep=";", encoding="utf-8-sig",
                       header=None, dtype=str, skiprows=6)
+    raw = _without_date_column(raw, path)
     rows: list[dict] = []
     parsed_cells = 0   # PRIMARY: (sex, age_class) cells parsed to an integer count
     skipped_cells = 0  # FALLBACK: cells dropped because they did not parse

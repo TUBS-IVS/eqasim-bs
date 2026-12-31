@@ -62,13 +62,14 @@ and licences is the Data Registry (`docs/registry/data/*.yml`, `docs/generated/D
 ### C. Preprocessed geospatial (LGLN + OSM)
 - **ALKIS Hausumringe Niedersachsen** (LGLN, dl-de/zero-2-0) -> `alkis_buildings.parquet`
   via `scripts/preprocess_alkis_landuse.py`.
-- **ATKIS Basis-DLM landuse** (LGLN) -> `landuse.parquet`.
+- **ALKIS Landnutzung** (LGLN, land use derived from ALKIS) -> `landuse.parquet` via
+  `scripts/preprocess_alkis_landuse.py`.
 - **OSM Niedersachsen PBF** (Geofabrik, ODbL 1.0) -> `osm_pois.parquet` via
   `scripts/preprocess_osm_pois.py`.
 
 ### D. MATSim-only
 - **OSM Niedersachsen PBF** (same file as C3) — network build.
-- **GTFS Deutschland (Delfi) or ZGB feeds** — transit schedule (pre-clip to ZGB bbox).
+- **GTFS feed of Germany by gtfs.de** — transit schedule, used as delivered (record `gtfs_feed`).
 - **VRB tariff zones** (`vrb/stations.json`, built by
   `scripts/build_vrb_stations_json.py`) consumed by `braunschweig.data.vrb.zones`
   (analogue of the upstream MVG zone stage) and the Java fare module.
@@ -101,7 +102,7 @@ restrictive: any output depending on MiD 2023 inherits non-commercial use
 
 ## Evidence
 
-- `docs/registry/data/*.yml` and `eqasim-data/DOWNLOAD_CHECKLIST_BS.md` (signpost, bounding box)
+- `docs/registry/data/*.yml` and `docs/generated/DOWNLOADS.md` (how to get each input)
 - `configs/fixtures/config_local_braunschweig.yml` (input paths, `vrb_stations_path`)
 - `environment.yml` (no DB/HTTP-service client libs)
 - `.github/workflows/tests.yml` (locked Linux/Windows Python regression gate)

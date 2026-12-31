@@ -1,5 +1,6 @@
 """Reconcile technical evidence with the realised household fleet (#316)."""
 
+import importlib
 import json
 import logging
 
@@ -25,42 +26,97 @@ def _cars(*groups, drive="petrol"):
     return pd.DataFrame(rows, index=range(10, 10 + len(rows)))
 
 
-def test_joint_age_fit_needs_two_families_and_conserves_survey_cells():
+def _dated_types(types, max_ratio=None):
+    """Lookup and evidence for ``series -> [(tsn, kW, year, KBA emission code, cars in Germany)]`` of petrol cars."""
     from braunschweig.data.kba.hsn_tsn import VariantPool
-    from braunschweig.synthesis.vehicles import emission_evidence, fleet_joint, variant_power
+    from braunschweig.synthesis.vehicles import emission_evidence, variant_power
 
-    # A cannot take Euro 5. Its 2013 key cannot receive 6ab either. Only
-    # moving both families to another age and power class solves this.
-    cars = _cars("euro5", "euro6ab").assign(
-        household_id=[1, 2], brand="VW", model=["A", "B"], raumtyp=72, holder_type="private",
-        hsn="0001", tsn=["AAA", "BBB"], fuel_detail="Benzin", hsn_tsn_match_tier="exact",
-        power_source="mid_drive_age_engine", engine_power_kw=[80., 101.], engine_power_ps=[109., 137.],
-        displacement_ccm=[1400., 1800.], age_band=["10_to_14", "5_to_9"], age=[12, 7])
-    pools = {}
-    periods, codes = {}, {}
-    for model, records in {
-        "A": [("AAA", 80, 2013, "36W0"), ("AAB", 110, 2017, "36ZA")],
-        "B": [("BBB", 101, 2016, "36ZA"), ("BBC", 75, 2012, "35J0")],
-    }.items():
+    pools, periods, codes = {}, {}, {}
+    for model, records in types.items():
         kw = np.array([r[1] for r in records], dtype=float)
-        pools[model] = VariantPool(kw, np.rint(kw * 1.36), kw * 17, "Benzin",
-                                   np.repeat("0001", 2), np.array([r[0] for r in records]))
-        for tsn, power, year, code in records:
-            key = "0001", tsn, power
-            periods[key] = variant_power.Period(1, year, year, "engine")
-            codes[key] = {"0001": (code,)}
-    view = emission_evidence.Evidence(codes, variant_power.VariantTargets(periods, {}), substages=True)
+        pools[model] = VariantPool(kw, np.rint(kw * 1.36), kw * 17, "Benzin", np.repeat("0001", len(kw)),
+                                   np.array([r[0] for r in records]))
+        for tsn, power, year, code, cars in records:
+            periods["0001", tsn, power] = variant_power.Period(cars, year, year, "engine")
+            codes["0001", tsn, power] = {"0001": (code,)}
 
     class Lookup:
         def _strict_pool(self, brand, model, drive, fuels, segment):
             return pools[model], "exact"
 
+    targets = variant_power.VariantTargets(periods, {}, max_ratio=max_ratio)
+    return Lookup(), emission_evidence.Evidence(codes, targets, substages=True)
+
+
+@pytest.mark.parametrize("step", ["emission_variants", "fleet_joint"])
+@pytest.mark.parametrize("max_ratio, tsn", [(None, "RAR"), (5.0, "COM")])
+def test_with_a_limit_an_exchange_does_not_lead_to_a_rare_type(step, max_ratio, tsn):
+    # The Euro 5 car has a Euro 6 type. The only Euro 5 type of its series has one car in 100.
+    module = importlib.import_module(f"braunschweig.synthesis.vehicles.{step}")
+    lookup, view = _dated_types({"A": [("COM", 80, 2014, "36W0", 990), ("RAR", 80, 2012, "35J0", 10)]}, max_ratio)
+    cars = _cars("euro5").assign(
+        household_id=1, brand="VW", model="A", hsn="0001", tsn="COM", fuel_detail="Benzin", hsn_tsn_match_tier="exact",
+        power_source="mid_drive_age_engine", engine_power_kw=80., engine_power_ps=109., displacement_ccm=1360.,
+        age_band="10_to_14", age=12)
+    report = getattr(module, {"emission_variants": "exchange", "fleet_joint": "assign"}[step])(
+        cars, view.for_cars(cars), view, lookup, 1234)
+    assert cars.tsn.tolist() == [tsn]
+    assert (report["conflicts_before"], report["conflicts_after"]) == (1, int(tsn == "COM"))
+
+
+def _two_families(max_ratio=None, cars_of_2013=1):
+    """A cannot take Euro 5. Its 2013 key cannot receive 6ab either. Only moving both to another age and power class helps."""
+    cars = _cars("euro5", "euro6ab").assign(
+        household_id=[1, 2], brand="VW", model=["A", "B"], raumtyp=72, holder_type="private",
+        hsn="0001", tsn=["AAA", "BBB"], fuel_detail="Benzin", hsn_tsn_match_tier="exact",
+        power_source="mid_drive_age_engine", engine_power_kw=[80., 101.], engine_power_ps=[109., 137.],
+        displacement_ccm=[1400., 1800.], age_band=["10_to_14", "5_to_9"], age=[12, 7])
+    return cars, *_dated_types({"A": [("AAA", 80, 2013, "36W0", cars_of_2013), ("AAB", 110, 2017, "36ZA", 1)],
+                                "B": [("BBB", 101, 2016, "36ZA", 1), ("BBC", 75, 2012, "35J0", 1)]}, max_ratio)
+
+
+@pytest.mark.parametrize("max_ratio, cars_of_2013, conflicts", [(None, 9, 0), (5.0, 1, 0), (5.0, 9, 2)])
+def test_with_a_limit_a_series_does_not_gather_at_an_age_that_few_of_its_registered_cars_have(
+        max_ratio, cars_of_2013, conflicts):
+    # All four cars of series A would have to become cars of 2015 to 2019, three in one stock and one in another. In the last
+    # case one in ten registered cars of the series is of these years, so only 5 x 10 % x 4 = 2 cars may.
+    from braunschweig.synthesis.vehicles import fleet_joint
+
+    pair, lookup, view = _two_families(max_ratio, cars_of_2013)
+    cars = pd.concat([pair] * 4, ignore_index=True).assign(
+        vehicle_id=[f"car_{i}" for i in range(8)], household_id=range(8), economic_status=["low"] * 6 + ["high"] * 2)
+    report = fleet_joint.assign(cars, view.for_cars(cars), view, lookup, 1234)
+    assert (report["conflicts_before"], report["conflicts_after"]) == (4, conflicts)
+    assert (cars.model.eq("A") & cars.age_band.eq("5_to_9")).sum() == 4 - conflicts
+
+
+def test_with_a_limit_no_district_has_the_first_choice():
+    # The last case above in two districts: two cars may move, and each district has two that want to.
+    from braunschweig.synthesis.vehicles import fleet_joint
+
+    pair, lookup, view = _two_families(5.0, 9)
+    cars = pd.concat([pair] * 4, ignore_index=True).assign(
+        vehicle_id=[f"car_{i}" for i in range(8)], household_id=range(8), kreis_ags5=["03101"] * 4 + ["03102"] * 4)
+    moved = set()
+    for seed in range(12):
+        result, reversed_result = cars.copy(), cars.iloc[::-1].copy()
+        for part in (result, reversed_result):
+            fleet_joint.assign(part, view.for_cars(part), view, lookup, seed)
+        pd.testing.assert_frame_equal(result, reversed_result.iloc[::-1])
+        moved.add(tuple((result.model.eq("A") & result.age_band.eq("5_to_9")).groupby(cars.kreis_ags5).sum()))
+    assert moved == {(2, 0), (0, 2)}
+
+
+def test_joint_age_fit_needs_two_families_and_conserves_survey_cells():
+    from braunschweig.synthesis.vehicles import emission_evidence, fleet_joint
+
+    cars, lookup, view = _two_families()
     separate = cars.assign(holder_type=["private", "company"])
     original = separate.copy()
-    fleet_joint.assign(separate, view.for_cars(separate), view, Lookup(), 1234)
+    fleet_joint.assign(separate, view.for_cars(separate), view, lookup, 1234)
     pd.testing.assert_frame_equal(separate, original)
     matches = view.for_cars(cars)
-    report = fleet_joint.assign(cars, matches, view, Lookup(), 1234)
+    report = fleet_joint.assign(cars, matches, view, lookup, 1234)
     assert (report["conflicts_before"], report["conflicts_after"]) == (1, 0)
     assert cars.age.tolist() == [7, 12]
     assert cars.age_band.tolist() == ["5_to_9", "10_to_14"]
@@ -281,6 +337,13 @@ def test_only_one_of_several_equivalent_donors_moves_independently_of_row_order(
     assert result.euro_class.ne(cars.euro_class).sum() == 2
     reversed_result, _ = reconcile(cars.iloc[::-1], allowed[::-1], 1234)
     pd.testing.assert_frame_equal(result, reversed_result.iloc[::-1])
+
+
+def test_classes_before_euro_3_are_exchanged_as_well():
+    # Types without a code have these classes since ADR-0299: the older car gets the older class.
+    cars = _cars("euro2", "other", "euro1")
+    result, _ = reconcile(cars, [("other",), ("euro1", "euro2"), ("euro1",)], 1234)
+    assert result.euro_class.tolist() == ["other", "euro2", "euro1"]
 
 
 def test_invalid_evidence_or_packets_are_rejected_even_without_any_exchange():

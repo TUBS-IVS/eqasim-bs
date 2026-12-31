@@ -714,6 +714,10 @@
   ],
   [
    "synthesis.population.sampled",
+   "braunschweig.synthesis.vehicles.cars.household"
+  ],
+  [
+   "synthesis.population.sampled",
    "synthesis.population.enriched"
   ],
   [

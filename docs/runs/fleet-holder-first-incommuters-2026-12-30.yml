@@ -1,0 +1,155 @@
+id: fleet-holder-first-incommuters-2026-12-30
+date: '2026-12-30'
+repository:
+  commit: 2dd8ce8a85e6187da954ef365bab7037c1264022
+  branch: feature/i917-incommuter-fleet-holder
+  notes: |
+    Arms off, on_no_marques, on_no_age_step, on and on_again ran on this commit. Arm main ran on the code of origin/main,
+    commit e17876a04f0880d893f4100041f2048bdbc43e80, which the branch contains and which does not know the setting.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: |
+    Seed 1234 in every arm. fleet_holder_first_incommuters_enabled is false in off and true in the arms named on. Without
+    the marques of the work sites: on_no_marques. Without the exchange of ages between the holders: on_no_age_step.
+    fleet_site_marque_share is 1.0. on_again repeats on for check 6. No other setting differs from production.
+    SHA-256 of every input table: input_sha256 in summary.json.
+sampling:
+  rate: 1.0
+  scope: 58312 cars of 68630 in-commuters; the others come by public transport
+  notes: |
+    The in-commuters of the run prod100_i748_joint_20261211b, made by the code of 11 December 2026.
+pipeline:
+  targets:
+  - braunschweig.synthesis.incommuters
+  notes: |
+    Only the draw of the cars (build_incommuter_fleet), called directly, one process per arm. Mode, origin district, age,
+    workplace and economic status of every agent are those of the stored results of that run. The length of the way to work
+    was computed from the stored homes and workplaces with the function of the stage. Neither the rest of the stage nor the
+    pipeline ran. That the switch changes nothing else in the frames of the stage rests on a test with synthetic agents
+    (tests/test_incommuter_holder_first.py). Check 4 of the comparison script was made strict in both directions after the
+    run; the committed table meets it.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: Six full-size draws of the cars. This is a measurement, no validation claim.
+source: |
+  replay_incommuter_fleet.py (parts agents and arm), then compare_incommuter_fleet.py, both in the artifact folder. The cars
+  stay on the server; the tables hold aggregates only. test_compare_incommuter_fleet.py runs the checks on synthetic arms.
+environment: Linux, eqasim Python 3.10.10, pandas 1.5.3, NumPy 1.23.5
+validation:
+- metric: 'Check 1: the switch off equals the cars before'
+  reference: |
+    Arm main
+  result: |
+    Passed. Cars (58312 rows, 13 columns) and vehicle types (85 rows) are equal. After the draw the generator of the stage
+    has the same state in main, off and on, so the draw changes no later random number of the stage.
+  artifact: docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/check_1_off_equals_main.csv
+- metric: 'Check 2: share of company cars by workplace and length of the way to work'
+  reference: |
+    The rule itself, computed again from srv2023_company_car_rule.json and mid2023_company_car_commute_terms.json. Limit:
+    three binomial standard errors per group
+  result: |
+    Passed for the four workplaces and the two lengths, among 57991 private and company cars. Drawn (rule) in %: work in
+    Wolfsburg 22.9 (22.6), Braunschweig 17.9 (17.7), Salzgitter 11.6 (11.7), elsewhere 14.4 (14.5); way to work from 75 km
+    24.0 (23.9), below 9.7 (9.6). All cars together, without a limit of their own: 17.4 (17.3). 31277 of these cars
+    (53.9 %) are driven 75 km or more.
+  artifact: docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/check_2_company_share.csv
+- metric: 'Check 3: drive types of private and company cars'
+  reference: |
+    kba_kreis_fuel_private.csv, and kba_kreis_fuel_household.csv minus it, for the origin districts of the cars; inputs of
+    the draw. Limit: the larger of 0.5 points and four binomial standard errors, for all cars of a holder and for every
+    origin district with at least 1000 in-commuter cars
+  result: |
+    Passed for all 168 shares. Drawn (tables) in %: private battery-electric 2.0 (1.9), plug-in 1.1 (1.0), diesel 27.1
+    (27.3); company battery-electric 8.2 (8.3), plug-in 12.0 (11.3), diesel 47.4 (47.9).
+  artifact: docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/check_3_drive_types_by_holder.csv
+- metric: 'Check 4: marques of company cars at listed work sites'
+  reference: |
+    fleet_site_marques.csv (ASSUMPTION). Excepted are the counted cars drawn without a series of these marques
+  result: |
+    Passed. 1936 company cars belong to persons who work at one of the three listed sites. 1882 of them (97.2 %) have a
+    listed marque, 35.9 % without the marque rule; the other 54 are the counted ones. Segment, drive type and holder of
+    every car are the same with and without the rule.
+  artifact: docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/check_4_marques_at_listed_sites.csv
+- metric: 'Check 5: the exchange of ages keeps the registered mix'
+  reference: |
+    Arm on_no_age_step. No cell of origin district, size, drive type, status, age, Euro class and vehicle type may change
+    its number of cars, and no car its holder, size, drive type or series
+  result: |
+    Passed. 29206 cars got another age.
+  artifact: docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/check_5_age_step.csv
+- metric: 'Check 6: repeatable'
+  reference: |
+    Arm on, repeated with the same seed
+  result: |
+    Passed. Cars and vehicle types are equal.
+  artifact: docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/summary.json
+- metric: 'Expected company share with other terms for the length (no pass mark)'
+  reference: |
+    The rule as built. The variants are those of mid2023_company_car_commute_terms.json (sensitivity)
+  result: |
+    As built 17.3 %, without the length 9.8 %. The variants give 14.1 % (term of all household cars) to 23.9 % (weight of
+    the trip instead of the car); a further limit at 40 km gives 20.1 %. The variant with the weight of the trip rests on
+    fewer than 30 effective households from 75 km (n_eff_hh in the term table).
+  artifact: docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/report_company_share_by_length_term.csv
+- metric: 'Ages by holder (no pass mark)'
+  reference: |
+    Arms off and on_no_age_step
+  result: |
+    Cars under 5 years in %: company cars 37.1 before the exchange and 53.0 after it, private cars 21.3 and 18.0, all cars
+    24.1 (off: 22.9). The company cars of residents are younger (fleet-holder-first-residents-2026-12-30).
+  artifact: docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/report_ages_by_holder.csv
+- metric: 'Drive types of all in-commuter cars (no pass mark)'
+  reference: |
+    Arm off
+  result: |
+    Off to on in %: battery-electric 2.6 to 3.1, plug-in 1.9 to 3.0, diesel 28.7 to 30.6, petrol 62.2 to 58.6. The rise
+    follows from the larger share of company cars.
+  artifact: docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/report_drive_types_by_holder.csv
+- metric: 'Sizes by holder (no pass mark)'
+  reference: |
+    MiD 2023, mid2023_segment_by_holder.csv: private and company cars of all households in Germany, not of commuters
+  result: |
+    Company cars, drawn (MiD) in %: SUV 26.0 (27.6), mid-size 19.3 (18.4), compact 14.7 (22.2), upper mid-size 8.7 (6.0),
+    utilities 5.1 (8.6).
+  artifact: docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/report_sizes_by_holder.csv
+features:
+  note: |
+    Seconds of the draw with six arms at a time and other programs running: main 37, off 50, on_no_marques 64,
+    on_no_age_step 72, on 76, on_again 71.
+    Counted fallbacks of arm on (fleet_report_on.json): 60 cars in a district without own private figures (Rotenburg,
+    ADR-0290), segments without a size ratio of the holder 1316 company and 2059 private cars, 6239 cars (10.7 %) without a
+    ratio of ages for their holder. No agent lacks a length of the way to work; 15420 of the 68630 agents have no real home
+    and are measured from the population center of their district.
+artifacts:
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/replay_incommuter_fleet.py
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/compare_incommuter_fleet.py
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/test_compare_incommuter_fleet.py
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/summary.json
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/agents_meta.json
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/fleet_report_off.json
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/fleet_report_on.json
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/check_1_off_equals_main.csv
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/check_2_company_share.csv
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/check_3_drive_types_by_holder.csv
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/check_4_marques_at_listed_sites.csv
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/check_5_age_step.csv
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/report_ages_by_holder.csv
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/report_company_share_by_length_term.csv
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/report_drive_types_by_holder.csv
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/report_euro_classes_by_holder.csv
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/report_largest_origins.csv
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/report_listed_marques_by_workplace.csv
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/report_sizes_by_holder.csv
+issues:
+- '#917'
+decisions:
+- ADR-0306
+notes: |
+  Limits: a replay of one step of the stage on the in-commuters of the run of 11 December 2026, whose stages ran with the code
+  of that day; one seed; the pipeline as a whole not exercised. The checks show that the draw follows its rules and tables, not
+  that these are right for commuters from outside, whom no survey covers. The limits of the six checks were fixed in the design
+  before the run. No car of an in-commuter is compared with its simulated trips.

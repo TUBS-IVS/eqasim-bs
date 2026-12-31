@@ -1,0 +1,57 @@
+{
+  "ages": {
+    "effect_over_all_segments": 1021,
+    "gap_to_kba_ages": {
+      "bev": 0.0001794116868465423,
+      "diesel": 8.822412028985926e-07,
+      "gas": 9.555237510394665e-07,
+      "hybrid": 1.6306077443746843e-05,
+      "hydrogen": 0.3544923246120359,
+      "petrol": 1.8227437787454726e-06,
+      "phev": 2.1861293361347123e-05
+    },
+    "own_survey_cell": 57277,
+    "without_registered_ages": 14
+  },
+  "margins": {
+    "drive_type_by_source": {
+      "ipf": {
+        "cars": 350,
+        "districts": 8
+      },
+      "published_electric": {
+        "cars": 57902,
+        "districts": 216
+      },
+      "registered": {
+        "cars": 60,
+        "districts": 1
+      }
+    },
+    "euro_class_by_source": {
+      "own_district": {
+        "cars": 58312,
+        "districts": 225
+      }
+    },
+    "municipalities_without_an_own_factor": {
+      "bev": [
+        "03158/HEDEPER"
+      ],
+      "phev": [
+        "03154/BEIERSTEDT",
+        "03154/JERXHEIM",
+        "03154/QUERENHORST",
+        "03158/DAHLUM",
+        "03158/UEHRDE",
+        "03158/WINNIGSTEDT"
+      ]
+    }
+  },
+  "model_series": {
+    "bev_of_electric_only_series": 760,
+    "bev_of_other_series": 736,
+    "cars_with_a_series": 58312,
+    "cars_without_a_series": 0
+  }
+}

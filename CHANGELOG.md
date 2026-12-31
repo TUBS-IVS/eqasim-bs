@@ -2,10 +2,26 @@
 
 ## Unreleased
 
+- **Household cars by holder (#869, #910, #913).** The model now draws first which household cars are company cars, by employment
+  and workplace ([ADR-0303](docs/decisions/ADR-0303-the-holder-of-a-household-car-is-drawn-before-the-car.md)). The drive types
+  follow the private cars of the district and the company cars that households use
+  ([ADR-0290](docs/decisions/ADR-0290-household-fleet-margins.md)), they are drawn before the model series
+  ([ADR-0291](docs/decisions/ADR-0291-drive-type-before-model-series.md)), and a district keeps its electric share after the
+  factors of its municipalities and grid cells
+  ([ADR-0304](docs/decisions/ADR-0304-a-district-keeps-its-drive-types-after-the-place-factors.md)). Ages, model series and vehicle
+  types stay near the registered cars ([ADR-0300](docs/decisions/ADR-0300-cars-near-the-registered-proportions.md)). Switches:
+  feature records of the area `fleet`. Unvalidated against observed data.
 - **Where to get every input (#874, ADR-0296).** The data records say how a person gets each input and which file version
   the reference run read; the page `docs/generated/DOWNLOADS.md` is rendered from them. The input check prints the steps for a
   missing file, compares versions with `--versions`, and no longer stops a run for files that the workflow does not read
   (`--config` or `--pipeline`).
+- **Steps to download and build every input (#874).** The README section "Data setup" is short now and points to the guide
+  `docs/generated/DOWNLOADS.md`. Each record holds the steps, and `scripts/fetch_input_data.py` carries
+  out those a program may. The downloads without account, captcha or contract were carried out and compared with the files of
+  the reference run. This led to fixes in five scripts and in the reader of the Destatis population table, which now also
+  reads the layout of the renewed portal; results from the recorded files do not change. The helper no longer adds a file next
+  to a recorded result or a second timetable feed, and `--prepare` needs `--only`. A LoD2 tile that was cut off or cannot be
+  read is fetched again by a repeated run and counted.
 - **Configurations without paths of one machine (#874, ADR-0070).** The external programs are found on the PATH, and the
   PopulationSim settings, logging and controls files are committed in `environments/populationsim/configs/`. A clone runs the
   committed configurations without editing them; on Linux, the two small examples with open data were run this way. An overlay
@@ -19,12 +35,18 @@
   cells that do not add up to its totals. The joint age and household size margin refuses a district without observations, and
   its last age bound is 65 instead of 60. Both steps write their counts to a report file. The population of the IPF
   workflow changes, production does not.
-- **Far commuters:** with `commute_day_far_no_travel_enabled` (off) nobody travels to a workplace beyond 200 km on the simulated day; 40 % are absent, the others have a home-office day, and no child under 14 is left without a present adult because of it ([ADR-0292](docs/decisions/ADR-0292-nobody-travels-to-a-workplace-beyond-200-km.md)). Unvalidated.
+- **Far commuters:** with `commute_day_far_no_travel_enabled` (production `true`, code default `false`) nobody travels to a workplace beyond 200 km on the simulated day; 30 % are absent (calibrated), the others have a home-office day, and no child under 14 is left without a present adult because of it ([ADR-0292](docs/decisions/ADR-0292-nobody-travels-to-a-workplace-beyond-200-km.md)). The weekday factors of the own-workplace targets were measured again with the rule on (ADR-0272), so PopulationSim recomputes. Figures: the [run manifest](docs/runs/far-commuter-factors-100pct-2026-12-26.yml). Unvalidated.
 - **Students from outside (#875, ADR-0289).** With the student flows on, the home of a student from outside is drawn by population times the weight curve of the distance to the site, the commute length is that home's, and a driver with such a home departs by the free-flow network time of the direct way, not at the flat gate speed; switches `braunschweig.student_incommuters.home_by_site_distance_enabled` and `braunschweig.student_incommuters.direct_home_education_time_enabled`. Figures and the paired replay: the [run manifest](docs/runs/student-incommuter-homes-2026-12-23.yml). Unvalidated against observed data; no MATSim run.
 - **MiD P38 tables are business trips, not commuting (ADR-0104, resolution of 2026-12-23).** The two regional MiD tables committed as commute distance and commute mode describe trips made as part of the job (postal workers, taxi drivers, craftspeople). They are renamed, their headers state the official title, and the per-Kreis commute-band check of the population validation (`trip_coherence_commute_bands.csv`, `commute_bands` in its report), which compared commuting with them, is removed. The comparison with the right table, P13, already runs in `run_mid_validation` (`commute_bands_vs_p13.csv`). No model output changes.
 - **Commuters:** the small flows the BA register pools ("Übrige") reach the model, and every external district is a possible workplace ([ADR-0287](docs/decisions/ADR-0287-pooled-commuter-flows-are-shared-out.md), figures in the [run manifest](docs/runs/pendler-pooled-flows-2026-12-23.yml)); switches `braunschweig.pendler_share_out_pooled_flows` and `braunschweig.external_work_min_flow`. Changes the population from the next run on. Unvalidated.
 - **Finer travel-time classes for subtype distance layers (#818, ADR-0268).** With `secondary_distance_class_refinement` (production `true`, code default `false`; needs `secondary_distance_by_purpose`), a subtype layer's class that holds a bound of its purpose layer is cut at those bounds, keeping the mean distance of an own class wherever no value of it is bounded; refined values are bounded at the layers' distance limit by the sampler's rule (report block `class_refinement.distance_bound`); on the replays of the archived 100 % run the excess of legs above the survey's 99 % speed falls for every mode, and the owner switched it on with the bound on 18 December 2026 as an exception to the gain criterion and three guards that were missed. Figures and the replays are in the [run manifest](docs/runs/secondary-distance-class-refinement-2026-12-18.yml). New always-on count of legs that do not fit their travel time (block `speed_fit` of `secondary_locations_report.json`). Unvalidated against observed data; no MATSim run.
 - **Mixed secondary chains repaired on their motorised legs (#818, ADR-0267).** In a chain with motorised and walk or bicycle legs, the chain repair now redraws and adjusts only the motorised legs; walk and bicycle legs keep their first draw. Phase two asks the motorised legs one after another by decreasing kept length and, with no hit, clamps the motorised leg with the longest donor travel time; a walk or bicycle leg is never asked. New key `secondary_chain_repair_mixed_chains` (`motorised_legs` default, `all_legs` restores the former rule); the secondary location stage recomputes. The report gains `chains_repaired_on_motorised_legs`, `mixed_chains_without_motorised_leg` and `chains_with_unknown_mode` (the stage warns on the last two). Measured in the [run manifest](docs/runs/secondary-chain-repair-mixed-chains-2026-12-17.yml): the walk legs beyond 5 km fall, the leisure trip-length fit gets worse, more mixed chains are clamped, and fast motorised legs of mixed chains remain (open limit, ADR-0267).
+- **In-commuters (#917):** whether their car is a company car is now drawn before the car, by the economic status, the
+  workplace and a way to work of 75 km or more. Company cars of employees at the listed Volkswagen sites belong to a marque
+  of the group, and company cars are younger than private ones
+  ([ADR-0306](docs/decisions/ADR-0306-company-cars-of-in-commuters-depend-on-the-way-to-work.md), result of the replay:
+  [run manifest](docs/runs/fleet-holder-first-incommuters-2026-12-30.yml)); switch `fleet_holder_first_incommuters_enabled`.
+  Unvalidated against observed data.
 - **In-commuters:** the home Gemeinde of external employees is drawn from their workplace and the entry gate from home
   and workplace, with an own fitted gate slope
   ([ADR-0261](docs/decisions/ADR-0261-homes-of-external-employees-follow-their-workplace.md), feature

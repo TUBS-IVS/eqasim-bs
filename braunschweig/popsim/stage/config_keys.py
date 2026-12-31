@@ -155,6 +155,8 @@ KEY_INTEGERIZER_TIMEOUT_S = "braunschweig.population.popsim.integerizer_timeout_
 # With "controlled" the stage fails when a simultaneous integerizer call was not recorded as
 # controlled (braunschweig.popsim.stage.solver_path_gate.check_solver_paths).
 KEY_INTEGERIZER_ROUNDING = "braunschweig.population.popsim.integerizer_rounding"
+# Verify integer household totals around the swap with controlled rounding (ADR-0301).
+KEY_ENFORCE_HOUSEHOLD_MARGINS = "braunschweig.population.popsim.enforce_household_margins"
 # The control importances are clipped into [floor, cap] to give the per-control penalty of the
 # controlled LP. Floor: number > 0 (-> INTEGERIZER_PENALTY_FLOOR; only read with "controlled").
 KEY_INTEGERIZER_PENALTY_FLOOR = "braunschweig.population.popsim.integerizer_penalty_floor"

@@ -4,7 +4,7 @@ area: secondary
 description: 'Every leisure/other secondary leg draws an OBSERVED SrV 2023 BS+RGB location category
   conditioned on mode and distance band AFTER its desired distance is sampled; the drawn category
   (not the MiD subtype) decides placement substrate: typed buildings via the Bosserhof mapping,
-  green/open space via ATKIS landuse grid points, or the residential visit pool (design A2, ADR-0075).'
+  green/open space via ALKIS land-use grid points, or the residential visit pool (design A2, ADR-0075).'
 stages:
 - synthesis.population.spatial.secondary.locations
 - braunschweig.data.bosserhof_location_category

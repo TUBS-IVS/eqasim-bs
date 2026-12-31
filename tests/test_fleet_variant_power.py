@@ -248,6 +248,60 @@ def test_age_and_stock_reweight_whole_records_without_changing_off_path(caplog):
     pd.testing.assert_frame_equal(rejected, on)
 
 
+def _petrol_engines(types, series, age_band, max_ratio, *, shares=None, margins=None, **options):
+    """Engines for 2,000 cars per series. ``types``: (series, tsn, kW, cars in Germany, first and last year)."""
+    catalogue = pd.DataFrame([("VW", "0603", tsn, f"VW {name}", kw, 1.36 * kw, 1400, "Benzin") for name, tsn, kw, *_ in types],
+                             columns=["brand", "hsn", "tsn", "model", "power_kw", "power_ps", "displacement_ccm", "fuel"])
+    cars = pd.DataFrame({"model": np.repeat([f"VW {name.upper()}" for name in series], 2000)})
+    cars = cars.assign(brand="VW", powertrain="petrol", segment="x", age_band=age_band, euro_class="euro5",
+                       household_id=cars.index, vehicle_id=cars.index.astype(str))
+    targets = VariantTargets(
+        {("0603", tsn, kw): Period(stock, start, end, "engine") for _, tsn, kw, stock, start, end in types},
+        {("x", "petrol", age_band): shares} if shares else {},
+        age_margins={("petrol", age_band): margins} if margins else {}, max_ratio=max_ratio)
+    report = {}
+    cars = attach_hsn_tsn(cars, lookup=HsnTsnLookup.from_frame(catalogue), random_seed=1234, strict_matching=True,
+                          power_targets=PowerTargets({("x", "all"): (0, 0.5, 0.5, 0, 0)}), variant_targets=targets,
+                          report=report, **options)
+    return cars, report
+
+
+@pytest.mark.parametrize("max_ratio, rare, common", [(None, 0.091, 0.909), (5.0, 0.05, 0.95)])
+def test_the_survey_lifts_a_rare_type_only_up_to_the_limit(max_ratio, rare, common):
+    # Half of the cars shall have 110 kW, says the survey over all segments. One Golf in 100 has it and every second Polo.
+    # Without a limit both get the same factor on their odds. With it the Golf stops at five in 100 and the Polo has the rest.
+    types = [("Golf", "GLO", 60, 990, 2020, 2024), ("Golf", "GHI", 110, 10, 2020, 2024),
+             ("Polo", "PLO", 60, 500, 2020, 2024), ("Polo", "PHI", 110, 500, 2020, 2024)]
+    cars, _ = _petrol_engines(types, ["Golf", "Polo"], "under_5", max_ratio, shares=(0.7, 0, 0.3, 0, 0),
+                              margins=(0.5, 0, 0.5, 0, 0))
+    strong = cars.engine_power_kw.eq(110).groupby(cars.model).mean()
+    assert strong["VW GOLF"] == pytest.approx(rare, abs=0.015)
+    assert strong["VW POLO"] == pytest.approx(common, abs=0.015)
+
+
+def test_with_a_limit_a_car_from_years_without_a_type_gets_the_nearest_types():
+    # 2020 to 2024. ONE and TWO were sold until 2019, the most common type until 2008.
+    types = [("Golf", "OLD", 55, 10000, 2005, 2008), ("Golf", "ONE", 60, 900, 2016, 2019), ("Golf", "TWO", 110, 100, 2018, 2019)]
+    cars, report = _petrol_engines(types, ["Golf"], "under_5", 5.0)
+    assert cars.tsn.value_counts(normalize=True).to_dict() == pytest.approx({"ONE": 0.9, "TWO": 0.1}, abs=0.03)
+    assert cars.power_source.str.startswith("stock_nearest").all()
+    before, report_before = _petrol_engines(types, ["Golf"], "under_5", None)
+    assert before.tsn.nunique() == 3 and before.power_source.eq("hsn_tsn_exact_no_overlap").all()
+    assert report["variants"]["fallback"] == report_before["variants"]["fallback"] == 2000
+
+
+def test_with_a_limit_the_euro_class_does_not_lead_to_a_rare_type():
+    # Every car is Euro 5, but the common type is Euro 6. The Euro 5 type has one car in 100.
+    types = [("Golf", "SIX", 110, 990, 2020, 2024), ("Golf", "FIV", 110, 10, 2020, 2024)]
+    classes = {"supported_groups": lambda key, band: ("euro6d",) if key[1] == "SIX" else ("euro5",)}
+    cars, report = _petrol_engines(types, ["Golf"], "under_5", None, **classes)
+    assert cars.tsn.eq("FIV").all() and "too_rare" not in report["euro_choices"]
+    cars, report = _petrol_engines(types, ["Golf"], "under_5", 5.0, **classes)
+    drawn = int(cars.tsn.eq("FIV").sum())
+    assert 0 < drawn < 40
+    assert report["euro_choices"] == dict(compatible=drawn, replaced=0, unresolved=0, no_alternative=0, too_rare=2000 - drawn)
+
+
 def test_input_rejects_duplicate_stock_keys_and_bad_shares(tmp_path):
     path = tmp_path / "targets.json"
     row = ["0603", "ANY", 118, 200, 2008, 2012, "engine"]
