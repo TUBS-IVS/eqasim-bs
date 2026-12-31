@@ -21,11 +21,14 @@ acquisition:
     (ADR-0221, "Decisions of 2026-12-25", "The modelled day"), hence the columns factor_tuesday_to_thursday (kernwo 2).
     The legs are those of the plans, on every day type, numerator and denominator alike: loaded with the production leg
     repairs (ADR-0279), then regular professional trips are left out (W_RBW 1), and so is a leading leg that only arrives
-    home; 970,403 of 1,081,961 legs stay. Without the leg repairs no Germany factor changes by more than 0.004, no
+    home; 970,213 of 1,081,866 legs stay. Without the leg repairs no Germany factor changes by more than 0.004, no
     Lower Saxony factor by more than 0.008 (option --without-leg-repairs, run of 25 December 2026).
     Column legs, three readings of long trips: all = whole length; up_to_100_km = longer legs left out; first_100_km and
     first_50_km = longer legs counted once, with that length and the same share of their minutes (ASSUMPTION for the
     part inside the model border).
+    Suffix _strolls_at_start (readings all, up_to_100_km, first_100_km): the 20,378 legs of strolls and dog walks that the
+    model keeps at their start (rule purpose_subtype.drop_loop_legs, ADR-0207) count as a trip without km and minutes, as
+    in the run archive. Only the five quantities this can change have these rows.
     Persons at home count with zero (72,307). Mobile persons without a usable diary (45,221: not collected, only
     professional trips, or emptied by the leading-leg rule) count as mobile and take the mean of the mobile persons of
     their day type, as the plan build gives them a mobile person's diary. Unknown mobility (3,879) and 312 person rows
@@ -58,24 +61,35 @@ limitations: |
   Survey residents, not the study area; transfer to it is an ASSUMPTION. Kilometres are those the residents travel
   anywhere, also outside the region. Minutes of walking and cycling are those of trips with that main mode; the model's
   MB04 and MB07 also count access and egress walks, so the walk km and active-minute factors are too high for them: with
-  10 min per public transport trip (ASSUMPTION) active minutes are about 1.06 instead of 1.08. A factor fits a mean or a
+  10 min per public transport trip (ASSUMPTION) active minutes are about 1.03 instead of 1.06 (strolls at their start).
+  Strolls without a detail code (paper questionnaire, children) keep their length in every reading, and so does the way on
+  from a stroll that ends where it began. A factor fits a mean or a
   total, not percentiles or a Gini. The interval comes from a bootstrap over households (500 draws, seed 838)
   and ignores the sampling strata, so it is approximate; it does not cover reporting errors. Regular professional trips are
   left out on both sides, as in the plans. A measurement for scaling, not a validation of any model value.
 notes: |
   Factors for Germany: first_100_km (95 % interval); up_to_100_km; all; Tuesday to Thursday with first_100_km.
     trips 0.925 (0.922-0.929); 0.922; 0.925; 0.936
-    person-km 0.987 (0.978-0.996); 0.959; 1.013; 1.003
-    car driver km 0.918 (0.908-0.930); 0.890; 0.940; 0.921
+    person-km 0.987 (0.978-0.997); 0.960; 1.013; 1.003
+    car driver km 0.918 (0.908-0.930); 0.890; 0.940; 0.922
     car passenger km 1.288 (1.252-1.331); 1.253; 1.306; 1.423
-    public transport km 0.909 (0.892-0.927); 0.885; 0.951; 0.902
+    public transport km 0.909 (0.892-0.927); 0.886; 0.951; 0.903
     bicycle km 0.983 (0.965-1.004); 0.978; 0.985; 0.968
     walk km 1.092 (1.075-1.108) in every reading; 1.108
-    individual motorised trips 0.927 (0.921-0.932); 0.922; 0.927; 0.946
+    individual motorised trips 0.927 (0.921-0.932); 0.922; 0.927; 0.947
     active minutes 1.084 (1.071-1.098); 1.083; 1.084; 1.098
-    travel minutes 0.997 (0.990-1.003); 0.990; 1.003; 1.009
-    share mobile 0.963 (0.960-0.965); Tuesday to Thursday 0.965
-  Lower Saxony, first_100_km: trips 0.917 (0.903-0.933), person-km 0.999 (0.957-1.050), car driver km 0.945 (0.893-1.015),
+    travel minutes 0.997 (0.990-1.003); 0.990; 1.004; 1.010
+    share mobile 0.962 (0.960-0.965); Tuesday to Thursday 0.965
+  The same with the strolls at their start (suffix _strolls_at_start):
+    person-km 0.985 (0.976-0.995); 0.957; 1.011; 1.001
+    bicycle km 0.974 (0.955-0.994); 0.969; 0.975; 0.959
+    walk km 1.062 (1.045-1.078) in every reading; 1.081
+    active minutes 1.059 (1.044-1.073); 1.058; 1.059; 1.075
+    travel minutes 0.986 (0.980-0.993); 0.979; 0.994; 1.000
+  Lower Saxony, first_100_km: trips 0.917 (0.903-0.932), person-km 0.999 (0.957-1.050), car driver km 0.945 (0.893-1.015),
   public transport km 0.923 (0.868-0.989). Every Germany value lies in the Lower Saxony interval.
-  Recommended: Germany, first_100_km as the central value, up_to_100_km and all as the range. Which indicator takes which row, and why: catalogue setting annualisation
+  Recommended: Germany, first_100_km as the central value, up_to_100_km and all as the range; for distances and times that
+  strolls enter, the same readings with _strolls_at_start. Computed again on 31 December 2026: the leg repairs have the
+  night-shift rule since 24 December (ADR-0279, amendment), which moves no factor by more than 0.001 over the working day
+  and 0.003 over Tuesday to Thursday. Which indicator takes which row, and why: catalogue setting annualisation
   (braunschweig/indicators/catalogue.yml) and ADR-0221, "Decisions of 2026-12-25 (annual values)".
