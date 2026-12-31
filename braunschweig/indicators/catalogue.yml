@@ -592,6 +592,26 @@ indicators:
     inputs: [output_legs]
   limitations: Lower bound for residents driving beyond the network.
 
+- id: MB18
+  group: travel_behaviour
+  tier: B
+  plan_task: MOB-04
+  name_en: Trips by departure hour and main mode
+  name_de: Wege nach Abfahrtsstunde und Hauptverkehrsmittel
+  definition: Trips of the residents of the zone that depart in each hour of the simulated day, by main mode (time course of the departures, residents counted at their home zone).
+  unit: trips per hour and average working day (residents)
+  qualifiers: "<mode>/<hour> - each mode of indicators_modes plus other; hour with two digits from 00 to the last hour with a departure (at least 23); hours from 24 on are the part of the simulated day after midnight"
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7]
+  person_groups: false
+  sources: [MID_2023, MATSIM_ANALYSIS_CODE]
+  rationale: The time course (Tagesgang) of travel that the work package promises for its maps and time courses (task MOB-29); travel surveys report trips by hour of departure and MATSim's own leg histogram shows the same quantity for all agents. Kept per mode so the peak of each mode can be read apart.
+  model:
+    status: computed
+    method: Count of the residents' output_trips rows by the hour of dep_time (floor of seconds / 3600) and main_mode (a mode outside indicators_modes counts as other), per home zone, scaled by 1/sample size. Every zone carries the full grid of hours x modes, zeros included. The stage report counts the resident trips, those departing at or after 24:00 and the last hour.
+    inputs: [output_trips, output_persons]
+  assumptions: ["A trip counts in the hour its departure (dep_time, start of its first leg) falls into.", "Hours after 24:00 of the simulated day stay their own bins (24, 25, ...), not folded onto the morning - the model day is one working day that runs past midnight."]
+  limitations: One simulated working day, one seed. Residents only (in-commuters, freight and through traffic are not in it), so it is the time course of the residents' departures, not of the traffic on the roads. Not on the 1 km grid (hours x modes x cells would mostly hold a few trips per hour). Survey time courses count reported trips; comparing them needs the survey's trip definition and day type.
+
 # --- Transport system (supports MOB-04/05) ------------------------------------------------------
 - id: TS01
   group: transport_system

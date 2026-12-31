@@ -50,6 +50,7 @@ code_paths:
 evidence:
   tests:
   - tests/test_indicators.py::test_the_compute_stage_reproduces_the_hand_computed_indicators
+  - tests/test_indicators.py::test_departures_after_midnight_keep_their_own_hour_and_unknown_modes_count_as_other
   - tests/test_indicators.py::test_a_defective_catalogue_is_refused
   - tests/test_indicators.py::test_code_and_catalogue_cannot_drift
   - tests/test_indicators.py::test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants
@@ -116,6 +117,7 @@ validation:
   runs:
   - indicators-prod100-20260925-2026-12-04
   - indicators-prod100-cold-20261205-2026-12-10
+  - indicators-mb18-prod100-cold-20261205-2026-12-18
   - indicators-us07-network-prod100-cold-20261205-2026-12-18
   - indicators-ts06-ts04-prod100-cold-20261205-2026-12-18
   metric: null
