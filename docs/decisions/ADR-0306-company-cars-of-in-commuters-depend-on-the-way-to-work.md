@@ -3,6 +3,7 @@
 - **Status:** accepted (2026-12-30). The model owner approved the design with the rule of the residents; the term for the length was added while building and reported to the owner before the measurement. Not validated. Measurement on a full population: run manifest [fleet-holder-first-incommuters-2026-12-30](../runs/fleet-holder-first-incommuters-2026-12-30.yml).
 - **Amends:** [ADR-0303](ADR-0303-the-holder-of-a-household-car-is-drawn-before-the-car.md) (its limit that in-commuters keep their former draw) and [ADR-0290](ADR-0290-household-fleet-margins.md) (one draw from the household tables for all cars of in-commuters). In these points they describe the switch off.
 - **Related:** issue [#917](https://github.com/TUBS-IVS/eqasim-bs/issues/917), [ADR-0238](ADR-0238-keep-age-and-emission-packets-together.md) (the age step). State: feature record `fleet_holder_first_incommuters`. Code: `braunschweig.synthesis.incommuters.build_incommuter_fleet`, `braunschweig.synthesis.vehicles.holder_first` (`draw_commuter_holders`, `sample_per_holder`), `scripts/build_mid_commute_company_car_terms.py`.
+- **Amendment 2026-12-31:** the draw of one car per in-commuter (step 4) describes the switch `fleet_car_matching_enabled` off. With it on (production) ten cars are drawn and one is taken by the length of the way to work, see [ADR-0310](ADR-0310-finished-cars-change-places-until-they-fit-the-use.md).
 
 ## Context
 

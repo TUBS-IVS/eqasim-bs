@@ -21,7 +21,7 @@ configuration:
     have both on with a bound of 3, 10 and 1000. A bound of 1000 is as good as none. The code of arm first
     does not know these settings. The arms off and on repeat the two arms of
     fleet-household-margins-residents-2026-12-23: all four fleet switches off, and only the household margins on.
-    Local-only inputs are those of the first manifest, except for two that are new since then, by SHA-256:
+    Local-only inputs are those of the first manifest, and two that the first manifest does not list, by SHA-256:
     fleet_type_codes.json 49ebd2e2445cd25afe15628e0ae084fd906ff793735b2026f944f0eda58f4506,
     fleet_variant_power.json eaef00d316ce3a30af79ce3b1deff4354335375a74349fd796c657d47c0393bc.
     New committed tables, by SHA-256 of the committed content (line ends LF): kba_segment_age.csv
