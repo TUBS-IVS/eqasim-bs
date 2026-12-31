@@ -1,0 +1,115 @@
+id: popsim-env-without-pyarrow-2026-12-30
+date: '2026-12-30'
+repository:
+  commit: 9a85fa42e7330be3bf78efc12f86dee26197287a
+  branch: fix/pyarrow-brotli-cve-2026-111497
+  notes: >-
+    PRE-REGISTRATION: this file is committed with the checks below before any run starts; only results,
+    artifacts and execution notes are added afterwards. The commit removes pyarrow from the PopulationSim
+    environment (environments/populationsim, an override in pyproject.toml and uv.lock); no other package of the
+    lock moves and the PopulationSim fork stays at release 0.10.0+bs.4. Arm old = pyproject.toml and uv.lock of
+    main at 3470da771 (the parent of that commit), arm new = those of the commit. The question is whether the
+    environment without pyarrow produces the same synthetic population.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - docs/runs/artifacts/popsim-bs4-v8-2026-12-28/v8-felix.yml
+  notes: >-
+    The overlay only names the configuration that produced the batch folders. The runs use the prepared batches
+    of popsim-bs4-v8-2026-12-28, read-only on the run server. Each run works on its own copy of configs/ and data/
+    with an empty output/.
+sampling:
+  rate: 1.0
+  scope: >-
+    three of the 60 batches of popsim-bs4-v8-2026-12-28 (batch_000, batch_028 and batch_032, the batch numbers of
+    the last security update); one run per arm and batch.
+  notes: The rate is the share of each batch's cells simulated (all of them), not a population sampling rate.
+pipeline:
+  targets: []
+  notes: >-
+    No synpp pipeline run: PopulationSim started as the popsim stage starts it (`uv run --no-sync populationsim -w
+    <run folder>`, cwd = the uv project of the arm), BLAS and OpenMP threads pinned to 1 and NUMBA_NUM_THREADS=2 as
+    in the release run, under GNU time.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: >-
+    Pre-registered 2026-12-30 (commit before any run). Executed 2026-12-30 on the run server: setup and start check
+    first, then the fork's balancer tests and all six runs together (load average 3.16, four foreign java or
+    populationsim processes, 77 GB available; runs.csv rows load). Result: checks 1 to 7 MET. Limits: three of the
+    60 batches, the run server only (Windows not run), one run per arm and batch.
+source: run server, ~/nopyarrow-2026-12-30 (environments, run copies, logs).
+environment: run server, 64 cores; uv 0.11.21 and Python 3.12 of the server.
+validation:
+- metric: >-
+    Check 1, identity: per batch, the sha256 of final_expanded_household_ids.csv, synthetic_households.csv and
+    synthetic_persons.csv of arm new equal those of arm old; bound: all nine pairs equal
+  reference: arm old on the same batch (model output)
+  result: 'MET. All nine pairs equal.'
+  artifact: docs/runs/artifacts/popsim-env-without-pyarrow-2026-12-30/runs.csv
+- metric: >-
+    Check 2, reference to the released tool: the hashes of arm old equal those of the stored output of the release
+    run popsim-bs4-v8-2026-12-28; bound: all nine equal. If arm old fails this bound, check 1 is not interpreted
+    before the cause is known.
+  reference: popsim-bs4-v8-2026-12-28 (stored model output of the released tool)
+  result: 'MET. All nine hashes of arm old equal the stored release output.'
+  artifact: docs/runs/artifacts/popsim-env-without-pyarrow-2026-12-30/runs.csv
+- metric: 'Check 3: every run exits 0; bound: 6 of 6'
+  reference: none
+  result: 'MET. 6 of 6 runs exited with code 0.'
+  artifact: docs/runs/artifacts/popsim-env-without-pyarrow-2026-12-30/runs.csv
+- metric: >-
+    Check 4, no silent fallback: every run logs exactly one balancer summary line "balancer fast path: fast N of
+    N calls" with every fallback and re-run count 0, and exactly one line "households drawn in one batch"; bound:
+    6 of 6
+  reference: none
+  result: 'MET. Every run logs one balancer line at 100.0 % fast calls (54, 32 and 32 calls on batch_000, batch_028 and batch_032) with every fallback count 0, and one batch-draw line (6627, 26905 and 13464 households).'
+  artifact: docs/runs/artifacts/popsim-env-without-pyarrow-2026-12-30/runs.csv
+- metric: >-
+    Check 5, each arm ran its own environment: the imported populationsim file lies in the .venv of the arm, the
+    installed commit equals the commit of the arm's uv.lock, `uv pip freeze` lists the locked version of every
+    package, and pyarrow is installed in arm old and absent in arm new; bound: all for both arms
+  reference: the uv.lock of each arm
+  result: 'MET. Both arms import populationsim from their own .venv at commit 9d42c993a46bde594eafc17be91c709b3cfb9aae; every installed package has its locked version; pyarrow 23.0.1 is installed in arm old and absent in arm new.'
+  artifact: docs/runs/artifacts/popsim-env-without-pyarrow-2026-12-30/runs.csv
+- metric: >-
+    Check 6, ADR-0200 decision 5: the fork's tests/test_bs_balancer_fast_path.py at tag v0.10.0+bs.4 passes in the
+    environment of arm new (arm old is a control), each arm with its own clone and NUMBA_CACHE_DIR; bound: 0
+    failed and at least 1 passed in arm new
+  reference: none
+  result: 'MET. 205 passed and 0 failed in arm new; the control arm old also 205 passed, 0 failed.'
+  artifact: docs/runs/artifacts/popsim-env-without-pyarrow-2026-12-30/runs.csv
+- metric: >-
+    Check 7, the start check of the stage (`uv sync --frozen --check --offline`,
+    braunschweig.popsim.tool_version.require_environment_in_sync): exit 0 for old and new, non-zero for the files
+    of arm new over the installed environment of arm old (a server not re-synced after the merge); bound: all three
+  reference: none
+  result: 'MET. Exit 0 for old and new, exit 1 for the stale case, whose output lists exactly pyarrow for removal.'
+  artifact: docs/runs/artifacts/popsim-env-without-pyarrow-2026-12-30/runs.csv
+features:
+  note: >-
+    Evidence that removing an unused package leaves the synthetic population unchanged; it says nothing about the
+    quality of the population.
+artifacts:
+- docs/runs/artifacts/popsim-env-without-pyarrow-2026-12-30/scripts/setup_envs.sh
+- docs/runs/artifacts/popsim-env-without-pyarrow-2026-12-30/scripts/run_ab.sh
+- docs/runs/artifacts/popsim-env-without-pyarrow-2026-12-30/scripts/fork_test.sh
+- docs/runs/artifacts/popsim-env-without-pyarrow-2026-12-30/scripts/sync_check.sh
+- docs/runs/artifacts/popsim-env-without-pyarrow-2026-12-30/scripts/collect_runs.py
+- docs/runs/artifacts/popsim-env-without-pyarrow-2026-12-30/scripts/evaluate.py
+- docs/runs/artifacts/popsim-env-without-pyarrow-2026-12-30/runs.csv
+- docs/runs/artifacts/popsim-env-without-pyarrow-2026-12-30/environment_packages_old.txt
+- docs/runs/artifacts/popsim-env-without-pyarrow-2026-12-30/environment_packages_new.txt
+issues: []
+notes: >-
+  Identity of two runs of the same model is not validation against observed behaviour. Advisory: GHSA-9v8h-qqgm-4m35
+  (CVE-2026-111497), fixed in pyarrow 26.0.1, whose wheels refuse to import with NumPy below 2.0 without declaring
+  it. The scripts are those of popsim-env-security-update-2026-11-27, adapted to these arms and batches.
+  Change after the runs (2026-12-30, review of pull request 911): the override with a never-true marker kept
+  pyarrow out of the installation but left pyarrow 23.0.1 in uv.lock, where Dependabot still reports it. It was
+  replaced by exclude-dependencies, which removes the entry from the lock; no other package of the lock changed. The
+  new lock was installed on the run server (uv 0.11.21) in an environment of its own: `uv pip freeze` is identical
+  to environment_packages_new.txt, `uv lock --check` and the start check of the stage (check 7, case new) exit 0,
+  and pyarrow is absent. The installed packages are those of arm new, so the six runs were not repeated; the
+  stale case of check 7 was not repeated either.

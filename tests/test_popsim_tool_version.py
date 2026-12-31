@@ -8,6 +8,7 @@ at ``KEY_POPSIM_VERSION`` in ``braunschweig/popsim/stage/config_keys.py``.
 """
 import json
 import subprocess
+import sys
 from types import SimpleNamespace
 
 import pandas as pd
@@ -60,6 +61,39 @@ def test_report_parses_stdout():
     assert command[:5] == ["/opt/uv", "run", "--no-sync", "python", "-c"]
     assert kwargs["cwd"] == "/opt/popsimprep"
     assert kwargs["timeout"] == 120
+
+
+def test_margin_probe_requires_the_fork_to_read_the_requested_setting(tmp_path):
+    # Execute the actual probe against a minimal fork interface, without installing uv.
+    package = tmp_path / "populationsim"
+    package.mkdir()
+    (package / "__init__.py").touch()
+    (package / "core.py").write_text(
+        "class inject:\n"
+        "    def add_injectable(name, value): inject.settings = value\n", encoding="utf-8")
+    integerizing = package / "integerizing"
+    integerizing.mkdir()
+    (integerizing / "household_margins.py").write_text(
+        "def allocate_households(): pass\n", encoding="utf-8")
+    options = integerizing / "bs_options.py"
+
+    def run(command, **kwargs):
+        assert command[:5] == ["uv", "run", "--no-sync", "python", "-c"]
+        return subprocess.run([sys.executable, *command[4:]], **kwargs)
+
+    options.write_text("def enforce_household_margins(): return False\n", encoding="utf-8")
+    settings = ("INTEGERIZER_ENFORCE_HOUSEHOLD_MARGINS: true\n"
+                "INTEGERIZER_ROUNDING: controlled\nSUB_BALANCE_WITH_FLOAT_SEED_WEIGHTS: false\n")
+    with pytest.raises(RuntimeError, match="INTEGERIZER_ENFORCE_HOUSEHOLD_MARGINS.*abc123"):
+        tool_version.require_household_margins("uv", tmp_path, "abc123", settings, subprocess_run=run)
+    options.write_text(
+        "from populationsim.core import inject\n"
+        "def enforce_household_margins():\n"
+        "    if inject.settings.get('SUB_BALANCE_WITH_FLOAT_SEED_WEIGHTS', True):\n"
+        "        raise ValueError('integer parent weights required')\n"
+        "    return inject.settings.get('INTEGERIZER_ENFORCE_HOUSEHOLD_MARGINS', False)\n",
+        encoding="utf-8")
+    tool_version.require_household_margins("uv", tmp_path, "abc123", settings, subprocess_run=run)
 
 
 @pytest.mark.parametrize("outcome", ["exit", "timeout", "garbage"])

@@ -626,7 +626,8 @@ def attach_ev_exemption(persons: pd.DataFrame, vehicles: pd.DataFrame, enabled: 
     ``braunschweig.synthesis.vehicles.cars.household``) and the plans do not tie a leg to one vehicle: the
     MATSim ``vehicles`` person attribute maps the mode ``car`` to a single id, and routing resolves the car by mode.
     The rule here is therefore "ANY owned car vehicle is a BEV/PHEV", which can over-assign the exemption to a
-    person who drives a non-electric car of a mixed pair; the number of such mixed owners is logged. Cars are
+    person who drives a non-electric car of a mixed pair; the number of such mixed owners is logged. It holds also where
+    the fleet names the car that the owner drives (``owner_main_car``, with ``fleet_holder_first_enabled``). Cars are
     attributed to their ``owner_id``, not to the other members of the household: a household member without a car of
     their own owns only a placeholder routing car (``type_id`` ``default_car``, no powertrain) and is not exempt.
 

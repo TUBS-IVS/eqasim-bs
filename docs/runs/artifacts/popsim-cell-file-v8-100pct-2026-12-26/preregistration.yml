@@ -1,0 +1,68 @@
+id: popsim-cell-file-v8-100pct-2026-12-26
+date: '2026-12-26'
+repository:
+  commit: c0fe8a3b842f28f2e3c6bca8be987c16fda709e2
+  branch: feature/i864-cell-file-v8
+  notes: >-
+    PRE-REGISTRATION: this file, with the rule below, and the evaluation scripts were written before any arm of the run was
+    solved; the queue logs their checksums before the first arm starts. All arms run the commit above (main 6bcd393d0 plus
+    the change of ADR-0298, which only changes the two file names and a log warning). CleanCensus commit of the new files:
+    data record zensus2022_grid_cells.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - server-local overlay per arm, derived from configs/overlays/test_100pct.yml with the run list restricted to braunschweig.popsim.stage
+  notes: >-
+    Four arms. prev_off and prev_on read the files of ADR-0293 (v6_denoised, 100 m and 1 km), new_off and new_on those of
+    ADR-0298 (v8_denoised). prev_off and new_off run without, prev_on and new_on with the household swap. new_on has the
+    configuration of the pull request without any override; prev_on is the present default of main. All other keys as in
+    configs/base_bs.yml (random_seed 1234, 750 cells per batch). The arms with the swap reuse the solved batches of their
+    partner. The populations of the runs of 2026-12-22 and 2026-12-23 no longer exist, and the controls changed since then
+    (for example the car and bicycle targets, #868), so the arms with the former files are solved again.
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8 population, one draw per arm
+pipeline:
+  targets:
+  - braunschweig.popsim.stage
+  notes: The output of the stage is judged, after the swap and the income balance. No home placement, no trips, no MATSim.
+classification:
+- ab_test
+- production_candidate
+status:
+  execution: running
+  notes: >-
+    Rule, fixed before the run. new_on is judged against prev_on. The control run is passed if all of these hold:
+    (1) mean-age error per cell (m1_years) at most 3 % above prev_on, for the four ladder batches together (000, 013, 028,
+    032, taken as the cells of these batches in prev_off) and for the whole region;
+    (2) error in persons per household (m2_percent) at most 3 % above prev_on, for the ladder and for the whole region;
+    (3) no 1 km or Kreis sum of the 100 m controls changes through the swap (new_on against new_off);
+    (4) 100 m deviation from the arm's own exact targets, WAPE on the ladder: tenure at most 7.840 % and building type at
+    most 7.974 % (1.25 times the reference arm of 2026-12-22, the limits of the last control run);
+    (5) the same for the employed persons per age band, sexes summed: at most 17.079 % (reference arm of 2026-12-22);
+    (6) households in cells of the wrong size class, whole region, measured in the finished population: at most half of
+    prev_on. Half the summed absolute difference between the households and the expected households of twelve classes of
+    cells. The classes follow the published number of households (3, 4, 5, 6-9, 10-19, 20-49, 50 and more) or, where none is
+    published, the published residents (3, 4-5, 6-9, 10-19, 20 and more). The expected number per class is the published
+    mean plus a correction that is estimated for Germany from published values only (1 km value minus the published cells of
+    the square, regressed on the number of its cells per class), so it is independent of both files.
+    If prev_on itself misses a limit of (4) or (5) with the controls of this commit, that limit no longer fits the model; new_on
+    may then be at most 3 % above prev_on there. (1) to (5) are computed by evaluate_arms.py of
+    popsim-swap-denoise-100pct-2026-12-22 (unchanged), scored on the cells with modelled persons in all four arms, (6) by
+    small_cells_population.py. That script was tested before the start on the population of another run with the former files
+    (6,649 households in the wrong class). The 3 %, the factor 1.25 and the half are ASSUMPTIONS. For scale: comparable arms of the
+    earlier runs differ by up to 0.9 % in (1) and by up to 1.4 % (region) and 2.4 % (ladder) in (2).
+    REPORTED, NOT JUDGED: the cells that get households only in the new file (households, persons, persons per household, mean
+    age); after the rounding, about a third of their households have no size target, and their persons and sizes contradict
+    each other more often. Expected before the run: these cells raise the deviations of (4) in the new arms even with a
+    perfect fit, because a target of for example 1.2 households cannot be met by whole households. If a limit is missed only
+    because of them, the condition still counts as missed. Also reported: the same measures for the region, the city and the
+    surroundings, the ladder batches one by one, and the deviations from the rounded targets.
+    If a condition is missed, the pull request is not merged and the owner decides.
+environment: run server (Linux, 64 cores, 94 GB), conda eqasim (Python 3.10)
+source: setup_runs.sh and run_queue.sh on the run server, then evaluate_arms.py and small_cells_population.py
+issues:
+- '#864'
+decisions:
+- ADR-0293
+- ADR-0298

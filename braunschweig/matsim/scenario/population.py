@@ -737,8 +737,8 @@ def execute(context):
 
     if context.config("household_vehicle_sharing_enabled"):
         # MATSim PersonVehicles is a mode-to-ID map. Preserve one compatibility
-        # entry, leaving the full fleet to the native household references.
-        raw["vehicles"] = raw["vehicles"].drop_duplicates(["owner_id", "mode"])
+        # entry, the main car if the fleet names one, leaving the full fleet to the native household references.
+        raw["vehicles"] = base.driven_vehicles(raw["vehicles"]).drop_duplicates(["owner_id", "mode"])
     df_persons, df_activities, df_trips, df_vehicles = base.prepare_frames(
         raw["persons"], raw["activities"], raw["locations"], raw["trips"], raw["vehicles"])
     return base.write_population(output_path, df_persons, df_activities, df_trips,

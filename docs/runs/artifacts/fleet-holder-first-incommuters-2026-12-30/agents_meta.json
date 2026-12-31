@@ -1,0 +1,14 @@
+{
+  "agents": 68630,
+  "modes": {
+    "car": 58312,
+    "pt": 10318
+  },
+  "real_homes": 53210,
+  "stored_results": {
+    "braunschweig.synthesis.incommuters": "braunschweig.synthesis.incommuters__12f3e95eea9aff9d9219fa144548ff1d.p",
+    "braunschweig.data.hts.mid_donor": "braunschweig.data.hts.mid_donor__e327b8b24f6a7ab861426d1db1151974.p",
+    "braunschweig.synthesis.shift_days.workplace_places_stage": "braunschweig.synthesis.shift_days.workplace_places_stage__e5883b84f4c4bb014c36c56f4a828e59.p",
+    "braunschweig.data.cordon_gemeinden": "braunschweig.data.cordon_gemeinden__368060e74a9360851d6e25c870f15dde.p"
+  }
+}

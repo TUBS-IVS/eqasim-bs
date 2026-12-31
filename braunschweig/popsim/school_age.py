@@ -45,6 +45,11 @@ FIELD_BANDS = {f"{_name(group, low, high)}_{cs.GEO_KREIS}": (low, high)
 
 def add_targets(districts, data_path):
     """Attach two non-overlapping counts per band without changing district order."""
+    if "annual_target_year" in districts:
+        fields = [_name(group, low, high) for low, high in BANDS for group in CLASSES]
+        if not np.isfinite(districts[fields]).all().all() or (districts[fields] < 0).any().any():
+            raise ValueError("Invalid projected school targets")
+        return districts
     source = pd.read_csv(path(data_path), comment="#", dtype={"kreis": str})
     table = source.set_index(["kreis", "age_band"], verify_integrity=True)
     codes = districts["ARS_kreis"]

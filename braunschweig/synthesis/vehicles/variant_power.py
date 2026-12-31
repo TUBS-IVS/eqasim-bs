@@ -9,7 +9,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, Optional
 
 import numpy as np
 
@@ -17,6 +17,7 @@ from braunschweig.data.kba.fleet_tables import AGE_BAND_LABELS, EURO6_SUBSTAGE_L
 from braunschweig.synthesis.vehicles.power import (
     POWER_BIN_EDGES_KW, REGIONAL_THRESHOLD_KW, regional_proposal, vehicle_power_rng,
 )
+from braunschweig.synthesis.vehicles.registered_proportions import limit_shares
 
 if TYPE_CHECKING:
     from braunschweig.data.kba.hsn_tsn import VariantPool
@@ -49,12 +50,16 @@ class Period(NamedTuple):
     source: str
 
 
-def fit_classes(weights: np.ndarray, counts: np.ndarray, target: np.ndarray) -> np.ndarray:
+def fit_classes(weights: np.ndarray, counts: np.ndarray, target: np.ndarray, *, registered: Optional[np.ndarray] = None,
+                max_ratio: Optional[float] = None) -> np.ndarray:
     """Rake class shares while preserving family sizes and unsupported mass.
 
     Each row is a family's prior distribution within one survey cell. Structural
     zeros and fixed families may prevent convergence to the requested shares.
     Bound work per cell and diagnose residuals on the resulting fleet.
+
+    With ``max_ratio`` no class of a family gets more than this multiple of its
+    ``registered`` share (default ``weights``). Other families take the rest.
     """
     supported = (target > 0) & (counts @ weights > 0)
     if supported.sum() < 2:
@@ -63,13 +68,16 @@ def fit_classes(weights: np.ndarray, counts: np.ndarray, target: np.ndarray) -> 
     active = weights[:, supported]
     mass = active.sum(axis=1, keepdims=True)
     desired = target[supported] * (counts @ mass[:, 0]) / target[supported].sum()
-    for _ in range(30):
+    # The families below the limit need more rounds to take the rest.
+    for _ in range(30 if max_ratio is None else 100):
         observed = counts @ active
         if np.allclose(observed, desired, atol=1e-8, rtol=1e-7):
             break
         active *= desired / observed
         totals = active.sum(axis=1, keepdims=True)
         active *= np.divide(mass, totals, out=np.zeros_like(mass), where=totals > 0)
+        if max_ratio is not None:
+            active = limit_shares(active, (weights if registered is None else registered)[:, supported], max_ratio)
     result[:, supported] = active
     return result
 
@@ -103,6 +111,9 @@ class VariantTargets:
     adac_years: dict[tuple[str, str, int], set[int]] = field(default_factory=dict)
     age_margins: dict[tuple[str, str], tuple[float, ...]] = field(default_factory=dict)
     segment_means: dict[tuple[str, str, str], float] = field(default_factory=dict)
+    #: The survey and the Euro classes lift a power class, a type or an age to at most this multiple of its registered share
+    #: within a series (ADR-0300). ``None``: no limit.
+    max_ratio: Optional[float] = None
 
     @classmethod
     def read(cls, path: Path, *, model_age=False, age_margins=False) -> VariantTargets:
@@ -162,34 +173,87 @@ class VariantTargets:
                 raise ValueError(f"{path}: missing SV 4.2 fuel codes")
         return cls(periods, shares, codes, age_margins=margins if age_margins else {}, segment_means=means)
 
-    def prior(self, pool, band):
-        """Return stock mass per unique code overlapping the registration band."""
+    def cars_by_age(self, key):
+        """Registered cars of a type code per age band, in the order of ``AGE_BAND_LABELS``."""
+        return np.array([self._cars_in(key, *registration_window(band)) for band in AGE_BAND_LABELS])
+
+    def _listed_later(self, key):
+        """Years after an assignment proxy in which the public catalogue still lists the type."""
         # Defer the import because fleet_sampling_de imports the HSN/TSN matcher.
         from braunschweig.synthesis.vehicles.fleet_sampling_de import REGISTER_YEAR
 
-        lower, upper = registration_window(band)
-        weights = np.zeros(len(pool.hsn))
+        period = self.periods[key]
+        if period.source != "assignment":
+            return []
+        # The public catalogue lists individual trims. A missing trim
+        # cannot establish that the engine was unavailable that year.
+        return [y for y in self.adac_years.get(key, ()) if period.end < y <= REGISTER_YEAR]
+
+    def _cars_in(self, key, lower, upper):
+        from braunschweig.synthesis.vehicles.fleet_sampling_de import REGISTER_YEAR
+
+        period, extra = self.periods[key], self._listed_later(key)
+        overlap = max(0, min(upper, period.end) - max(lower, period.start) + 1) + sum(lower <= y <= upper for y in extra)
+        if overlap <= 0:
+            return 0.0
+        # Uniform exposure over the observed or proxy interval up to
+        # the fleet reference year. Never count future exposure.
+        years = min(REGISTER_YEAR, period.end) - period.start + 1 + len(extra)
+        return period.stock * overlap / years
+
+    def _dated(self, pool):
+        """``(row, key)`` of every type code of a pool with known years, once per code."""
         seen = set()
         for i, key in enumerate(zip(pool.hsn, pool.tsn, pool.power_kw)):
-            period = self.periods.get(key)
-            if period is None or key in seen:
-                continue
-            seen.add(key)
-            overlap = max(0, min(upper, period.end) - max(lower, period.start) + 1)
-            extra = ()
-            if period.source == "assignment" and key in self.adac_years:
-                # The public catalogue lists individual trims. A missing trim
-                # cannot establish that the engine was unavailable that year.
-                extra = [y for y in self.adac_years[key] if period.end < y <= REGISTER_YEAR]
-                overlap += sum(lower <= y <= upper for y in extra)
-            if overlap > 0:
-                # Uniform exposure over the observed or proxy interval up to
-                # the fleet reference year. Never count future exposure.
-                years = min(REGISTER_YEAR, period.end) - period.start + 1 + len(extra)
-                weights[i] = period.stock * overlap / years
+            if key in self.periods and key not in seen:
+                seen.add(key)
+                yield i, key
+
+    def _registered(self, pool, band):
+        """Registered cars of the age band per row of a pool."""
+        lower, upper = registration_window(band)
+        weights = np.zeros(len(pool.hsn))
+        for i, key in self._dated(pool):
+            weights[i] = self._cars_in(key, lower, upper)
+        factors = getattr(pool, "stock_factors", None)
+        if factors is not None:
+            weights *= factors[:, AGE_BAND_LABELS.index(band)]
+        return weights
+
+    def registered_ages(self, pool):
+        """Registered cars of a pool per age band, in the order of ``AGE_BAND_LABELS``."""
+        return np.array([self._registered(pool, band).sum() for band in AGE_BAND_LABELS])
+
+    def prior(self, pool, band):
+        """Return stock mass per unique code overlapping the registration band."""
+        weights = self._registered(pool, band)
         if not weights.any():
-            return None, "no_overlap" if seen else "no_stock_period"
+            return None, "no_overlap" if any(True for _ in self._dated(pool)) else "no_stock_period"
         return weights / weights.sum(), "stock"
+
+    def _nearest(self, pool, band):
+        """Shares of the types sold closest to the years of the band, by all their registered cars; ``None`` without a date."""
+        lower, upper = registration_window(band)
+        distance, cars = np.full(len(pool.hsn), np.inf), np.zeros(len(pool.hsn))
+        for i, key in self._dated(pool):
+            period = self.periods[key]
+            years = [(period.start, period.end), *((y, y) for y in self._listed_later(key))]
+            distance[i] = min(max(lower - last, first - upper, 0) for first, last in years)
+            cars[i] = period.stock
+        if not cars.any():
+            return None
+        cars[distance > distance.min()] = 0
+        factors = getattr(pool, "stock_factors", None)
+        if factors is not None and (counted := cars * factors[:, AGE_BAND_LABELS.index(band)]).any():
+            cars = counted
+        return cars / cars.sum()
+
+    def common_enough(self, share):
+        """May cars of a series and age move to types that hold this ``share`` of its registered cars?
+
+        If all of them did, each of these types would have ``1 / share`` times its registered share.
+        """
+        return self.max_ratio is None or share * self.max_ratio >= 1 - 1e-9
 
     def _balance(self, families, records, regional_rates, regional_kw):
         """Reconcile the segment fits with the survey margins at fixed family sizes."""
@@ -209,7 +273,8 @@ class VariantTargets:
         for key, group in by_age.items():
             target = np.asarray(self.age_margins[key])
             sizes = np.array([len(row.indices) for row in group])
-            fitted = fit_classes(np.array([row.fitted for row in group]), sizes, target)
+            fitted = fit_classes(np.array([row.fitted for row in group]), sizes, target,
+                                 registered=np.array([row.base for row in group]), max_ratio=self.max_ratio)
             # Only move towards the pooled margin as far as the segment's
             # observed mean allows. Calculate this before the regional step.
             segments = defaultdict(list)
@@ -273,7 +338,11 @@ class VariantTargets:
                     row.regional_factors = proposal / baseline
 
     def draws(self, groups, records, seed, sources, regional_rates, *, regional_kw=None, report=None):
-        """Yield complete catalogue row indices for groups of exact matches."""
+        """Yield complete catalogue row indices for groups of exact matches.
+
+        A car from years without a type of its series keeps its unweighted engine, or gets one of the nearest types by
+        registered cars where a limit is set.
+        """
         counts = Counter()
         mixed = defaultdict(Counter)
         rows = []
@@ -284,6 +353,14 @@ class VariantTargets:
                 if getattr(pool, "mixed_fuels", None) is not None:
                     n_fuels = len(set(pool.mixed_fuels[prior > 0])) if prior is not None else 0
                     mixed[drive][n_fuels] += len(indices)
+                if prior is None and self.max_ratio is not None:
+                    nearest = self._nearest(pool, band)
+                    if nearest is not None:
+                        bins = np.searchsorted(CUTS_KW, pool.power_kw, side="right")
+                        base = np.bincount(bins, weights=nearest, minlength=len(CUTS_KW) + 1)
+                        rows.append(_FamilyFit(pool, indices, nearest, bins, base, base, segment, drive, band,
+                                               "stock_nearest", None))
+                        continue
                 if prior is None:
                     counts[reason] += len(indices)
                     for i in indices:
@@ -305,7 +382,7 @@ class VariantTargets:
                 fitted = weights
             else:
                 sizes = np.array([len(indices) for _, indices, _, _ in supported])
-                fitted = fit_classes(weights, sizes, np.asarray(target))
+                fitted = fit_classes(weights, sizes, np.asarray(target), max_ratio=self.max_ratio)
             for (pool, indices, prior, bins), base, adjusted in zip(supported, weights, fitted):
                 rows.append(_FamilyFit(pool, indices, prior, bins, base, adjusted, segment, drive, band,
                                        source, target))
@@ -338,7 +415,7 @@ class VariantTargets:
                 sources[i] = mode
                 yield i, row.pool, j, alternative
         total = sum(counts.values())
-        fallback = counts["no_overlap"] + counts["no_stock_period"]
+        fallback = counts["no_overlap"] + counts["no_stock_period"] + counts["stock_nearest"]
         age_specific = counts["mid_age"] + counts["mid_drive_age"]
         survey = age_specific + counts["mid_pooled"]
         if report is not None:
@@ -380,7 +457,7 @@ class VariantTargets:
                         group = record["euro6_substage"]
                     rating = int(kw[i])
                     supported = allowed((hsn[i], tsn[i], rating), band)
-                    if not supported or group == "other":
+                    if not supported:
                         counts["unresolved"] += 1
                         continue
                     if supports(supported, group):
@@ -392,7 +469,11 @@ class VariantTargets:
                         alternatives[rating, group] = candidates, np.cumsum(prior[candidates])
                     candidates, cdf = alternatives[rating, group]
                     if not candidates:
-                        counts["no_alternative"] += 1
+                        # No emission code of the KBA stands for "other".
+                        counts["unresolved" if group == "other" else "no_alternative"] += 1
+                        continue
+                    if not self.common_enough(cdf[-1]):
+                        counts["too_rare"] += 1
                         continue
                     counts["replaced"] += 1
                     j = candidates[0]
@@ -404,10 +485,10 @@ class VariantTargets:
                         j = candidates[np.searchsorted(cdf, draw, side="right")]
                     yield i, pool, j
         n = sum(counts.values())
-        fallback = counts["unresolved"] + counts["no_alternative"]
+        fallback = counts["unresolved"] + counts["no_alternative"] + counts["too_rare"]
         if report is not None:
-            report["euro_choices"] = {key: counts[key] for key in
-                                      ("compatible", "replaced", "unresolved", "no_alternative")}
+            keys = ["compatible", "replaced", "unresolved", "no_alternative"]
+            report["euro_choices"] = {key: counts[key] for key in keys + ["too_rare"] * (self.max_ratio is not None)}
         emit = logger.warning if fallback > n / 2 else logger.info
         emit("[fleet_variants] dated conventional=%d Euro choices=%s retained without "
              "support=%d (%.1f%%)", n, dict(counts), fallback, 100 * fallback / max(n, 1))

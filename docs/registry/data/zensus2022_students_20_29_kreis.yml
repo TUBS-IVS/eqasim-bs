@@ -25,7 +25,9 @@ storage:
   committed: false
   local_only: true
   notes: Not committed under the data-protection policy in .gitignore; regenerate it with the
-    script from the raw folder.
+    script from the raw folder, python scripts/extract_zensus2022_students_by_age.py --source-dir
+    eqasim-data/data/braunschweig/popsim/raw_zensus2022_2000S-2001 --out
+    eqasim-data/data/braunschweig/popsim/zensus2022_students_20_29_kreis.csv
 verification:
   verifier_entry: B15
   script: scripts/verify_braunschweig_inputs.py

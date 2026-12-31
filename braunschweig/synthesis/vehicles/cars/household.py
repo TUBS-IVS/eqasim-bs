@@ -65,6 +65,13 @@ requires:
 plus ``household_id`` and ``owner_id`` (the assigned licensed adult's
 ``person_id``) carried through to the writer.
 
+Holder before the car
+---------------------
+With ``fleet_holder_first_enabled`` (#910) the holder of a car (private, company, other) is drawn before the car itself
+(:mod:`braunschweig.synthesis.vehicles.holder_first`), the company cars go to the workers of the household, and private and
+company cars are two draws of the sampler with the tables of their holder. Otherwise :func:`holder.apply_holder` gives the
+finished cars a holder, and the owner stays the one of the rules above.
+
 Off-equivalence
 ---------------
 The vehicles stage selects this module only for ``vehicles_method:"household"``.
@@ -87,11 +94,12 @@ import pandas as pd
 from braunschweig import synpp_tokens
 from braunschweig.data.bbsr import regiostar as _regiostar
 from braunschweig.data.bbsr.regiostar import ars_to_ags8
-from braunschweig.data.kba import fleet_tables, hsn_tsn, vehicle_emissions
+from braunschweig.data.kba import catalogue_additions, fleet_tables, hsn_tsn, vehicle_emissions, vehicle_type_codes
 from braunschweig.popsim.fallback_rates import FALLBACK_WARN_THRESHOLD, log_fallback_rate
-from braunschweig.synthesis.vehicles import age_assignment, holder, power, residential_parking
+from braunschweig.synthesis.vehicles import age_assignment, holder, holder_first, power, residential_parking
 from braunschweig.synthesis.vehicles import (
-    adac, emission_assignment, emission_evidence, emission_variants, fleet_joint, hbefa_detail, model_age, variant_power,
+    adac, emission_assignment, emission_evidence, emission_variants, fleet_joint, hbefa_detail, model_age,
+    registered_proportions, variant_power,
 )
 from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 
@@ -101,17 +109,19 @@ from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 # reached through them, so those are hashed by name. ``_regiostar`` is the declared stage
 # ``braunschweig.data.bbsr.regiostar`` imported as a library (``ars_to_ags8``): the DAG edge
 # covers its output, not this code (ADR-0194).
-_HELPER_MODULES = (hsn_tsn, fleet, _regiostar, age_assignment, holder, power, residential_parking,
-                   variant_power, model_age, adac, vehicle_emissions, emission_evidence, emission_assignment,
-                   emission_variants, fleet_joint, hbefa_detail)
+_HELPER_MODULES = (hsn_tsn, catalogue_additions, fleet, _regiostar, age_assignment, holder, power, residential_parking,
+                   variant_power, model_age, adac, vehicle_emissions, vehicle_type_codes, emission_evidence,
+                   emission_assignment, emission_variants, fleet_joint, hbefa_detail, registered_proportions, holder_first)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.kba.feasible_fuels",
     "braunschweig.data.kba.fleet_tables",
     "braunschweig.ipf.joint_age_size",
     "braunschweig.synthesis.locations.university_assignment",
     "braunschweig.synthesis.vehicles.age_income",
+    "braunschweig.synthesis.vehicles.euro_phase_in",
     "braunschweig.synthesis.vehicles.fleet_validation",
     "braunschweig.synthesis.vehicles.hbefa",
+    "braunschweig.synthesis.vehicles.model_given_powertrain",
     "braunschweig.synthesis.vehicles.segment",
     "braunschweig.synthesis.vehicles.wohnmobile_age",
 )
@@ -128,6 +138,24 @@ ADULT_AGE = 18
 #: Without the KBA FZ 3 per-Gemeinde mean (not a committed derived CSV) the 3+
 #: tail is kept at exactly 3 vehicles (documented in the module docstring).
 NUMBER_OF_CARS_CAP = 3
+
+#: The register of regular work locations (:mod:`braunschweig.synthesis.regular_locations.stage`), read with
+#: ``fleet_holder_first_enabled``.
+REGISTER_STAGE = "braunschweig.synthesis.regular_locations.stage"
+#: Boolean column of the vehicles with ``fleet_holder_first_enabled``: the one car per owner that the population writer
+#: names for the mode ``car`` (``matsim.scenario.population.OWNER_MAIN_CAR_COLUMN``).
+OWNER_MAIN_CAR = "owner_main_car"
+#: What ``fleet_holder_first_enabled`` needs: key -> (default of the key, value it must have).
+HOLDER_FIRST_NEEDS = {
+    "fleet_holder_enabled": (True, True),
+    "fleet_household_margins_enabled": (True, True),
+    "fleet_powertrain_first_enabled": (True, True),
+    "fleet_consistency_v2": (True, True),
+    "fleet_model_brands": (True, True),
+    "braunschweig.regular_locations.enabled": (True, True),
+    # With traffic zones the register names a zone and not the municipality, so the work town is unknown.
+    "taz_work_location_choice": (False, False),
+}
 
 
 def _kreis_ags5_from_ars(commune_id: str) -> str:
@@ -592,8 +620,10 @@ def gemeinde_grid_mean(df: pd.DataFrame) -> pd.Series:
 
     Because every household in the same commune gets the SAME mean, the ratio
     ``grid_ev_share / gemeinde_grid_mean`` averages to ~1 within a commune
-    (household-weighted), so the Gemeinde-level EV aggregate is preserved by
-    the T9a tilt.
+    (household-weighted). The mean electric share of the commune still falls
+    where its cells differ much
+    (:meth:`~braunschweig.synthesis.vehicles.fleet_sampling_de.PowertrainModel._apply_grid_tilt`);
+    ``fleet_district_shares_after_place_factors_enabled`` restores the one of the district.
 
     Parameters
     ----------
@@ -622,6 +652,25 @@ def gemeinde_grid_mean(df: pd.DataFrame) -> pd.Series:
     return result
 
 
+def _without_grid_factor_in_company_fleet_cities(df_cars: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]]:
+    """Take the grid factor from the cars at home in Braunschweig and Wolfsburg; returns the cars and their count per district.
+
+    ASSUMPTION (#913): the pattern of the cells of these two cities is that of their company sites and not of the homes. Their
+    registrations are dominated by company fleets (ADR-0290), and the grid counts all registrations, without a split by holder.
+
+    Both grid values become ``None``, which asks the sampler for no grid factor. ``NaN`` would count these cars as a fallback
+    of the factor (:meth:`~braunschweig.synthesis.vehicles.fleet_sampling_de.PowertrainModel._apply_grid_tilt`). The means of
+    the municipalities are formed before, so no other district changes.
+    """
+    skipped = df_cars["kreis_ags5"].isin(fleet_tables.COMPANY_FLEET_CITIES)
+    grid = {column: df_cars[column].astype(object).where(~skipped, None) for column in ("grid_ev_share", "gemeinde_grid_mean")}
+    counts = df_cars.loc[skipped, "kreis_ags5"].value_counts()
+    logger.info(
+        "[vehicles.household] 5 km grid factor not applied to %d of %d cars, whose home is in a city of company fleets (%s); "
+        "they count neither as primary nor as fallback of the factor.", int(skipped.sum()), len(df_cars), counts.to_dict())
+    return df_cars.assign(**grid), {district: int(cars) for district, cars in counts.items()}
+
+
 # --------------------------------------------------------------------------- #
 # synpp stage: vehicles_method == "household"
 # --------------------------------------------------------------------------- #
@@ -648,6 +697,81 @@ def _residential_context(cars, sampled):
     if homes["household_id"].duplicated().any():
         raise ValueError("Inconsistent building_type_3class within a sampled household")
     return cars["household_id"].map(homes.set_index("household_id")[column])
+
+
+def _configure_holder_first(context):
+    """Read the switches of the draw of the holder before the car, check what they need and request the register.
+
+    Raises ``ValueError`` with both keys for a missing requirement, never falls back to the holder after the car.
+    """
+    active = context.config("fleet_holder_first_enabled", True)
+    site_marques = context.config("fleet_site_marques_enabled", True)
+    share = context.config("fleet_site_marque_share", 1.0)
+    if not context.config("fleet_model_enabled", True):
+        return
+    if not active:
+        if site_marques:
+            raise ValueError("fleet_site_marques_enabled needs fleet_holder_first_enabled: true. "
+                             "Set fleet_site_marques_enabled: false as well.")
+        return
+    for key, (default, needed) in HOLDER_FIRST_NEEDS.items():
+        if bool(context.config(key, default)) != needed:
+            raise ValueError(f"fleet_holder_first_enabled needs {key}: {str(needed).lower()}. Change it, or set "
+                             "fleet_holder_first_enabled and fleet_site_marques_enabled to false.")
+    if site_marques and not 0 < share <= 1:
+        raise ValueError(f"fleet_site_marque_share is {share}, expected a value in (0, 1]")
+    context.stage(REGISTER_STAGE)
+
+
+def _draw_holders(df_cars, df_persons, register, data_path, random_seed, marque_share):
+    """Holder and owner of every car slot before the car is drawn (#910).
+
+    ``df_cars`` has ``car_slot``, ``ags8`` and today's owners. ``marque_share`` is ``None`` without the marques of the work
+    sites. Returns the cars with ``holder_type``, ``holder_source_level`` and, with a share, ``marque_group``, the marques
+    per group for ``sample_fleet`` (else ``None``), and the counts for the report of the stage.
+    """
+    rule = holder_first.read_rule(data_path)
+    _, mid_holders, regional = holder.read_tables(data_path)
+    covered = df_cars["ags8"].astype(str).isin(holder.coverage(regional).index)
+    report = {}
+    person_class, group, report["work_groups"] = holder_first.work_classes(df_persons, register, rule)
+    df_cars, report["draw"] = holder_first.draw_holders(
+        df_cars, group, rule, covered, holder.national_other_share(mid_holders), random_seed)
+    df_cars, report["owners"] = holder_first.assign_company_car_owners(
+        df_cars, df_persons, person_class, rule, random_seed)
+    marques_of = None
+    if marque_share is not None:
+        df_cars["marque_group"], marques_of, report["marques"] = holder_first.marque_groups(
+            df_cars, register, fleet_tables.load_site_marques(data_path), marque_share, random_seed)
+    return df_cars, marques_of, report
+
+
+def _owner_main_car(df_vehicles):
+    """Whether a car is the one its owner drives, and the counts for the report.
+
+    The plans have one car per person. An owner of several cars drives the first company car, else the first car, in the
+    order of the frame, which is the one of the car slots. A routing car is the only car of its person.
+    """
+    company = df_vehicles["holder_type"].eq("company").to_numpy(dtype=bool)
+    company_first = np.argsort(~company, kind="stable")
+    is_main = np.empty(len(df_vehicles), dtype=bool)
+    is_main[company_first] = ~df_vehicles["owner_id"].iloc[company_first].duplicated().to_numpy()
+    counts = {"owners_of_several_cars": int(df_vehicles.loc[~is_main, "owner_id"].nunique()),
+              "cars_not_driven": int((~is_main).sum()), "company_cars_not_driven": int((company & ~is_main).sum())}
+    logger.info("[vehicles.household] main cars of %d owners: %s", int(is_main.sum()), counts)
+    return is_main, counts
+
+
+def _compare_holders(df_spec, data_path):
+    """The registration and the company cars per household of the drawn holders against both surveys, for the report."""
+    metadata, _, regional = holder.read_tables(data_path)
+    cars = df_spec.reset_index(drop=True)
+    area = holder.coverage(regional)["area"].reindex(cars["ags8"].astype(str)).reset_index(drop=True)
+    holders = cars["holder_type"].to_numpy()
+    summary = {"registration": holder.registration_exposure(holders, area, regional),
+               "company_counts": holder.company_counts(cars, holders, area.notna(), metadata, regional)}
+    logger.info("[vehicles.household] holders against the surveys: %s", summary)
+    return summary
 
 
 def configure(context):
@@ -700,6 +824,38 @@ def configure(context):
     # is byte-identical to the pre-plan output for every existing column.
     context.config("fleet_consistency_v2", True)
     context.config("fleet_kba_bev_only_enabled", True)
+    # ADR-0290: draw drive type and Euro class from the mix of household cars per Kreis
+    # (private cars plus the company cars households use) and tilt the electric share by the
+    # private cars per Gemeinde. False -> the mix of all registered cars, company fleets
+    # included (byte-identical to the fleet before the switch).
+    context.config("fleet_household_margins_enabled", True)
+    # ADR-0291: draw the drive type from the shares of the place and the household first, then the
+    # model series from the national stock of its segment and drive type. False -> the series first,
+    # which then restricts the drive type (byte-identical to the fleet before the switch). Only
+    # active with fleet_consistency_v2 and fleet_model_brands.
+    context.config("fleet_powertrain_first_enabled", True)
+    # ADR-0299: the Euro class and the part of Euro 6 follow the registration years of a car, and petrol and diesel types
+    # without a KBA emission code have the classes of their years. False -> a class is only excluded if it came after the
+    # oldest year of the age band (byte-identical to the fleet before the switch).
+    context.config("fleet_euro_by_registration_year_enabled", True)
+    # ADR-0300: ages, model series, power classes and vehicle types stay near the cars registered in Germany; the ratio
+    # bounds how far the survey and the Euro classes lift a share. False -> no bound (byte-identical to the fleet before
+    # the switch). Only active with fleet_consistency_v2 and fleet_model_brands. The cars without a KBA segment stay a group
+    # of their own only with fleet_powertrain_first_enabled and fleet_strict_engine_matching_enabled, whose engine step knows
+    # their types. An unusable ratio stops the build of the stage graph.
+    registered_proportions.limit_or_none(
+        context.config("fleet_registered_proportions_enabled", True),
+        context.config("fleet_registered_proportions_max_ratio", registered_proportions.DEFAULT_MAX_RATIO))
+    # #910: draw the holder of a car from employment, workplace, status and home before the car, give company cars to the
+    # workers of the household and draw private and company cars from tables of their own. False -> the holder follows from
+    # the finished car (byte-identical to the fleet before the switch). fleet_site_marques_enabled gives company cars of
+    # owners at a listed work site a marque of that site; fleet_site_marque_share, in (0, 1], is the share that gets one.
+    _configure_holder_first(context)
+    # #913: the rake of the draw aims at the district's own drive type shares, so the factors of the municipality and of the
+    # 5 km grid cell only move electric cars between the places of a district. False -> it aims at the mean of the shares
+    # with both factors, which loses electric cars where the cells differ much (byte-identical to the fleet before the
+    # switch). Only active with fleet_powertrain_first_enabled, fleet_consistency_v2 and fleet_model_brands.
+    context.config("fleet_district_shares_after_place_factors_enabled", True)
     # Task 4 (Plan-2): income->age tilt flag. When True (default) the v2 path
     # applies the economic_status -> age gradient (Feature B); False -> no tilt,
     # byte-identical to pre-Feature-B. Only active when consistency_v2 is also
@@ -739,13 +895,18 @@ def configure(context):
     # supplies the STRUCTURE while the combined share keeps supplying the LEVEL
     # (ADR-0125). The composition is rescaled so a Gemeinde's electric TOTAL is
     # untouched, and Gemeinden without a usable ratio keep factor 1.0 (counted
-    # and logged). False restores the pre-#317 behaviour byte-identically.
+    # and logged). False restores the pre-#317 behaviour byte-identically. No effect
+    # with fleet_household_margins_enabled, where BEV and PHEV have their own factor.
     context.config("fleet_gemeinde_bev_composition_tilt", True)
     # T9b: default is the new grid-tilt mode; falls back gracefully to Gemeinde-
     # only when kba_ev_grid.csv is absent.  The legacy Gemeinde-only mode
     # ("kreis_mix_gemeinde_bev_tilt") remains supported for explicit rollback.
     context.config("fleet_electric_calibration",
                    "kreis_mix_gemeinde_grid_bev_tilt")
+    # #913: no factor of the 5 km grid for homes in Braunschweig and Wolfsburg. ASSUMPTION: their registrations describe
+    # company fleets (ADR-0290), and the grid counts all registrations without a split by holder. False -> the factor applies
+    # there, too (byte-identical to the fleet before the switch). Only active with the grid factor itself.
+    context.config("fleet_grid_tilt_skips_company_fleet_cities_enabled", True)
     # Optional override for the KBA derived-CSV directory. Default None -> the
     # readers (braunschweig.data.kba.fleet_tables) resolve the tables under
     # ``data_path``; the key is registered so an explicit override invalidates the
@@ -757,14 +918,20 @@ def validate(context):
     """Hash the consumed empirical inputs, including local replacements in the same path."""
     tables = []
     local_inputs = []
-    if context.config("fleet_model_enabled"):
+    model_enabled = context.config("fleet_model_enabled")
+    if model_enabled:
         if context.config("fleet_holder_enabled"):
             tables.extend(holder.HOLDER_FILES)
+        if context.config("fleet_holder_first_enabled"):
+            tables.append(holder_first.RULE_FILE)
         if context.config("fleet_area_age_enabled") and context.config("fleet_consistency_v2"):
             tables.append(age_assignment.TABLE)
         if context.config("fleet_hsn_tsn_attributes") and context.config("fleet_model_brands"):
             if context.config("fleet_strict_engine_matching_enabled"):
                 tables.append(power.PLUG_IN_POWER_FILE)
+                if context.config("fleet_powertrain_first_enabled") and context.config("fleet_consistency_v2"):
+                    tables.extend([catalogue_additions.TABLE, catalogue_additions.DISPLACEMENT_TABLE,
+                                   fleet_tables.VEHICLE_TYPES_TABLE, fleet_tables.AGE_FUEL_TABLE])
             if context.config("fleet_power_conditioning_enabled"):
                 local_inputs.append(power.POWER_TARGETS_RELATIVE_PATH.name)
                 if (context.config("fleet_strict_engine_matching_enabled")
@@ -776,6 +943,8 @@ def validate(context):
                             local_inputs.append(adac.TABLE)
                         if context.config("fleet_consistency_v2") and context.config("fleet_kba_emissions_enabled"):
                             local_inputs.append(vehicle_emissions.TABLE)
+                            if context.config("fleet_powertrain_first_enabled"):
+                                local_inputs.append(vehicle_type_codes.TABLE)
                     else:
                         local_inputs.append(variant_power.TABLE)
                 if context.config("fleet_regional_power_enabled"):
@@ -789,18 +958,35 @@ def validate(context):
     token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
-    if tables or local_inputs:
+    if model_enabled:
         override = context.config("kba_fleet_paths")
         root = Path(override if override is not None else context.config("data_path"))
         derived = root / fleet_tables.KBA_SUBDIR
+        consistent = context.config("fleet_consistency_v2") and context.config("fleet_model_brands")
+        paths = fleet_tables.draw_paths(
+            root, household_margins=context.config("fleet_household_margins_enabled"),
+            powertrain_first=consistent and context.config("fleet_powertrain_first_enabled"),
+            registered_ages=consistent and context.config("fleet_registered_proportions_enabled"),
+            holder_first=context.config("fleet_holder_first_enabled"))
+        if context.config("fleet_holder_first_enabled"):
+            holder_first.read_rule(root)  # a missing one names the script that writes it
+            if context.config("fleet_site_marques_enabled"):
+                paths.update(fleet_tables.existing_paths(root, [fleet_tables.SITE_MARQUES_TABLE]))
+        if fleet_tables.VEHICLE_TYPES_TABLE in tables:  # a missing one names the script that writes it
+            fleet_tables.existing_paths(root, [fleet_tables.VEHICLE_TYPES_TABLE])
+        if (context.config("fleet_electric_calibration") == "kreis_mix_gemeinde_grid_bev_tilt"
+                and (derived / fleet_tables.EV_GRID_TABLE).exists()):
+            tables.append(fleet_tables.EV_GRID_TABLE)
+        paths.update({name: derived / name for name in tables})
         # Git may convert line endings on checkout. Local builds retain byte identity.
         token["fleet_inputs"] = {
-            name: synpp_tokens.text_file_sha256(derived / name) for name in tables
+            name: synpp_tokens.text_file_sha256(path) for name, path in paths.items()
         } | {
             name: synpp_tokens.input_file_sha256(derived / name, name) for name in local_inputs
         }
-        if power.PLUG_IN_POWER_FILE in tables:
-            catalogue = root / hsn_tsn.HSN_TSN_RELATIVE_PATH
+        # Only strict matching requires the type catalogue; the other settings use it where it exists.
+        catalogue = root / hsn_tsn.HSN_TSN_RELATIVE_PATH
+        if power.PLUG_IN_POWER_FILE in tables or catalogue.exists():
             token["fleet_inputs"][catalogue.name] = synpp_tokens.input_file_sha256(catalogue, catalogue.name)
     return token
 
@@ -846,14 +1032,27 @@ def execute(context):
             f"(supported: {FLEET_ELECTRIC_CALIBRATIONS})"
         )
 
+    euro_by_registration_year = bool(context.config("fleet_euro_by_registration_year_enabled"))
+    max_ratio = registered_proportions.limit_or_none(
+        context.config("fleet_registered_proportions_enabled"), context.config("fleet_registered_proportions_max_ratio"))
+    if max_ratio is not None and not (consistency_v2 and model_brands):
+        logger.info("[vehicles.household] fleet_registered_proportions_enabled has no effect: the draw keeps the limit only "
+                    "with fleet_consistency_v2 and fleet_model_brands, so the engine step has none either.")
+        max_ratio = None
     draw_holder = context.config("fleet_holder_enabled")
     draw_parking = context.config("fleet_home_parking_charging_enabled")
+    draw_holder_first = context.config("fleet_holder_first_enabled")
     df_cars = build_household_car_frame(df_persons, df_homes, df_regiostar,
                                         include_ags=draw_holder)
     if draw_holder or draw_parking:
         df_cars["car_slot"] = df_cars.groupby("household_id", sort=False).cumcount()
+    if draw_holder_first:
+        df_cars, marques_of, holder_first_report = _draw_holders(
+            df_cars, df_persons, context.stage(REGISTER_STAGE)["register"], fleet_data_path, random_seed,
+            context.config("fleet_site_marque_share") if context.config("fleet_site_marques_enabled") else None)
     df_cars = assign_vehicle_ids(df_cars)
 
+    report = {}
     # T9b: grid EV tilt -- attach per-household grid_ev_share + gemeinde_grid_mean
     # columns when the grid-tilt mode is requested and the grid CSV is available.
     # On ANY of {grid CSV absent, home.locations unavailable, empty join}: do NOT
@@ -930,6 +1129,9 @@ def execute(context):
                 "[vehicles.household] grid tilt not active for this run; "
                 "Gemeinde-only tilt will be used."
             )
+        # Behind the handler above, which would turn a defect here into a fallback.
+        if _grid_cols_added and context.config("fleet_grid_tilt_skips_company_fleet_cities_enabled"):
+            df_cars, report["grid_factor_not_applied"] = _without_grid_factor_in_company_fleet_cities(df_cars)
 
     logger.info(
         "[vehicles.household] %d vehicles for %d households (mean %.2f cars/HH "
@@ -941,20 +1143,32 @@ def execute(context):
     # Attach the full KBA/HBEFA spec to every household car (F4 chain).
     # Task 3: consistency_v2=True returns a 3-tuple (df_spec, df_types, summary);
     # the legacy path (consistency_v2=False) returns the original 2-tuple.
-    _fleet_result = fleet.sample_fleet(
-        df_cars, fleet_data_path, random_seed=random_seed, size_map=size_map,
-        model_brands=model_brands, consistency_v2=consistency_v2,
+    draw_settings = dict(
+        size_map=size_map, model_brands=model_brands, consistency_v2=consistency_v2,
         kba_bev_only=context.config("fleet_kba_bev_only_enabled"),
+        household_margins=bool(context.config("fleet_household_margins_enabled")),
+        powertrain_first=bool(context.config("fleet_powertrain_first_enabled")),
+        euro_by_registration_year=euro_by_registration_year,
+        max_ratio_to_registered=max_ratio,
+        keep_unassigned=bool(context.config("fleet_strict_engine_matching_enabled")),
+        district_shares_after_place_factors=bool(context.config("fleet_district_shares_after_place_factors_enabled")),
         age_income_coupling=age_income_coupling,
         ev_income_tilt=ev_income_tilt,
         wohnmobile_age_tilt=wohnmobile_age_tilt,
         gemeinde_bev_composition_tilt=gemeinde_bev_composition_tilt,
-        euro6_substage=euro6_substage,
-        population_label="residents")
-    if len(_fleet_result) == 3:
-        df_spec, df_vehicle_types, _ = _fleet_result
+        euro6_substage=euro6_substage)
+    if draw_holder_first:
+        df_spec, df_vehicle_types = holder_first.sample_per_holder(
+            df_cars, fleet_data_path, random_seed, marques_of, holder_first_report, log_label="vehicles.household",
+            population_label="residents", **draw_settings)
+        report["holder_first"] = holder_first_report
     else:
-        df_spec, df_vehicle_types = _fleet_result
+        _fleet_result = fleet.sample_fleet(
+            df_cars, fleet_data_path, random_seed=random_seed, report=report, population_label="residents", **draw_settings)
+        if len(_fleet_result) == 3:
+            df_spec, df_vehicle_types, _ = _fleet_result
+        else:
+            df_spec, df_vehicle_types = _fleet_result
     # The grid-tilt and wohnmobile-tilt inputs (grid_ev_share,
     # gemeinde_grid_mean, owner_age) were consumed during the powertrain draw
     # inside sample_fleet; they are NOT vehicle attributes. Drop them here so
@@ -967,8 +1181,10 @@ def execute(context):
 
     # Only the actual stock passes through the survey models. Routing placeholders
     # are appended below, after all household and vehicle decisions.
-    report = {"cars": len(df_spec)}
-    if draw_holder:
+    report["cars"] = len(df_spec)
+    if draw_holder_first:
+        report["holder"] = _compare_holders(df_spec, fleet_data_path)
+    elif draw_holder:
         df_spec = holder.apply_holder(df_spec, fleet_data_path, random_seed)
         report["holder"] = df_spec.attrs["holder_summary"]
     if context.config("fleet_area_age_enabled") and consistency_v2:
@@ -1016,6 +1232,12 @@ def execute(context):
             catalogue = None
             evidence = None
             root = Path(fleet_data_path) / fleet_tables.KBA_SUBDIR
+            # ADR-0295: the drive type no longer depends on the type catalogue, so the engine step needs the types and
+            # names the catalogue lacks. The order before keeps the catalogue as scraped (byte-identical).
+            additions = None
+            if strict and consistency_v2 and context.config("fleet_powertrain_first_enabled"):
+                additions = catalogue_additions.read(fleet_data_path, unassigned=max_ratio is not None)
+                report["type_catalogue"] = additions.counts
             if context.config("fleet_power_conditioning_enabled"):
                 use_variants = strict and context.config("fleet_variant_age_power_enabled")
                 match_age = use_variants and context.config("fleet_model_age_matching_enabled")
@@ -1024,23 +1246,31 @@ def execute(context):
                     separate_plug_in_power=strict, separate_hybrid_power=match_age)
                 if use_variants:
                     table = variant_power.MODEL_TABLE if match_age else variant_power.TABLE
-                    variants = variant_power.VariantTargets.read(
+                    variants = replace(variant_power.VariantTargets.read(
                         root / table, model_age=match_age,
-                        age_margins=match_age and context.config("fleet_power_age_margins_enabled"))
+                        age_margins=match_age and context.config("fleet_power_age_margins_enabled")), max_ratio=max_ratio)
                 if match_age:
                     codes = (vehicle_emissions.read(root / vehicle_emissions.TABLE)
                              if consistency_v2 and context.config("fleet_kba_emissions_enabled") else None)
+                    if additions is not None and codes is not None:
+                        additions, variants = additions.with_registrations(
+                            codes, variants, vehicle_type_codes.read(root / vehicle_type_codes.TABLE))
                     lookup = hsn_tsn.HsnTsnLookup.from_data_path(
-                        fleet_data_path, fuel_codes=variants.fuel_codes, emissions=codes)
+                        fleet_data_path, fuel_codes=variants.fuel_codes, emissions=codes, additions=additions)
                     if context.config("fleet_adac_catalogue_enabled"):
                         catalogue = adac.read(root / adac.TABLE, lookup._variants, variants.periods)
                         variants = replace(variants, adac_years=catalogue.years)
                     if codes is not None:
                         evidence = emission_evidence.Evidence(
-                            codes, variants, substages=euro6_substage)
+                            codes, variants, substages=euro6_substage,
+                            catalogue_fuels=lookup.original_fuels if euro_by_registration_year else None)
                     report["model_age"] = {}
                     df_spec = model_age.match_models(
                         df_spec, variants, lookup, random_seed, report=report["model_age"])
+                    # The last step that exchanges series between cars.
+                    df_spec = df_spec.drop(columns="marque_group", errors="ignore")
+            if lookup is None and additions is not None:
+                lookup = hsn_tsn.HsnTsnLookup.from_data_path(fleet_data_path, additions=additions)
             report["engines"] = {}
             df_spec = hsn_tsn.attach_hsn_tsn(
                 df_spec, data_path=fleet_data_path, random_seed=random_seed, report=report["engines"],
@@ -1069,6 +1299,8 @@ def execute(context):
                 del matches, before
                 if context.config("fleet_hbefa_detail_enabled"):
                     hbefa_detail.attach(df_spec)
+            if additions is not None:
+                additions.label_displacements(df_spec)
             if strict:
                 df_spec = power.attach_plug_in_power(
                     df_spec, root / power.PLUG_IN_POWER_FILE, distinguish_hybrids=match_age,
@@ -1076,6 +1308,7 @@ def execute(context):
                     adac=catalogue)
                 if not keep_tier:
                     df_spec = df_spec.drop(columns="hsn_tsn_match_tier")
+    df_spec = df_spec.drop(columns="marque_group", errors="ignore")  # still there without the matching of series and ages
 
     # The current vehicles writer consumes critair/technology/age/euro per
     # vehicle (synthesis.vehicles.vehicles + matsim.scenario.vehicles). The
@@ -1089,6 +1322,8 @@ def execute(context):
     # in-loop car-driver choice is routable (see _add_default_cars_for_non_owners).
     df_vehicle_types, df_vehicles = _add_default_cars_for_non_owners(
         df_vehicle_types, df_vehicles, df_persons, placeholder_specs=placeholder_specs)
+    if draw_holder_first:
+        df_vehicles[OWNER_MAIN_CAR], report["holder_first"]["main_cars"] = _owner_main_car(df_vehicles)
 
     with (Path(context.path()) / "household_report.json").open("w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, sort_keys=True, allow_nan=False)

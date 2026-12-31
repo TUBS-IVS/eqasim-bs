@@ -458,16 +458,20 @@ def test_validate_hashes_the_helpers_and_the_mid_person_file(tmp_path):
 # --------------------------------------------------------------------------- the production DAG
 
 
-def test_register_is_a_sink_in_the_production_dag(production_stage_graph):
+def test_register_reaches_the_simulation_only_through_the_vehicle_stage(production_stage_graph):
+    # The vehicle stage reads the workplaces to draw the holder of a car (fleet_holder_first_enabled, #910). The register
+    # must not change the day of a person: without that edge it stays a sink.
     # The production graph (configure of every stage, no execution) is built once per session in
     # tests/conftest.py and shared with the other tests that need the production registry.
     graph = production_stage_graph
     register = "braunschweig.synthesis.regular_locations.stage"
     assert register in graph["nodes"]
-    assert [target for source, target in graph["edges"] if source == register] == ["synthesis.output"]
+    vehicles = "braunschweig.synthesis.vehicles.cars.household"
+    assert sorted(target for source, target in graph["edges"] if source == register) == [vehicles, "synthesis.output"]
     parents = {}
     for source, target in graph["edges"]:
-        parents.setdefault(target, set()).add(source)
+        if (source, target) != (register, vehicles):
+            parents.setdefault(target, set()).add(source)
     population = "matsim.scenario.population"
     assert population in graph["nodes"]
     ancestors, frontier = set(), [population]

@@ -10,11 +10,13 @@ TOURAN = ("36AG", "36DG", "36AP", "36EA", "36EB")
 
 
 def evidence(codes=TOURAN, *, fuel="0001", period=Period(56, 2019, 2024, "engine"),
-             years=(), substages=True):
+             years=(), substages=True, catalogue_fuel=None):
+    """Evidence on one type; ``catalogue_fuel`` switches on the classes by registration year (ADR-0299)."""
     from braunschweig.synthesis.vehicles.emission_evidence import Evidence
 
     targets = VariantTargets({KEY: period}, {}, adac_years={KEY: set(years)})
-    return Evidence({KEY: {fuel: codes}}, targets, substages=substages)
+    return Evidence({KEY: {fuel: codes}} if codes is not None else {}, targets, substages=substages,
+                    catalogue_fuels=catalogue_fuel and {KEY: catalogue_fuel})
 
 
 def test_touran_uses_registration_limits_without_guessing_a_precise_code():
@@ -50,6 +52,42 @@ def test_move_groups_apply_the_model_floor_to_euro5(year, band, expected):
     match = view.match(KEY, band)
     assert match.groups == ("euro5",)
     assert match.move_groups == expected
+
+
+def test_by_registration_year_a_code_needs_no_floor():
+    # The first Euro 5 cars are from 2008; the floor of the test above belongs to the former table of ages and classes.
+    match = evidence(("35J0",), period=Period(1, 2009, 2009, "engine"), catalogue_fuel="Benzin").match(KEY, "15_to_19")
+    assert match.groups == match.move_groups == ("euro5",)
+
+
+@pytest.mark.parametrize("codes", [(), None])  # no code in the KBA list; not in the list at all
+@pytest.mark.parametrize("start, end, band, expected", [
+    (2009, 2012, "15_to_19", {"euro4", "euro5"}),  # the year 2009
+    (2009, 2012, "10_to_14", {"euro4", "euro5", "euro6ab"}),  # 2010 to 2012: the last Euro 4, the first Euro 6
+    (1990, 1993, "30_plus", {"euro1", "other"}),
+    (2009, 2012, "5_to_9", set()),  # not built in these years
+])
+def test_by_registration_year_a_type_without_a_code_has_the_classes_of_its_years(codes, start, end, band, expected):
+    view = evidence(codes, period=Period(1, start, end, "engine"), catalogue_fuel="Benzin")
+    match = view.match(KEY, band)
+    assert set(match.groups) == set(match.move_groups) == expected
+    assert match.reason == match.status("euro4") == "no_code"
+    # Never for a match of the brand only, for another drive type or without the switch.
+    assert view.groups(KEY, None) == ()
+    if codes is None:
+        assert evidence(codes, period=Period(1, start, end, "engine"), catalogue_fuel="Elektro").groups(KEY, band) == ()
+    assert evidence(codes, period=Period(1, start, end, "engine")).groups(KEY, band) == ()
+
+
+def test_by_registration_year_the_audit_still_shows_that_the_kba_names_nothing():
+    view = evidence(None, period=Period(1, 2012, 2012, "engine"), substages=False, catalogue_fuel="Benzin")
+    cars = pd.DataFrame([dict(hsn=KEY[0], tsn=KEY[1], engine_power_kw=KEY[2], euro_class="euro6", age_band="10_to_14",
+                              hsn_tsn_match_tier="exact", powertrain="petrol", fuel_detail="Benzin")])
+    matches = view.for_cars(cars)
+    assert matches[0].groups == ("euro5", "euro6")
+    view.audit(cars, matches, cars.euro_class, {})
+    assert cars[["kba_emission_status", "kba_emission_groups", "kba_fuel_code", "kba_period_source"]].iloc[0].tolist() == [
+        "no_code", "", "", "engine"]
 
 
 def test_move_groups_check_the_cutoff_for_each_code():
@@ -147,7 +185,8 @@ def test_single_group_is_distinct_from_single_code_and_6c_is_preserved():
 def test_unclassified_drive_never_inherits_a_representative_engine_group():
     view = evidence()
     cars = pd.DataFrame([dict(hsn="0603", tsn="CJB", engine_power_kw=110,
-                              age_band="under_5", hsn_tsn_match_tier="exact", powertrain="other")])
+                              age_band="under_5", hsn_tsn_match_tier="exact", powertrain="other",
+                              fuel_detail="Benzin")])
     assert view.for_cars(cars)[0].reason == "unknown_drive"
     with pytest.raises(ValueError, match="fuel"):
         view.for_cars(cars.assign(powertrain="diesel"))

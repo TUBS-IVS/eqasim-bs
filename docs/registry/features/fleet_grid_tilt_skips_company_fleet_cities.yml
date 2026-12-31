@@ -1,0 +1,62 @@
+feature: fleet_grid_tilt_skips_company_fleet_cities
+title: No 5 km grid factor in the two cities of company fleets (#913)
+plain_title: Company fleets do not decide who drives electric
+plain_text: >-
+  In Braunschweig and Wolfsburg the map of electric cars shows where companies register their fleets, so it does not
+  decide which residents get an electric car. This is an assumption.
+area: fleet
+description: |
+  Household cars at home in Braunschweig and Wolfsburg get no electric factor of their 5 km grid cell. ASSUMPTION: the
+  registrations of these two cities describe company fleets, and the grid counts all registrations without a split by
+  holder. fleet_tables.COMPANY_FLEET_CITIES names the cities, also for the household tables of ADR-0290.
+  Setting: fleet_grid_tilt_skips_company_fleet_cities_enabled. Rule and limits: ADR-0304.
+stages:
+- braunschweig.synthesis.vehicles.cars.household
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - fleet_grid_tilt_skips_company_fleet_cities_enabled
+introduced:
+  issue: 913
+  pr: null
+  adr: ADR-0304
+detail_doc: null
+code_paths:
+- braunschweig/synthesis/vehicles/cars/household.py
+- braunschweig/synthesis/vehicles/fleet_sampling_de.py
+- braunschweig/data/kba/fleet_tables.py
+- scripts/build_household_fleet_margins.py
+evidence:
+  tests:
+  - tests/test_fleet_holder_first_stage.py
+  off_path_byte_identical:
+    claimed: false
+    note: See feature fleet_district_shares_after_place_factors, one comparison covers both switches.
+  fallback_rate:
+    instrumented: true
+    log_marker: '5 km grid factor not applied to'
+    note: |
+      The cars without the factor are counted per district in household_report.json (grid_factor_not_applied) and
+      logged. They are in neither rate of the line "powertrain grid tilt", whose fallback stays the homes without a
+      usable cell (docs/codebase/notes/fallback-counter-states.md).
+  reference:
+    kind: assumption
+    path: eqasim-data/data/braunschweig/kba/derived/kba_ev_grid.csv
+    note: ASSUMPTION, no source has private registrations per grid cell.
+validation:
+  state: unvalidated
+  runs:
+  - fleet-district-shares-residents-2026-12-30
+  metric: null
+  note: The run manifest is a measurement with one stage on one population, no validation.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: Waiting for the owner's reading of the measurement.
+  source: ADR-0304

@@ -150,6 +150,7 @@ from braunschweig.popsim import assembly
 from braunschweig.popsim import attributes
 from braunschweig.popsim import folders
 from braunschweig.popsim import batch
+from braunschweig.popsim import household_counts
 from braunschweig.popsim import household_swap
 from braunschweig.popsim import input_consistency_guard as _icg
 from braunschweig.popsim import income as _income
@@ -366,6 +367,7 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_INTEGERIZER_PENALTY_CAP,
     KEY_INTEGERIZER_PENALTY_FLOOR,
     KEY_INTEGERIZER_ROUNDING,
+    KEY_ENFORCE_HOUSEHOLD_MARGINS,
     KEY_INTEGERIZER_SEARCH_MAX_SWEEPS,
     KEY_INTEGERIZER_SEARCH_SHORTLIST,
     KEY_INTEGERIZER_TIMEOUT_S,
@@ -527,6 +529,7 @@ _HELPER_MODULES = (
     _ist,
     _plausibility,
     _passenger_availability,
+    household_counts,
     household_swap,
     prepared_cells,
     _seed_contract,
@@ -1082,6 +1085,7 @@ def configure(context):
     # Controlled-rounding options (meaning: KEY_INTEGERIZER_ROUNDING and its neighbours in
     # config_keys); the code default "round" is upstream behaviour, none is volatile.
     context.config(KEY_INTEGERIZER_ROUNDING, "round")
+    context.config(KEY_ENFORCE_HOUSEHOLD_MARGINS, False)
     context.config(KEY_INTEGERIZER_PENALTY_FLOOR, 100.0)
     context.config(KEY_INTEGERIZER_PENALTY_CAP, 100000.0)
     context.config(KEY_INTEGERIZER_PARENT_TOTAL_FACTOR, 10.0)
@@ -2974,7 +2978,10 @@ def _inject_employment_grid_columns(context, cells: pd.DataFrame, employment_gri
                 f"{list(EMPLOYMENT_GRID_AGE_SHAPE_SOURCES)}, got {_eg_source!r}."
             )
         _eg_kreise = sorted(cells[_folders.GEO_KREIS].astype(str).unique())
-        if _eg_source == EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX:
+        if "annual_target_year" in _eg_levels:
+            _eg_ref = _eg_levels_path
+            _eg_age_shares = _eg.annual_shares(_eg_levels)
+        elif _eg_source == EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX:
             # Zensus 2022 Regionaltabelle, exact per Kreis AND sex for every ZGB Kreis. A Kreis
             # without its own rows takes Germany's shape; that is a data gap, not a design
             # choice, so it is a WARNING with the Kreise named (no silent fallback).
@@ -3727,6 +3734,7 @@ def _read_integerizer_settings(context):
         integerizer_draw=context.config(KEY_INTEGERIZER_DRAW),
         integerizer_timeout_s=context.config(KEY_INTEGERIZER_TIMEOUT_S),
         integerizer_rounding=context.config(KEY_INTEGERIZER_ROUNDING),
+        enforce_household_margins=context.config(KEY_ENFORCE_HOUSEHOLD_MARGINS),
         integerizer_penalty_floor=context.config(KEY_INTEGERIZER_PENALTY_FLOOR),
         integerizer_penalty_cap=context.config(KEY_INTEGERIZER_PENALTY_CAP),
         integerizer_parent_total_factor=context.config(KEY_INTEGERIZER_PARENT_TOTAL_FACTOR),
@@ -3888,7 +3896,8 @@ def _join_cell_attributes_onto_merged_output(merge_report, cells: pd.DataFrame) 
 
 
 def _swap_households_between_cells(context, merge_report, cells: pd.DataFrame, controls_df: pd.DataFrame,
-        seed_households: pd.DataFrame, seed_persons: pd.DataFrame, random_seed: int, num_workers: int):
+        seed_households: pd.DataFrame, seed_persons: pd.DataFrame, random_seed: int, num_workers: int,
+        *, targets=None):
     """Swap whole households between 100 m cells of the merged output (``household_swap``).
 
     Returns: ``merge_report`` with the swapped household table; its counts stay valid, because no
@@ -3896,9 +3905,13 @@ def _swap_households_between_cells(context, merge_report, cells: pd.DataFrame, c
     Mutates: nothing in place; writes the stage report entry ``household_swap`` and the run info.
     Draws from no generator of this stage (the swap seeds its own from ``random_seed``).
     """
+    checks = {}
+    if targets is not None:
+        checks["check_candidate"] = lambda placed: household_counts.check_household_counts(
+            context, targets, placed, "after_swap")
     combined, report = household_swap.swap_households(
         merge_report.combined, cells, controls_df, seed_households, seed_persons,
-        random_seed=random_seed, num_workers=num_workers)
+        random_seed=random_seed, num_workers=num_workers, **checks)
     _update_stage_report(context, "household_swap", report)
     context.set_info("popsim_household_swap", report)
     return dataclasses.replace(merge_report, combined=combined)
@@ -4455,6 +4468,10 @@ def execute(context) -> pd.DataFrame:
     # The settings file must not contradict the tracked options (it is checked
     # again when the batch folders are written); resolving it here makes a conflict cost seconds.
     early_settings_text = _batch_settings_yaml(context, settings_path, settings_overrides)
+    enforce_margins = settings_overrides.get(folders.HOUSEHOLD_MARGINS_SETTING, False)
+    if enforce_margins:
+        tool_version.require_household_margins(
+            uv_path, popsimprep_dir, tool_report["commit"], early_settings_text)
     if integerizer_seed_base is not None:
         # Same refusal as per batch (a settings file that sets the seed itself), without the wait.
         folders.with_integerizer_seed(early_settings_text, 0)
@@ -4679,8 +4696,9 @@ def execute(context) -> pd.DataFrame:
     seed_households = household_universes.seed_households_for_run(seed_households)
 
     # Contract check (#647, G6) on the final controls and cells, before any batch is written.
+    total_hh_control = _read_total_hh_control(settings_path)
     _check_seed_contract(
-        seed_households, seed_persons, controls_df, _read_total_hh_control(settings_path),
+        seed_households, seed_persons, controls_df, total_hh_control,
         cells, kreis_col=folders.GEO_KREIS, ars_col=mid._ARS_COLUMN,
         mode=str(context.config(KEY_SEED_CONTRACT_MODE)),
         complete_members=complete_members, source_name=source_name)
@@ -4772,12 +4790,18 @@ def execute(context) -> pd.DataFrame:
         context.set_info(
             "popsim_integerizer_not_converged_share", solver_path_totals["not_converged_share"])
     inkar_income = _load_inkar_income_scale(context)
+    if enforce_margins:
+        field = controls_df.loc[controls_df["target"] == total_hh_control, "control_field"].item()
+        targets = household_counts.read_batch_targets(work_dir, field, cells[folders.GEO_100M])
+        context.set_info("popsim_household_repairs", household_counts.summarize_repairs(work_dir, field))
+        household_counts.check_household_counts(context, targets, merge_report.combined, "before_swap")
     if household_swap_on:
         # Before the join: the ARS and RegioStaR7 joined next belong to the cell, so they must be those of
         # the final cell. The household ids (cell + occurrence) and the income reallocation are also
         # derived from the cells after this point. The plain ``cells``: the swap needs no universe weights.
         merge_report = _swap_households_between_cells(
-            context, merge_report, cells, controls_df, seed_households, seed_persons, random_seed, num_workers)
+            context, merge_report, cells, controls_df, seed_households, seed_persons, random_seed, num_workers,
+            targets=targets if enforce_margins else None)
     combined = _join_cell_attributes_onto_merged_output(merge_report, cells)
     donor_households, donor_persons = _load_donor_tables(
         context, source, source_name, mid_dir, complete_members,

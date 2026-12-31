@@ -374,6 +374,18 @@ def rules(srv: dict, model: dict, variant: str = "school_corrected") -> pd.DataF
     return pd.DataFrame(out)
 
 
+def net_replacement_loss(row: dict) -> float | None:
+    """Net drop of the own-visit share of the present, from the assigned diary to the finished day.
+
+    The loss for a group whose transition cells are withheld for disclosure: it needs only the two released totals.
+    Among present persons an own visit changes only by an executed replacement (``model_people`` raises otherwise),
+    so it differs from the transition loss only by replacements that gain a visit.
+    """
+    before = _share(row, "shares_present", "pre_own", "n_present")
+    after = _share(row, "shares_present", "day_own", "n_present")
+    return None if not before or after is None else 1 - after / before
+
+
 FACTOR_STATUSES = {"vollzeit": "full_time", "teilzeit": "part_time"}
 #: The PopulationSim switches that split the own-work targets by weekday. The factors are defined
 #: against the UNSPLIT target, so a run solved with a split cannot give them: its Mon-Fri diary share
@@ -412,7 +424,9 @@ def weekday_factors(srv: dict, model: dict, variant: str = "school_corrected") -
                                                (ASSUMPTION: no regional Mon/Fri reference)
 
     s: SrV own share among the present, Tue-Thu (``variant`` weighting); rho_tt: own visits of
-    present persons lost to an executed replacement, 44 SrV municipalities, Tue-Thu diaries;
+    present persons lost to an executed replacement, 44 SrV municipalities, Tue-Thu diaries, or the net
+    drop (:func:`net_replacement_loss`) where the transition cells of the group are not released;
+    ``replacement_loss_source`` names which;
     t: assigned-diary own share, all eight districts, Mon-Fri, all persons (PopulationSim
     universe of the unsplit target); e: the same for Mon/Fri diaries only. Raises when an input
     is not released.
@@ -423,14 +437,19 @@ def weekday_factors(srv: dict, model: dict, variant: str = "school_corrected") -
     for status, group in FACTOR_STATUSES.items():
         r = frame.loc[group]
         edge = _share(rows[("kreise8_mon_fri_without_tue_thu", group)], "shares_all", "pre_own", "n")
-        inputs = dict(srv_own_present_tue_thu=r.srv_present, replacement_loss_tue_thu=r.rho_tt,
+        loss, source = r.rho_tt, "transitions"
+        if loss is None or not np.isfinite(loss):
+            loss, source = net_replacement_loss(rows[("area44_tue_thu", group)]), "net_drop"
+            print(f"weekday factors: transition cells of {group} withheld, replacement loss from the net drop")
+        inputs = dict(srv_own_present_tue_thu=r.srv_present, replacement_loss_tue_thu=loss,
                       diary_own_mon_fri=r.t, diary_own_mon_fri_only=edge)
         if any(v is None or not np.isfinite(v) for v in inputs.values()):
             raise ValueError(f"weekday factors: unreleased or missing input for {group}: {inputs}")
         out.append(dict(employment_status=status,
                         factor_tue_thu=inputs["srv_own_present_tue_thu"]
                         / (1 - inputs["replacement_loss_tue_thu"]) / inputs["diary_own_mon_fri"],
-                        factor_mon_fri=edge / inputs["diary_own_mon_fri"], **inputs))
+                        factor_mon_fri=edge / inputs["diary_own_mon_fri"], **inputs,
+                        replacement_loss_source=source))
     return pd.DataFrame(out)
 
 
@@ -455,14 +474,12 @@ def apprentice_weekday_factors(model: dict, pooled_table: Path = POOLED_SRV_TABL
         raise ValueError(f"apprentice factors: no pooled regional own rate in {pooled_table}")
     rows = {(r["universe"], r["group"]): r for r in model["rows"]}
     tt, every, tt8 = (rows[(u, "apprentice")] for u in ("area44_tue_thu", "kreise8_mon_fri", "kreise8_tue_thu"))
-    pre_p = _share(tt, "shares_present", "pre_own", "n_present")
-    day_p = _share(tt, "shares_present", "day_own", "n_present")
+    loss = net_replacement_loss(tt)
     t = _share(every, "shares_all", "pre_own", "n")
-    if None in (pre_p, day_p, t) or tt8.get("shares_all") is None:
+    if None in (loss, t) or tt8.get("shares_all") is None:
         raise ValueError("apprentice factors: unreleased input")
     n_edge = every["n"] - tt8["n"]
     edge = (every["shares_all"]["pre_own"] - tt8["shares_all"]["pre_own"]) / n_edge
-    loss = 1 - day_p / pre_p
     s = float(pooled.iloc[0])
     return pd.DataFrame([dict(employment_status="in_ausbildung", factor_tue_thu=s / (1 - loss) / t,
                               factor_mon_fri=edge / t, srv_own_present_tue_thu_pooled=s,
@@ -496,6 +513,8 @@ FACTOR_HEADER = """\
 # factor_tue_thu = srv_own_present_tue_thu / (1 - replacement_loss_tue_thu) / diary_own_mon_fri
 # factor_mon_fri = diary_own_mon_fri_only / diary_own_mon_fri (ASSUMPTION: Mon/Fri diaries keep
 #   the measured level; there is no regional Mon/Fri reference).
+# replacement_loss_source: transitions = own visits of present persons lost to a replacement day; net_drop = drop of
+#   the own share of the present, where the transition cells of the group are withheld for disclosure.
 # A calibrated, not a validated, correction: the SrV value carries its sampling error.
 {caveat}"""
 

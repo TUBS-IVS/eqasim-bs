@@ -335,7 +335,7 @@ def check_controls(controls_df) -> None:
 
 
 def swap_households(combined, cells, controls_df, seed_households, seed_persons, *,
-                    random_seed, num_workers) -> tuple[pd.DataFrame, dict]:
+                    random_seed, num_workers, check_candidate=None) -> tuple[pd.DataFrame, dict]:
     """Swap whole households between the 100 m cells of the merged PopulationSim output.
 
     ``combined`` has one row per placed household with ``ZENSUS100m``, ``H_ID`` and ``source_batch``
@@ -353,6 +353,8 @@ def swap_households(combined, cells, controls_df, seed_households, seed_persons,
     all cells with households, in total and per group of :data:`WEIGHTS`. It also counts the missing
     target values of these cells, which act as 0 (keys: :func:`_target_values`).
 
+    The optional ``check_candidate`` receives the proposed table before any swap invariant
+    can reject it, so a failed placement can still be compared with the batch controls.
     Raises ``ValueError`` or ``KeyError`` for unusable input and ``RuntimeError`` if the result fails
     the check of :func:`_check_swap`.
     """
@@ -386,6 +388,8 @@ def swap_households(combined, cells, controls_df, seed_households, seed_persons,
         new_cell[rows] = own_cells[own_cell]
     cell_ids = where.index.to_series().astype(combined["ZENSUS100m"].dtype).array
     swapped = combined.assign(ZENSUS100m=cell_ids.take(new_cell))
+    if check_candidate is not None:
+        check_candidate(swapped)
     _check_swap(combined, swapped, where, _control_counts(controls_df, seed_households, seed_persons, donors), donors)
 
     before, after = (_objective_by_group(objective, assigned, donor) for assigned in (cell, new_cell))

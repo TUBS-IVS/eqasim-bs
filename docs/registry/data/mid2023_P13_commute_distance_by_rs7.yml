@@ -31,7 +31,7 @@ storage:
 verification:
   verifier_entry: null
   notes: |
-    Not listed in scripts/verify_braunschweig_inputs.py and not in the README input tables:
+    Not listed in scripts/verify_braunschweig_inputs.py:
     there is nothing for a contributor to download or check the presence of, because the file
     ships committed with the checkout, and requirements.production is not_needed. This mirrors
     how its committed braunschweig/mid/mid2023_*_by_rs7 siblings are handled (stated in

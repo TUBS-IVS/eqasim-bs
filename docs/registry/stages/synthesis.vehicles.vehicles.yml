@@ -1,8 +1,12 @@
 stage: synthesis.vehicles.vehicles
 title: Vehicle table assembly
 layer: fleet
-description: Assembles the MATSim vehicle table; extended to carry the household-fleet attributes
-  when vehicles_method=household.
+description: 'Assembles the MATSim vehicle table; extended to carry the household-fleet attributes
+  when vehicles_method=household. With fleet_holder_first_enabled the cars have the boolean column
+  owner_main_car (issue #910): true for the one car that its owner drives, the first company car, else
+  the first car; empty for the passenger vehicles. The plans writer reads it (stage
+  matsim.scenario.population). synthesis.output writes it to vehicles.csv and vehicles.parquet with the
+  other columns; the MATSim vehicles file and the households file do not have it.'
 lineage:
   type: extended
   upstream: null

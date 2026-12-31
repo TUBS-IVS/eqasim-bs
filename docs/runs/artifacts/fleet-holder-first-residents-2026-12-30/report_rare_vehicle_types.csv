@@ -1,0 +1,4 @@
+arm,max_ratio,types_beyond_german_stock,cars_beyond_german_stock,types_above_10_times,cars_above_10_times,types_above_5_times,cars_above_5_times,cars_of_an_age_above_5_times,cars_type_not_on_sale,euro_conflicts,euro_conflicts_30_plus,survey_distance_by_age_pct,survey_distance_by_segment_and_age_pct,mean_power_petrol_kw,share_from_100_kw_petrol_pct,mean_power_diesel_kw,share_from_100_kw_diesel_pct
+off,5,7,148,16,258,76,1303,0,252,6816,4518,4.29,6.63,89.15,26.8,111.25,64.56
+on_no_marques,5,7,162,19,356,61,1275,6,245,6893,4404,4.26,6.34,88.8,26.69,111.26,64.56
+on,5,7,163,19,323,59,1249,6,242,6926,4406,4.28,6.33,88.79,26.68,111.22,64.56

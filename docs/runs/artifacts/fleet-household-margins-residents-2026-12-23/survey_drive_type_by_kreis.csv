@@ -1,0 +1,24 @@
+# Drive type shares of household cars per district from two surveys; consistency check, not a validation
+# (both surveys enter the company shares and the numbers of cars of the household margins).
+# MiD2023: regional tabulation Grossraum Braunschweig, version 2, table A3 (type of propulsion), PDF page 281,
+#   published shares rounded to whole percent, other = gas + other propulsion, n_cars = unweighted cases;
+#   file SHA-256 4d5502827403fd7b33941fefdcad55f7f467d617be0b80dfb1aad190dc01c9f2
+# SrV2023: household file aggregated by this script (scripts/build_mid_holder.py::srv_cars), registered cars with
+#   a known drive type, weighted by GEWICHT_HH_ZENSUS, other = gas + other, n_cars = unweighted cars;
+#   file SHA-256 2bdd366abf28bce70ce498fd7835e6d1f1a4c09debfa3bb767101b1fd467ddad; Wolfsburg (03103) is not surveyed.
+kreis_ags5,survey,n_cars,petrol_pct,diesel_pct,hybrid_pct,phev_pct,bev_pct,other_pct
+03101,MiD2023,1267,65.0,27.0,1.0,2.0,4.0,1.0
+03101,SrV2023,2382,65.09,25.57,1.12,2.67,4.3,1.25
+03102,MiD2023,1117,63.0,30.0,0.0,2.0,5.0,0.0
+03102,SrV2023,1127,65.58,27.81,1.1,1.25,3.1,1.15
+03103,MiD2023,677,65.0,29.0,2.0,1.0,2.0,0.0
+03151,MiD2023,1155,57.0,34.0,1.0,1.0,6.0,0.0
+03151,SrV2023,2515,56.52,33.73,1.27,1.93,5.76,0.79
+03153,MiD2023,1311,61.0,32.0,2.0,1.0,3.0,1.0
+03153,SrV2023,1519,60.6,31.78,1.55,1.25,3.91,0.9
+03154,MiD2023,989,65.0,25.0,2.0,2.0,5.0,0.0
+03154,SrV2023,1230,65.3,26.91,0.5,1.45,5.19,0.64
+03157,MiD2023,1072,60.0,32.0,1.0,3.0,3.0,1.0
+03157,SrV2023,1648,62.87,27.68,0.83,1.61,5.26,1.75
+03158,MiD2023,762,61.0,31.0,1.0,2.0,3.0,0.0
+03158,SrV2023,1241,64.99,27.8,0.94,2.29,3.39,0.59

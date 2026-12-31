@@ -32,8 +32,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
+import pathlib
 import sys
-import urllib.request
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
+from fetch_input_data import DownloadError, download  # noqa: E402  (needs the scripts folder on sys.path)
 
 BASE_URL = "https://raw.githubusercontent.com/JsLth/z22data/main"
 
@@ -41,7 +45,10 @@ ARTEFACTS = (
     {
         "url": f"{BASE_URL}/z22_data_100m/population_0.parquet",
         "name": "population_100m.parquet",
-        "sha256": "5b3a350ee85e454ae487a4e233acf5310964586fc175fdff6a98f616b6cc0a03",
+        # The mirror packed the file again: compared on 2026-12-24, all 3 088 037 cells hold the same
+        # values as in the former file, whose hash stays accepted for copies that are already there.
+        "sha256": "3a1ca5cba73831ac46015e8caf37fd436e565f2e5862c49000a01b75c4aee8a4",
+        "same_content": ("5b3a350ee85e454ae487a4e233acf5310964586fc175fdff6a98f616b6cc0a03",),
         "min_size": 9_000_000,
     },
     {
@@ -59,17 +66,6 @@ def _sha256_of(path: str) -> str:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
-
-
-def _download(url: str, target: str) -> None:
-    print(f"  GET  {url}")
-    print(f"  ->   {target}")
-    with urllib.request.urlopen(url) as response, open(target, "wb") as out:
-        while True:
-            chunk = response.read(1 << 20)
-            if not chunk:
-                break
-            out.write(chunk)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -96,10 +92,11 @@ def main(argv: list[str] | None = None) -> int:
     fresh_hashes: dict[str, str] = {}
     for art in ARTEFACTS:
         target = os.path.join(args.dest, art["name"])
+        accepted = (art["sha256"], *art.get("same_content", ()))
         need_download = args.force or not os.path.exists(target)
         if not need_download:
             actual = _sha256_of(target)
-            if actual != art["sha256"] and not args.update_checksums:
+            if actual not in accepted and not args.update_checksums:
                 print(
                     f"  WARN  {art['name']} hash mismatch (have {actual}); "
                     "re-downloading"
@@ -107,7 +104,12 @@ def main(argv: list[str] | None = None) -> int:
                 need_download = True
 
         if need_download:
-            _download(art["url"], target)
+            print(f"  GET  {art['url']}\n  ->   {target}")
+            try:
+                download(art["url"], pathlib.Path(target))
+            except DownloadError as error:
+                print(f"  ERROR {art['name']}: {error}", file=sys.stderr)
+                return 2
 
         size = os.path.getsize(target)
         if size < art["min_size"]:
@@ -122,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
         fresh_hashes[art["name"]] = actual
         if args.update_checksums:
             print(f"  HASH  {art['name']} = {actual}")
-        elif actual != art["sha256"]:
+        elif actual not in accepted:
             print(
                 f"  ERROR {art['name']} SHA-256 mismatch:\n"
                 f"        expected {art['sha256']}\n"

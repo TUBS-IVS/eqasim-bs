@@ -27,7 +27,7 @@ storage:
 verification:
   verifier_entry: null
   notes: |
-    Not listed in scripts/verify_braunschweig_inputs.py and not in the README data-setup tables:
+    Not listed in scripts/verify_braunschweig_inputs.py:
     the file ships committed, so a production run needs no acquisition step. requirements.production
     is "optional" following the target2026_* family convention recorded in the umbrella record
     blended_kreis_targets; the popsim stage does read it whenever

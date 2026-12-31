@@ -1,0 +1,296 @@
+{
+  "definition": {
+    "employed_codes": [
+      8,
+      9,
+      10,
+      11
+    ],
+    "own_workplace_purpose": 1,
+    "towns": {
+      "03103": "wob",
+      "03101": "bs",
+      "03102": "sz"
+    },
+    "group_order": [
+      "wob",
+      "bs",
+      "sz",
+      "other",
+      "no_trip",
+      "none"
+    ]
+  },
+  "terms": {
+    "intercept": -4.136644,
+    "status": {
+      "very_low": -0.558932,
+      "low": -0.401963,
+      "medium": 0.0,
+      "high": 0.487103,
+      "very_high": 1.154486
+    },
+    "group": {
+      "wob": 1.589523,
+      "bs": 1.245577,
+      "sz": 1.086467,
+      "other": 1.412727,
+      "no_trip": 1.539697,
+      "none": 0.0
+    },
+    "home_district": {
+      "03101": 0.288204,
+      "03102": -0.427906,
+      "03151": 0.117579,
+      "03153": -0.103486,
+      "03154": 0.039469,
+      "03157": -0.192591,
+      "03158": -0.11944
+    }
+  },
+  "level_target": {
+    "share": 0.07551,
+    "se": 0.003274,
+    "n_cars": 11662,
+    "n_hh": 7423,
+    "n_eff_hh": 4044.9
+  },
+  "margins": {
+    "group": [
+      {
+        "group": "wob",
+        "share": 0.142137,
+        "se": 0.014296,
+        "n_cars": 1208,
+        "n_hh": 618,
+        "n_eff_hh": 292.7
+      },
+      {
+        "group": "bs",
+        "share": 0.096428,
+        "se": 0.00899,
+        "n_cars": 2200,
+        "n_hh": 1339,
+        "n_eff_hh": 736.3
+      },
+      {
+        "group": "sz",
+        "share": 0.059367,
+        "se": 0.012423,
+        "n_cars": 684,
+        "n_hh": 377,
+        "n_eff_hh": 255.0
+      },
+      {
+        "group": "other",
+        "share": 0.086966,
+        "se": 0.00663,
+        "n_cars": 2560,
+        "n_hh": 1464,
+        "n_eff_hh": 900.8
+      },
+      {
+        "group": "no_trip",
+        "share": 0.112682,
+        "se": 0.010654,
+        "n_cars": 1880,
+        "n_hh": 1192,
+        "n_eff_hh": 631.0
+      },
+      {
+        "group": "none",
+        "share": 0.019532,
+        "se": 0.002691,
+        "n_cars": 3130,
+        "n_hh": 2433,
+        "n_eff_hh": 1242.9
+      }
+    ],
+    "home_district": [
+      {
+        "home_district": "03101",
+        "share": 0.099568,
+        "se": 0.008105,
+        "n_cars": 2382,
+        "n_hh": 1714,
+        "n_eff_hh": 909.3,
+        "car_weight_share": 0.294456
+      },
+      {
+        "home_district": "03102",
+        "share": 0.039456,
+        "se": 0.00743,
+        "n_cars": 1127,
+        "n_hh": 716,
+        "n_eff_hh": 509.7,
+        "car_weight_share": 0.129323
+      },
+      {
+        "home_district": "03151",
+        "share": 0.090657,
+        "se": 0.007298,
+        "n_cars": 2515,
+        "n_hh": 1486,
+        "n_eff_hh": 672.6,
+        "car_weight_share": 0.149941
+      },
+      {
+        "home_district": "03153",
+        "share": 0.060314,
+        "se": 0.007193,
+        "n_cars": 1519,
+        "n_hh": 983,
+        "n_eff_hh": 651.0,
+        "car_weight_share": 0.122316
+      },
+      {
+        "home_district": "03154",
+        "share": 0.080315,
+        "se": 0.010164,
+        "n_cars": 1230,
+        "n_hh": 764,
+        "n_eff_hh": 359.7,
+        "car_weight_share": 0.076535
+      },
+      {
+        "home_district": "03157",
+        "share": 0.059977,
+        "se": 0.006388,
+        "n_cars": 1648,
+        "n_hh": 961,
+        "n_eff_hh": 645.3,
+        "car_weight_share": 0.141537
+      },
+      {
+        "home_district": "03158",
+        "share": 0.063833,
+        "se": 0.009597,
+        "n_cars": 1241,
+        "n_hh": 799,
+        "n_eff_hh": 481.4,
+        "car_weight_share": 0.085892
+      }
+    ],
+    "status": [
+      {
+        "status": "very_low",
+        "share": 0.019862,
+        "se": 0.006687,
+        "n_cars": 618,
+        "n_hh": 521,
+        "n_eff_hh": 296.5
+      },
+      {
+        "status": "low",
+        "share": 0.025816,
+        "se": 0.005183,
+        "n_cars": 1043,
+        "n_hh": 800,
+        "n_eff_hh": 463.8
+      },
+      {
+        "status": "medium",
+        "share": 0.046485,
+        "se": 0.005199,
+        "n_cars": 2749,
+        "n_hh": 1858,
+        "n_eff_hh": 983.7
+      },
+      {
+        "status": "high",
+        "share": 0.082834,
+        "se": 0.006715,
+        "n_cars": 3501,
+        "n_hh": 2108,
+        "n_eff_hh": 1120.6
+      },
+      {
+        "status": "very_high",
+        "share": 0.167589,
+        "se": 0.011657,
+        "n_cars": 2140,
+        "n_hh": 1159,
+        "n_eff_hh": 635.5
+      },
+      {
+        "status": "unknown",
+        "share": 0.076269,
+        "se": 0.007802,
+        "n_cars": 1611,
+        "n_hh": 977,
+        "n_eff_hh": 557.2
+      }
+    ]
+  },
+  "holdout": {
+    "status": {
+      "against": "common_share",
+      "brier_change": -0.00189238,
+      "ci95": [
+        -0.00256478,
+        -0.00122085
+      ],
+      "supported": true
+    },
+    "employed": {
+      "against": "status",
+      "brier_change": -0.00062522,
+      "ci95": [
+        -0.00088026,
+        -0.00034706
+      ],
+      "supported": true
+    },
+    "group": {
+      "against": "employed",
+      "brier_change": -9.563e-05,
+      "ci95": [
+        -0.00035967,
+        0.00021407
+      ],
+      "supported": false
+    },
+    "home_district": {
+      "against": "group",
+      "brier_change": -0.00018736,
+      "ci95": [
+        -0.00042324,
+        6.431e-05
+      ],
+      "supported": false
+    }
+  },
+  "audit": {
+    "release": "SrV 2023 Braunschweig + RGB SciUse v4",
+    "script": "scripts/build_srv_company_car_rule.py",
+    "sha256": {
+      "SrV2023_Haushalte.csv": "2bdd366abf28bce70ce498fd7835e6d1f1a4c09debfa3bb767101b1fd467ddad",
+      "SrV2023_Personen.csv": "493126982719bbe4a8dafe3ea00cbfadcb4871b1e3f2f2f3d45a23254b4e01c9",
+      "SrV2023_Wege.csv": "f5b6e97513fc4f616f6da342b602965c5cb0403c9a48993d59ca8cc5076dfcdd"
+    },
+    "weight": "GEWICHT_HH_ZENSUS",
+    "seed": 1234,
+    "srv_cars": {
+      "households": 8106,
+      "beyond_limit": 175,
+      "truncated_households": 130,
+      "deregistered": null,
+      "unknown_holder": 0,
+      "unknown_registration": 0,
+      "retained": 11662,
+      "unknown_powertrain": 0,
+      "bev_mismatch": 305,
+      "bev_phev_mismatch": 122
+    },
+    "own_workplace_trips": {
+      "trips": 6253,
+      "trips_without_town": 41,
+      "households_with_a_trip_without_town": 36
+    },
+    "unknown_status": {
+      "n_cars": 1611,
+      "n_hh": 977,
+      "log_odds": 0.519029
+    }
+  }
+}

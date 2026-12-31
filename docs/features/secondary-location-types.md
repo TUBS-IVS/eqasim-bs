@@ -39,7 +39,7 @@ record was a local, gitignored spec.
   cross-validated against `bosserhof_class_to_purpose.csv` by
   `scripts/seed_bosserhof_class_to_location_category.py` (fail-fast on drift
   between the two mappings). Loader: `braunschweig.data.bosserhof_location_category`.
-- **ATKIS landuse polygons** (`braunschweig.data.landuse`) supply the
+- **ALKIS land-use polygons** (`braunschweig.data.landuse`) supply the
   building-less categories: `ln_kulturundunterhaltung` (mixed into
   `leisure_culture`), `ln_sportanlage` (mixed into `leisure_sports`),
   `ln_freiluftundnaherholung` (pure `leisure_outdoor` pool). Measured
@@ -121,7 +121,7 @@ record was a local, gitignored spec.
      catch a node fall back to their `representative_point()` with their own
      true area. No RNG. CAVEAT: a shared fragment edge lying exactly on a
      grid line loses that edge's nodes to both fragments (`shapely.contains`
-     is boundary-excluding) — a measure-zero case for real ATKIS polygon
+     is boundary-excluding) — a measure-zero case for real land-use polygon
      boundaries, not observed to matter for irregular real geometry, verified
      only against synthetic exactly-gridded input.
    - **Mean-normalization in MIXED pools** (`leisure_culture`,
@@ -253,7 +253,7 @@ record was a local, gitignored spec.
 - Mean-normalization in mixed landuse/building pools assumes an average
   landuse point ranks like an average building of its category (stated
   explicitly in Mechanics point 4).
-- A shared ATKIS-polygon-fragment edge lying exactly on a 150 m grid line
+- A shared land-use-polygon-fragment edge lying exactly on a 150 m grid line
   loses that edge's nodes from both fragments (measure-zero for real
   boundaries; see Mechanics point 4).
 - The building `pot_leisure`/`pot_other` potential a category masks off

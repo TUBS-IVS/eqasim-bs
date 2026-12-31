@@ -36,6 +36,14 @@ notes: Zones + QZM commuter OD + SvB/aGeB margins; sub-Kreis validation referenc
   calibration anchor (#193).
 distribution:
   route: download
+  steps:
+  - action: "Open the offer VerBindungen - vollstaendige Datensaetze (Stand: 2019) on the Mobilithek of the federal ministry (BMV, formerly BMDV). Licence free use open data, no account. Since 2026-11-12 the offer is one zip archive. Do not take the second offer VerBindungen - Update Datensaetze der Bundesagentur fuer Arbeit (Stand: 2026): it is another data version."
+    page: "https://mobilithek.info/offers/1056921728466194432"
+  - action: "Download the zip archive of the offer (630 850 029 bytes, the name has an umlaut) into the folder and leave it packed. The prepare command also downloads it when it is missing."
+    file: "https://mobilithek.info/mdp-api/files/aux/1056921728466194432/VerBindungen_Datens%C3%A4tze_2019.zip"
+    save_as: "eqasim-data/data/verbindungen/VerBindungen_Datensätze_2019.zip"
+  - action: "Run the prepare command. It checks the archive, unpacks the five tables and packs the loose files of the zone geometry into Shapefiles_VerBindungen_Zellen.zip. Compared on 2026-12-24: the tables and the files inside that zip are byte-identical to the recorded ones; the zip itself is packed differently (SHA-256 763a5c75...). The archive may be deleted afterwards."
+  prepare: "python scripts/download_verbindungen.py"
   version_used:
     label: "VerBindungen project result, Gebietsstand 2019-12-31: zones, commuter OD table and margins; files dated 2026-07-16."
     files:
@@ -57,3 +65,4 @@ distribution:
     - path: "eqasim-data/data/verbindungen/SvBaGeB_Statisch_WO_Verkehrszellen.csv"
       sha256: 90c531e8d237f529779a164bc53b0d400c0ddc01ffd0b6796f60350496c7a60f
       bytes: 264315
+  verified: 2026-12-24

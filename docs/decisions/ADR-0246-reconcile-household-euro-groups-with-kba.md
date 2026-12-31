@@ -4,6 +4,9 @@
 
 Enabled on the strict, age-aware resident path for [issue #316](https://github.com/TUBS-IVS/eqasim-bs/issues/316).
 
+Pointer 2026-12-26: with `fleet_euro_by_registration_year_enabled` on (production) petrol and diesel types
+without an emission code take part with the Euro classes of their registration years ([ADR-0299](ADR-0299-euro-class-by-registration-year.md)).
+
 ## Context
 
 The engine draw in ADR-0245 already uses final age, offering dates and stock.

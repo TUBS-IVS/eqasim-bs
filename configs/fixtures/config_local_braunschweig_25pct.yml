@@ -45,7 +45,9 @@ config:
   # (or vehicles_method:"default") reproduces the legacy single default_car fleet
   # byte-identically. fleet_model_brands toggles the additive (non-HBEFA)
   # brand/model attributes. fleet_electric_calibration selects the electric-share
-  # model (per-Kreis KBA FZ 27.15 mix + per-Gemeinde FZ 27.17 BEV tilt).
+  # model (per-Kreis KBA FZ 27.15 mix + per-Gemeinde FZ 27.17 BEV tilt). This fixture does not name
+  # fleet_household_margins_enabled, so it gets the default true (household cars, ADR-0290); the same holds
+  # for the other fleet switches it leaves out (ADR-0291, ADR-0299, ADR-0300).
   fleet_model_enabled: true
   fleet_model_brands: true
   # Additive HSN/TSN engine attributes (power kW/PS, displacement ccm, a
@@ -287,6 +289,9 @@ config:
   work_building_potentials: false
   # Register of regular work locations (issue #203) off: it needs the MiD producer and work_building_potentials true.
   braunschweig.regular_locations.enabled: false
+  # Holder of a car before the car (issue #910) off: it needs that register for the workplaces of the household.
+  fleet_holder_first_enabled: false
+  fleet_site_marques_enabled: false
   secondary_building_potentials: false
   education_building_distribution: false
 

@@ -8,13 +8,16 @@ catches implementation bugs (e.g. the 4-yr age offset). Logging-only; no
 silent drift. See docs/superpowers/specs/2026-07-01-fleet-model-improvements-design.md.
 
 F4 NOTE (combustion-split traceability): ``fleet_sampling_de.sample_fleet`` rakes
-EVERY powertrain per Kreis (ADR-0085), not only the electric ones, back onto the
-mean unmasked (tilted) pmf. That target is the per-Kreis KBA marginal only up to
-the within-Kreis tilts, and a powertrain whose target is unreachable under the
-feasibility mask is only warned about. This validator compares against the
+EVERY powertrain per Kreis (ADR-0085), not only the electric ones. With
+``district_shares_after_place_factors`` the target is the own shares of the Kreis,
+which miss its KBA marginal only by the gap in ADR-0304 "Limits". Without it the
+target is the mean unmasked (tilted) pmf, which is the per-Kreis KBA marginal only up
+to the within-Kreis tilts. In both cases a powertrain whose target is unreachable under
+the feasibility mask is only warned about. This validator compares against the
 (already-weighted) EFFECTIVE pmf, so it does not police drift of the combustion
-split against the 46251-02 / FZ 27.15 marginal. The realised per-Kreis combustion
-split should be spot-checked against 46251-02 in the per-run validation summary.
+split against the per-Kreis marginal of the draw (the household cars of ADR-0290 with
+``fleet_household_margins_enabled``, else 46251-02 / FZ 27.15). The realised per-Kreis combustion
+split should be spot-checked against that marginal in the per-run validation summary.
 """
 from __future__ import annotations
 import logging

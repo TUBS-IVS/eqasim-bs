@@ -1,7 +1,7 @@
 stage: braunschweig.data.locations
 title: Activity location catalog
 layer: secondary
-description: Builds the ZGB activity-location catalog from ALKIS/ATKIS/OSM (the legacy candidate
+description: Builds the ZGB activity-location catalog from ALKIS buildings, ALKIS land use and OSM (the legacy candidate
   set that building potentials replace where enabled).
 lineage:
   type: braunschweig_new

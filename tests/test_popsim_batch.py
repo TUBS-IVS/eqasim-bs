@@ -385,35 +385,62 @@ def test_subprocess_run_one_builds_expected_command_and_cwd(tmp_path):
     assert captured["cwd"] == str(folder.parent)
 
 
-def test_subprocess_run_one_removes_a_stale_path_record_before_a_rerun(tmp_path, caplog):
-    # The fork APPENDS to output/integerizer_paths.csv: a record left by an earlier attempt
-    # that did not complete would duplicate every key after the re-run.
+def _partial_records(folder):
+    records = [folder / "output" / name for name in ("integerizer_paths.csv", "household_margins.csv")]
+    for record in records:
+        record.write_bytes(b"partial")
+    return records
+
+
+@pytest.mark.parametrize("operation", ["is_file", "unlink"])
+def test_locked_margin_record_fails_only_the_affected_batch(tmp_path, monkeypatch, operation):
     folder = _completed_folder(tmp_path, "batch_007")
-    record = folder / "output" / "integerizer_paths.csv"
-    record.write_text("partial", encoding="utf-8")
-    seen = {}
+    _, margins = _partial_records(folder)
+    original = getattr(type(margins), operation)
+
+    def remove(path):
+        if path == margins:
+            raise PermissionError("locked")
+        return original(path)
+
+    monkeypatch.setattr(type(margins), operation, remove)
+    run_one = batch.make_populationsim_run_one(subprocess_run=lambda *a, **kw: pytest.fail("launched"))
+    result = run_one(str(folder))
+    assert result.status == "failed"
+    assert "household_margins.csv" in result.message and "locked" in result.message
+
+
+def test_subprocess_run_one_removes_stale_records_before_a_rerun(tmp_path, caplog):
+    # The fork appends to both files, so partial records would duplicate keys on retry.
+    folder = _completed_folder(tmp_path, "batch_007")
+    records = _partial_records(folder)
+    present_at_launch = []
 
     def fake_run(cmd, **kwargs):
-        seen["record_present_at_launch"] = record.exists()
+        present_at_launch.extend(record.name for record in records if record.exists())
         (folder / "output" / "final_expanded_household_ids.csv").write_text("x")
         return _FakeCompleted(0)
 
     run_one = batch.make_populationsim_run_one(subprocess_run=fake_run)
     with caplog.at_level("WARNING"):
         assert run_one(str(folder)).status == "succeeded"
-    assert seen["record_present_at_launch"] is False
+    assert present_at_launch == []
     warning = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
-    assert any("batch_007" in text and "integerizer_paths.csv" in text for text in warning)
+    for record in records:
+        assert any("batch_007" in text and record.name in text for text in warning)
 
 
-def test_subprocess_run_one_keeps_the_path_record_of_a_completed_batch(tmp_path):
+@pytest.mark.parametrize("dry_run, expected_status", [(False, "skipped"), (True, "succeeded")])
+def test_subprocess_run_one_keeps_records_without_launch(tmp_path, dry_run, expected_status):
     folder = _completed_folder(tmp_path)
-    (folder / "output" / "final_expanded_household_ids.csv").write_text("x")
-    record = folder / "output" / "integerizer_paths.csv"
-    record.write_text("kept", encoding="utf-8")
-    batch.make_populationsim_run_one(
-        subprocess_run=lambda cmd, **kwargs: _FakeCompleted(0))(str(folder))
-    assert record.read_text(encoding="utf-8") == "kept"
+    if not dry_run:
+        (folder / "output" / "final_expanded_household_ids.csv").write_text("x")
+    records = _partial_records(folder)
+    run_one = batch.make_populationsim_run_one(
+        dry_run=dry_run, subprocess_run=lambda *args, **kwargs: pytest.fail("unexpected launch"))
+    assert run_one(str(folder)).status == expected_status
+    for record in records:
+        assert record.read_bytes() == b"partial"
 
 
 def test_batches_start_largest_first_and_ties_keep_their_order(tmp_path):

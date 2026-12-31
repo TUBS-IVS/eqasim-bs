@@ -2,7 +2,12 @@ feature: fleet_consistency_v2
 title: Fleet consistency v2 + income-age
 area: fleet
 description: 'Internal fleet consistency v2: vehicle counts, types and income-coupled vehicle
-  age are reconciled within each household (ADR-0020).'
+  age are reconciled within each household (ADR-0020). Three parts describe a switch that is off: with
+  fleet_registered_proportions_enabled on (production) the registered cars give the ages of a segment and,
+  if fleet_powertrain_first_enabled and fleet_strict_engine_matching_enabled are on, too, the cars without a
+  segment stay a group of their own (ADR-0300).
+  With fleet_euro_by_registration_year_enabled on (production) the registration years give the Euro classes of
+  an age (ADR-0299).'
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:
@@ -36,7 +41,7 @@ evidence:
     instrumented: true
     log_marker: sonstige redistribution (consistency_v2)
     note: |
-      Logs the share of "sonstige" (other/unclassified) vehicles redistributed to modelled segments under consistency_v2. The income-age coupling itself (fleet_age_income_coupling) has no separate rate log identified in this pass.
+      Logs the share of "sonstige" (other/unclassified) vehicles redistributed to modelled segments under consistency_v2. In production no car is redistributed (ADR-0300) and the marker is not logged. The income-age coupling itself (fleet_age_income_coupling) has no separate rate log identified in this pass.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/mid/mid2023_economic_status_matrix.csv

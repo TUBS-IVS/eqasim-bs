@@ -36,10 +36,10 @@ notes: |
   ADR-0055/0060), escort destination types (#201), secondary location types (#262), commute and
   city-centre parking shares (#249).
 
-  Only scripts/extract_srv_*.py (plus derive_srv_location_types.py, derive_escort_location_weights.py,
-  build_srv_participation_aggregate.py) read this directory; nothing under braunschweig/ does. A
-  checkout without it runs the whole pipeline normally -- it is needed only to REGENERATE an
-  aggregate, which is why an empty srv2023_raw/ is easy to mistake for "the data is missing".
+  Only offline scripts read this directory (git grep -lE "srv2023_raw|SrV2023_" scripts finds them);
+  no stage under braunschweig/ does. A checkout without it runs the whole pipeline normally -- it is
+  needed only to REGENERATE an aggregate, which is why an empty srv2023_raw/ is easy to mistake for
+  "the data is missing".
 
   The delivery ships longer file names and is copied+renamed into place; the untouched delivery
   stays outside the repository ("SrV 2023/Braunschweig und RGB/CSV/"):

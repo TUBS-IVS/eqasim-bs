@@ -3,7 +3,13 @@ title: Population synthesis producer
 layer: population
 description: 'THE population-method seam: upstream''s filtered census becomes the synthetic household/person
   producer. popsim_mid/popsim_open resolve it to braunschweig.popsim.stage (PopulationSim at the
-  Zensus grid), simple_ipf_open to braunschweig.ipf.attributed (in-house IPF).'
+  Zensus grid), simple_ipf_open to braunschweig.ipf.attributed (in-house IPF).
+  For an optional annual MiD run the preparation command in docs/population/DATA_LAYOUT.md
+  supplies private ages, household targets split with census family shares and county
+  targets projected from 2022 employment and education rates in a separate configuration.
+  Employment uses the cell county. Education uses the population-dominant county of
+  each 1 km square, as in the Tier-3 crosswalk.
+  The base configuration still uses the census date.'
 lineage:
   type: overridden
   upstream: data.census.filtered
@@ -25,6 +31,7 @@ code:
 - braunschweig/popsim/input_consistency_guard.py
 - braunschweig/popsim/employment_level.py
 - braunschweig/popsim/minor_child_targets.py
+- braunschweig/popsim/household_counts.py
 - braunschweig/popsim/household_swap.py
 - braunschweig/popsim/household_less_cells.py
 - braunschweig/popsim/student_level.py
@@ -86,6 +93,8 @@ features:
 - shift_days
 decisions:
 - ADR-0293
+- ADR-0298
+- ADR-0301
 - ADR-0070
 - ADR-0282
 - ADR-0277
@@ -320,6 +329,11 @@ notes: >-
   The stage freezes border slots and checks every active margin before expanding persons.
   Decision and current state: ADR-0204 (feature minor_child_family_controls); evidence: the
   pre-registered run record popsim-ladder-inputs-b-2026-11-19.
+  With braunschweig.population.popsim.enforce_household_margins (ADR-0301), the fork
+  preserves the selected rows and the stage checks every 100 m cell against the integer household
+  targets written to the batches, including unoccupied cells. The stage writes
+  household_counts_before_swap.csv and, when swapping is enabled, household_counts_after_swap.csv
+  to its cache. A single mismatch stops the run. See the household-swap note for scope.
   HOUSEHOLD SWAP (ADR-0282, ADR-0293, note household-swap.md; feature household_swap): the key
   braunschweig.population.popsim.household_swap (value: configs/base_bs.yml, ADR-0293) exchanges the 100 m cells of whole households
   inside a batch, 1 km square and Kreis after the merge (braunschweig.popsim.household_swap); the report file

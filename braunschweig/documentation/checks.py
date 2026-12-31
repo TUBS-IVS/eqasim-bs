@@ -856,29 +856,6 @@ def check_readme_references(context: CheckContext) -> List[Finding]:
     return findings
 
 
-def check_readme_data_coverage(context: CheckContext) -> List[Finding]:
-    """D4 -- every production-required dataset is documented in the README."""
-    findings = []
-    readme = context.read_repo_text("README.md")
-    for dataset in context.datasets:
-        if dataset["requirements"]["production"] != "required":
-            continue
-        path = dataset["storage"]["expected_path"]
-        needle = path.replace("eqasim-data/data/", "").split(" ")[0]
-        needle = needle.split("{")[0].rstrip("/*")
-        title_hint = dataset["dataset"]
-        if needle and needle in readme or title_hint in readme:
-            continue
-        findings.append(Finding(dataset["dataset"], "D4-readme-data", WARN,
-                                f"production-required dataset not found in README "
-                                f"(looked for '{needle}')"))
-    if not findings:
-        findings.append(Finding("(datasets)", "D4-readme-data", OK,
-                                "every production-required dataset appears in the "
-                                "README data setup"))
-    return findings
-
-
 def check_verifier_entries(context: CheckContext) -> List[Finding]:
     """D7 -- every production-required dataset that is not committed names its preflight entry.
 
@@ -1061,7 +1038,7 @@ def check_distribution_routes(context: CheckContext) -> List[Finding]:
 
 
 def check_distribution_complete(context: CheckContext) -> List[Finding]:
-    """D10-download-guide -- the record holds what the download guide page needs (WARN until task 3.9)."""
+    """D10-download-guide -- the record holds what the download guide page needs."""
     from braunschweig.documentation import distribution
     findings = []
     for dataset in context.datasets:
@@ -1090,7 +1067,7 @@ def check_distribution_complete(context: CheckContext) -> List[Finding]:
         elif not has_page_step:  # apply, on_request
             missing.append("steps with a page")
         if missing:
-            findings.append(Finding(dataset["dataset"], "D10-download-guide", WARN,
+            findings.append(Finding(dataset["dataset"], "D10-download-guide", FAIL,
                                     f"route '{route}': the guide page lacks " + "; ".join(missing)))
     if not findings:
         findings.append(Finding("(datasets)", "D10-download-guide", OK,
@@ -1129,7 +1106,6 @@ ALL_CHECKS = (
     check_adr_id_preservation,
     check_manifest_dates,
     check_readme_references,
-    check_readme_data_coverage,
     check_verifier_entries,
     check_archive_banners,
     check_no_retired_dependencies,

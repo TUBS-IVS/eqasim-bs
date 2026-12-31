@@ -11,8 +11,9 @@ description: >-
   P_ARB_ENTF of the attribute donor and, where the donor was not asked or gave no answer, imputed by a share per
   P_TAET x own-workplace day from weekday donors, with a counted fallback chain (cell, P_TAET, overall). Rules live in
   braunschweig.synthesis.regular_locations (roles, fixed_workplace, work_allocation; schema and files in output);
-  the stage braunschweig.synthesis.regular_locations.stage assembles it. Written by synthesis.output as a sink: the
-  trips, plans, shift classes and the simulation are untouched. scripts/regular_work_site_comparison.py compares the
+  the stage braunschweig.synthesis.regular_locations.stage assembles it. Written by synthesis.output; trips, plans and
+  shift classes are untouched. With fleet_holder_first_enabled the household vehicle stage reads the work towns and
+  sites of the register, so it reaches the simulation through the fleet (ADR-0303). scripts/regular_work_site_comparison.py compares the
   register with the plans of one site. ADR-0257 extends the register with an independent education membership
   for residents and modelled student in-commuters.
 stages:
@@ -60,7 +61,7 @@ evidence:
     claimed: 'true'
     test: tests/test_commute_day_consumers.py
     note: |
-      test_off_writes_exactly_todays_files: with braunschweig.regular_locations.enabled false the real writer of synthesis.output writes exactly today's files, with the frozen sha256 of each; test_off_declares_no_stage: it does not request the stage; test_on_adds_only_the_register_files: switching it on adds only the register files. tests/test_regular_locations_stage.py::test_register_is_a_sink_in_the_production_dag checks the sink position in the production DAG.
+      test_off_writes_exactly_todays_files: with braunschweig.regular_locations.enabled false the real writer of synthesis.output writes exactly today's files, with the frozen sha256 of each; test_off_declares_no_stage: it does not request the stage; test_on_adds_only_the_register_files: switching it on adds only the register files. tests/test_regular_locations_stage.py::test_register_reaches_the_simulation_only_through_the_vehicle_stage checks its position in the production DAG.
   fallback_rate:
     instrumented: true
     log_marker: '[regular fixed workplace]'
