@@ -43,7 +43,9 @@ configured, extended, overridden, or new.
    controls (100 m cells nested in 1 km batches, prepared by the separate
    `cleancensus` repository), plus Kreis-level controls (employment, education
    degrees, SrV-anchored trip-participation shares, economic status, car/bike
-   ownership). Every synthetic person carries a real German donor's attributes
+   ownership). The separate full-sample `bs_2025.yml` replaces both census grids
+   and the three county tables with the [2025 private household input](population/DATA_LAYOUT.md#optional-annual-estimates).
+   All three scale overlays retain the census date. Every synthetic person carries a real German donor's attributes
    **and travel-day chain**. `popsim_open` is the open-data twin (ENTD seed);
    `simple_ipf_open` is the legacy in-house IPF.
 2. **Attributes** — under `popsim_mid` most person/household attributes are

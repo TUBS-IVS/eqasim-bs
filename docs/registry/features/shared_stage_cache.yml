@@ -3,7 +3,7 @@ title: Shared stage-cache (prime-on-launch)
 area: infrastructure
 description: 'Prime-on-launch shared persistent stage cache: expensive sampling-independent stage
   artifacts (freight routing, Tier-A stages) are copied from a shared store before synpp runs;
-  hash mismatches recompute safely (ADR-0036).'
+  hash mismatches recompute safely (ADR-0036). The separate bs_2025.yml disables import and export (ADR-0305).'
 stages: []
 pipelines:
   popsim_mid: active
@@ -11,8 +11,7 @@ pipelines:
   simple_ipf_open: supported
 lifecycle: active
 production:
-  # Keep the annual inputs separate from runs on the census grid (ADR-0305).
-  enabled: false
+  enabled: true
   flags:
   - cache_share_enabled
   - cache_share_metadata

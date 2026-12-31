@@ -292,7 +292,7 @@ def test_production_config_couples_prepared_cell_files_owner_limit_and_swap(over
     config = compose(str(root / "configs" / "base_bs.yml"),
                      str(root / "configs" / "overlays" / f"{overlay}.yml"))["config"]
     if overlay == "bs_2025":
-        folder = Path("eqasim-data/annual") / config["braunschweig.population.popsim.regional_release"]
+        folder = Path("eqasim-data/data/annual") / config["braunschweig.population.popsim.regional_release"]
         assert Path(config[KEY_CELLS_100M]) == folder / "private_100m.parquet"
         assert Path(config[KEY_CELLS_1KM]) == folder / "families_1km.parquet"
     else:

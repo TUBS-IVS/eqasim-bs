@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed for the full-region 100% configuration. Activation requires the input package on the run server and the reviewed change on main.
+Active for the separate 2025 configuration. The three census scale configurations remain unchanged.
 
 ## Context
 
@@ -13,8 +13,12 @@ and matching household, age and county controls.
 ## Decision
 
 Use the five prepared files in [the release record](../../configs/releases/bs-2025.json)
-together. Verify the input set before running synpp, isolate its caches and keep the
-census-date inputs at smaller scales. A later year or a revised grid requires another
+together in `configs/overlays/bs_2025.yml` at 100%. The operator selects this
+year explicitly. The scale overlays keep the same population definition at
+1%, 25% and 100% (ADR-0070). ADR-0293 and ADR-0298 still apply to the census
+runs. For 2025 use the technical v10 extract, private population and corrected
+private rates described in the input review. Verify all five files, the
+student adjustment and settings before starting synpp. A later year or a revised grid requires another
 review. Retain the source status in the original import report.
 
 ## Rationale
@@ -27,10 +31,21 @@ population more closely but do not supply joint age and household controls.
 
 ## Consequences
 
-The private grid excludes about 19,043 residents outside private households. Comparisons
-with smaller runs also reflect the different population definition and year. The receipt
-and cache settings must accompany the input paths. To return to the census configuration,
-restore the complete previous 100% overlay with its original cache and work paths.
+The private grid excludes about 19,043 residents outside private households.
+A comparison against the census also changes year, reference grid and rates.
+For the same annual population, switching the rate denominator and age split
+raised employment targets from 527,162 to 535,755 before student adjustment.
+The rates still come from 2022. They cannot validate commuting in 2025.
+
+The digest of the review record identifies the input directory, batch work
+directory and cache. Changing the digest changes the declared stage input
+paths. This prevents a warm cache from serving results for the previous bundle.
+For this first separate run disable all shared reads and writes. This lets
+us attribute results to one complete cache with no unverified shared upstream
+outputs. It deliberately gives up ADR-0036 reuse even for unrelated stages
+such as freight routing (about three hours cold), OSM and GTFS. Restricting
+isolation to the population stages would need a separate equivalence check.
+Census runs retain normal sharing. Select `test_100pct.yml` to repeat them.
 
 ## Evidence
 

@@ -49,6 +49,7 @@ import argparse
 import contextlib
 import io
 import os
+from pathlib import Path
 import sys
 from dataclasses import dataclass, field, replace
 from typing import Callable, List, Optional, Sequence
@@ -1660,6 +1661,8 @@ def _recorded_files(record: dict) -> List[dict]:
 
 def _is_file_of(inp: Input, recorded_path: str) -> bool:
     """Whether a path of a record (below ``eqasim-data/data/``) is the file of the entry or lies in its folder."""
+    if os.path.isabs(inp.rel_path):
+        return os.path.normcase(inp.rel_path) == os.path.normcase(os.path.abspath(recorded_path))
     path = recorded_path.removeprefix(RECORDED_PATH_PREFIX)
     if inp.glob:
         folder = inp.rel_path.rstrip("/") + "/"
@@ -1674,6 +1677,9 @@ def records_of(inp: Input, records: List[dict]) -> List[dict]:
     """
     by_path = [record for record in records
                if any(_is_file_of(inp, str(entry["path"])) for entry in _recorded_files(record))]
+    if os.path.isabs(inp.rel_path):
+        # A custom annual bundle must never inherit the census download instructions.
+        return by_path
     return by_path or [record for record in records
                        if str((record.get("verification") or {}).get("verifier_entry")) == entry_key(inp)]
 
@@ -1789,9 +1795,6 @@ def route_lines(inp: Input, records: List[dict]) -> List[str]:
     A record without a block adds nothing. A record without steps adds its recorded source, but only for an entry
     that keeps no ``source`` text of its own.
     """
-    # Configured tables outside the catalog have their own installation instructions.
-    if os.path.isabs(inp.rel_path):
-        return []
     lines: List[str] = []
     for record in records_of(inp, records):
         block = record.get("distribution") or {}
@@ -1827,7 +1830,9 @@ def version_rows(results: list, records: List[dict], data_path: str) -> List[str
             reason = "its data record holds no hash of this file" if own else "no data record names this entry"
             rows.append(f"  [NO RECORDED VERSION] {inp.name:<55} -> {inp.rel_path}  ({reason})")
         for entry in files:
-            status = distribution.version_status(distribution.local_path(str(entry["path"]), data_path), entry)
+            path = (Path(inp.rel_path) if os.path.isabs(inp.rel_path)
+                    else distribution.local_path(str(entry["path"]), data_path))
+            status = distribution.version_status(path, entry)
             tag = {"same": "[SAME VERSION]", "other_version": "[OTHER VERSION]",
                    "missing": "[NOT AT RECORDED PATH]"}[status]
             rows.append(f"  {tag} {inp.name:<55} -> {entry['path']}")

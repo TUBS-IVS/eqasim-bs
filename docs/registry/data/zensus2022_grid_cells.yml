@@ -27,9 +27,9 @@ licensing:
   license: dl-de/by-2-0 (source data)
   restricted: false
   redistribution: restricted
-limitations: 'This record describes the census-date input. The full-region 100 percent
-  overlay selects the checked private grids and county controls in eqasim-data/annual/bs-2025/
-  as one unit (ADR-0305). Other scales retain the census paths. An annual configuration
+limitations: 'This record describes the census-date input. All three scale overlays use it.
+  The separate bs_2025.yml overlay selects bs_2025_private_households instead
+  (ADR-0305). An annual configuration
   prepared by braunschweig.data.census.estimation uses the dated CleanCensus regional
   export for private residents. The complete configured census grid supplies the
   denominator for 2022 rates and its 1 km table supplies family proportions. The
@@ -99,7 +99,7 @@ distribution:
   - action: "Copy the two files into the cells folder and rename them: the 100 m file to zensus2022_grid_100m_de_v8_denoised.parquet and the 1 km file to zensus2022_grid_1km_de_v8_denoised.parquet. The pipeline reads these names. Compare size and checksum with the recorded version."
     save_as: "eqasim-data/data/braunschweig/popsim/cells"
   version_used:
-    label: "CleanCensus cell grids version 8 (denoised), 100 m and 1 km, built on 2026-12-25 (census day 2022-05-15). Production reads them since ADR-0298; the reference run read the earlier build of 2026-06-16."
+    label: "CleanCensus cell grids version 8 (denoised), 100 m and 1 km, built on 2026-12-25 (census day 2022-05-15). The census scale overlays use them since ADR-0298, the reference run read the earlier build of 2026-06-16."
     files:
     - path: "eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_v8_denoised.parquet"
       sha256: b8136e6130fc22eaed1bc3ccb992728a6d6303a21ce1d8fbae11f5cf29d9d111

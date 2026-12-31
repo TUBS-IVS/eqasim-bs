@@ -27,7 +27,7 @@ licensing:
   license: dl-de/by-2-0 (source data)
   restricted: false
   redistribution: restricted
-limitations: null
+limitations: All three census scales use this set. For the 2025 model use bs_2025_private_households instead (ADR-0305).
 notes: 'Tier-3 controls and the employment-grid level; required by control_tiers ...tier3 and
   employment_grid: on.'
 distribution:

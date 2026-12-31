@@ -9,16 +9,36 @@ the [download guide](../generated/DOWNLOADS.md).
 
 ## Optional annual estimates
 
-The 100% overlay selects the 31 December 2025 private-household grid for all
-eight counties. Install the exact prepared files listed in the
-[regional release record](../../configs/releases/bs-2025.json) under
-`eqasim-data/annual/bs-2025/`, preserving the `kreis_controls/` subdirectory.
-Keep the original report with the input archive. The launch command
-`python scripts/run_synpp.py configs/base_bs.yml configs/overlays/test_100pct.yml`
-checks the full regional receipt, the five file digests and the student employment
-correction before running any stages. The shared cache is
-disabled and the annual working directories are separate. Missing files stop
-the run. The 1% and 25% overlays continue to read the census-date grids.
+For the model on 31 December 2025 select `bs_2025.yml` explicitly. The scale
+overlays `test_1pct.yml`, `test_25pct.yml` and `test_100pct.yml` keep the
+census date and version 8. The 2025 configuration covers all 113 municipalities.
+
+1. Request the [five prepared files](../registry/data/bs_2025_private_households.yml)
+   via the [data request form](https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml).
+   Name bundle `8354ed9ae5e3`. Distribution depends on source permissions.
+2. Install the two grids and the `kreis_controls/` subdirectory unchanged under
+   `eqasim-data/data/annual/bs-2025-8354ed9ae5e3/`. The [release record](../../configs/releases/bs-2025.json)
+   checks exact bytes. Rewriting with another Parquet writer can change the bytes
+   even when values agree. The writer used pandas 1.5.3 and pyarrow 16.1.0.
+3. Check inputs and run the 2025 configuration from the repository root.
+   The final command validates a completed annual run with its own output paths.
+
+```bash
+python scripts/verify_braunschweig_inputs.py --config configs/base_bs.yml configs/overlays/bs_2025.yml --versions
+python scripts/run_synpp.py configs/base_bs.yml configs/overlays/bs_2025.yml
+python -m scripts.run_bs_validation --rate 100 --layout 2025
+```
+
+The launcher checks the bundle, the student correction and model settings
+before cache reuse. It records the release and source digest. Shared reads
+and writes are off for this configuration (ADR-0305). A different year or
+release needs new paths and validation. The [input review](../runs/bs-2025-regional-input.yml)
+records the v10 reference and the preparation code. That preparation uses
+private residents as rate denominators and separates ages 60–67 from 68+
+before projecting employment. The general trial procedure below depends on
+the checked-out importer. An older importer cannot regenerate this bundle.
+
+### Preparing a separate trial
 
 For a separate annual MiD experiment, start with a census-date overlay and use
 the **regional** export from [CleanCensus](https://github.com/TUBS-IVS/cleancensus/blob/main/docs/regional-estimates.md).
