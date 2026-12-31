@@ -147,9 +147,11 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types, max_
     active, parked, drivers = {}, {}, {}
     departures, arrivals = {}, {}
     order = 0
-    # Cars that left the area with their driver, and the link where the driver last came back in (None: not yet). As in
-    # the Java class CarLocation, a car goes along when the way outside starts on the link where its driver left it.
-    last_car, outside = {}, {}
+    # Cars that left the area with their driver, and the place where the driver last came back in (None: not yet). As in
+    # the Java class CarLocation, a car goes along when the way outside starts at the place its driver parked it for.
+    # A place is the facility of an activity: the link alone does not tell a workplace from a border point beside it.
+    last_car, outside, stands, car_place = {}, {}, {}, {}
+    parking, coming_in, handed = {}, {}, {}
     lost, lost_in_traffic, unresolved_uses, open_cars = set(), set(), [], set()
     counts = {"ready_requests": 0, "delayed_requests": 0, "resource_wait_s": 0.0, "entries_from_outside": 0,
               "entries_from_outside_elsewhere": 0}
@@ -193,6 +195,17 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types, max_
             counts["ready_requests"] += 1
             counts["delayed_requests"] += int(wait > 0)
             counts["resource_wait_s"] += wait
+            handed[attrs["person"]] = attrs["vehicle"]
+            return
+        if kind in ("actstart", "actend"):
+            person = attrs["person"]
+            if person in members and not attrs["actType"].endswith("interaction"):
+                stands[person] = place = attrs.get("facility", attrs["link"])
+                if kind == "actstart":
+                    if person in parking:
+                        car_place[parking.pop(person)] = place
+                    if person in coming_in:
+                        outside[coming_in.pop(person)] = place
             return
         if kind not in ("departure", "arrival", "stuckAndAbort", "vehicle enters traffic", "vehicle leaves traffic"):
             return
@@ -207,10 +220,11 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types, max_
         if kind in ("departure", "arrival"):
             if resident and attrs.get("legMode") == OUTSIDE_MODE:
                 car = last_car.get(person)
-                if car in outside:
-                    outside[car] = attrs["link"] if kind == "arrival" else None
-                elif car in parked and kind == "departure" and (parked[car].person, parked[car].end_link) == (
-                        person, attrs["link"]):
+                if kind == "arrival":
+                    if car in outside:
+                        coming_in[person] = car
+                elif car in outside or (car in parked and parked[car].person == person
+                                        and car_place.get(car) == stands[person]):
                     outside[car] = None
                 return
             if not resident or attrs.get("legMode") != "car":
@@ -249,7 +263,8 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types, max_
             if resident and departures.pop(person, None) != link:
                 raise ValueError(f"{where}: missing or mismatched departure")
             previous = parked.get(vehicle)
-            entered = vehicle in outside and previous.person == person and outside[vehicle] == link
+            entered = (outside.get(vehicle) is not None and previous.person == person
+                       and outside[vehicle] == stands.get(person))
             # The routing cars of a marked household follow no hand-over, so they may start where they were not left.
             if previous and ((resident and not marked and not entered
                               and (previous.end_link != link or vehicle in outside))
@@ -258,6 +273,7 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types, max_
             counts["entries_from_outside"] += int(entered)
             counts["entries_from_outside_elsewhere"] += int(entered and previous.end_link != link)
             outside.pop(vehicle, None)
+            handed.pop(person, None)
             leg = _Leg(order, person, vehicle, types[vehicle], resident, link, link, time,
                        time - previous.exit_s if previous and not entered else None)
             active[vehicle] = leg
@@ -270,6 +286,8 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types, max_
             leg.exit_s = time
             parked[vehicle] = leg
             last_car[person] = vehicle
+            if resident:
+                parking[person] = vehicle
             del drivers[person]
             if resident:
                 arrivals[person] = link
@@ -279,8 +297,11 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types, max_
     with gzip.open(archive / "output_events.xml.gz", "rb") as source:
         parser.ParseFile(source)
     lost_cars, waiting = _follow_up(unresolved_uses, lost)
+    # The simulation can end between the hand-over of a car, or the departure with a routing car, and the traffic.
+    lost_in_traffic |= {person for person in departures
+                        if person in lost and (person in handed or members[person] in unresolved)}
     affected = lost_in_traffic | waiting | set(lost_cars.values())
-    drove = {leg.person for leg in rows if leg.resident} | waiting
+    drove = {leg.person for leg in rows if leg.resident} | waiting | lost_in_traffic
     counts.update(open_reservations=len(open_cars), cars_of_lost_drivers=len(lost_cars),
                   drivers_waiting_for_a_lost_one=len(waiting), drivers_lost_in_traffic=len(lost_in_traffic),
                   lost_driver_share=len(affected) / len(drove) if drove else 0.0)
@@ -292,7 +313,7 @@ def _car_legs(archive, members, cars, persons, eligible, unresolved, types, max_
         if counts["lost_driver_share"] > max_lost_driver_share:
             raise ValueError(message)
         logger.warning(message)
-    departures = {person: link for person, link in departures.items() if person not in waiting}
+    departures = {person: link for person, link in departures.items() if person not in waiting | lost_in_traffic}
     drivers = {person: car for person, car in drivers.items() if person not in lost_in_traffic}
     for label, pending in (("departure", departures), ("traffic", drivers), ("arrival", arrivals)):
         if pending:

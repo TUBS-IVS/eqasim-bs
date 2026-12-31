@@ -159,6 +159,9 @@ WALK_NETWORK_KEYS = (
     "indicators_pt_walk_network_max_snap_meters",
     "indicators_pt_walk_network_max_far_snap_share",
 )
+#: Read only for a run with shared household cars, and reported with its check (report block ``counts.c1``), so that the
+#: outputs of a run without them keep their content.
+LOST_DRIVER_KEY = "indicators_max_lost_driver_share"
 #: Without indicators_pt_walk_network_osm_path the walk network comes from <data_path>/<osm_network_path>,
 #: the OSM extract the pipeline builds the road network from; this is the default of that key in
 #: eqasim_common.data.osm.chunked (production sets it in configs/base_bs.yml).
@@ -211,12 +214,12 @@ def configure(context):
 
 def read_settings(context) -> dict:
     settings = {key[len("indicators_"):]: context.config(key) for key in DEFAULTS
-                if key not in SETTLEMENT_UNIT_KEYS and key not in WALK_NETWORK_KEYS}
+                if key not in SETTLEMENT_UNIT_KEYS and key not in WALK_NETWORK_KEYS and key != LOST_DRIVER_KEY}
     for key in ("pt_bus_access_meters", "pt_rail_access_meters", "proximity_threshold_meters",
                 "jobs_radius_meters", "pt_detour_factor"):
         if not isinstance(settings[key], (int, float)) or settings[key] <= 0:
             raise ValueError(f"indicators_{key} must be a positive number of metres, got {settings[key]!r}")
-    for key in ("max_unassigned_share", "max_residents_without_home_share", "max_lost_driver_share"):
+    for key in ("max_unassigned_share", "max_residents_without_home_share"):
         share = settings[key]
         if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0.0 <= share <= 1.0:
             raise ValueError(f"indicators_{key} must lie in [0, 1], got {share!r}")
@@ -599,8 +602,11 @@ def execute(context):
         _walk_network.check_far_snap_share(walk_report["access"], walk["max_far_snap_share"], walk["osm_path"])
         structure_metrics["transit_access_network"] = access
     fleet = _tables.read_vehicle_fleet(archive)
+    lost_driver_limit = context.config(LOST_DRIVER_KEY)
+    if isinstance(lost_driver_limit, bool) or not isinstance(lost_driver_limit, (int, float)) or not 0.0 <= lost_driver_limit <= 1.0:
+        raise ValueError(f"{LOST_DRIVER_KEY} must lie in [0, 1], got {lost_driver_limit!r}")
     execution = _traffic.reconcile_c1_events(archive, fleet=fleet, allow_legacy=True,
-                                             max_lost_driver_share=settings["max_lost_driver_share"])
+                                             max_lost_driver_share=lost_driver_limit)
     if execution is None:
         fleet_metrics = _traffic.fleet_person_metrics(
             metrics["person"], metrics["person"].map(legs.loc[legs["mode"] == "car", "person"].value_counts()).fillna(0),
@@ -614,7 +620,7 @@ def execute(context):
         difference = expected.sub(observed, fill_value=0).reindex(resident_ids, fill_value=0)
         if difference.ne(0).any():
             raise ValueError(f"C1 car legs minus traffic entries per resident: {difference[difference != 0].head()}")
-        counts["c1"] = execution.summary
+        counts["c1"] = dict(execution.summary, max_lost_driver_share=lost_driver_limit)
         fleet_metrics = _traffic.realized_fleet_person_metrics(
             metrics["person"], execution, settings["low_emission_technologies"])
 

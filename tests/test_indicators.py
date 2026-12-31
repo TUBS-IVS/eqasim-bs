@@ -241,6 +241,20 @@ def test_c1_driver_share_uses_actual_drivers_and_all_their_cars(tmp_path):
     report = json.loads((stage / compute_stage.REPORT_FILE_NAME).read_text())
     assert report["counts"]["c1"]["resident_meters_by_type"] == {"car_petrol": 1500, "car_bev": 1000}
     assert report["counts"]["c1"]["drivers_using_multiple_cars"] == 1
+    # The limit is reported with the check it belongs to, so the report of a run without shared cars does not change.
+    assert report["counts"]["c1"]["max_lost_driver_share"] == 0.001
+    assert "max_lost_driver_share" not in report["settings"]
+    # p1 is still in traffic with p2's car at the end. The legs table has no such drive, and the stage goes on.
+    legs = pd.read_csv(archive / "output_legs.csv.gz", sep=";")
+    last = legs.index[legs["person"].eq("p1") & legs["mode"].eq("car")][-1]
+    legs.drop(index=last).to_csv(archive / "output_legs.csv.gz", sep=";", index=False)
+    write_car_events(archive, [
+        ("p1", "p2:car:0", 10, "2", ["1"], 20), ("p2", "p1:car:0", 45, "1", ["2"], 50), ("p2", "p1:car:0", 55, "2", [], 56),
+        ("p1", "p2:car:0", 90, "1", ["2"], None),
+    ], others=[(108000, "stuckAndAbort", "2", 'person="p1" legMode="car"')])
+    with pytest.raises(ValueError, match="1 of 2 resident drivers"):
+        compute_stage.execute(_Context(tmp_path, values, stages))
+    compute_stage.execute(_Context(tmp_path, dict(values, indicators_max_lost_driver_share=1.0), stages))
 
 
 @pytest.mark.parametrize("second,reason", [
@@ -376,6 +390,12 @@ def test_c1_lets_a_car_come_back_from_outside_where_its_driver_does(tmp_path):
         write_car_events(archive, [out, back], beyond=beyond)
         with pytest.raises(ValueError, match="last exit by A on link 2"):
             traffic.reconcile_c1_events(archive)
+    # A parks at work and leaves the area on foot from a border point on the same link. The car stays at work.
+    write_car_events(archive, [out, back], beyond=[("A", 25, "2", "1", 55, "border_point")])
+    with pytest.raises(ValueError, match="last exit by A on link 2"):
+        traffic.reconcile_c1_events(archive)
+    write_car_events(archive, [out, ("A", "v_petrol", 60, "2", ["1"], 70)], beyond=[("A", 25, "2", "1", 55, "border_point")])
+    assert traffic.reconcile_c1_events(archive).summary["entries_from_outside"] == 0
     # While the car is outside with A, B finds it neither where it left nor where A came in.
     for link, entered in (("2", ["1"]), ("1", ["2"])):
         write_car_events(archive, [out, ("B", "v_petrol", 60, link, entered, 70)], beyond=[("A", 25, "2", "1", 55)])
@@ -439,6 +459,21 @@ def test_c1_refuses_a_run_in_which_too_many_drivers_got_lost(tmp_path, limit, pa
     else:
         with pytest.raises(ValueError, match=r"1 of 2 resident drivers \(50.000 %\)"):
             traffic.reconcile_c1_events(archive, max_lost_driver_share=limit)
+
+
+def test_c1_counts_a_driver_who_has_the_car_but_did_not_enter_the_traffic_before_the_end(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    ready = (107999, "householdVehicleReady", "2",
+             'vehicle="v_petrol" person="A" requestTime="107999" resourceWait="0.0"')
+    asks = (107999, "departure", "2", 'person="A" legMode="car"')
+    end = [_unresolved("A", "notParked"), _lost("A", "car")]
+    write_car_events(archive, [GOES_OUT], others=[asks, ready, *end])
+    execution = traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0)
+    assert (execution.summary["drivers_lost_in_traffic"], len(execution.legs)) == (1, 1)
+    # Without the hand-over nobody knows why the driver never left.
+    write_car_events(archive, [GOES_OUT], others=[asks, *end])
+    with pytest.raises(ValueError, match="unfinished departure"):
+        traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0)
 
 
 def test_c1_counts_a_drive_after_the_end_of_the_simulation_as_open(tmp_path):
