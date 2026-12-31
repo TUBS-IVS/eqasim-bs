@@ -1,0 +1,22 @@
+condition,measure,v_old,v_new,limit,passed
+1,"mean age per cell, years, all",2.505505209173515,2.4623338783175184,2.58067036544872,True
+1,"mean age per cell, years, ladder",2.012764647785477,1.9820733692974224,2.0731475872190415,True
+2,"persons per household, percent, all",4.1586910701122015,3.60663260997463,4.283451802215568,True
+2,"persons per household, percent, ladder",3.32320851007722,2.838703298547216,3.422904765379537,True
+3,"zones with a changed sum of a 100 m control, 1km",,0.0,0,True
+3,"zones with a changed sum of a 100 m control, kreis",,0.0,0,True
+4,"tenure, ladder, percent",4.946688791058054,4.808181162385122,7.84,True
+4,"building_type, ladder, percent",7.247966219245485,7.331833267231633,7.974,True
+5,"employed, ladder, percent",11.595065269528291,11.763357767941711,17.079,True
+5,"employed: EMPLOYED_16_29_agg, ladder, percent",11.693138265038566,11.850028978969702,17.079,True
+5,"employed: EMPLOYED_30_39_agg, ladder, percent",9.289027724625074,9.4056853324474,17.079,True
+5,"employed: EMPLOYED_40_49_agg, ladder, percent",10.740656982830906,11.074000749770873,17.079,True
+5,"employed: EMPLOYED_50_59_agg, ladder, percent",9.670427064600426,9.689390170870649,17.079,True
+5,"employed: EMPLOYED_60plus_agg, ladder, percent",21.23985896474011,21.55713341362549,21.877054733682314,True
+6,households in cells of the wrong size class,1545.0,1545.0,1591.3500000000001,True
+7,"sizes_published, all, population",171495.0,170551.0,176639.85,True
+8,"households of 5+ persons, Braunschweig districts, change [-10.4, +25.7]",236.4,245.5,lower end <= 0,True
+9,"mean_age_years, all, homes",2.521663,2.480518,2.5973128900000004,True
+9,"mean_size_percent, all, homes",4.376466,3.849968,4.5077599799999994,True
+9,"sizes_published, all, homes",176554.0,175455.0,181850.62,True
+10,"residents per cell, all, change [-11536, -9881]",86477.0,75781.0,upper end < 0,True

@@ -94,6 +94,7 @@ features:
 decisions:
 - ADR-0293
 - ADR-0298
+- ADR-0308
 - ADR-0301
 - ADR-0070
 - ADR-0282
