@@ -208,7 +208,7 @@ def _read_and_clean_cells(parquet: Path, *, private_households_only: bool = Fals
 
     # Before anything is derived from resident or household-size columns (#938).
     if private_households_only:
-        _keep_private_households(df, parquet)
+        keep_private_households(df, parquet)
 
     # Add derived building_type_3class columns (sum of Gebaeudetyp sub-columns).
     catalog = full_catalog(include_tiers=("tier2",))
@@ -219,12 +219,13 @@ def _read_and_clean_cells(parquet: Path, *, private_households_only: bool = Fals
     return df
 
 
-def _keep_private_households(cells: pd.DataFrame, parquet: Path) -> None:
+def keep_private_households(cells: pd.DataFrame, parquet: Path) -> None:
     """Take the persons outside private households out of the cells of the region, in place (#938).
 
     The rule of the PopulationSim stage (``private_households.to_private_households``) on the rows of the
     counties ``ZGB_KREIS_PREFIXES``; the rest of the national frame keeps all residents. Only the changed
     columns are rewritten, one at a time, so the national frame is never copied as a whole.
+    ``cells`` has cleaned column names and ``ars5``; the cell yardstick uses it too.
     """
     from braunschweig.data.cordon.network import ZGB_KREIS_PREFIXES
     from braunschweig.popsim import control_spec, private_households

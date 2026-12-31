@@ -249,7 +249,7 @@ def run(ns) -> dict:
 
     yardstick_section = CY.write_cell_yardstick(
         frames.persons, frames.homes, inputs.cells_100m, out,
-        sampling_rate=ns.sampling_rate)
+        sampling_rate=ns.sampling_rate, private_households_only=private_only)
 
     md = [
         f"# Popsim control-fit validation - {label}", "",
@@ -258,9 +258,6 @@ def run(ns) -> dict:
         f"- building_type target basis: {basis}",
         f"- tenure target: owner households limited to dwellings: {tenure_limited}",
         *(f"- {key}: {value}" for key, value in definitions.items()),
-        # The yardstick reads the cell file itself and does not follow the switch.
-        *(["- Cell yardstick below: size_target_wape_percent still compares with the household-size columns "
-           "of the file, which include the persons outside private households."] if private_only else []),
         f"- Persons: {report['n_persons']:,} | Households: {report['n_households']:,}", "",
         *CV.coverage_markdown(coverage, len(frames.persons)),
         "## Headline quality by family", "",

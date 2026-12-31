@@ -20,7 +20,9 @@ of the CleanCensus repository, section 2 "M1", "M1-klein", "M2" and the slope of
 * ``size_target_wape_percent``: 100 * sum |modelled households - size target| / sum modelled, over
   all cells of the row and the six household sizes (6 = six and more). A FIT CHECK, no comparison
   with the census: the size columns of the prepared cell file are the harmonised, non-integer
-  control targets of the model, not the published counts, which the file does not hold.
+  control targets of the model, not the published counts, which the file does not hold. For a run
+  with ``private_households_only`` (#938) they are the targets of private households only, computed
+  as in ``controls``; the published census values stay as they are.
 
 Cells of a household: the finished population is judged at its HOME LOCATION. Each household's
 home point is transformed to EPSG:3035 and floored to the 100 m grid (``cell_of_homes``), so
@@ -54,7 +56,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from braunschweig.analysis.popsim_validation import controls as C
 from braunschweig.data.cordon.network import ZGB_KREIS_PREFIXES
+from braunschweig.popsim import private_households
 from braunschweig.synthesis.locations.home_cell import CELL_SIZE_M, building_cell_id
 
 LOGGER = logging.getLogger("braunschweig.analysis.popsim_validation.cell_yardstick")
@@ -352,12 +356,16 @@ def cell_yardstick(persons: pd.DataFrame, cells: pd.DataFrame, *,
 
 # --- loading and reporting ------------------------------------------------------------------
 
-def load_yardstick_cells(parquet_path) -> pd.DataFrame:
+def load_yardstick_cells(parquet_path, *, private_households_only: bool = False) -> pd.DataFrame:
     """Read the id, the ARS, the published census columns and the size targets from the prepared parquet.
 
     The census columns are looked up by their exact names, so a prepared neighbour of a published
     column (``POP_TOTAL_100m``, ``..._100m-Gitter_adj``) never stands in for it. Missing columns are
     left out (reported by the yardstick). The ARS column is ``RegionalSchl\u00fcssel_ARS`` in the file.
+
+    With ``private_households_only`` the size targets of the region are those of private households
+    (``controls.keep_private_households``); the returned columns are the same. A file that cannot
+    give them raises ``ValueError``.
     """
     import pyarrow.parquet as pq
     from braunschweig.popsim.prepared_cells import clean_col_name
@@ -371,9 +379,30 @@ def load_yardstick_cells(parquet_path) -> pd.DataFrame:
     for wanted in (*_MIN_COLUMNS, *SIZE_TARGET_COLUMNS):
         if wanted in raw_names:
             chosen[wanted] = wanted
+    # Read for the calculation of the private households only, not returned.
+    inputs_only = (private_households.RESIDENTS_COLUMN, private_households.OUTSIDE_COLUMN)
+    if private_households_only:
+        for raw in raw_names:
+            if clean_col_name(raw) in inputs_only:
+                chosen.setdefault(clean_col_name(raw), raw)
     frame = pd.read_parquet(parquet_path, columns=list(chosen.values()))
     frame.columns = list(chosen.keys())
+    if private_households_only:
+        _keep_private_size_targets(frame, parquet_path)
+        frame = frame.drop(columns=[column for column in inputs_only if column in frame.columns])
     return frame
+
+
+def _keep_private_size_targets(frame: pd.DataFrame, parquet_path) -> None:
+    """Replace the size targets of ``frame`` by those of private households, in place (#938)."""
+    from braunschweig.popsim.prepared_cells import clean_col_name
+
+    names = {column: clean_col_name(column) for column in SIZE_TARGET_COLUMNS if column in frame.columns}
+    work = frame.rename(columns=names)
+    work["ars5"] = _ars(work).str[:5] if ARS_COLUMN in work.columns else pd.NA
+    C.keep_private_households(work, parquet_path)
+    for column, name in names.items():
+        frame[column] = work[name]
 
 
 def markdown_section(report: YardstickReport) -> str:
@@ -428,12 +457,13 @@ def unavailable_section(reason: str) -> str:
 
 
 def write_cell_yardstick(persons: pd.DataFrame, homes, parquet_path, out_dir, *, sampling_rate=1.0,
-                         kreis_prefixes=ZGB_KREIS_PREFIXES) -> str:
+                         kreis_prefixes=ZGB_KREIS_PREFIXES, private_households_only: bool = False) -> str:
     """Compute, write ``cell_yardstick.csv`` (not when nothing matched) and return the section.
 
     ``homes`` is the GeoDataFrame of home points (``household_id``, ``geometry``, any CRS).
     Below a ``sampling_rate`` of 1 nothing is computed: the cells of a sample hold only a part of
-    the households the census values and size targets describe.
+    the households the census values and size targets describe. ``private_households_only``: see
+    :func:`load_yardstick_cells`.
     """
     if sampling_rate < 1.0:
         reason = (f"sampling rate {sampling_rate:g}: the cells of a sample hold only a part of their "
@@ -444,7 +474,7 @@ def write_cell_yardstick(persons: pd.DataFrame, homes, parquet_path, out_dir, *,
     if not parquet_path.exists():
         LOGGER.warning("[cell_yardstick] cell file %s not found; yardstick skipped", parquet_path)
         return unavailable_section(f"cell file `{parquet_path}` not found")
-    cells = load_yardstick_cells(parquet_path)
+    cells = load_yardstick_cells(parquet_path, private_households_only=private_households_only)
     home_cells = cell_of_homes(homes)
     work = persons[["household_id", "age"]].copy()
     household = work["household_id"].astype(str)

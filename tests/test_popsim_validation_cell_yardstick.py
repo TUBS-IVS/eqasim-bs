@@ -277,3 +277,102 @@ def test_sampling_rate_outside_its_range_is_refused(rate, capsys):
     with pytest.raises(SystemExit):
         RV._parse_args(["--sim-cache", "x", "--sampling-rate", rate])
     assert "--sampling-rate" in capsys.readouterr().err
+
+
+# --- private_households_only (#938) --------------------------------------------------------
+
+_HOME_CELL = "CRS3035RES100mN3234000E4356000"
+_OUTSIDE_RAW = "Pers_ausserhalb_HH_100m-Gitter"
+
+
+def _write_private_households_cells(path):
+    """A cell of 10 households and a care home without one (031010000000), and a cell outside the region.
+
+    Sizes of the home cell: 8 households of one and 2 of two persons (12 persons), but 30 - 16 = 14
+    private residents, so the aligned sizes are 6 and 4.
+    """
+    from braunschweig.popsim.control_spec import build_aggregation_map, controls_for_seed, full_catalog
+
+    frame = pd.DataFrame({
+        "GITTER_ID_100m": [_HOME_CELL, "CRS3035RES100mN3234000E4356100", "CRS3035RES100mN3300000E4400000"],
+        "RegionalSchl\u00fcssel_ARS": ["031010000000", "031010000000", "032410000000"],
+        AGE: [30.5] * 3, SIZE: [1.4] * 3, POP: [30.0, 100.0, 20.0], HH: [10.0, 0.0, 2.0],
+        "POP_TOTAL_100m_adj": [30.0, 100.0, 20.0], _OUTSIDE_RAW: [16.0, 100.0, 10.0],
+    })
+    for column in Y.SIZE_TARGET_COLUMNS:
+        frame[column] = 0.0
+    frame[Y.SIZE_TARGET_COLUMNS[0]] = [8.0, 0.0, 1.5]
+    frame[Y.SIZE_TARGET_COLUMNS[1]] = [2.0, 0.0, 0.5]
+    # The derived building columns of the controls loader, which reads the same file.
+    for sources in build_aggregation_map(controls_for_seed(full_catalog(include_tiers=("tier2",)), "mid")).values():
+        for column in sources:
+            frame[column] = 1.0
+    path.parent.mkdir(parents=True, exist_ok=True)
+    frame.to_parquet(path, index=False)
+    return frame
+
+
+def _fitting_population():
+    """6 households of one and 4 of two persons, all in the home cell."""
+    ids = list(range(1, 7)) + [household for household in range(7, 11) for _ in range(2)]
+    return pd.DataFrame({"household_id": ids, "age": 30, "cell": _HOME_CELL})
+
+
+def test_private_households_only_gives_the_yardstick_the_size_targets_of_the_controls(tmp_path):
+    from braunschweig.popsim.prepared_cells import clean_col_name
+
+    path = tmp_path / "cells.parquet"
+    written = _write_private_households_cells(path)
+    off = Y.load_yardstick_cells(path)
+    on = Y.load_yardstick_cells(path, private_households_only=True)
+
+    sizes = list(Y.SIZE_TARGET_COLUMNS)
+    pd.testing.assert_frame_equal(off[sizes], written[sizes])
+    assert on.columns.tolist() == off.columns.tolist()
+    pd.testing.assert_frame_equal(on.drop(columns=sizes), off.drop(columns=sizes))
+    RV.C.clear_cells_cache()
+    try:
+        controls = RV.C._load_cells(RV.C.ValidationInputs(
+            str(tmp_path), path, tmp_path / "unused_1km.parquet", private_households_only=True))
+        np.testing.assert_array_equal(on[sizes].to_numpy(),
+                                      controls[[clean_col_name(c) for c in sizes]].to_numpy())
+    finally:
+        RV.C.clear_cells_cache()
+    assert on.loc[0, sizes[:2]].tolist() == pytest.approx([6.0, 4.0])
+    assert on.loc[2, sizes[:2]].tolist() == [1.5, 0.5]    # outside the region: unchanged
+
+    def size_error(cells):
+        table = Y.cell_yardstick(_fitting_population(), cells).set_index("row")
+        return table.loc["all", "size_target_wape_percent"]
+
+    assert size_error(on) == pytest.approx(0.0, abs=1e-6)
+    assert size_error(off) == pytest.approx(40.0)    # (|6 - 8| + |4 - 2|) / 10 households
+
+
+def test_private_households_only_yardstick_refuses_a_file_without_the_persons_outside(tmp_path):
+    path = tmp_path / "cells.parquet"
+    _write_private_households_cells(path).drop(columns=_OUTSIDE_RAW).to_parquet(path, index=False)
+    with pytest.raises(ValueError, match="private_households_only") as error:
+        Y.load_yardstick_cells(path, private_households_only=True)
+    assert str(path) in str(error.value) and "Switch it off" in str(error.value)
+
+
+def test_validation_run_hands_the_private_households_switch_to_the_yardstick(tmp_path, monkeypatch):
+    persons = _fitting_population().drop(columns="cell")
+    households = persons[["household_id"]].drop_duplicates()
+    homes = gpd.GeoDataFrame(households, geometry=[Point(4356050, 3234050)] * len(households), crs="EPSG:3035")
+    frames = PopulationFrames(persons=persons, households=households, homes=homes, vehicles=None,
+                              source_kind="run_output", source_path=str(tmp_path), prefix="test_")
+    monkeypatch.setattr(RV.PS, "load_population", lambda **kwargs: frames)
+    monkeypatch.setattr(RV.spatial, "load_kreise", lambda crs: None)
+    monkeypatch.setattr(RV.spatial, "assign_geographies",
+                        lambda homes, kreise: homes.assign(ars5="03101", commune_id="03101000"))
+    monkeypatch.setattr(RV.CV, "evaluate_all", lambda *args: pd.DataFrame())
+    path = tmp_path / "cells.parquet"
+    _write_private_households_cells(path)
+
+    RV.run(RV._parse_args(["--run-output-dir", str(tmp_path), "--analysis-out", str(tmp_path / "out"),
+                           "--cells-100m", str(path), "--private-households-only"]))
+
+    table = pd.read_csv(tmp_path / "out" / "cell_yardstick.csv").set_index("row")
+    assert table.loc["all", "size_target_wape_percent"] == pytest.approx(0.0, abs=1e-6)

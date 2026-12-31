@@ -1124,3 +1124,16 @@ def test_the_two_census_tables_of_the_simple_ipf_workflow_are_optional_entries_o
         (tmp_path / entry.rel_path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / entry.rel_path).write_bytes(b"PK")
         assert verify.check(entry, str(tmp_path))["status"] == "OK"
+
+
+def test_census_cell_columns_ask_for_the_persons_outside_households_only_with_the_switch():
+    from braunschweig.popsim import private_households
+    from braunschweig.popsim.stage import config_keys as ck
+
+    verify = _load_script()
+    flags = verify.production_popsim_flags()
+    assert flags[ck.KEY_PRIVATE_HOUSEHOLDS_ONLY] is ck.PRIVATE_HOUSEHOLDS_ONLY_DEFAULT
+    off = verify.census_cell_columns(flags)
+    on = verify.census_cell_columns({**flags, ck.KEY_PRIVATE_HOUSEHOLDS_ONLY: True})
+    assert private_households.OUTSIDE_COLUMN not in off
+    assert sorted(set(on) - set(off)) == [private_households.OUTSIDE_COLUMN]
