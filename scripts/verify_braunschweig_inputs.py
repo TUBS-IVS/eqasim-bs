@@ -1762,7 +1762,7 @@ def configured_input(inp: Input, config: dict) -> Input:
     if not path or os.path.normpath(path) == os.path.normpath(os.path.join("eqasim-data/data", inp.rel_path)):
         return inp
     # These settings are relative to the run directory, not to --data-path.
-    return replace(inp, rel_path=os.path.abspath(path), name=inp.name.replace("Zensus 2022 denoised", "Configured"),
+    return replace(inp, rel_path=os.path.abspath(path), name=inp.name.replace("CleanCensus 2022,", "Configured"),
                    source="Install the prepared census bundle specified by this run configuration. "
                           "See docs/population/DATA_LAYOUT.md#optional-annual-estimates.")
 
