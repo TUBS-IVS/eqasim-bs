@@ -1,0 +1,10 @@
+check,item,value,limit,passed
+1,"residents: off equals main: vehicles, unequal frames",0,0,True
+1,"residents: off equals main: types, unequal frames",0,0,True
+1,"residents: off equals main: report, unequal",0,0,True
+1,residents: off equals main: requested stages that differ,0,0,True
+1,"commuters: off equals main: vehicles, unequal frames",0,0,True
+1,"commuters: off equals main: types, unequal frames",0,0,True
+1,"commuters: off equals main: report, unequal",0,0,True
+1,commuters: off equals main: requested stages that differ,0,0,True
+1,commuters: off: another state of the generator after the draw than main,0,0,True

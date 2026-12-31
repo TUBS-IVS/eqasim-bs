@@ -1,0 +1,9 @@
+who,arm,code_commit,seed,execute_seconds,check_seconds,draw_seconds,process_seconds,peak_memory_gb
+residents,main,c85866ad07ad24c036d974d03e601617c9321fce,1234,633.5,0,,657.6,5.61
+residents,off,1491d565a736ad12945c8b90995026baec0aa57e,1234,534.7,0,,557.7,5.83
+residents,on,1491d565a736ad12945c8b90995026baec0aa57e,1234,734.8,40.1,,800.6,17.5
+residents,on_again,1491d565a736ad12945c8b90995026baec0aa57e,1234,618.6,34.1,,675.7,17.6
+residents,on_80_rounds,1491d565a736ad12945c8b90995026baec0aa57e,1234,608.1,36.5,,671.7,17.61
+commuters,main,c85866ad07ad24c036d974d03e601617c9321fce,1234,,,45.4,46.4,0.29
+commuters,off,1491d565a736ad12945c8b90995026baec0aa57e,1234,,,43.4,44.4,0.3
+commuters,on,1491d565a736ad12945c8b90995026baec0aa57e,1234,,,245.5,246.3,1.45

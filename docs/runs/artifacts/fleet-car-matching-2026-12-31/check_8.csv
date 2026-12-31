@@ -1,0 +1,3 @@
+check,item,value,limit,passed
+8,commuters' cars with another holder or owner than in main,0,0,True
+8,commuters' cars with another holder or owner than in off,0,0,True

@@ -1,0 +1,1342 @@
+{
+  "area_age": {
+    "age_changed": 462234,
+    "area_rejected": 687548,
+    "cars": 687548,
+    "fitted": 626689,
+    "holder": 628345,
+    "holder_neutral": 59203,
+    "missing_area": 0,
+    "no_contrast": 52928,
+    "no_variation": 7693,
+    "selected": [
+      "holder"
+    ],
+    "singleton": 238
+  },
+  "blocked": 0,
+  "car_matching": {
+    "cars_by_day": {
+      "home_10": 74175,
+      "home_100": 44118,
+      "home_25": 69722,
+      "home_50": 57888,
+      "home_more": 19061,
+      "none": 136739,
+      "work_10": 33088,
+      "work_100": 73702,
+      "work_25": 60179,
+      "work_50": 66838,
+      "work_more": 38210
+    },
+    "cars_by_house": {
+      "multi_family": 261942,
+      "one_two_family": 382041,
+      "unknown": 29737
+    },
+    "day_of_the_main_car": {
+      "main_cars": 629119,
+      "without_a_distance": 0
+    },
+    "exchange": {
+      "accepted_last_round": 0.7197281019885745,
+      "alone_in_stratum": 886,
+      "cars": 673720,
+      "moved_share": 0.99286498842249
+    },
+    "motorhomes_left_out": 13828,
+    "owners": {
+      "adults_without_day": 0,
+      "changed_owners": 185602,
+      "households_without_licensed_adult": 9570
+    },
+    "person_days": {
+      "persons": 1129499,
+      "persons_from_reported_distances": 0,
+      "persons_over_the_border": 50197,
+      "persons_over_the_border_with_missing_reported_distance": 10558,
+      "persons_with_missing_geometry": 0,
+      "persons_with_trips_at_zero_km": 17091,
+      "persons_without_distance": 0,
+      "persons_without_location": 0,
+      "persons_without_reported_trip": 182940,
+      "persons_without_reported_trip_but_moving": 0,
+      "persons_without_trip": 182940,
+      "portal_leg_column_present": true
+    },
+    "rounds": 40,
+    "strata": 4750,
+    "stratum_columns": [
+      "kreis_ags5",
+      "ags8",
+      "grid_ev_share",
+      "economic_status",
+      "holder_type",
+      "marque_group"
+    ],
+    "strength": 1.6
+  },
+  "cars": 687548,
+  "changes": [
+    {
+      "age_band": "10_to_14",
+      "cars": 2,
+      "from_group": "euro3",
+      "powertrain": "diesel",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "10_to_14",
+      "cars": 23,
+      "from_group": "euro4",
+      "powertrain": "diesel",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "10_to_14",
+      "cars": 77,
+      "from_group": "euro4",
+      "powertrain": "diesel",
+      "to_group": "euro6ab"
+    },
+    {
+      "age_band": "10_to_14",
+      "cars": 639,
+      "from_group": "euro5",
+      "powertrain": "diesel",
+      "to_group": "euro4"
+    },
+    {
+      "age_band": "10_to_14",
+      "cars": 189,
+      "from_group": "euro5",
+      "powertrain": "diesel",
+      "to_group": "euro6ab"
+    },
+    {
+      "age_band": "10_to_14",
+      "cars": 36,
+      "from_group": "euro6ab",
+      "powertrain": "diesel",
+      "to_group": "euro4"
+    },
+    {
+      "age_band": "10_to_14",
+      "cars": 197,
+      "from_group": "euro6ab",
+      "powertrain": "diesel",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "10_to_14",
+      "cars": 1,
+      "from_group": "euro3",
+      "powertrain": "petrol",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "10_to_14",
+      "cars": 79,
+      "from_group": "euro4",
+      "powertrain": "petrol",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "10_to_14",
+      "cars": 236,
+      "from_group": "euro4",
+      "powertrain": "petrol",
+      "to_group": "euro6ab"
+    },
+    {
+      "age_band": "10_to_14",
+      "cars": 766,
+      "from_group": "euro5",
+      "powertrain": "petrol",
+      "to_group": "euro4"
+    },
+    {
+      "age_band": "10_to_14",
+      "cars": 935,
+      "from_group": "euro5",
+      "powertrain": "petrol",
+      "to_group": "euro6ab"
+    },
+    {
+      "age_band": "10_to_14",
+      "cars": 168,
+      "from_group": "euro6ab",
+      "powertrain": "petrol",
+      "to_group": "euro4"
+    },
+    {
+      "age_band": "10_to_14",
+      "cars": 257,
+      "from_group": "euro6ab",
+      "powertrain": "petrol",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "10_to_14",
+      "cars": 2,
+      "from_group": "euro6dtemp",
+      "powertrain": "petrol",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "10_to_14",
+      "cars": 1,
+      "from_group": "euro6dtemp",
+      "powertrain": "petrol",
+      "to_group": "euro6ab"
+    },
+    {
+      "age_band": "15_to_19",
+      "cars": 1,
+      "from_group": "euro2",
+      "powertrain": "diesel",
+      "to_group": "euro3"
+    },
+    {
+      "age_band": "15_to_19",
+      "cars": 1,
+      "from_group": "euro2",
+      "powertrain": "diesel",
+      "to_group": "euro4"
+    },
+    {
+      "age_band": "15_to_19",
+      "cars": 264,
+      "from_group": "euro3",
+      "powertrain": "diesel",
+      "to_group": "euro4"
+    },
+    {
+      "age_band": "15_to_19",
+      "cars": 74,
+      "from_group": "euro3",
+      "powertrain": "diesel",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "15_to_19",
+      "cars": 1,
+      "from_group": "euro3",
+      "powertrain": "diesel",
+      "to_group": "euro6ab"
+    },
+    {
+      "age_band": "15_to_19",
+      "cars": 31,
+      "from_group": "euro4",
+      "powertrain": "diesel",
+      "to_group": "euro3"
+    },
+    {
+      "age_band": "15_to_19",
+      "cars": 532,
+      "from_group": "euro4",
+      "powertrain": "diesel",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "15_to_19",
+      "cars": 4,
+      "from_group": "euro4",
+      "powertrain": "diesel",
+      "to_group": "euro6ab"
+    },
+    {
+      "age_band": "15_to_19",
+      "cars": 1,
+      "from_group": "euro5",
+      "powertrain": "diesel",
+      "to_group": "euro3"
+    },
+    {
+      "age_band": "15_to_19",
+      "cars": 38,
+      "from_group": "euro5",
+      "powertrain": "diesel",
+      "to_group": "euro4"
+    },
+    {
+      "age_band": "15_to_19",
+      "cars": 9,
+      "from_group": "euro3",
+      "powertrain": "petrol",
+      "to_group": "euro4"
+    },
+    {
+      "age_band": "15_to_19",
+      "cars": 13,
+      "from_group": "euro3",
+      "powertrain": "petrol",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "15_to_19",
+      "cars": 5,
+      "from_group": "euro4",
+      "powertrain": "petrol",
+      "to_group": "euro3"
+    },
+    {
+      "age_band": "15_to_19",
+      "cars": 772,
+      "from_group": "euro4",
+      "powertrain": "petrol",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "15_to_19",
+      "cars": 7,
+      "from_group": "euro5",
+      "powertrain": "petrol",
+      "to_group": "euro3"
+    },
+    {
+      "age_band": "15_to_19",
+      "cars": 157,
+      "from_group": "euro5",
+      "powertrain": "petrol",
+      "to_group": "euro4"
+    },
+    {
+      "age_band": "15_to_19",
+      "cars": 3,
+      "from_group": "euro6ab",
+      "powertrain": "petrol",
+      "to_group": "euro4"
+    },
+    {
+      "age_band": "15_to_19",
+      "cars": 2,
+      "from_group": "euro6ab",
+      "powertrain": "petrol",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "20_to_24",
+      "cars": 1,
+      "from_group": "euro1",
+      "powertrain": "diesel",
+      "to_group": "euro2"
+    },
+    {
+      "age_band": "20_to_24",
+      "cars": 2,
+      "from_group": "euro2",
+      "powertrain": "diesel",
+      "to_group": "euro3"
+    },
+    {
+      "age_band": "20_to_24",
+      "cars": 3,
+      "from_group": "euro3",
+      "powertrain": "diesel",
+      "to_group": "euro2"
+    },
+    {
+      "age_band": "20_to_24",
+      "cars": 1,
+      "from_group": "euro3",
+      "powertrain": "diesel",
+      "to_group": "euro4"
+    },
+    {
+      "age_band": "20_to_24",
+      "cars": 311,
+      "from_group": "euro4",
+      "powertrain": "diesel",
+      "to_group": "euro3"
+    },
+    {
+      "age_band": "20_to_24",
+      "cars": 9,
+      "from_group": "euro2",
+      "powertrain": "petrol",
+      "to_group": "euro3"
+    },
+    {
+      "age_band": "20_to_24",
+      "cars": 1,
+      "from_group": "euro2",
+      "powertrain": "petrol",
+      "to_group": "euro4"
+    },
+    {
+      "age_band": "20_to_24",
+      "cars": 5,
+      "from_group": "euro4",
+      "powertrain": "petrol",
+      "to_group": "euro2"
+    },
+    {
+      "age_band": "20_to_24",
+      "cars": 2,
+      "from_group": "euro4",
+      "powertrain": "petrol",
+      "to_group": "euro3"
+    },
+    {
+      "age_band": "20_to_24",
+      "cars": 1,
+      "from_group": "euro5",
+      "powertrain": "petrol",
+      "to_group": "euro4"
+    },
+    {
+      "age_band": "25_to_29",
+      "cars": 1,
+      "from_group": "euro1",
+      "powertrain": "diesel",
+      "to_group": "euro2"
+    },
+    {
+      "age_band": "25_to_29",
+      "cars": 1,
+      "from_group": "euro2",
+      "powertrain": "diesel",
+      "to_group": "euro1"
+    },
+    {
+      "age_band": "25_to_29",
+      "cars": 1,
+      "from_group": "euro3",
+      "powertrain": "diesel",
+      "to_group": "euro2"
+    },
+    {
+      "age_band": "25_to_29",
+      "cars": 17,
+      "from_group": "euro1",
+      "powertrain": "petrol",
+      "to_group": "euro2"
+    },
+    {
+      "age_band": "25_to_29",
+      "cars": 1,
+      "from_group": "euro3",
+      "powertrain": "petrol",
+      "to_group": "euro2"
+    },
+    {
+      "age_band": "25_to_29",
+      "cars": 4,
+      "from_group": "euro4",
+      "powertrain": "petrol",
+      "to_group": "euro2"
+    },
+    {
+      "age_band": "25_to_29",
+      "cars": 1,
+      "from_group": "euro4",
+      "powertrain": "petrol",
+      "to_group": "euro3"
+    },
+    {
+      "age_band": "30_plus",
+      "cars": 1,
+      "from_group": "euro2",
+      "powertrain": "diesel",
+      "to_group": "other"
+    },
+    {
+      "age_band": "30_plus",
+      "cars": 1,
+      "from_group": "other",
+      "powertrain": "diesel",
+      "to_group": "euro1"
+    },
+    {
+      "age_band": "30_plus",
+      "cars": 10,
+      "from_group": "euro1",
+      "powertrain": "petrol",
+      "to_group": "other"
+    },
+    {
+      "age_band": "30_plus",
+      "cars": 14,
+      "from_group": "euro2",
+      "powertrain": "petrol",
+      "to_group": "euro1"
+    },
+    {
+      "age_band": "30_plus",
+      "cars": 3,
+      "from_group": "euro2",
+      "powertrain": "petrol",
+      "to_group": "other"
+    },
+    {
+      "age_band": "30_plus",
+      "cars": 13,
+      "from_group": "other",
+      "powertrain": "petrol",
+      "to_group": "euro1"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 1,
+      "from_group": "euro4",
+      "powertrain": "diesel",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 222,
+      "from_group": "euro5",
+      "powertrain": "diesel",
+      "to_group": "euro6ab"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 250,
+      "from_group": "euro6ab",
+      "powertrain": "diesel",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 11,
+      "from_group": "euro6ab",
+      "powertrain": "diesel",
+      "to_group": "euro6dtemp"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 1,
+      "from_group": "euro6ab",
+      "powertrain": "diesel",
+      "to_group": "euro6d"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 10,
+      "from_group": "euro6dtemp",
+      "powertrain": "diesel",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 2,
+      "from_group": "euro6dtemp",
+      "powertrain": "diesel",
+      "to_group": "euro6ab"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 1,
+      "from_group": "euro6d",
+      "powertrain": "diesel",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 1,
+      "from_group": "euro4",
+      "powertrain": "petrol",
+      "to_group": "euro6ab"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 123,
+      "from_group": "euro5",
+      "powertrain": "petrol",
+      "to_group": "euro6ab"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 59,
+      "from_group": "euro5",
+      "powertrain": "petrol",
+      "to_group": "euro6dtemp"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 11,
+      "from_group": "euro5",
+      "powertrain": "petrol",
+      "to_group": "euro6d"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 790,
+      "from_group": "euro6ab",
+      "powertrain": "petrol",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 391,
+      "from_group": "euro6ab",
+      "powertrain": "petrol",
+      "to_group": "euro6dtemp"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 125,
+      "from_group": "euro6ab",
+      "powertrain": "petrol",
+      "to_group": "euro6d"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 124,
+      "from_group": "euro6dtemp",
+      "powertrain": "petrol",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 432,
+      "from_group": "euro6dtemp",
+      "powertrain": "petrol",
+      "to_group": "euro6ab"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 63,
+      "from_group": "euro6dtemp",
+      "powertrain": "petrol",
+      "to_group": "euro6d"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 19,
+      "from_group": "euro6d",
+      "powertrain": "petrol",
+      "to_group": "euro5"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 53,
+      "from_group": "euro6d",
+      "powertrain": "petrol",
+      "to_group": "euro6ab"
+    },
+    {
+      "age_band": "5_to_9",
+      "cars": 61,
+      "from_group": "euro6d",
+      "powertrain": "petrol",
+      "to_group": "euro6dtemp"
+    },
+    {
+      "age_band": "under_5",
+      "cars": 1,
+      "from_group": "euro5",
+      "powertrain": "diesel",
+      "to_group": "euro6dtemp"
+    },
+    {
+      "age_band": "under_5",
+      "cars": 12,
+      "from_group": "euro6ab",
+      "powertrain": "petrol",
+      "to_group": "euro6dtemp"
+    },
+    {
+      "age_band": "under_5",
+      "cars": 33,
+      "from_group": "euro6ab",
+      "powertrain": "petrol",
+      "to_group": "euro6d"
+    },
+    {
+      "age_band": "under_5",
+      "cars": 138,
+      "from_group": "euro6dtemp",
+      "powertrain": "petrol",
+      "to_group": "euro6d"
+    },
+    {
+      "age_band": "under_5",
+      "cars": 237,
+      "from_group": "euro6d",
+      "powertrain": "petrol",
+      "to_group": "euro6dtemp"
+    }
+  ],
+  "conflicts_after": 16159,
+  "conflicts_before": 21254,
+  "covered": 604298,
+  "credited": 583044,
+  "credited_only": 0,
+  "engines": {
+    "euro_choices": {
+      "compatible": 455335,
+      "no_alternative": 108306,
+      "replaced": 11216,
+      "too_rare": 29050,
+      "unresolved": 22244
+    },
+    "mixed_fuels": {
+      "gas": {
+        "multiple_dated": 1615,
+        "one_dated": 2362,
+        "undated": 0
+      },
+      "hybrid": {
+        "multiple_dated": 8387,
+        "one_dated": 334,
+        "undated": 0
+      },
+      "phev": {
+        "multiple_dated": 1803,
+        "one_dated": 202,
+        "undated": 0
+      }
+    },
+    "power_sources": {
+      "catalogue_hybrid": 8,
+      "catalogue_plug_in": 112,
+      "fixed_class_adac": 2423,
+      "fixed_class_assignment": 54433,
+      "fixed_class_generation": 55,
+      "hsn_tsn_exact_no_stock_period": 172,
+      "hsn_tsn_model": 72,
+      "legacy_no_compatible_pool": 25,
+      "legacy_no_target": 1,
+      "mid_drive_age_adac": 30429,
+      "mid_drive_age_assignment": 445194,
+      "mid_drive_age_engine": 6023,
+      "mid_drive_age_generation": 58578,
+      "mid_segment": 1,
+      "mid_segment_powertrain": 11,
+      "stock_nearest_assignment": 253,
+      "stock_only_assignment": 28593,
+      "stock_only_engine": 87,
+      "stock_only_generation": 336,
+      "stock_other_drive_adac": 7542,
+      "stock_other_drive_assignment": 52558,
+      "stock_other_drive_engine": 240,
+      "stock_other_drive_generation": 402
+    },
+    "regional": {
+      "diesel": {
+        "accepted": true,
+        "changed": 2774,
+        "eligible": 138729,
+        "proposed_changes": 2774,
+        "valid": 213028
+      },
+      "petrol": {
+        "accepted": true,
+        "changed": 26859,
+        "eligible": 263100,
+        "proposed_changes": 26859,
+        "valid": 413298
+      }
+    },
+    "tiers": {
+      "brand": 148,
+      "exact": 687318,
+      "global": 9,
+      "model": 72,
+      "segment": 1
+    },
+    "variants": {
+      "adjustable": 540224,
+      "age_specific": 540224,
+      "exact": 687318,
+      "fallback": 425,
+      "sources": {
+        "fixed_class": 56911,
+        "mid_drive_age": 540224,
+        "no_stock_period": 172,
+        "stock_nearest": 253,
+        "stock_only": 29016,
+        "stock_other_drive": 60742
+      },
+      "stock": 686893
+    }
+  },
+  "euro_first_pass": {
+    "cars": 687548,
+    "conflicts": 139453,
+    "frozen": 45528,
+    "moved": 152861,
+    "rejected_stocks": 5,
+    "supported": 619733,
+    "unresolved": 22287
+  },
+  "frozen_generic_euro6": 0,
+  "grid_factor_not_applied": {
+    "03101": 145090,
+    "03103": 71964
+  },
+  "holder": {
+    "company_counts": {
+      "mid_multi": {
+        "households": 178700,
+        "observed_n": 29154,
+        "observed_share": {
+          "0": 0.7927556460660401,
+          "1": 0.18300801788469787,
+          "2": 0.02423633604926211
+        },
+        "sampled": {
+          "0": 145564,
+          "1": 30367,
+          "2": 2769
+        }
+      },
+      "mid_one": {
+        "households": 297593,
+        "observed_n": 30361,
+        "observed_share": {
+          "0": 0.945262715426136,
+          "1": 0.054737284573863954
+        },
+        "sampled": {
+          "0": 282000,
+          "1": 15593
+        }
+      },
+      "srv_multi": {
+        "households": 121390,
+        "observed_n": 3465,
+        "observed_share": {
+          "0": 0.8242292018872548,
+          "1": 0.15110852769652333,
+          "2": 0.024662270416221897
+        },
+        "sampled": {
+          "0": 98957,
+          "1": 20506,
+          "2": 1927
+        }
+      },
+      "srv_one": {
+        "households": 212214,
+        "observed_n": 3816,
+        "observed_share": {
+          "0": 0.9490544276421118,
+          "1": 0.05094557235788827
+        },
+        "sampled": {
+          "0": 200866,
+          "1": 11348
+        }
+      }
+    },
+    "registration": {
+      "cells": {
+        "company_all": 35741,
+        "private_all": 438067
+      },
+      "deregistered": 20,
+      "estimated": 473808,
+      "expected_elsewhere": 48355.13792091616,
+      "se_upper_bound": 2259.230318511708,
+      "unestimated": 213740,
+      "unknown_registration": 0
+    }
+  },
+  "holder_first": {
+    "draw": {
+      "by_group": {
+        "bs": {
+          "cars": 107053,
+          "covered_cars": 86366,
+          "expected_share": 0.09152849975847095,
+          "expected_share_covered": 0.09472123442409613,
+          "sampled_share": 0.09067002272855346,
+          "sampled_share_covered": 0.09376964447859189,
+          "survey_se": 0.00899,
+          "survey_share": 0.096428
+        },
+        "no_trip": {
+          "cars": 114348,
+          "covered_cars": 80247,
+          "expected_share": 0.10727541086587832,
+          "expected_share_covered": 0.1098278839946035,
+          "sampled_share": 0.10748612784368212,
+          "sampled_share_covered": 0.11054841742400501,
+          "survey_se": 0.010654,
+          "survey_share": 0.112682
+        },
+        "none": {
+          "cars": 176798,
+          "covered_cars": 124296,
+          "expected_share": 0.016973558123577676,
+          "expected_share_covered": 0.017290161085217123,
+          "sampled_share": 0.016847028300276515,
+          "sampled_share_covered": 0.017347310478811672,
+          "survey_se": 0.002691,
+          "survey_share": 0.019532
+        },
+        "other": {
+          "cars": 156286,
+          "covered_cars": 115314,
+          "expected_share": 0.09047694069489938,
+          "expected_share_covered": 0.09051092801323718,
+          "sampled_share": 0.09015027190526756,
+          "sampled_share_covered": 0.09014126290256437,
+          "survey_se": 0.00663,
+          "survey_share": 0.086966
+        },
+        "sz": {
+          "cars": 39564,
+          "covered_cars": 33451,
+          "expected_share": 0.05400030300235168,
+          "expected_share_covered": 0.0523582104746381,
+          "sampled_share": 0.05360955770208439,
+          "sampled_share_covered": 0.05177234599080004,
+          "survey_se": 0.012423,
+          "survey_share": 0.059367
+        },
+        "wob": {
+          "cars": 93499,
+          "covered_cars": 36935,
+          "expected_share": 0.11546821869067993,
+          "expected_share_covered": 0.12608592763627263,
+          "sampled_share": 0.11391207089391724,
+          "sampled_share_covered": 0.1271851004737788,
+          "survey_se": 0.014296,
+          "survey_share": 0.142137
+        }
+      },
+      "by_home_district": {
+        "03101": {
+          "cars": 145090,
+          "covered_cars": 145090,
+          "expected_share": 0.09805583451727173,
+          "expected_share_covered": 0.09805583451727173,
+          "sampled_share": 0.09744009205409565,
+          "sampled_share_covered": 0.09744009205409565,
+          "survey_se": 0.008105,
+          "survey_share": 0.099568
+        },
+        "03102": {
+          "cars": 62175,
+          "covered_cars": 62175,
+          "expected_share": 0.03726055391487794,
+          "expected_share_covered": 0.03726055391487794,
+          "sampled_share": 0.036394530301804354,
+          "sampled_share_covered": 0.036394530301804354,
+          "survey_se": 0.00743,
+          "survey_share": 0.039456
+        },
+        "03103": {
+          "cars": 71964,
+          "covered_cars": 0,
+          "expected_share": 0.07602074592338999,
+          "expected_share_covered": null,
+          "sampled_share": 0.07321433559596636,
+          "sampled_share_covered": null,
+          "survey_se": null,
+          "survey_share": null
+        },
+        "03151": {
+          "cars": 114103,
+          "covered_cars": 70196,
+          "expected_share": 0.09335357515887475,
+          "expected_share_covered": 0.09171136145056176,
+          "sampled_share": 0.09302079568394792,
+          "sampled_share_covered": 0.0922708637940426,
+          "survey_se": 0.007298,
+          "survey_share": 0.090657
+        },
+        "03153": {
+          "cars": 75901,
+          "covered_cars": 55923,
+          "expected_share": 0.05894650302111836,
+          "expected_share_covered": 0.05864744698634547,
+          "sampled_share": 0.059751928122763774,
+          "sampled_share_covered": 0.058724047353459756,
+          "survey_se": 0.007193,
+          "survey_share": 0.060314
+        },
+        "03154": {
+          "cars": 55171,
+          "covered_cars": 33503,
+          "expected_share": 0.08140873846361163,
+          "expected_share_covered": 0.08086110302180197,
+          "sampled_share": 0.08328624291365136,
+          "sampled_share_covered": 0.08254015913526498,
+          "survey_se": 0.010164,
+          "survey_share": 0.080315
+        },
+        "03157": {
+          "cars": 91898,
+          "covered_cars": 69523,
+          "expected_share": 0.06178727684938159,
+          "expected_share_covered": 0.061626476828581786,
+          "sampled_share": 0.06189819677871149,
+          "sampled_share_covered": 0.06242314647377938,
+          "survey_se": 0.006388,
+          "survey_share": 0.059977
+        },
+        "03158": {
+          "cars": 71246,
+          "covered_cars": 40199,
+          "expected_share": 0.06777962688454911,
+          "expected_share_covered": 0.06801389664229002,
+          "sampled_share": 0.06650482696324733,
+          "sampled_share_covered": 0.06679007404442666,
+          "survey_se": 0.009597,
+          "survey_share": 0.063833
+        }
+      },
+      "holders": {
+        "expected": {
+          "company": 51842.236656390625,
+          "other": 3912.45465871385,
+          "private": 631793.3086848956
+        },
+        "sampled": {
+          "company": 51547,
+          "other": 3890,
+          "private": 632111
+        }
+      },
+      "home_term": {
+        "by_district": {
+          "03103": 71964
+        },
+        "cars": 687548,
+        "cars_without_district": 71964
+      },
+      "level": {
+        "covered_cars": 476609,
+        "expected_share_covered": 0.07551000000038997,
+        "sampled_share_covered": 0.07543350893188802,
+        "shift": -0.04614738520848727,
+        "target": 0.07551
+      }
+    },
+    "draws": {
+      "company": {
+        "ages": {
+          "effect_over_all_segments": 899,
+          "gap_to_kba_ages": {
+            "bev": 0.0001794116868465423,
+            "diesel": 8.822412028985926e-07,
+            "gas": 9.555237510394665e-07,
+            "hybrid": 1.6306077443746843e-05,
+            "hydrogen": 0.3544923246120359,
+            "petrol": 1.8227437787454726e-06,
+            "phev": 2.1861293361347123e-05
+          },
+          "own_survey_cell": 50634,
+          "without_registered_ages": 14
+        },
+        "cars": 51547,
+        "cars_in_districts_without_private_figures": 0,
+        "margins": {
+          "drive_type_by_source": {
+            "postcode_and_pooled_split": {
+              "cars": 5242,
+              "districts": 1
+            },
+            "published_electric": {
+              "cars": 46305,
+              "districts": 7
+            }
+          },
+          "euro_class_by_source": {
+            "own_district": {
+              "cars": 32248,
+              "districts": 6
+            },
+            "pooled_six_districts": {
+              "cars": 19299,
+              "districts": 2
+            }
+          },
+          "municipalities_without_an_own_factor": {
+            "bev": [
+              "03158/HEDEPER"
+            ],
+            "phev": [
+              "03154/BEIERSTEDT",
+              "03154/JERXHEIM",
+              "03154/QUERENHORST",
+              "03158/DAHLUM",
+              "03158/UEHRDE",
+              "03158/WINNIGSTEDT"
+            ]
+          }
+        },
+        "model_series": {
+          "bev_of_electric_only_series": 3208,
+          "bev_of_other_series": 1975,
+          "cars_of_listed_marques": 5817,
+          "cars_with_a_series": 51547,
+          "cars_without_a_series": 0,
+          "cars_without_a_series_of_the_marques": 112
+        },
+        "segments_without_a_size_ratio": {
+          "cars": 6327,
+          "segments": [
+            "gelaendewagen",
+            "mini_vans",
+            "sonstige",
+            "wohnmobile"
+          ]
+        }
+      },
+      "private": {
+        "ages": {
+          "effect_over_all_segments": 12924,
+          "gap_to_kba_ages": {
+            "bev": 0.0001794116868465423,
+            "diesel": 8.822412028985926e-07,
+            "gas": 9.555237510394665e-07,
+            "hybrid": 1.6306077443746843e-05,
+            "hydrogen": 0.3544923246120359,
+            "petrol": 1.8227437787454726e-06,
+            "phev": 2.1861293361347123e-05
+          },
+          "own_survey_cell": 622994,
+          "without_registered_ages": 83
+        },
+        "cars": 636001,
+        "cars_in_districts_without_private_figures": 0,
+        "margins": {
+          "drive_type_by_source": {
+            "postcode_and_pooled_split": {
+              "cars": 66722,
+              "districts": 1
+            },
+            "published_electric": {
+              "cars": 569279,
+              "districts": 7
+            }
+          },
+          "euro_class_by_source": {
+            "own_district": {
+              "cars": 438246,
+              "districts": 6
+            },
+            "pooled_six_districts": {
+              "cars": 197755,
+              "districts": 2
+            }
+          },
+          "municipalities_without_an_own_factor": {
+            "bev": [
+              "03158/HEDEPER"
+            ],
+            "phev": [
+              "03154/BEIERSTEDT",
+              "03154/JERXHEIM",
+              "03154/QUERENHORST",
+              "03158/DAHLUM",
+              "03158/UEHRDE",
+              "03158/WINNIGSTEDT"
+            ]
+          }
+        },
+        "model_series": {
+          "bev_of_electric_only_series": 8614,
+          "bev_of_other_series": 8623,
+          "cars_with_a_series": 636001,
+          "cars_without_a_series": 0
+        },
+        "segments_without_a_size_ratio": {
+          "cars": 26839,
+          "segments": [
+            "sonstige",
+            "wohnmobile"
+          ]
+        }
+      }
+    },
+    "main_cars": {
+      "cars_not_driven": 46524,
+      "company_cars_not_driven": 390,
+      "owners_of_several_cars": 42071
+    },
+    "marques": {
+      "by_site": {
+        "vw_braunschweig": 452,
+        "vw_salzgitter": 352,
+        "vw_wolfsburg_stammwerk": 5125
+      },
+      "company_cars": 51547,
+      "company_cars_at_a_listed_site": 5929,
+      "company_cars_with_a_group": 5929
+    },
+    "owners": {
+      "company_cars": 51547,
+      "company_cars_of_owners_with_a_further_car": 5471,
+      "fallback_more_cars_than_candidates": 880,
+      "fallback_no_candidate": 4061,
+      "to_employed_licensed": 46606
+    },
+    "tables": [
+      "srv2023_company_car_rule.json",
+      "mid2023_holder.csv",
+      "srv2023_holder.json",
+      "kba_kreis_fuel_household.csv",
+      "kba_kreis_euro_household.csv",
+      "kba_kreis_fuel_private.csv",
+      "kba_kreis_euro_private.csv",
+      "mid2023_segment_by_holder.csv",
+      "fleet_site_marques.csv"
+    ],
+    "work_groups": {
+      "households_by_group": {
+        "bs": 77833,
+        "no_trip": 88359,
+        "none": 196481,
+        "other": 107010,
+        "sz": 27148,
+        "wob": 61353
+      },
+      "own_workplace_trips": 362309,
+      "own_workplace_trips_of_persons_not_employed": 14459,
+      "own_workplace_trips_without_zone": 0,
+      "persons": 1129499,
+      "persons_by_class": {
+        "bs": 95489,
+        "no_trip": 180809,
+        "none": 586381,
+        "other": 157839,
+        "sz": 35071,
+        "wob": 73910
+      },
+      "register_residents_not_among_the_persons": 0
+    }
+  },
+  "home_parking": {
+    "SrV home use": {
+      "holder": 35104,
+      "pool": 132
+    },
+    "SrV non-home": {
+      "pool": 4329
+    },
+    "mid2023_home_charging.csv": {
+      "drive_parking": 723,
+      "drive_parking_area": 10813,
+      "drive_parking_area_housing": 39495,
+      "drive_parking_area_status": 98884,
+      "drive_parking_area_status_housing": 323102,
+      "drive_parking_housing": 3276
+    },
+    "mid2023_residential_parking.csv": {
+      "area": 8279,
+      "area_holder_count": 101980,
+      "area_holder_count_housing": 524729,
+      "area_holder_housing": 32511,
+      "area_housing": 20049
+    }
+  },
+  "joint_age_power_euro": {
+    "age_changes": 10023,
+    "changed": 14758,
+    "conflicts_after": 6914,
+    "conflicts_before": 14922,
+    "label_changes": 10841,
+    "power_changes": 11398
+  },
+  "model_age": {
+    "cars": 687548,
+    "conflicts": 60674,
+    "exact": 687318,
+    "limit_raised": {
+      "cars": 21,
+      "highest": 192.62006079027356
+    },
+    "marque_groups": {
+      "cars": 5929,
+      "moved": 1160,
+      "to_all_marques": 235,
+      "to_all_marques_for_their_age": 123
+    },
+    "moved": 141728,
+    "supported": 686893,
+    "to_other_series": 283,
+    "unresolved": 425,
+    "weak_or_other": 230
+  },
+  "moved": 9098,
+  "type_catalogue": {
+    "cars_by_displacement_source": {
+      "catalogue": 653299,
+      "looked_up": 540,
+      "not_applicable": 22420,
+      "sv42": 11289
+    },
+    "displacement_of_added_types": {
+      "cars": {
+        "looked_up": 2513,
+        "not_applicable": 9576,
+        "similar_type": 1146,
+        "sv42": 467196,
+        "unknown": 0
+      },
+      "types": {
+        "looked_up": 43,
+        "not_applicable": 87,
+        "similar_type": 12,
+        "sv42": 1612,
+        "unknown": 0
+      }
+    },
+    "gas_cars": {
+      "of_types_built_for_gas": 171034,
+      "registered": 373045
+    },
+    "motorhomes": {
+      "of_a_published_type": 435761,
+      "others_by_source": {
+        "all motorhomes": 29830,
+        "marque": 51520,
+        "no type": 62,
+        "series": 529210
+      },
+      "registered": 1046383
+    },
+    "ratings_replaced": 10,
+    "turned_into_petrol_types": {
+      "called_gas_types": 27,
+      "rotary_engines": 13
+    },
+    "types_added_from_the_kba_lists": {
+      "cars": 480431,
+      "types": 1754
+    },
+    "types_by_series": {
+      "found_by_code": 7225,
+      "found_by_name": 4926,
+      "kept_out_of_every_series": 111,
+      "listed_by_code": 7225,
+      "names_without_a_type": []
+    },
+    "types_looked_up": {
+      "added": 77,
+      "added_without_a_type_code": 18,
+      "listed_by_now": 0,
+      "types_of_the_catalogue": 33685
+    },
+    "types_of_the_kba_lists": {
+      "all": 7225,
+      "cars": 1241866,
+      "cars_with_rating": 679236,
+      "with_rating": 2254
+    },
+    "year_of_added_types": {
+      "cars": {
+        "sv42": 599286,
+        "younger": 6295
+      },
+      "types": {
+        "sv42": 1738,
+        "younger": 80
+      }
+    }
+  },
+  "variant_exchange": {
+    "conflicts_after": 14922,
+    "conflicts_before": 16159,
+    "keys_changed": 1248,
+    "labels_changed": 2737
+  }
+}
