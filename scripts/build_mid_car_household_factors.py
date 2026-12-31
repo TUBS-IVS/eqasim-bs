@@ -19,7 +19,8 @@ trial starts from cars in a random order within each stratum; the real pairs wou
 classes among the cars driven to work over a distance, divided by its share among all cars. They come from the same model with one
 trait, the distance of a car that is driven to work, because the counts of the 100 combinations are too small to be used. A
 combination with fewer than ``MIN_HOUSEHOLDS`` households in the survey, or none, gets the lift that the factors of its drive type,
-age and size give when it is spread over the strata like all cars. The first line of the file has the number of both.
+age and size give when it is spread over the strata like all cars. The first line of the file has the number of both. It also has
+the share of each drive type among the cars driven to work per distance, counted and not modelled, to compare the commuters with.
 
 Which cars count: those of a normal weekday whose kilometres of the day are known. ``A_GEW`` is the weight. The person of a car
 is the one who drove it most of its kilometres. A car without a recorded driver goes to a licensed adult without a car, the longest
@@ -110,6 +111,10 @@ LIFT_MEANING = "share of the car class (drive x age x size) among the cars drive
                "its share among all cars; from the fitted model, not from counts of the car classes"
 THIN_CAR_CLASSES = f"a car class with no or under {MIN_HOUSEHOLDS} households has the lift of its drive, age and size factors, " \
                    "spread over the strata like all cars"
+SHARE_MEANING = "share of the drive type among the cars driven to work with this distance of the day, weighted counts of the " \
+                "survey and not of the model; for comparison only, no input of the model. A drive type that shares a factor " \
+                "between distance classes (pooled.pools) has its share over these classes together in each of them, and petrol " \
+                "takes what is left to 1, so in such a class the share of petrol is not exactly the counted one"
 LOG = logging.getLogger("build_mid_car_household_factors")
 
 
@@ -374,6 +379,27 @@ def _lifts(survey: pd.DataFrame, fit: _Fit) -> tuple[pd.DataFrame, dict]:
     return table.assign(lift=_digits(table["lift"])), counts
 
 
+def _drive_shares(survey: pd.DataFrame, pool: np.ndarray) -> dict[str, dict[str, float]]:
+    """Weighted share of each drive type among the cars driven to work, per class of the distance (``SHARE_MEANING``).
+
+    ``pool``: the pools of the drive types (rows) and ``WORK_TRAIT`` (columns). The first drive type takes the rest, because next
+    to the exact shares of all others the pooled one would give the thin cell away.
+    """
+    classes = list(cm.WORK_DAYS_FROM_KM)
+    weight = survey.pivot_table(index="drive", columns="work_day", values="weight", aggfunc="sum", fill_value=0.0)
+    weight = weight.reindex(index=cm.DRIVES, columns=classes, fill_value=0.0)
+    pool = pd.DataFrame(pool, index=cm.DRIVES, columns=WORK_TRAIT["work_day"])[classes]
+    shares = pd.DataFrame(0.0, index=cm.DRIVES, columns=classes)
+    for drive, name in itertools.product(cm.DRIVES[1:], classes):
+        together = pool.columns[pool.loc[drive] == pool.loc[drive, name]]
+        shares.loc[drive, name] = round(weight.loc[drive, together].sum() / weight[together].to_numpy().sum(), 6)
+    shares.loc[cm.DRIVES[0]] = (1 - shares.sum()).round(6)
+    if not (shares > 0).all().all():
+        raise ValueError(f"The pooled shares of the drive types leave no rest for {cm.DRIVES[0]}")
+    LOG.info("drive types of the cars driven to work\n%s", shares.to_string())
+    return {name: column.to_dict() for name, column in shares.items()}
+
+
 def build(cars: pd.DataFrame, trips: pd.DataFrame, persons: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, dict, pd.DataFrame]:
     """Both tables without the strength, what the first lines of the files say about them, and the cars of the estimate."""
     survey, audit, behind = select_cars(cars, trips, persons)
@@ -395,7 +421,8 @@ def build(cars: pd.DataFrame, trips: pd.DataFrame, persons: pd.DataFrame) -> tup
     by_distance = survey.groupby("work_day")["hh"].nunique()[list(cm.WORK_DAYS_FROM_KM)]
     smallest = min(int(_tens(support.households).min()) for support in work_cells.values())
     counts = {"households_by_day_km_class": dict(zip(by_distance.index, _tens(by_distance))),
-              "households_of_the_smallest_cell": smallest, **counts}
+              "households_of_the_smallest_cell": smallest, **counts,
+              "drive_shares_by_day_km_class": _drive_shares(survey, work_cells["drive", "work_day"].pool)}
     header = {"selection": audit, "pooled": pooled, "fit": fit.report,
               "work_lifts": {**counts, "pooled": work_pooled, "fit": work_fit.report}}
     return pd.concat(rows, ignore_index=True), lifts, header, survey
@@ -475,7 +502,7 @@ def write(mid_path: Path, data_path: Path, seed: int = SEED, populations: int = 
                           "strength_trial": {"seed": seed, "populations": populations, "cars_per_population": population_size,
                                              "limits": STRENGTH_LIMITS, "ratios": ratios}},
         cm.WORK_LIFTS_FILE: {**source, "lift": LIFT_MEANING, "day_km_class": "km of the car on the day, lower limit included",
-                             "thin_car_classes": THIN_CAR_CLASSES, **work}}
+                             "thin_car_classes": THIN_CAR_CLASSES, "drive_shares": SHARE_MEANING, **work}}
     folder = data_path / KBA_SUBDIR
     folder.mkdir(parents=True, exist_ok=True)
     for (name, first_line), table in zip(first_lines.items(), (factors, lifts)):

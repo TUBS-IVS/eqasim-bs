@@ -5,9 +5,9 @@ results of ``project_archive.py`` (checks 3, 5) and of ``check_srv.py`` (check 6
 limit, passed) per check, ``summary.json`` and ``report_*.csv`` without a pass mark. Household cars are the vehicles that are
 no routing ``default_car``. A report row of fewer than ``MIN_HOUSEHOLDS`` households is left out.
 
-Drive types of commuters by way to work have no MiD shares in a committed file: the committed table of the cars driven to
-work holds lifts (share among these cars over share among all cars), and the shares among all cars are not committed. So the
-report has the drive types of the arms only.
+The drive types of the commuters' cars by way to work stand next to those of the cars driven to work in MiD 2023
+(``mid_share_pct``), read from the first line of the committed table ``car_matching.WORK_LIFTS_FILE``. Its text ``drive_shares``
+says how thin cells are pooled. MiD is national and of 2023, and the lifts come from it, too: a comparison without a pass mark.
 
 The table of conditions and the comparison of frames are those of the comparison of the residents' cars of 2026-12-30.
 """
@@ -113,6 +113,16 @@ def load_commuters(folder: Path) -> dict:
     return dict(vehicles=pd.read_pickle(folder / "vehicles.pkl"), types=pd.read_pickle(folder / "types.pkl"),
                 report=json.loads((folder / "fleet_report.json").read_text(encoding="utf-8")),
                 meta=json.loads((folder / "arm_meta.json").read_text(encoding="utf-8")))
+
+
+def read_mid_shares(code_dir: Path) -> dict:
+    """Share of each drive type among the cars driven to work in MiD 2023, by class of the distance."""
+    from braunschweig.data.kba.fleet_tables import KBA_SUBDIR
+    from braunschweig.synthesis.vehicles import car_matching
+
+    path = code_dir / "eqasim-data/data" / KBA_SUBDIR / car_matching.WORK_LIFTS_FILE
+    with path.open(encoding="utf-8") as stream:
+        return json.loads(stream.readline().removeprefix("#"))["drive_shares_by_day_km_class"]
 
 
 def at_places(arm: dict, places: pd.DataFrame) -> pd.DataFrame:
@@ -268,7 +278,7 @@ def report_counts(checks, arms: dict) -> None:
         dict(count="cars at a home of unknown kind of house", value=report["cars_by_house"]["unknown"])])
 
 
-def report_commuters(checks, commuters: dict, agents: pd.DataFrame) -> None:
+def report_commuters(checks, commuters: dict, agents: pd.DataFrame, mid_shares: dict) -> None:
     from braunschweig.synthesis.vehicles import car_matching
 
     way = pd.Series(car_matching.work_day_codes(2 * agents["commute_km"].to_numpy(dtype=float)), index=agents["person_id"])
@@ -279,7 +289,8 @@ def report_commuters(checks, commuters: dict, agents: pd.DataFrame) -> None:
         for key, part in classes.groupby(cars["owner_id"].map(way)):
             for drive, number in part.value_counts().sort_index().items():
                 if number >= MIN_HOUSEHOLDS:
-                    rows.append(dict(arm=name, day_km_class=key, drive=drive, cars=int(number), share_pct=100 * number / len(part)))
+                    rows.append(dict(arm=name, day_km_class=key, drive=drive, cars=int(number), share_pct=100 * number / len(part),
+                                     mid_share_pct=100 * mid_shares[key][drive]))
     checks.table("report_commuter_drive_types_by_way.csv", rows)
 
 
@@ -293,7 +304,7 @@ def report_arms(checks, arms: dict, commuters: dict) -> None:
 # ------------------------------------------------------------------------------------------------ main
 
 
-def compare(arms: dict, commuters: dict, agents: pd.DataFrame, archive: dict, srv: dict, out: Path):
+def compare(arms: dict, commuters: dict, agents: pd.DataFrame, archive: dict, srv: dict, mid_shares: dict, out: Path):
     """The eight checks and the reports on loaded arms; returns the table of conditions."""
     checks = shared.Checks(out)
     check_off_equals_main(checks, arms, commuters)
@@ -307,13 +318,13 @@ def compare(arms: dict, commuters: dict, agents: pd.DataFrame, archive: dict, sr
         checks.table(f"check_{number}.csv", [row for row in checks.rows if row["check"] == number])
     report_day(checks, arms)
     report_counts(checks, arms)
-    report_commuters(checks, commuters, agents)
+    report_commuters(checks, commuters, agents, mid_shares)
     report_arms(checks, arms, commuters)
     failed = [f"{row['check']}: {row['item']}" for row in checks.rows if not row["passed"]]
     summary = dict(checks=checks.rows, failed=failed, archive=archive, srv=srv,
                    input_sha256=arms["on"]["meta"].get("input_sha256"),
                    stored_results=arms["on"]["meta"].get("stored_results"),
-                   commuter_mid_shares="not in a committed file")
+                   commuter_mid_shares="first line of mid2023_cars_driven_to_work.csv")
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     LOG.info("%d conditions, failed: %s", len(checks.rows), failed or "none")
     return checks
@@ -335,7 +346,7 @@ def main() -> None:
     arms = {name: load_arm(args.arms_dir / name, name in SWITCHED_ARMS) for name in ARMS}
     commuters = {name: load_commuters(args.commuters_dir / name) for name in COMMUTER_ARMS}
     compare(arms, commuters, pd.read_pickle(args.agents), json.loads(args.archive.read_text(encoding="utf-8")),
-            json.loads(args.srv.read_text(encoding="utf-8")), args.output)
+            json.loads(args.srv.read_text(encoding="utf-8")), read_mid_shares(args.code_dir), args.output)
 
 
 if __name__ == "__main__":

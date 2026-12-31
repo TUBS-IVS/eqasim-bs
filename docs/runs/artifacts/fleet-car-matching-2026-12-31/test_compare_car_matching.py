@@ -55,17 +55,21 @@ def commuters() -> dict:
 
 ARCHIVE = {"diesel_to_petrol": 1.5, "bev_to_petrol": 1.4, "new_to_old": 2.2, "household_car_km_share": 0.92}
 SRV = {"exchange": 1.8}
+MID_SHARES = {"50_to_100": {"diesel": 0.4}}
 
 
 def failed_checks(arms: dict, others: dict, out: Path, archive=ARCHIVE, srv=SRV) -> set:
     agents = pd.DataFrame({"person_id": np.arange(40), "commute_km": 30.0})
-    checks = compare.compare(arms, others, agents, archive, srv, out)
+    checks = compare.compare(arms, others, agents, archive, srv, MID_SHARES, out)
     return {row["check"] for row in checks.rows if not row["passed"]}
 
 
 def test_arms_that_keep_the_rules_pass_all_checks(tmp_path):
     assert failed_checks(residents(), commuters(), tmp_path) == set()
     assert {path.name for path in tmp_path.glob("check_*.csv")} == {f"check_{number}.csv" for number in range(1, 9)}
+    drives = pd.read_csv(tmp_path / "report_commuter_drive_types_by_way.csv")
+    assert drives[["day_km_class", "drive", "share_pct", "mid_share_pct"]].drop_duplicates().values.tolist() == [
+        ["50_to_100", "diesel", 100, 40]]
 
 
 def mixed_car_column(arms, others):

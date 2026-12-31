@@ -7,12 +7,15 @@ straight lines of the day instead where they are longer.
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
 
-import geopandas as gpd
 import numpy as np
 import pandas as pd
 
 from braunschweig.popsim.fallback_rates import log_fallback_rate
+
+if TYPE_CHECKING:
+    import geopandas as gpd
 
 logger = logging.getLogger(__name__)
 

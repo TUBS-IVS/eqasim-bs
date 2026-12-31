@@ -141,6 +141,9 @@ def test_the_factor_of_the_one_dependency_is_found_and_all_others_are_one(far_di
     assert far["diesel"].between(3 / 7 / (3120 / 13680) * 0.93, 3 / 7 / (3120 / 13680) * 1.07).all()
     assert far["bev"].between(1 / 7 / (2640 / 13680) * 0.93, 1 / 7 / (2640 / 13680) * 1.07).all()
     assert len(lifts) == 400
+    shares = header["work_lifts"]["drive_shares_by_day_km_class"]
+    assert list(shares) == list(cm.WORK_DAYS_FROM_KM)
+    assert shares["150_plus"] == pytest.approx({drive: 3 / 7 if drive == "diesel" else 1 / 7 for drive in cm.DRIVES}, abs=1e-4)
 
 
 def test_what_the_area_explains_is_no_factor():
@@ -183,6 +186,13 @@ def test_a_thin_day_shares_one_factor_with_the_next_shorter_day(far_diesel):
         header["pooled"]["pools"]
     published = factors[factors.car_class.eq("bev") & factors.trait_class.isin(["work_100", "work_more"])]
     assert (published.cars == 270).all() and (published.households == 270).all()
+    # Cars driven to work: 29 battery-electric ones from 100 km on share with the 240 of 50 to 100 km. Petrol takes the rest,
+    # so no column gives the thin cell away.
+    shares = pd.DataFrame(header["work_lifts"]["drive_shares_by_day_km_class"])
+    pooled = shares.loc["bev", ["50_to_100", "100_to_150", "150_plus"]]
+    assert pooled.nunique() == 1 and pooled.iloc[0] == pytest.approx(269 / (3 * 480 + 240 + 3 * 240 + 269), abs=1e-4)
+    assert shares.sum().to_numpy() == pytest.approx(1, abs=1e-9)
+    assert shares.loc["diesel", "150_plus"] > shares.loc["hybrid", "150_plus"] > pooled.iloc[0]
 
     with pytest.raises(ValueError, match="drive bev x day work_10: 29 households"):
         builder.build(*_without(far_diesel, bev & works & km.eq(8), keep=29))
@@ -279,4 +289,11 @@ def test_the_committed_files_are_readable_supported_and_hold_the_best_strength()
     assert set(header["sha256"]) == set(FILES) and header["sha256"] == other["sha256"]
     trial = pd.DataFrame(header["strength_trial"]["ratios"]).set_index("cars").loss.dropna()
     assert float(trial.astype(float).idxmin()) == factors.strength and 1.6 <= factors.strength <= 2.2
+    shares = pd.DataFrame(other["drive_shares_by_day_km_class"])
+    assert set(shares.index) == set(cm.DRIVES) and list(shares.columns) == list(cm.WORK_DAYS_FROM_KM)
+    assert (shares > 0).all().all() and shares.sum().to_numpy() == pytest.approx(1, abs=1e-9)
+    # A thin cell has the same share as the class it shares with.
+    for pool in other["pooled"]["pools"]:
+        if pool["car_attribute"] == "drive":
+            assert shares.loc[pool["car_class"], pool["trait_classes"]].nunique() == 1
     assert len(lifts) == 400

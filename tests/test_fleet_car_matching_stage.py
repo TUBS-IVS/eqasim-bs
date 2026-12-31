@@ -251,7 +251,7 @@ def test_the_places_keep_their_ids_owners_and_charging(on, off, frames, day_of):
     pd.testing.assert_series_equal(*routing, check_names=False)
 
 
-def test_the_report_counts_every_car_once(on, day_of, frames):
+def test_the_report_counts_every_car_once(on, off, day_of, frames):
     cars, report = _fleet(on), on[2]["car_matching"]
     motorhome = cars.segment.eq("wohnmobile")
     factors = cm.read_factors(DATA_PATH)
@@ -260,6 +260,11 @@ def test_the_report_counts_every_car_once(on, day_of, frames):
     assert report["exchange"]["cars"] == (~motorhome).sum()
     assert 3 < report["strata"] < len(cars) and report["exchange"]["moved_share"] > 0.5
     assert report["owners"]["changed_owners"] > 0 and report["person_days"]["portal_leg_column_present"]
+    changed = cars.owner_id.ne(_fleet(off).owner_id)
+    assert report["motorhomes_with_another_owner"] == (changed & motorhome).sum() > 0
+    small = report["cars_in_small_strata"]
+    assert small["strata_under_cars"] == 10 and report["exchange"]["alone_in_stratum"] <= small["cars"] < (~motorhome).sum()
+    assert small["cars"] > 0 and small["share"] == pytest.approx(small["cars"] / (~motorhome).sum())
 
     # A second car of its owner and a car whose owner has no distance count as a car without a trip.
     day = cars.owner_id.map(day_of).where(cars.owner_main_car, "none")[~motorhome]

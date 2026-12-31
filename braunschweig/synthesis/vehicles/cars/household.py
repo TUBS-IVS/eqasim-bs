@@ -171,11 +171,15 @@ CAR_MATCHING_NEEDS = {"fleet_holder_first_enabled": (True, True)}
 LOCATIONS_STAGE = "synthesis.population.spatial.locations"
 FINAL_TRIPS_STAGE = "synthesis.population.trips.final"
 REPORTED_TRIPS_STAGE = "braunschweig.synthesis.commute_day.trips_day_stage"
-#: Columns of the frame before the draw whose combinations are the strata of the exchange. ``ags8`` is the municipality and
-#: ``grid_ev_share`` stands for the 5 km cell.
+#: Columns of the frame before the draw whose combinations are the strata of the exchange. ``ags8`` is the municipality.
+#: ``grid_ev_share`` is the electric share of the 5 km cell as the draw used it, not the cell itself: the cells of a
+#: municipality with the same share are one class, and so are those without one. In the two cities of company fleets no cell has
+#: one (:func:`_without_grid_factor_in_company_fleet_cities`). The counts the draw was fitted to stay all the same.
 STRATUM_COLUMNS = ("kreis_ags5", "ags8", "grid_ev_share", "economic_status", "holder_type", "marque_group")
 #: Marks the random numbers of the exchange (the number of its issue).
 _CAR_MATCHING_SPAWN_KEY = (929,)
+#: The report counts the cars in strata with fewer cars than this. The exchange has little choice there.
+SMALL_STRATUM_CARS = 10
 
 
 def _kreis_ags5_from_ars(commune_id: str) -> str:
@@ -841,7 +845,7 @@ def _place_traits(places, is_main, days, df_persons, building_type):
     return traits, is_main & missing
 
 
-def _match_cars(df_spec, df_cars, df_persons, days, building_type_of, data_path, random_seed, rounds):
+def _match_cars(df_spec, df_cars, df_persons, days, sampled, data_path, random_seed, rounds):
     """Give the private cars to the adults with the longest day and let the finished cars change places (#929).
 
     ``df_spec``: the finished cars; ``df_cars``: the frame before the draw, with the same ``vehicle_id``. What stands in
@@ -849,9 +853,9 @@ def _match_cars(df_spec, df_cars, df_persons, days, building_type_of, data_path,
     added by the draw or a later step, describes the car and moves with it. So a step that adds a column of the place has to
     run after this one, as parking and charging do, or add it before the draw.
 
-    ``building_type_of``: function from the places to their ``building_type_3class``. The cars of a stratum
+    ``sampled``: the population with the kind of house, see :func:`_residential_context`. The cars of a stratum
     (``STRATUM_COLUMNS``; a missing value is a class of its own) change places by the factors of
-    :func:`car_matching.read_factors`. Motorhomes stay where they are.
+    :func:`car_matching.read_factors`. Motorhomes stay where they are, but their owner can change like that of any private car.
 
     Returns the cars sorted by ``household_id`` and ``car_slot``, with ``car_slot`` and new vehicle ids, whether each is
     the main car of its owner, and the counts for the report.
@@ -866,14 +870,16 @@ def _match_cars(df_spec, df_cars, df_persons, days, building_type_of, data_path,
 
     owners, owner_report = car_matching.private_owners_by_day(cars, df_persons, days["day_km"])
     is_main = owners["is_main"].to_numpy(dtype=bool)
+    another_owner = owners["owner_id"].ne(cars["owner_id"]).to_numpy()
     cars["owner_id"] = owners["owner_id"]
-    traits, without_day = _place_traits(cars, is_main, days, df_persons, building_type_of(cars))
+    traits, without_day = _place_traits(cars, is_main, days, df_persons, _residential_context(cars, sampled))
 
     # Numbers instead of values, because all missing values of a column get the same one.
     strata = pd.DataFrame({column: pd.factorize(places[column].to_numpy())[0] for column in STRATUM_COLUMNS if column in places})
     stratum = strata.groupby(list(strata.columns)).ngroup().to_numpy()
 
-    takes_part = np.flatnonzero(cars["segment"].ne(car_matching.MOTORHOME_SEGMENT).to_numpy(dtype=bool))
+    motorhome = cars["segment"].eq(car_matching.MOTORHOME_SEGMENT).to_numpy(dtype=bool)
+    takes_part = np.flatnonzero(~motorhome)
     factors = car_matching.read_factors(data_path)
     rng = np.random.default_rng(np.random.SeedSequence(random_seed, spawn_key=_CAR_MATCHING_SPAWN_KEY))
     place, exchange_report = car_matching.exchange(
@@ -892,8 +898,15 @@ def _match_cars(df_spec, df_cars, df_persons, days, building_type_of, data_path,
                       what="main cars whose owner has no distance of the day count as cars without a trip")
     log_fallback_rate(logger, "vehicles.household.car_matching.house", counts["house"]["unknown"], len(takes_part),
                       what="cars at a home without one of the two known kinds of house")
+    log_fallback_rate(logger, "vehicles.household.car_matching.stratum", exchange_report["alone_in_stratum"], len(takes_part),
+                      what="cars alone in their stratum have no partner and stay where they were drawn")
+    stratum_sizes = np.unique(stratum[takes_part], return_counts=True)[1]
+    in_small_strata = int(stratum_sizes[stratum_sizes < SMALL_STRATUM_CARS].sum())
     report = {"strength": factors.strength, "rounds": rounds, "stratum_columns": list(strata.columns),
-              "strata": len(np.unique(stratum[takes_part])), "motorhomes_left_out": len(cars) - len(takes_part),
+              "strata": len(stratum_sizes), "motorhomes_left_out": int(motorhome.sum()),
+              "motorhomes_with_another_owner": int((another_owner & motorhome).sum()),
+              "cars_in_small_strata": {"strata_under_cars": SMALL_STRATUM_CARS, "cars": in_small_strata,
+                                       "share": in_small_strata / len(takes_part) if len(takes_part) else 0.0},
               "person_days": days.attrs["report"], "owners": owner_report, "exchange": exchange_report,
               "day_of_the_main_car": {"main_cars": int(main_cars.sum()), "without_a_distance": n_without_day},
               "cars_by_day": counts["day"], "cars_by_house": counts["house"]}
@@ -1457,8 +1470,7 @@ def execute(context):
         days = day_distance.person_days(context.stage(LOCATIONS_STAGE), context.stage(FINAL_TRIPS_STAGE),
                                         context.stage(REPORTED_TRIPS_STAGE), constants.ROUTED_DETOUR_FACTOR)
         df_spec, fleet_is_main, report["car_matching"] = _match_cars(
-            df_spec, df_cars, df_persons, days,
-            lambda places: _residential_context(places, context.stage("synthesis.population.sampled")),
+            df_spec, df_cars, df_persons, days, context.stage("synthesis.population.sampled"),
             fleet_data_path, random_seed, context.config("fleet_car_matching_rounds"))
         if draw_parking:
             df_spec, report["home_parking"] = _draw_home_parking(context, df_spec, fleet_data_path, random_seed)

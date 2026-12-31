@@ -50,8 +50,8 @@ evidence:
     instrumented: true
     log_marker: vehicles.household.car_matching.day
     note: |
-      Logged as rates: main cars whose owner has no distance, homes of unknown kind of house, households without a licensed
-      adult and adults without a distance (under [vehicles.car_matching.*]), persons with incomplete places (under
+      Logged as rates: main cars whose owner has no distance, homes of unknown kind of house, cars alone in their stratum
+      (under [vehicles.household.car_matching.*]), households without a licensed adult and adults without a distance (under [vehicles.car_matching.*]), persons with incomplete places (under
       [vehicles.day_distance.places]). household_report.json holds them in the block car_matching. A missing table raises.
   reference:
     kind: committed

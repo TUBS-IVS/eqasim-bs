@@ -14,7 +14,8 @@ configuration:
     Seed 1234 in every arm. fleet_car_matching_enabled is false in off and true in the arms named on, with
     fleet_car_matching_rounds 40, and 80 in on_80_rounds. on_again repeats on for check 7. The settings of each arm are
     those of replay_household_stage.py and replay_incommuter_fleet.py. SHA-256 of the input tables: input_sha256 in
-    summary.json.
+    summary.json. The first line of mid2023_cars_driven_to_work.csv has since got the drive type shares of MiD; its rows
+    are those of the run.
 sampling:
   rate: 1.0
   scope: 687548 household cars of the residents of Grossraum Braunschweig and 58312 cars of in-commuters
@@ -77,7 +78,8 @@ validation:
   reference: |
     Archived kilometres of prod100_cold_20261205. Limit: at least 0.9
   result: |
-    Passed: 92.2 %. With the former owner (the oldest adult) it is 84.1 % (archive.json).
+    Passed: 92.2 %. With the former owner (the oldest adult) it is 84.1 % (archive.json). The archive has no holder, so all
+    cars count as private here. In the model a company car keeps its owner.
   artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/check_5.csv
 - metric: 'Check 6: the exchange on the households of SrV 2023'
   reference: |
@@ -85,7 +87,8 @@ validation:
     factors and the strength were fixed
   result: |
     Passed: exchange 1.66, survey 1.87 (1.86 over all cars), random order 1.12 (means of four samples; check_6_srv.json).
-    The exchange here uses the drive type only and the holder as stratum.
+    The exchange here uses the drive type only and the holder as stratum. This check ran on another computer, with Windows
+    and the conda environment eqasim, with the versions of Python, pandas and NumPy named under environment.
   artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/check_6.csv
 - metric: 'Check 7: repeatable and enough rounds'
   reference: |
@@ -95,7 +98,8 @@ validation:
     Ratio of the vans: FAILED, change 2.14 %. The repetition of the exchange alone with six seeds each (repeat_exchange.csv)
     shows chance: the mean ratio of the vans moves by 0.05 % and the battery-electric one by 0.7 % from 40 to 80 rounds, while
     single runs of 40 rounds differ with a standard deviation of 1.4 and 1.6 %. So a single pair of runs cannot keep a limit
-    of 2 % reliably. The comparison of the means was fixed before the repetition ran.
+    of 2 % reliably. The comparison of the means was fixed before the repetition ran. A run of 80 rounds starts like the run
+    of 40 rounds with the same seed, so the two groups are not independent.
   artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/check_7.csv
 - metric: 'Check 8: holder and owner of the in-commuter cars'
   reference: |
@@ -118,10 +122,17 @@ validation:
   artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/report_diesel_by_day.csv
 - metric: 'Drive types of the in-commuter cars (no pass mark)'
   reference: |
-    The ten candidates of each commuter. No regional reference exists
+    The ten candidates of each commuter, and the cars driven to work over the same distance in MiD 2023 (national, all
+    holders; first line of mid2023_cars_driven_to_work.csv). No regional reference exists
   result: |
-    Diesel: 30.8 % of the candidates, 45.5 % of the chosen cars (fleet_report_on.json, car_matching). By length of the way:
-    the table. The shares of MiD are in no committed file.
+    Diesel: 30.8 % of the candidates, 45.5 % of the chosen cars (fleet_report_on.json, car_matching). By distance of the day
+    (under 50, 50 to 100, 100 to 150, 150 km and more) the model with the exchange has 26.2, 37.5, 47.9 and 47.0 % diesel,
+    MiD 23.9, 37.4, 48.7 and 49.0 %: the model is 2.3 points above MiD on short ways, about equal from 50 to 100 km, and 0.8 and
+    1.9 points below on longer ones. Without the exchange it is 8 to 18 points below MiD from 50 km on.
+    Battery-electric cars are fewer than in MiD: 3.7, 3.8 and 5.3 % from 50 km on, against 6.8, 7.3 and 7.2 % (under 50 km
+    the model has fewer than 30 of these cars, MiD 5.0 %). The lifts come from the same survey, so this is no independent
+    test of them. In MiD, hybrid cars have one share for both classes from 100 km on, because one of them is too thin, and
+    petrol takes the rest. The column of MiD was added after the run; it needs no arm.
   artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/report_commuter_drive_types_by_way.csv
 - metric: 'Time and memory (no pass mark)'
   reference: |
@@ -129,7 +140,7 @@ validation:
   result: |
     Household stage in seconds: main 634, off 535, on 735, on_again 619, on_80_rounds 608; the check inside the arms with
     the exchange took 34 to 40 s of it. Peak memory in GB: main 5.6, off 5.8, on 17.5. Arm on also holds that check and the
-    results of three more stored stages. In-commuter draw: 45 to 246 s and 0.3 to 1.45 GB.
+    results of three more stored stages. In-commuter draw: 43 to 246 s and 0.3 to 1.45 GB.
   artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/report_arms.csv
 artifacts:
 - docs/runs/artifacts/fleet-car-matching-2026-12-31/archive.json
