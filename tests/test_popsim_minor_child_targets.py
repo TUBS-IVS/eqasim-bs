@@ -240,3 +240,51 @@ def test_report_counts_the_squares_assumed_without_minor_families():
 
     assert report["squares_primary_without_minor_family"] == 1
     assert report["households_in_squares_primary_without_minor_family"] == 30
+
+
+# ---------------------------------------------------------------------------
+# Lone parents with a further adult (#927)
+# ---------------------------------------------------------------------------
+
+
+def _further_adult_case():
+    # One cell of 100 households: 10 lone-parent and 30 couple households with a minor.
+    return _cells([("c1", "S1", "A", 100)]), _squares([("S1", 100, 4, 6, 25, 1, 4)])
+
+
+def test_further_adult_share_moves_lone_parents_to_multi_adult():
+    cells, squares = _further_adult_case()
+
+    out, report = mct.per_cell_targets(
+        cells, squares, parent_col="parent", kreis_col="kreis", household_total_col="households",
+        further_adult_share=0.27)
+
+    assert out[mct.ONE_ADULT_TARGET].item() == pytest.approx(7.3)
+    assert out[mct.MULTI_ADULT_TARGET].item() == pytest.approx(32.7)
+    assert out[[mct.ONE_ADULT_TARGET, mct.MULTI_ADULT_TARGET]].sum(axis=1).item() == pytest.approx(40.0)
+    assert report["further_adult_share"] == 0.27
+    assert report["households_moved_to_multi_adult"] == pytest.approx(2.7)
+
+
+def test_further_adult_share_zero_gives_the_unchanged_frame():
+    cells, squares = _further_adult_case()
+
+    default, _ = _targets(cells, squares)
+    zero, report = mct.per_cell_targets(
+        cells, squares, parent_col="parent", kreis_col="kreis", household_total_col="households",
+        further_adult_share=0.0)
+
+    pd.testing.assert_frame_equal(zero, default, check_exact=True)
+    assert default[mct.ONE_ADULT_TARGET].item() == 10.0
+    assert default[mct.MULTI_ADULT_TARGET].item() == 30.0
+    assert report["households_moved_to_multi_adult"] == 0.0
+
+
+@pytest.mark.parametrize("share", [-0.1, 1.0, float("nan")])
+def test_further_adult_share_outside_the_range_raises(share):
+    cells, squares = _further_adult_case()
+
+    with pytest.raises(ValueError, match="further_adult_share"):
+        mct.per_cell_targets(
+            cells, squares, parent_col="parent", kreis_col="kreis", household_total_col="households",
+            further_adult_share=share)

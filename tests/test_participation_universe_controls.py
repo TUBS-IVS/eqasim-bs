@@ -1356,6 +1356,7 @@ def test_execute_forwards_the_purpose_correctness_flags_to_build_populationsim_s
         popsim_stage.KEY_MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS: False,
         popsim_stage.KEY_HOUSEHOLD_LESS_CELL_MAX_PERSONS: 20.0,
         popsim_stage.KEY_FAMILY_CONTROLS: "zensus_family5",
+        popsim_stage.KEY_LONE_PARENT_FURTHER_ADULT_SHARE: 0.0,  # the code default (#927)
         popsim_stage.KEY_BUILDING_TYPE_CONTROL: "own_dwelling",
         # The household swap after PopulationSim, off (execute reads it).
         popsim_stage.KEY_HOUSEHOLD_SWAP: False,

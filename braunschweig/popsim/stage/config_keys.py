@@ -319,6 +319,15 @@ KEY_FAMILY_CONTROLS = "braunschweig.population.popsim.family_controls"
 MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS_DEFAULT = False
 HOUSEHOLD_LESS_CELL_MAX_PERSONS_DEFAULT = 20.0
 FAMILY_CONTROLS_DEFAULT = "zensus_family5"
+# Share of the one-adult target of households with a minor that moves to the multi-adult target
+# (issue #927; applied in braunschweig.popsim.minor_child_targets.per_cell_targets). Valid range:
+# 0 <= x < 1. A value above 0 needs family_controls "minor_child_1km". Default 0.0 in code
+# (production: 0.27).
+# ASSUMPTION: the census counts a lone parent with a further grown-up child at home as a lone-parent
+# family, the MiD seed counts that household as one with several adults; 0.27 of the lone-parent
+# households with a minor are taken to be such households (assumed range 0.19 to 0.42).
+KEY_LONE_PARENT_FURTHER_ADULT_SHARE = "braunschweig.population.popsim.lone_parent_further_adult_share"
+LONE_PARENT_FURTHER_ADULT_SHARE_DEFAULT = 0.0
 # Swap whole households between the 100 m cells of one batch, 1 km square and Kreis after
 # PopulationSim, so that the cells fit their 100 m targets better (rule, weights and self-check:
 # braunschweig.popsim.household_swap). true | false. Default false in code: the output is
@@ -1372,8 +1381,9 @@ def validate_kreis_consistency_keys(
 
 
 def validate_household_universe_keys(move_persons, max_persons, family_controls,
-                                     family_controls_modes) -> None:
-    """Reject an invalid value of the three #659 household-universe keys, naming the key.
+                                     family_controls_modes,
+                                     further_adult_share=LONE_PARENT_FURTHER_ADULT_SHARE_DEFAULT) -> None:
+    """Reject an invalid value of the household-universe keys (#659, #927), naming the key.
 
     ``family_controls_modes`` is the accepted set of ``family_controls`` (owned by
     ``braunschweig.popsim.control_spec.FAMILY_CONTROLS_MODES``; passed in because this module is a
@@ -1382,7 +1392,8 @@ def validate_household_universe_keys(move_persons, max_persons, family_controls,
     Raises:
         ValueError: ``move_persons_of_household_less_cells`` is not a bool,
             ``household_less_cell_max_persons`` is not a finite number > 0, or ``family_controls`` is not
-            one of its allowed strings.
+            one of its allowed strings, ``lone_parent_further_adult_share`` is not a number
+            0 <= x < 1, or it is above 0 without ``family_controls`` "minor_child_1km".
     """
     if not isinstance(move_persons, bool):
         raise ValueError(f"{KEY_MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS} must be true or false, "
@@ -1394,6 +1405,14 @@ def validate_household_universe_keys(move_persons, max_persons, family_controls,
     if family_controls not in tuple(family_controls_modes):
         raise ValueError(f"{KEY_FAMILY_CONTROLS} must be one of {tuple(family_controls_modes)}, "
                          f"got {family_controls!r}")
+    if (isinstance(further_adult_share, bool) or not isinstance(further_adult_share, (int, float))
+            or not 0 <= further_adult_share < 1):
+        raise ValueError(f"{KEY_LONE_PARENT_FURTHER_ADULT_SHARE} must be a number 0 <= x < 1, "
+                         f"got {further_adult_share!r}")
+    if further_adult_share > 0 and family_controls != "minor_child_1km":
+        raise ValueError(f"{KEY_LONE_PARENT_FURTHER_ADULT_SHARE} is {further_adult_share!r} but "
+                         f"{KEY_FAMILY_CONTROLS} is {family_controls!r}: only the 'minor_child_1km' "
+                         "targets have the one-adult and multi-adult classes it moves between.")
 
 
 def validate_seed_resolve_vocational_degree(enabled, *, complete_members, source_name, controls_source,

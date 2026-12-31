@@ -291,6 +291,8 @@ from .config_keys import (  # noqa: F401  (re-exports)
     MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS_DEFAULT,
     HOUSEHOLD_LESS_CELL_MAX_PERSONS_DEFAULT,
     FAMILY_CONTROLS_DEFAULT,
+    KEY_LONE_PARENT_FURTHER_ADULT_SHARE,
+    LONE_PARENT_FURTHER_ADULT_SHARE_DEFAULT,
     validate_household_universe_keys,
     KEY_HOUSEHOLD_SWAP,
     HOUSEHOLD_SWAP_DEFAULT,
@@ -2089,7 +2091,7 @@ def _household_less_person_columns(base_cols, *, fine_teen_age_bands: bool):
 
 
 class HouseholdUniverseSettings:
-    """The three #659 household-universe keys of a run, with the reports of their steps (Task B4).
+    """The household-universe keys of a run (#659, #927), with the reports of their steps (Task B4).
 
     ``batch_reports`` (one move report per batch) is filled by ``mid.run_popsim_mid`` through the
     list passed by :meth:`run_popsim_mid_kwargs`; ``targets_report`` is the report of
@@ -2097,7 +2099,9 @@ class HouseholdUniverseSettings:
     ``config_keys.KEY_MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS`` and its neighbours.
     """
 
-    def __init__(self, move_persons: bool, max_persons: float, family_controls: str):
+    def __init__(self, move_persons: bool, max_persons: float, family_controls: str,
+                 further_adult_share: float = LONE_PARENT_FURTHER_ADULT_SHARE_DEFAULT):
+        self.further_adult_share = further_adult_share
         self.move_persons = move_persons
         self.max_persons = max_persons
         self.family_controls = family_controls
@@ -2105,21 +2109,24 @@ class HouseholdUniverseSettings:
         self.targets_report = None
 
     def key_values(self) -> dict:
-        """``{config key: value used}`` of the three keys (the signature)."""
+        """``{config key: value used}`` of the keys (the signature)."""
         return {
             KEY_MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS: self.move_persons,
             KEY_HOUSEHOLD_LESS_CELL_MAX_PERSONS: self.max_persons,
             KEY_FAMILY_CONTROLS: self.family_controls,
+            KEY_LONE_PARENT_FURTHER_ADULT_SHARE: self.further_adult_share,
         }
 
     def is_legacy(self) -> bool:
-        """True when the keys leave the control tables as before #659 (move off, legacy family set)."""
-        return not self.move_persons and self.family_controls == FAMILY_CONTROLS_DEFAULT
+        """True when the keys leave the control tables as before #659 (move off, legacy family set, no
+        further-adult share)."""
+        return (not self.move_persons and self.family_controls == FAMILY_CONTROLS_DEFAULT
+                and self.further_adult_share == 0)
 
     def signature_payload(self):
         """Batch-signature entry: ``None`` at the legacy values (their signatures stay as they were).
 
-        Off legacy all three keys are part of it, also the bound while the move is off: a deliberate
+        Off legacy all these keys are part of it, also the bound while the move is off: a deliberate
         over-invalidation in the safe direction, as for ``KreisConsistencySettings``.
         """
         return None if self.is_legacy() else self.key_values()
@@ -2186,7 +2193,7 @@ class HouseholdUniverseSettings:
 
 
 def _configure_household_universe_keys(context) -> str:
-    """Declare the three #659 keys with their legacy defaults in ``configure()`` and validate them.
+    """Declare the household-universe keys (#659, #927) with their legacy defaults in ``configure()`` and validate them.
 
     With ``family_controls`` "minor_child_1km" the 1 km cell file key is declared too (read in
     ``execute()``). A bad value fails at DAG-build time, naming the key (ValueError).
@@ -2200,7 +2207,8 @@ def _configure_household_universe_keys(context) -> str:
         context.config(KEY_MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS,
                        MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS_DEFAULT),
         context.config(KEY_HOUSEHOLD_LESS_CELL_MAX_PERSONS, HOUSEHOLD_LESS_CELL_MAX_PERSONS_DEFAULT),
-        family_controls, _cs.FAMILY_CONTROLS_MODES)
+        family_controls, _cs.FAMILY_CONTROLS_MODES,
+        context.config(KEY_LONE_PARENT_FURTHER_ADULT_SHARE, LONE_PARENT_FURTHER_ADULT_SHARE_DEFAULT))
     if family_controls == _cs.FAMILY_CONTROLS_MINOR_CHILD_1KM:
         from braunschweig.population.config import KEY_CELLS_1KM
 
@@ -2245,7 +2253,7 @@ def _household_swap_enabled(value, source_name: str) -> bool:
 
 
 def _read_household_universe_config(context) -> HouseholdUniverseSettings:
-    """Read the three #659 keys in ``execute()`` (one-argument ``context.config``; declared in configure)."""
+    """Read the household-universe keys (#659, #927) in ``execute()`` (one-argument ``context.config``; declared in configure)."""
     from braunschweig.popsim import control_spec as _cs
 
     values = (
@@ -2253,11 +2261,13 @@ def _read_household_universe_config(context) -> HouseholdUniverseSettings:
         context.config(KEY_HOUSEHOLD_LESS_CELL_MAX_PERSONS),
         context.config(KEY_FAMILY_CONTROLS),
     )
-    validate_household_universe_keys(*values, _cs.FAMILY_CONTROLS_MODES)
-    return HouseholdUniverseSettings(*values)
+    further_adult_share = context.config(KEY_LONE_PARENT_FURTHER_ADULT_SHARE)
+    validate_household_universe_keys(*values, _cs.FAMILY_CONTROLS_MODES, further_adult_share)
+    return HouseholdUniverseSettings(*values, further_adult_share)
 
 
-def _add_minor_child_targets(cells: pd.DataFrame, cells_1km_path):
+def _add_minor_child_targets(cells: pd.DataFrame, cells_1km_path,
+                             further_adult_share: float = LONE_PARENT_FURTHER_ADULT_SHARE_DEFAULT):
     """Add the two minor-child household targets (#659) to the cells; ``(cells, report)``.
 
     Reads the columns ``minor_child_targets.SQUARE_COLUMNS`` of the prepared 1 km parquet
@@ -2266,7 +2276,8 @@ def _add_minor_child_targets(cells: pd.DataFrame, cells_1km_path):
     (``control_spec.HH_TOTAL_CENSUS_COLUMN``, the one the household-size controls partition) and
     their Kreis (from the ARS). Runs after the building-type rescale and the owner limit. A cell
     whose household total is NaN counts 0 households, as in ``mid.build_control_totals``; their
-    number is logged and reported (``cells_with_missing_households``).
+    number is logged and reported (``cells_with_missing_households``). ``further_adult_share``
+    (config key ``lone_parent_further_adult_share``, #927) is passed to ``per_cell_targets``.
 
     Raises:
         FileNotFoundError: the 1 km parquet is missing.
@@ -2302,7 +2313,7 @@ def _add_minor_child_targets(cells: pd.DataFrame, cells_1km_path):
     }, index=cells.index)
     targets, report = _mct.per_cell_targets(
         work, squares, parent_col="ZENSUS1km", kreis_col=folders.GEO_KREIS,
-        household_total_col="_households")
+        household_total_col="_households", further_adult_share=further_adult_share)
     report = {**report, "squares_in_table": int(len(squares)),
               "cells_with_missing_households": n_missing}
     out = cells.copy()
@@ -4787,7 +4798,7 @@ def execute(context) -> pd.DataFrame:
     if household_universes.family_controls == _cs_family.FAMILY_CONTROLS_MINOR_CHILD_1KM:
         from braunschweig.population.config import KEY_CELLS_1KM
         cells, household_universes.targets_report = _add_minor_child_targets(
-            cells, context.config(KEY_CELLS_1KM))
+            cells, context.config(KEY_CELLS_1KM), household_universes.further_adult_share)
     _write_census_filtered_report(
         context, zgb_cell_filter=zgb_cell_filter_report,
         building_type_enabled=building_type_rescaled, building_type_report=building_type_report,

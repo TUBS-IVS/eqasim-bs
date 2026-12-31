@@ -63,6 +63,7 @@ def _values(**overrides):
         stage.KEY_MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS: False,
         stage.KEY_HOUSEHOLD_LESS_CELL_MAX_PERSONS: 20.0,
         stage.KEY_FAMILY_CONTROLS: "zensus_family5",
+        stage.KEY_LONE_PARENT_FURTHER_ADULT_SHARE: 0.0,  # the code default (#927)
         stage.KEY_BUILDING_TYPE_CONTROL: "own_dwelling",  # the code default (#927)
         "random_seed": 4711,
     }
@@ -660,7 +661,7 @@ def test_execute_hands_the_household_universe_keys_on(monkeypatch, tmp_path, key
     monkeypatch.setattr(stage, "_build_populationsim_seed",
                         lambda *a, **k: (None, None, seed, pd.DataFrame({"H_ID": [1, 2]})))
 
-    def minor_targets(cells, path):
+    def minor_targets(cells, path, further_adult_share):
         seen["minor_targets_path"] = path
         return cells, {"squares_on_kreis_fallback": 0}
 
@@ -678,7 +679,8 @@ def test_execute_hands_the_household_universe_keys_on(monkeypatch, tmp_path, key
     else:
         assert payload == {stage.KEY_MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS: move,
                            stage.KEY_HOUSEHOLD_LESS_CELL_MAX_PERSONS: max_persons,
-                           stage.KEY_FAMILY_CONTROLS: family}
+                           stage.KEY_FAMILY_CONTROLS: family,
+                           stage.KEY_LONE_PARENT_FURTHER_ADULT_SHARE: 0.0}
     # The seed of the signature and of the batches: hh_minor_class only where a control reads it.
     for seed_households in (seen["purge_args"][8], seen["batches_args"][4]):
         assert ("hh_minor_class" in seed_households.columns) == (family == "minor_child_1km")
