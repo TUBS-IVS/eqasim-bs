@@ -66,16 +66,16 @@ REVEALING_COUNTS = ("reported", "detailed", "excluded_rate")
 LOG = logging.getLogger("build_srv_company_car_rule")
 
 
-def read_survey(srv_path: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """The columns the rule needs of the household, person and trip file."""
+def read_survey(srv_path: Path, more_trip_columns=()) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """The columns the rule needs of the household, person and trip file, and ``more_trip_columns`` of the last."""
     options = dict(encoding="cp1252", sep=";", decimal=",")
     slots = [f"{name}{slot}" for name in ("V_PKWART", "V_ZUL", "V_ANTRIEB") for slot in (1, 2, 3)]
     households = pd.read_csv(srv_path / "SrV2023_Haushalte.csv", dtype={"AGS": str}, **options, usecols=[
         "HHNR", "AGS", "ST_CODE", "REGIOSTAR7", "GEWICHT_HH_ZENSUS", "E_OEK_STATUS", "V_ANZ_PKW",
         "V_ANZ_PKW_EANTRIEB", "E_ANZ_PKW_DIENST", "E_ANZ_PKW_PRIV", *slots])
     persons = pd.read_csv(srv_path / "SrV2023_Personen.csv", usecols=["HHNR", "PNR", "V_ERW"], **options)
-    trips = pd.read_csv(srv_path / "SrV2023_Wege.csv", usecols=["HHNR", "PNR", "V_ZWECK", "V_ZIEL_AGS"],
-                        dtype={"V_ZIEL_AGS": str}, **options)
+    trips = pd.read_csv(srv_path / "SrV2023_Wege.csv", dtype={"V_ZIEL_AGS": str}, **options,
+                        usecols=["HHNR", "PNR", "V_ZWECK", "V_ZIEL_AGS", *more_trip_columns])
     return households, persons, trips
 
 
@@ -140,18 +140,18 @@ def rule_cars(households: pd.DataFrame, persons: pd.DataFrame, trips: pd.DataFra
     return cars, audit
 
 
-def _design(cars: pd.DataFrame, keys) -> tuple[np.ndarray, list]:
+def _design(cars: pd.DataFrame, keys, reference=REFERENCE) -> tuple[np.ndarray, list]:
     """Intercept and one 0/1 column per category except the reference, with the (key, category) of every column."""
     names, columns = [("intercept", None)], [np.ones(len(cars))]
     for key in keys:
-        for category in sorted(set(cars[key]) - {REFERENCE[key]}):
+        for category in sorted(set(cars[key]) - {reference[key]}):
             names.append((key, category))
             columns.append(cars[key].eq(category).to_numpy(dtype=float))
     return np.column_stack(columns), names
 
 
-def _fit(design: np.ndarray, names: list, company: np.ndarray, weight: np.ndarray) -> np.ndarray:
-    """Weighted maximum likelihood of the logit by Newton steps, without a penalty."""
+def _fit(design: np.ndarray, names: list, company: np.ndarray, weight: np.ndarray, offset=0.0) -> np.ndarray:
+    """Weighted maximum likelihood of the logit by Newton steps, without a penalty. ``offset`` is added to the log odds."""
     weight = weight / weight.mean()
     for outcome, label in ((company, "company"), (1 - company, "private")):
         empty = (weight * outcome) @ design <= 0
@@ -159,7 +159,7 @@ def _fit(design: np.ndarray, names: list, company: np.ndarray, weight: np.ndarra
             raise ValueError(f"No {label} car, so no finite log odds, for {names[int(np.argmax(empty))]}")
     beta = np.zeros(design.shape[1])
     for _ in range(50):
-        q = expit(design @ beta)
+        q = expit(design @ beta + offset)
         information = (design * (weight * q * (1 - q))[:, None]).T @ design
         step = np.linalg.solve(information, design.T @ (weight * (company - q)))
         beta += step
@@ -168,10 +168,13 @@ def _fit(design: np.ndarray, names: list, company: np.ndarray, weight: np.ndarra
     raise ValueError(f"The logit on {sorted({key for key, _ in names})} did not converge")
 
 
-def fit_terms(cars: pd.DataFrame, keys) -> dict:
-    """Log odds of a company car: ``intercept`` and, per key, one value per category (``REFERENCE`` is 0)."""
+def fit_terms(cars: pd.DataFrame, keys, offset=0.0) -> dict:
+    """Log odds of a company car: ``intercept`` and, per key, one value per category (``REFERENCE`` is 0).
+
+    ``offset``: known log odds per car, which stay as they are.
+    """
     design, names = _design(cars, keys)
-    beta = _fit(design, names, cars["company"].to_numpy(dtype=float), cars["weight"].to_numpy(dtype=float))
+    beta = _fit(design, names, cars["company"].to_numpy(dtype=float), cars["weight"].to_numpy(dtype=float), offset)
     terms = {"intercept": float(beta[0]), **{key: {REFERENCE[key]: 0.0} for key in keys}}
     for (key, category), value in zip(names[1:], beta[1:]):
         terms[key][category] = float(value)
@@ -219,8 +222,8 @@ def margins(cars: pd.DataFrame) -> dict:
     return result
 
 
-def holdout(cars: pd.DataFrame) -> dict:
-    """The change of the weighted Brier score each term of the nested ``RULES`` brings out of sample.
+def holdout(cars: pd.DataFrame, rules=RULES, reference=REFERENCE) -> dict:
+    """The change of the weighted Brier score each term of the nested ``rules`` brings out of sample.
 
     The folds are drawn by household, the same ones for every rule; the interval comes from paired bootstrap draws of
     households. Negative is better.
@@ -228,7 +231,7 @@ def holdout(cars: pd.DataFrame) -> dict:
     # Sorted households, so that folds and draws do not depend on the order of the rows.
     ids, household = np.unique(cars["hh"].to_numpy(), return_inverse=True)
     company, weight = cars["company"].to_numpy(dtype=float), cars["weight"].to_numpy(dtype=float)
-    designs = {name: _design(cars, keys) for name, keys in {"common_share": (), **RULES}.items()}
+    designs = {name: _design(cars, keys, reference) for name, keys in {"common_share": (), **rules}.items()}
     loss = {name: np.zeros(len(cars)) for name in designs}
     rng = np.random.default_rng(SEED)
     for _ in range(REPETITIONS):
@@ -241,7 +244,7 @@ def holdout(cars: pd.DataFrame) -> dict:
 
     household_weight = np.bincount(household, weight)
     result = {}
-    for against, name in zip(designs, RULES):
+    for against, name in zip(designs, rules):
         delta = np.bincount(household, weight * (loss[name] - loss[against]))
         samples = (rng.integers(len(ids), size=len(ids)) for _ in range(DRAWS))
         changes = [delta[sample].sum() / household_weight[sample].sum() for sample in samples]

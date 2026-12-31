@@ -1,4 +1,5 @@
 # Full-region model year 2025. Keep year selection separate from the census scale overlays.
+# Interim: the input rests on the v10 census extract and will be rebuilt (ADR-0305, "Interim basis").
 # The release digest binds the inputs, batch work directory and cache to the same bundle.
 working_directory: eqasim-data/cache_bs_100pct_2025_8354ed9ae5e3
 

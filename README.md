@@ -20,9 +20,8 @@ plans. Subsequently, one weekday of this population is simulated with [MATSim](h
 > [!IMPORTANT]
 > eqasim-bs is research software under active development and has not been released yet. The whole region can already be
 > simulated. However, interfaces, configuration keys and parameters can still change, so that results are preliminary and
-> should be stated together with the commit hash. The results shown on this page originate from a single simulation run, except
-> for the household cars in Figures 6 and 7. They are **not validated**, and a calibrated modal split does not exist yet (see
-> [Validation status](#validation-status)).
+> should be stated together with the commit hash. The results shown on this page are **not validated**, and a calibrated modal
+> split does not exist yet (see [Validation status](#validation-status)).
 
 ## Simulated weekday
 
@@ -174,9 +173,9 @@ employment and the workplaces of the household members, the economic status of t
 ([ADR-0303](docs/decisions/ADR-0303-the-holder-of-a-household-car-is-drawn-before-the-car.md)). Since company cars are larger
 and more often battery-electric, segment, drive type and model series are drawn separately for private cars and company cars.
 The segment is drawn depending on the economic status and the type of area. Subsequently, the drive type is drawn depending on
-the segment, the municipality and the economic status, and the model series is drawn from the registered cars of this segment
-and drive type ([ADR-0291](docs/decisions/ADR-0291-drive-type-before-model-series.md)). For company cars of employees at the
-Volkswagen sites of the region, we assumed that the model series belongs to a marque of the group. The age follows the
+the segment, the location of the home and the economic status, and the model series is drawn from the registered cars of this
+segment and drive type ([ADR-0291](docs/decisions/ADR-0291-drive-type-before-model-series.md)). For company cars of employees at
+the Volkswagen sites of the region, we assumed that the model series belongs to a marque of the group. The age follows the
 registered cars of the segment and of the model series, whereas the household survey only provides the differences between the
 economic statuses ([ADR-0300](docs/decisions/ADR-0300-cars-near-the-registered-proportions.md)). Finally, a registered vehicle
 type of this model series and age determines the rated power.
@@ -185,25 +184,47 @@ Figure 6 presents the result of these steps for eight synthetic cars. The shares
 district, whereas the shares of model series, age and rated power refer to the whole region. The 100 lights on the horizon
 represent the drive types of all household cars.
 
-The reference run was computed before the latest revision of the fleet model. Therefore, Figures 6 and 7 are based on a
-[separate draw of the household cars](docs/runs/fleet-district-shares-residents-2026-12-30.yml) for the synthetic
-population of another run, whose number of household cars differs slightly from the one stated above.
-
 ### Battery-electric cars
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/electric-share-phone.svg">
+    <img src="docs/assets/readme/electric-share.svg" width="100%" alt="Animated stack of four maps of the surroundings of Braunschweig. In each map, blocks rise according to the share of electric cars: first the registered private cars per district, then the registered private cars per municipality, then all registered cars per cell of 5 km and finally the household cars of the model per municipality. For Cremlingen, the maps show 3.0 % in its district, 4.0 % in the municipality, factors from 0.8 to 1.2 in its cells and 4.5 % of the household cars.">
+  </picture>
+  <br><b>Figure 7.</b> From the registered cars to the share of battery-electric cars per municipality. The higher a block, the higher the share, whereby the cells are drawn at half the scale.
+</p>
+
+The share of battery-electric cars in a municipality is derived from the registered cars. Figure 7 presents the four steps for the
+surroundings of Braunschweig. As an example, the municipality of Cremlingen and its district are outlined in white:
+
+1. **District:** The drive types of the household cars in each district are the starting point
+   ([ADR-0290](docs/decisions/ADR-0290-household-fleet-margins.md)), separately for private cars and company cars
+   ([ADR-0303](docs/decisions/ADR-0303-the-holder-of-a-household-car-is-drawn-before-the-car.md)). In the district of
+   Wolfenbüttel, 3.0 % of the registered private cars are battery-electric.
+2. **Municipality:** In Cremlingen, 4.0 % of the registered private cars are battery-electric. The ratio of both shares, 1.3, is
+   the factor of the municipality.
+3. **Cell of 5 km:** A grid of 5 km provides the share of electric cars, including plug-in hybrids, among all registered cars.
+   Dividing the share in the cell of the home by the mean of all homes in the municipality yields a second factor, which ranges
+   from 0.8 to 1.2 in Cremlingen. It is not used in Braunschweig and Wolfsburg, since we assumed that the registrations there
+   describe company fleets ([ADR-0304](docs/decisions/ADR-0304-a-district-keeps-its-drive-types-after-the-place-factors.md)).
+4. **Household cars:** Both factors only shift electric cars between the places of a district, whereas the district keeps its own
+   share. Subsequently, the drive type of each car is drawn. In the model, 4.5 % of the household cars in Cremlingen are
+   battery-electric. This is more than among the registered private cars, since the household cars include company cars, which
+   are more often battery-electric.
 
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/electric-cars-phone.svg">
     <img src="docs/assets/readme/electric-cars.svg" width="100%" alt="Map with the share of battery-electric cars among the household cars per municipality and bar chart of this share per district, from 4.0 % in Gifhorn to 1.8 % in Salzgitter.">
   </picture>
-  <br><b>Figure 7.</b> Share of battery-electric cars among the household cars per municipality. The larger the dots, the higher the share.
+  <br><b>Figure 8.</b> Share of battery-electric cars among the household cars per municipality. The larger the dots, the higher the share.
 </p>
 
-Of 687,548 household cars, 22,420 are battery-electric, i.e. 3.3 %. Their share is highest in Gifhorn with 4.0 % and lowest in
-Salzgitter with 1.8 %. The drive types are fitted to the private cars of each district and the company cars that households use
-([ADR-0290](docs/decisions/ADR-0290-household-fleet-margins.md)). The registered cars of all holders, in contrast, include the
-large company fleets in Wolfsburg and Braunschweig and would overestimate the shares in both cities. Since the registrations are
-an input of the model, Figure 7 must not be interpreted as validation.
+Figure 8 presents the result for the whole region. Among the household cars, 3.3 % are battery-electric. Their share is highest
+in Gifhorn with 4.0 % and lowest in Salzgitter with 1.8 %. The registered cars of all holders would overestimate the shares in
+Wolfsburg and Braunschweig, since they include the large company fleets of both cities. In small municipalities, the share also
+contains the random variation of the draw. Since the registrations are an input of the model, Figures 7 and 8 must not be
+interpreted as validation.
 
 ## Model structure
 
@@ -212,11 +233,11 @@ an input of the model, Figure 7 must not be interpreted as validation.
     <source media="(max-width: 600px)" srcset="docs/assets/readme/pipeline-phone.svg">
     <img src="docs/assets/readme/pipeline.svg" width="100%" alt="Dependency graph of a production run. Every dot is a stage and every line a dependency; light runs through the stages of the population, the locations, the external traffic, the daily plans, the simulation and the evaluation in the order of their computation.">
   </picture>
-  <br><b>Figure 8.</b> Stages of a production run in the order of their computation.
+  <br><b>Figure 9.</b> Stages of a production run in the order of their computation.
 </p>
 
 The model is implemented as a graph of [synpp](https://github.com/eqasim-org/synpp) stages, which leads from the raw data to the
-analysis of the results. Each dot in Figure 8 represents a stage, and each line represents a dependency. As a result, only the
+analysis of the results. Each dot in Figure 9 represents a stage, and each line represents a dependency. As a result, only the
 dependent stages have to be computed again if a single stage changes. A model run generates the following output:
 
 1. A **synthetic population** (households, persons, daily activity chains and trips) of the Zweckverband Großraum Braunschweig
@@ -236,7 +257,7 @@ The scientific approach is described in the [model overview](docs/MODEL_OVERVIEW
     <source media="(max-width: 600px)" srcset="docs/assets/readme/origins-phone.svg">
     <img src="docs/assets/readme/origins.svg" width="100%" alt="One tile per stage of a production run, colored by its origin: stages of eqasim that are used without changes, stages that are replaced or extended for Braunschweig, and new stages.">
   </picture>
-  <br><b>Figure 9.</b> Origin of the stages of a production run.
+  <br><b>Figure 10.</b> Origin of the stages of a production run.
 </p>
 
 eqasim-bs is a regional fork of the [eqasim](https://github.com/eqasim-org) pipeline and is based on
@@ -254,10 +275,10 @@ point.
     <source media="(max-width: 600px)" srcset="docs/assets/readme/terminal-phone.svg">
     <img src="docs/assets/readme/terminal.svg" width="100%" alt="Command of a complete model run and the longest stages with their run times, from the preparation of the survey data to the analysis of the results.">
   </picture>
-  <br><b>Figure 10.</b> Command of a complete model run and its longest stages.
+  <br><b>Figure 11.</b> Command of a complete model run and its longest stages.
 </p>
 
-The run times in Figure 10 refer to the [reference run](docs/runs/prod100_cold_20261205.yml), which used its own copy of the
+The run times in Figure 11 refer to the [reference run](docs/runs/prod100_cold_20261205.yml), which used its own copy of the
 settings for the full population. The simulation with 58 iterations took 34 h 06 min.
 
 1. **Installation:** The environment and the Java fork are installed first (see [Requirements](#requirements) and
@@ -271,7 +292,7 @@ settings for the full population. The simulation with 58 iterations took 34 h 06
    are not necessary. Its input files are listed in the [run record](docs/runs/fresh-clone-small-run-2026-12-23.yml). On the run server,
    it took 34 min:
    `python scripts/run_synpp.py configs/fixtures/config_smoke_simple_ipf.yml`
-4. **Complete model:** The command in Figure 10 runs the model for the whole region. The sampling rates and settings are
+4. **Complete model:** The command in Figure 11 runs the model for the whole region. The sampling rates and settings are
    described in [Running the model](#running-the-model).
 
 ## Validation status
@@ -286,20 +307,19 @@ validation results of the individual runs are documented in their run manifests
 
 ## Data sources of the figures
 
-All figures on this page were drawn with [code from this repository](braunschweig/analysis/readme_showcase/README.md). They are
-based on one simulation run, [`prod100_cold_20261205`](docs/runs/prod100_cold_20261205.yml), and on the
-[stage registry](docs/generated/STAGES.md). In addition, Figure 2 is based on the published census, and Figures 6 and 7 are
-based on the draw of the household cars
-[`fleet-district-shares-residents-2026-12-30`](docs/runs/fleet-district-shares-residents-2026-12-30.yml).
-Except for the running counters, the numbers shown are listed in [`facts.json`](docs/assets/readme/facts.json).
+All figures on this page were drawn with [code from this repository](braunschweig/analysis/readme_showcase/README.md). Their
+sources are the run records [`prod100_cold_20261205`](docs/runs/prod100_cold_20261205.yml) and, for Figures 6 to 8,
+[`fleet-district-shares-residents-2026-12-30`](docs/runs/fleet-district-shares-residents-2026-12-30.yml), the
+[stage registry](docs/generated/STAGES.md), the published census and the registered cars. Except for the running counters, the
+numbers shown are listed in [`facts.json`](docs/assets/readme/facts.json).
 
 Buildings: LGLN (ALKIS, LoD2), [dl-de/zero-2-0](https://www.govdata.de/dl-de/zero-2-0). Roads:
-[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. District borders:
+[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Borders of districts and municipalities:
 © [BKG](https://www.bkg.bund.de) (2026) [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), simplified,
 [data sources](https://sgx.geodatenzentrum.de/web_public/gdz/datenquellen/datenquellen_vg_nuts.pdf). Census:
 © Statistische Ämter des Bundes und der Länder, [Zensus 2022](https://www.zensus2022.de),
-[dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), harmonized with cleancensus. Registered cars as input of the household
-cars: [Kraftfahrt-Bundesamt](https://www.kba.de), [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0).
+[dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), harmonized with cleancensus. Registered cars:
+[Kraftfahrt-Bundesamt](https://www.kba.de), [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), own calculations.
 
 ## Model scope
 

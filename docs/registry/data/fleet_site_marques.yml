@@ -12,6 +12,7 @@ roles:
 - reference_table
 used_by:
 - braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
 acquisition:
   method: committed
   source: |
@@ -36,7 +37,7 @@ licensing:
 limitations: |
   ASSUMPTION in every row: no survey knows the employer and the marque of a car. Only listed sites are recognised.
 notes: |
-  Read with fleet_site_marques_enabled. A missing or unusable table raises.
+  Read with fleet_site_marques_enabled, by both stages. A missing or unusable table raises.
 distribution:
   route: provided
   recompute: not_possible

@@ -38,6 +38,7 @@ classification:
 status:
   execution: completed
   notes: Input preparation and validation only. No transport simulation or synthetic population inferred from this result.
+# The importer of main (ADR-0307 as merged) gave the same five files byte for byte on 2026-12-31.
 source: Local CleanCensus run bs-2025-regional, independent control enumeration and municipal register comparison.
 environment: Windows, eqasim Python 3.10.10 with pandas 1.5.3 and pyarrow 16.1.0 for the handover and Python 3.13 for the estimation.
 validation:

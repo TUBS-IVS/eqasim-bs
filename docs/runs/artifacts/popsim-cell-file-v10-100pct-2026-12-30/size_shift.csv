@@ -1,0 +1,39 @@
+part,measure,cells,v8,v10,change,change_percent
+targets against published counts,size 1,38327,41683.7098,42522.2487,838.5390,2.0117
+targets against published counts,size 2,38327,40571.8136,45242.6175,4670.8039,11.5124
+targets against published counts,size 3,38327,30425.2136,32276.7313,1851.5178,6.0855
+targets against published counts,size 4,38327,27730.1962,30325.6850,2595.4888,9.3598
+targets against published counts,size 5,38327,13518.0370,14261.1517,743.1147,5.4972
+targets against published counts,size 6,38327,7089.3088,7435.7270,346.4183,4.8865
+targets against published counts,six sizes,38327,161018.2789,172064.1613,11045.8825,6.8600
+population against published counts,six sizes,38327,171495.0000,180257.0000,8762.0000,5.1092
+population against own targets,six sizes,43598,74477.7092,66398.3422,-8079.3670,-10.8480
+"targets, persons at least needed",above the published residents,42974,51914.5801,21178.3202,-30736.2598,-59.2054
+population against published counts,too many residents,42974,42724.0000,33974.0000,-8750.0000,-20.4803
+population against published counts,too few residents,42974,43753.0000,34932.0000,-8821.0000,-20.1609
+all cells,households that change class in the targets,43598,0.0000,27677.6564,27677.6564,
+all cells,"published residents, summed deviation",42974,86477.0000,68906.0000,-17571.0000,-20.3187
+all cells,"published sizes, summed deviation",38327,171495.0000,180257.0000,8762.0000,5.1092
+all cells,"mean age, years",37877,2.5052,2.5855,0.0804,3.2075
+size targets stay (below 0.05 households),households that change class in the targets,9235,0.0000,75.4774,75.4774,
+size targets stay (below 0.05 households),"published residents, summed deviation",8707,19397.0000,19578.0000,181.0000,0.9331
+size targets stay (below 0.05 households),"published sizes, summed deviation",6550,23967.0000,24001.0000,34.0000,0.1419
+size targets stay (below 0.05 households),"mean age, years",6391,3.3846,3.4024,0.0179,0.5279
+0.05 to 0.5 households change class,households that change class in the targets,14935,0.0000,3656.6365,3656.6365,
+0.05 to 0.5 households change class,"published residents, summed deviation",14919,18830.0000,18600.0000,-230.0000,-1.2215
+0.05 to 0.5 households change class,"published sizes, summed deviation",12552,54840.0000,55162.0000,322.0000,0.5872
+0.05 to 0.5 households change class,"mean age, years",12502,2.4447,2.4943,0.0496,2.0294
+0.5 to 2 households,households that change class in the targets,17106,0.0000,17707.2636,17707.2636,
+0.5 to 2 households,"published residents, summed deviation",17036,37759.0000,25616.0000,-12143.0000,-32.1592
+0.5 to 2 households,"published sizes, summed deviation",16903,79505.0000,83953.0000,4448.0000,5.5946
+0.5 to 2 households,"mean age, years",16717,2.4284,2.5280,0.0995,4.0981
+2 and more households,households that change class in the targets,2322,0.0000,6238.2789,6238.2789,
+2 and more households,"published residents, summed deviation",2312,10491.0000,5112.0000,-5379.0000,-51.2725
+2 and more households,"published sizes, summed deviation",2322,13183.0000,17141.0000,3958.0000,30.0235
+2 and more households,"mean age, years",2267,2.0999,2.2593,0.1594,7.5887
+v10 against v8 per 1 km square,"persons, summed absolute difference",2410,0.0000,0.0000,0.0000,
+v10 against v8 per 1 km square,"six sizes, summed absolute difference",2410,0.0000,0.0000,0.0000,
+v10 against v8 per Kreis,"persons, summed absolute difference",8,0.0000,38.0000,38.0000,
+v10 against v8 per Kreis,"six sizes, summed absolute difference",8,0.0000,48.0000,48.0000,
+v10 against v8 per 100 m cell,"persons, summed absolute difference",43598,0.0000,49250.0000,49250.0000,
+v10 against v8 per 100 m cell,"six sizes, summed absolute difference",43598,0.0000,73798.0000,73798.0000,

@@ -90,7 +90,7 @@ files to run.  Re-running `scripts/extract_kba_fleet.py` regenerates them identi
 | `kba_kreis_euro_private.csv` | The inputs of `kba_kreis_euro_household.csv` | Private cars per district and Euro class, in the schema of `kba_kreis_euro_household.csv`, with the same class mix per fuel group | `scripts/build_household_fleet_margins.py` |
 
 The household tables are read with `fleet_household_margins_enabled` (default on); the registered tables above stay the margins of the switch off.
-The private tables are read with `fleet_holder_first_enabled` (default on).
+The private tables are read with `fleet_holder_first_enabled` and `fleet_holder_first_incommuters_enabled` (both default on).
 
 ### Holder of a household car (2026-12)
 
@@ -98,9 +98,10 @@ The private tables are read with `fleet_holder_first_enabled` (default on).
 |------|--------|---------|---------|
 | `mid2023_segment_by_holder.csv` | MiD 2023 B1 (restricted, local) | Size ratios of private and company cars, national; see the data record `mid2023_segment_by_holder` | `scripts/build_mid_segment_by_holder.py` |
 | `srv2023_company_car_rule.json` | SrV 2023 (restricted, local) | Rule for who has a company car; see the data record `srv2023_company_car_rule` | `scripts/build_srv_company_car_rule.py` |
+| `mid2023_company_car_commute_terms.json` | MiD 2023 B1 and SrV 2023 (restricted, local) | What a far way to work adds to that rule for in-commuters; see the data record `mid2023_company_car_commute_terms` | `scripts/build_mid_commute_company_car_terms.py` |
 | `fleet_site_marques.csv` | Own assumption | Marques of company cars per pinned work site; see the data record `fleet_site_marques` | None, written by hand |
 
-The first two are read with `fleet_holder_first_enabled`, the last with `fleet_site_marques_enabled` (both default on).
+The first two are read with `fleet_holder_first_enabled` and `fleet_holder_first_incommuters_enabled`, the third with the latter only, the last with `fleet_site_marques_enabled` (all default on).
 
 ### Vehicle types and gas cars per model series (2026-12)
 

@@ -89,17 +89,30 @@ Missing status fields mean that release has not been demonstrated.
 
 Preparation reads both original grids, all three county tables and the age references
 from the selected base and overlay. It writes separate `kreis_controls/` tables. For
-each group it divides the 2022 count by all eligible residents of the complete configured
-100 m census grid, then multiplies by the corresponding annual private population.
-A census cell missing from the annual file still contributes to the denominator.
-Missing groups, invalid rates, jointly impossible classes and negative targets after the
-student adjustment stop preparation. The rates are modelling assumptions, not annual
-observations. Inspect `county_rates` for populations, rates and counts.
+each group it divides the 2022 count by the eligible residents of private households in the
+complete configured 100 m census grid, then multiplies by the corresponding annual private
+population. A census cell missing from the annual file still contributes to the denominator.
+[ADR-0307](../decisions/ADR-0307-annual-county-targets-use-rates-of-private-households.md)
+holds the reasons, the assumptions and the checks that stop preparation. The configured census
+grid needs the column `Pers_ausserhalb_HH_100m-Gitter`, the export the ages of all residents
+next to the private ages.
 
-- Employment uses cell county, sex and the five existing age bands. The county totals
+Missing groups, invalid rates, jointly impossible classes and negative targets after the
+student adjustment also stop preparation. Inspect in `report.json`:
+
+- `county_rates`: populations, rates and counts. `residents_2022` counts all residents,
+  `private_residents_2022` is the denominator of `rate_2022`.
+- `population_basis.outside_private_households_2022`: the counties whose denominator uses the
+  fallback of ADR-0307 (`fallback_counties`) and the estimates below zero.
+- `population_basis.counts_limited_to_residents`: census counts that were lowered.
+
+The controls differ in geography and age ranges:
+
+- Employment uses cell county, sex and the seven published age classes. The county totals
   by sex are split using `zensus2022_employed_by_age_kreis.csv`. Every county requires
-  a complete distribution for both sexes. The 15-19 source class enters 16-29 as in
-  ADR-0137. The existing student correction follows projection once, for 16-39 only.
+  a complete distribution for both sexes. The rows of `county_rates` hold the five age bands
+  of the grid with their classes under `published_classes` (ages of the class 15-19:
+  ADR-0307). The existing student correction follows projection once, for 16-39 only.
   The prepared age shares use the gross counts and the validation total uses the net grid.
 - Education uses the population-dominant county of each 1 km square, resolved separately
   for each grid by the same crosswalk as the batch controls. Zensus 2000S-2038 pools both
@@ -117,8 +130,8 @@ Each control contributes its size-compatible households with minors once to
 to annual square IDs. Among families with minors, lone parents provide the one-adult
 weight and couples the multi-adult weight. Families and households are different units.
 Only these relative weights carry over. Household sizes and private minors bound
-the split. Both classes sum to the annual household target, which the reader distributes
-over cells using annual household weights. Joint checks of pooled cells do not
+the split (decision and assumption: ADR-0307). Both classes sum to the annual household
+target, which the reader distributes over cells using annual household weights. Joint checks of pooled cells do not
 establish integer feasibility in each cell.
 
 Squares with no reference or zero families with minors use the regional composition

@@ -628,6 +628,13 @@ def execute(context):
         *_eu_umi.su1_rows(person_frame, settings["eu_su1_mode_classes"], [*settings["modes"], "other"], scale,
                           zone_systems),
     ]
+    hour_rows, hour_counts = _behaviour.departure_hour_rows(
+        trips, pd.concat([residents[["person"]], home_zones], axis=1), settings["modes"], scale, zone_systems)
+    total_rows.extend(hour_rows)
+    counts.update(hour_counts)
+    logger.info("%s MB18: %d resident trips by departure hour, %d of them after 24:00 (last hour %d)", _LOG_TAG,
+                hour_counts["mb18_resident_trips"], hour_counts["mb18_departures_after_24h"],
+                hour_counts["mb18_last_hour"])
     fleet_rows, fleet_counts = _eu_umi.su2_rows(
         fleet, pd.concat([residents[["person"]], home_zones], axis=1), scale, zone_systems)
     access_rows, access_counts = _eu_umi.ac1_rows(schedule, settings["eu_ac1_peak_windows_seconds"])

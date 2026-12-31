@@ -47,6 +47,14 @@ such as freight routing (about three hours cold), OSM and GTFS. Restricting
 isolation to the population stages would need a separate equivalence check.
 Census runs retain normal sharing. Select `test_100pct.yml` to repeat them.
 
+## Interim basis
+
+The v10 reference is not the basis of the census runs. Its control run missed three
+of ten conditions fixed beforehand ([run record](../runs/popsim-cell-file-v10-100pct-2026-12-30.yml)).
+The owner decided on 2026-12-31 to finish this configuration first and then rebuild the
+2025 input on the CleanCensus version that follows v10. Until then a run with
+`bs_2025.yml` tests the procedure. Do not report its population as the 2025 result.
+
 ## Evidence
 
 See [the input review](../runs/bs-2025-regional-input.yml) and

@@ -1,0 +1,36 @@
+{
+ "households": 558148,
+ "moved": 275258,
+ "groups": 2054,
+ "groups_with_a_single_cell": 359,
+ "objective_before": 1688858.2406728799,
+ "objective_after": 1113293.7249058287,
+ "objective_before_by_group": {
+  "size": 302517.568637156,
+  "age": 941930.8055407623,
+  "persons": 109110.09689105957,
+  "employed": 153068.83076260937,
+  "tenure": 91406.69893703514,
+  "building": 90824.23990425757
+ },
+ "objective_after_by_group": {
+  "size": 221393.82118057107,
+  "age": 540441.6679336393,
+  "persons": 63128.05803475622,
+  "employed": 118940.30188899406,
+  "tenure": 72239.68599324746,
+  "building": 97150.18987462072
+ },
+ "missing_target_values": 0,
+ "target_values": 1853988,
+ "missing_target_values_by_column": {},
+ "age_weight": 2.8,
+ "weights": {
+  "size": 3.0,
+  "age": 2.8,
+  "persons": 1.0,
+  "employed": 1.4,
+  "tenure": 2.0,
+  "building": 2.0
+ }
+}

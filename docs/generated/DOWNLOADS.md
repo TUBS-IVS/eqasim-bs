@@ -8,8 +8,8 @@ Pick the way you want to run the model and see which inputs it reads.
 
 | Way | Download | Apply | Request | Generate | Already in the repository |
 |---|---|---|---|---|---|
-| Production (MiD) (id `popsim_mid`) | 20 | 1 | 5 | 9 | 77 |
-| PopulationSim with open data (id `popsim_open`) | 20 | 1 | 3 | 9 | 59 |
+| Production (MiD) (id `popsim_mid`) | 20 | 1 | 5 | 9 | 78 |
+| PopulationSim with open data (id `popsim_open`) | 20 | 1 | 3 | 9 | 63 |
 | Simple IPF with open data (id `simple_ipf_open`) | 20 | 1 | 0 | 7 | 25 |
 
 The counts are for the full configuration of each way. The two open ways also need the tables that are built from the MiD package, so "open data" does not mean that no application is needed. With open data alone you can run the two small examples; they need no application and no request. The one of the simple IPF way is described in the [quick start](../../README.md#quick-start). The one of the PopulationSim way also needs the prepared census cells (section Generate) and the open 100 m population grid (section Download); its configuration is `configs/fixtures/config_smoke_popsim_open_mini.yml`.
@@ -873,11 +873,12 @@ These files are committed. Nothing has to be downloaded.
 |---|---|---|---|
 | [Additional documented BEV maximum and hybrid system power examples](../registry/data/plug_in_power_supplement.yml) | all three ways | ADAC Autokatalog and manufacturer specifications | compiled from public sources |
 | [Documented BEV maximum and PHEV system power examples](../registry/data/plug_in_power_examples.yml) | all three ways | ADAC Autokatalog and manufacturer specifications | compiled from public sources |
+| [Company cars by the length of the way to work from MiD 2023](../registry/data/mid2023_company_car_commute_terms.yml) | Production (MiD), PopulationSim with open data | BMDV / infas and TU Dresden / Stadt Braunschweig / RGB, derived in-repo | cannot be recomputed |
 | [MiD 2023 B1 household car age contrasts by area and holder](../registry/data/mid2023_age_by_area_holder.yml) | all three ways | BMDV / infas, derived from mid2023_b1 | can be recomputed from your own MiD data |
 | [MiD household access to residential charging](../registry/data/mid2023_home_charging.yml) | all three ways | BMDV / infas, derived from mid2023_b1 | cannot be recomputed |
 | [MiD usual parking at home per household vehicle](../registry/data/mid2023_residential_parking.yml) | all three ways | BMDV / infas, derived from mid2023_b1 | cannot be recomputed |
 | [MiD household car holder probabilities](../registry/data/mid2023_holder.yml) | all three ways | BMDV / infas, derived in-repo | cannot be recomputed |
-| [Sizes of private and company cars from MiD 2023](../registry/data/mid2023_segment_by_holder.yml) | Production (MiD) | BMDV / infas, derived in-repo | can be recomputed from your own MiD data |
+| [Sizes of private and company cars from MiD 2023](../registry/data/mid2023_segment_by_holder.yml) | Production (MiD), PopulationSim with open data | BMDV / infas, derived in-repo | can be recomputed from your own MiD data |
 | [Planning places and group equivalents for under-six childcare](../registry/data/kita_group_sizes.yml) | Production (MiD), PopulationSim with open data | City of Braunschweig | compiled from public sources |
 | [Childcare establishment identities, limits and group equivalents](../registry/data/kita_capacity_evidence.yml) | Production (MiD), PopulationSim with open data | City of Braunschweig, local municipalities and providers, OpenStreetMap contributors | compiled from public sources |
 | [External employee reporting-day reference by residence Land and commute length](../registry/data/mid2023_external_worker_days.yml) | Production (MiD), PopulationSim with open data | Derived from MiD 2023 SUF B1 | can be recomputed from your own MiD data |
@@ -893,7 +894,7 @@ These files are committed. Nothing has to be downloaded.
 | [Zensus 2022 persons with a university entrance qualification and with a completed school degree, per Kreis and ten-year age band 20 to 69 (table 2000S-2038)](../registry/data/zensus2022_school_degree_by_kreis_age.yml) | Production (MiD), PopulationSim with open data | Statistische Aemter des Bundes und der Laender | compiled from public sources |
 | [Shift work and night work among dependent employees by WZ 2008 division, Germany, Mikrozensus 2023 (first results, selected divisions)](../registry/data/mikrozensus_shift_work_by_division.yml) | Production (MiD), PopulationSim with open data | Statistisches Bundesamt (Mikrozensus 2023), as printed in the annex of Deutscher Bundestag Drucksache 20/14004 (2 December 2024), Antwort ... | compiled from public sources |
 | [SrV parking pairs and predominant charging location](../registry/data/srv2023_residential_parking.yml) | all three ways | TU Dresden / Stadt Braunschweig / RGB, derived from srv2023_raw | cannot be recomputed |
-| [Rule for company cars from SrV 2023](../registry/data/srv2023_company_car_rule.yml) | Production (MiD) | TU Dresden / Stadt Braunschweig / RGB, derived in-repo | cannot be recomputed |
+| [Rule for company cars from SrV 2023](../registry/data/srv2023_company_car_rule.yml) | Production (MiD), PopulationSim with open data | TU Dresden / Stadt Braunschweig / RGB, derived in-repo | cannot be recomputed |
 | [SrV company car contrasts and registration exposure](../registry/data/srv2023_holder.yml) | all three ways | TU Dresden / Stadt Braunschweig / RGB, derived in-repo | cannot be recomputed |
 | [SrV 2023 parking place and payment of car commuters by workplace class (committed aggregate)](../registry/data/srv2023_commute_parking_by_workplace_class.yml) | Production (MiD), PopulationSim with open data | TU Dresden, SrV 2023 Braunschweig + RGB scientific-use file SciUse_v4 (the two P2 add-on person modules, the person file and the trip ... | cannot be recomputed |
 | [VRB price-stage matrix (48 x 48, printed Stand 01.01.2022)](../registry/data/vrb_price_stage_matrix_2022.yml) | all three ways | Verkehrsverbund Region Braunschweig GmbH | compiled from public sources |
@@ -948,4 +949,4 @@ These files are committed. Nothing has to be downloaded.
 | [Weekday factors of the apprentice own-workplace targets (#419 rule b, apprentice extension)](../registry/data/own_work_weekday_loss_factors_apprentices.yml) | Production (MiD), PopulationSim with open data | measured in-repo with scripts/measure_own_work_target_transitions.py (factors --apprentices) on the archived 100 % resident run ... | cannot be recomputed |
 | [Weekday factors of the full-time and part-time own-workplace targets (#419 rule b)](../registry/data/own_work_weekday_loss_factors.yml) | Production (MiD), PopulationSim with open data | measured in-repo with scripts/measure_own_work_target_transitions.py (factors sub-command) on the archived 100 % resident run ... | cannot be recomputed |
 | [Adult learning venues of the Braunschweig study area](../registry/data/adult_education_venues.yml) | Production (MiD), PopulationSim with open data | own review of public sources (venue operators' pages, OpenStreetMap, the 2025 building release); the full review table stays local and is ... | compiled from public sources |
-| [Marques of company cars per pinned work site](../registry/data/fleet_site_marques.yml) | Production (MiD) | written in-repo by hand | cannot be recomputed |
+| [Marques of company cars per pinned work site](../registry/data/fleet_site_marques.yml) | Production (MiD), PopulationSim with open data | written in-repo by hand | cannot be recomputed |

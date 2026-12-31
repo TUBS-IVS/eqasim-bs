@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 from pathlib import Path
 
 import numpy as np
@@ -110,39 +111,88 @@ def test_launcher_stops_before_synpp_for_stale_or_missing_tables(annual_bundle, 
         run_synpp.main([str(path)])
 
 
-def county_inputs(tmp_path, parent):
-    """Two census cells, only one of which still appears in the annual grid."""
+OUTSIDE = "Pers_ausserhalb_HH_100m-Gitter"
+AGE_COLUMNS = [f"{sex}_AGE_{age}" for sex in "MF" for age in range(101)]
+
+
+def county_inputs(tmp_path, parent, codes=("03101",)):
+    """Two census cells, only one of which still appears in the annual grid.
+
+    Every county of ``codes`` gets the same county tables. Nobody lives outside private households
+    until a test adds such residents with :func:`add_outside`.
+    """
     data = tmp_path / "braunschweig/popsim"
     data.mkdir(parents=True)
     census = {annual.CELL: ["CRS3035RES100mN3238000E4355000", "CRS3035RES100mN3240000E4355000"],
-              "POP_TOTAL_100m_adj": 60.,
+              "POP_TOTAL_100m_adj": 60., OUTSIDE: 0.,
               annual.ARS: "031010000000", annual.TWO_PERSON: [3., 1.]}
-    for sex in "MF":
-        for age in range(101):
-            census[f"{sex}_AGE_{age}"] = 5. if age in (16, 25, 35, 45, 55, 65) else 0.
+    # 65 and 69 lie in one school band and one grid group, but in two published employment classes.
+    # Age 15 belongs to the class 15-19 and to the degrees, but not to the grid group 16-29.
+    residents = {15: 2., 16: 3., 25: 5., 35: 5., 45: 5., 55: 5., 65: 2.5, 69: 2.5}
+    census.update({f"{sex}_AGE_{age}": residents.get(age, 0.) for sex in "MF" for age in range(101)})
     pd.DataFrame(census).to_parquet(data / "population.parquet")
     square = pd.DataFrame({name: [0.] for name in children.SQUARE_COLUMNS})
     square[annual.PARENT] = parent
     square[children.LONE_PARENT_SOURCES[0]] = 5.
     square.to_parquet(data / "families.parquet")
-    pd.DataFrame([("03101", sex, age, n) for sex in "MF"
+    pd.DataFrame([(code, sex, age, n) for code in codes for sex in "MF"
                   for age, n in zip(employment.KREIS_AGE_CLASSES, (1, 1, 1, 1, 1, 0.5, 0.5))],
                  columns=["region", "sex", "age_class", "employed_persons"]).to_csv(
         data / employment.KREIS_EMPLOYED_BY_AGE_FILE, index=False)
-    pd.DataFrame([("03101", f"{lo}_{hi}", 4., 16., .25) for lo, hi in school_age.BANDS],
+    pd.DataFrame([(code, f"{lo}_{hi}", 4., 16., .25) for code in codes for lo, hi in school_age.BANDS],
                  columns=["kreis", "age_band", "n_with", "n_completed", "share_with"]).to_csv(
         school_age.path(tmp_path), index=False)
-    pd.DataFrame({"ARS_kreis": ["03101"], "ERWERBSTAT_KURZ_STP__11_M": 30.,
+    pd.DataFrame({"ARS_kreis": codes, "ERWERBSTAT_KURZ_STP__11_M": 30.,
                   "ERWERBSTAT_KURZ_STP__11_W": 24.}).to_parquet(data / "kreis_erwerbsstatus.parquet")
-    pd.DataFrame({"ARS_kreis": ["03101"], "SCHULABS_STP__21": 20., "SCHULABS_STP__22": 5.,
+    pd.DataFrame({"ARS_kreis": codes, "SCHULABS_STP__21": 20., "SCHULABS_STP__22": 5.,
                   "SCHULABS_STP__23": 47., "SCHULABS_STP__24": 24.}).to_parquet(
         data / "kreis_schulabschluss.parquet")
-    training = {f"BERUFABS_AUSF_STP__{code}": [12.] for code in (2, *range(11, 18))}
-    pd.DataFrame({"ARS_kreis": ["03101"], **training}).to_parquet(data / "kreis_berufl_abschluss.parquet")
+    training = {f"BERUFABS_AUSF_STP__{code}": 12. for code in (2, *range(11, 18))}
+    pd.DataFrame({"ARS_kreis": codes, **training}).to_parquet(data / "kreis_berufl_abschluss.parquet")
     return {annual.KEY_CELLS_100M: str(data / "population.parquet"),
             annual.KEY_CELLS_1KM: str(data / "families.parquet"), KEY_KREIS_CONTROLS: str(data),
             KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE: "zensus2022_kreis_by_sex",
-            KEY_STUDENT_EMPLOYMENT_CONCEPT: False, "data_path": str(tmp_path)}
+            KEY_STUDENT_EMPLOYMENT_CONCEPT: False, "data_path": str(tmp_path),
+            annual.KEY_KREISE: list(codes)}
+
+
+def add_outside(private, persons):
+    """A census-style grid: the ``private`` residents plus ``persons`` = {(row, age column): count}."""
+    grid = private.copy()
+    for (row, column), count in persons.items():
+        for name in (column, OUTSIDE, "POP_TOTAL_100m_adj"):
+            grid.loc[row, name] += count
+    return grid
+
+
+def two_counties(path):
+    """Private residents of three cells. The second belongs to 03102 but its square is dominated by 03101."""
+    private = pd.concat([pd.read_parquet(path).iloc[:1]] * 3, ignore_index=True)
+    private[annual.CELL] = [f"CRS3035RES100mN{north}E4355000" for north in (3238000, 3238100, 3240000)]
+    private[annual.ARS] = ["031010000000", "031020000000", "031020000000"]
+    scaled = [*AGE_COLUMNS, "POP_TOTAL_100m_adj"]
+    private[scaled] = private[scaled].mul([2., 1., 2.], axis=0)
+    return private
+
+
+def raw_annual(private, persons=()):
+    """The raw export frame behind the ``private`` grid, with ``persons`` outside private households."""
+    ages = private[AGE_COLUMNS].add_prefix("private_")
+    grid = pd.concat([add_outside(private.assign(**{OUTSIDE: 0.}), dict(persons)), ages], axis=1)
+    return grid.assign(outside_estimate=grid[OUTSIDE])
+
+
+def county_targets(options, private, persons=(), *, cells=None):
+    """Run the import for an annual ``private`` grid with ``persons`` outside private households."""
+    cells = raw_annual(private, persons) if cells is None else cells
+    return annual.county_targets(options, private, cells, 2025, private[annual.TWO_PERSON])
+
+
+def audit_row(audit, control, sex, low, kreis="03101"):
+    found = [row for row in audit if (row["kreis"], row["control"], row["sex"], row["age_min"])
+             == (kreis, control, sex, low)]
+    assert len(found) == 1
+    return found[0]
 
 
 def test_private_grid_keeps_private_teen_bands_and_does_not_change_default_run(tmp_path):
@@ -156,6 +206,8 @@ def test_private_grid_keeps_private_teen_bands_and_does_not_change_default_run(t
     fields.update({f"private_{sex}_AGE_{age}": 0. for sex in "MF" for age in range(101)})
     fields["private_M_AGE_16"] = [1., 0.]
     fields["private_F_AGE_40"] = [1., 1.]
+    fields.update({name: fields["private_" + name] for name in AGE_COLUMNS})
+    fields["F_AGE_80"] = [1., 0.]
     fields["Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m-Gitter_adj"] = [1., 1.]
     raw = "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m-Gitter"
     fields[raw + "_adj"] = [8., 7.]
@@ -265,7 +317,6 @@ def test_education_uses_the_dominant_county_of_each_square_but_jobs_use_cell_cou
 @pytest.mark.parametrize("defect", ["employment", "completed", "vocational", "missing age", "missing sex"])
 def test_impossible_or_incomplete_census_rates_stop_preparation(tmp_path, defect):
     options = county_inputs(tmp_path, "A")
-    options[annual.KEY_KREISE] = ["03101"]
     data = tmp_path / "braunschweig/popsim"
     if defect == "employment":
         path = data / "kreis_erwerbsstatus.parquet"
@@ -292,18 +343,216 @@ def test_impossible_or_incomplete_census_rates_stop_preparation(tmp_path, defect
         frame.to_parquet(path)
     with pytest.raises(ValueError, match="03101"):
         grid = pd.read_parquet(data / "population.parquet").iloc[:1]
-        annual.county_targets(options, grid, 2025, grid[annual.TWO_PERSON])
+        county_targets(options, grid)
 
 
 def test_no_student_deduction_without_an_employment_grid(tmp_path):
     options = county_inputs(tmp_path, "A")
-    options[annual.KEY_KREISE] = ["03101"]
     options[annual.KEY_EMPLOYMENT_GRID] = "off"
     options[KEY_STUDENT_EMPLOYMENT_CONCEPT] = True
     grid = pd.read_parquet(tmp_path / "braunschweig/popsim/population.parquet").iloc[:1]
-    _, _, audit = annual.county_targets(options, grid, 2025, grid[annual.TWO_PERSON])
+    _, _, audit = county_targets(options, grid)
     employed = [row for row in audit if row["control"] == "employed"]
     assert employed and all(row["net_target"] == row["target"] for row in employed)
+
+
+def test_a_year_without_change_keeps_every_census_count(tmp_path, caplog):
+    """Same residents in both grids, some of them outside private households: each target is its count.
+
+    All residents outside private households live in the cell of 03102 whose square counts to 03101 for
+    education, so jobs (cell county) and education (square county) need two estimates.
+    """
+    codes = ("03101", "03102")
+    options = county_inputs(tmp_path, "A", codes)
+    path = tmp_path / "braunschweig/popsim/population.parquet"
+    private = two_counties(path)
+    outside = {(1, "M_AGE_55"): 3., (1, "F_AGE_69"): 4.}
+    add_outside(private, outside).to_parquet(path)
+
+    with caplog.at_level(logging.WARNING, logger=annual.__name__):
+        tables, basis, audit = county_targets(options, private, outside)
+
+    data = tmp_path / "braunschweig/popsim"
+    for name, columns in {
+            "kreis_erwerbsstatus.parquet": ["ERWERBSTAT_KURZ_STP__11_M", "ERWERBSTAT_KURZ_STP__11_W"],
+            "kreis_schulabschluss.parquet": [f"SCHULABS_STP__{i}" for i in (21, 22, 23, 24)],
+            "kreis_berufl_abschluss.parquet": [f"BERUFABS_AUSF_STP__{i}" for i in (2, *range(11, 18))]}.items():
+        census = pd.read_parquet(data / name).set_index("ARS_kreis")
+        np.testing.assert_allclose(tables[name].set_index("ARS_kreis").loc[list(codes), columns],
+                                   census.loc[list(codes), columns], err_msg=name)
+    for lo, hi in school_age.BANDS:
+        np.testing.assert_allclose(tables["kreis_schulabschluss.parquet"][f"school_age_high_{lo}_{hi}"], 4.)
+    jobs, school = [{code: audit_row(audit, control, sex, 50, code) for code in codes}
+                    for control, sex in (("employed", "M"), ("completed", "MF"))]
+    assert [jobs[code]["residents_2022"] for code in codes] == [10., 18.]
+    assert [jobs[code]["private_residents_2022"] for code in codes] == pytest.approx([10., 15.])
+    assert [school[code]["residents_2022"] for code in codes] == [33., 20.]
+    assert [school[code]["private_residents_2022"] for code in codes] == pytest.approx([30., 20.])
+    # The profile of the annual grid served every county. The fallback did not fire.
+    for estimate in basis["outside_private_households_2022"].values():
+        assert estimate["residents"] == 7. and estimate["counties"] == 2
+        assert estimate["fallback_counties"] == [] and estimate["fallback_rate"] == 0.
+        assert estimate["ages_below_zero"] == 0
+    assert basis["counts_limited_to_residents"] == []
+    assert not caplog.records
+
+
+def reassigned_counties(tmp_path, row, without_degree):
+    """Run two counties whose vocational table counts 84 + ``without_degree`` persons in one county.
+
+    Private residents aged 15+ by county of the cell: 120 in 03101 (row 0) and 180 in 03102 (row 1).
+    For education a cell of 03102 with 60 of them, and with 8 more outside private households, counts
+    to 03101: 180 and 120.
+    """
+    options = county_inputs(tmp_path, "A", ("03101", "03102"))
+    data = tmp_path / "braunschweig/popsim"
+    private, outside = two_counties(data / "population.parquet"), {(1, "M_AGE_69"): 8.}
+    add_outside(private, outside).to_parquet(data / "population.parquet")
+    path = data / "kreis_berufl_abschluss.parquet"
+    training = pd.read_parquet(path)
+    training.loc[row, "BERUFABS_AUSF_STP__2"] = without_degree
+    training.to_parquet(path)
+    return county_targets(options, private, outside)
+
+
+def test_counts_above_the_reassigned_residents_are_limited_and_reported(tmp_path, caplog):
+    """03102 counts 130 persons. Its own cells hold 180 private residents, its squares only 120."""
+    with caplog.at_level(logging.WARNING, logger=annual.__name__):
+        tables, basis, audit = reassigned_counties(tmp_path, 1, 46.)
+    targets = tables["kreis_berufl_abschluss.parquet"].set_index("ARS_kreis").loc["03102"]
+    assert targets.sum() == pytest.approx(120.)
+    assert targets.BERUFABS_AUSF_STP__2 == pytest.approx(120 * 46 / 130)
+    assert audit_row(audit, "vocational", "MF", 15, "03102")["persons_above_residents_2022"] == pytest.approx(10.)
+    assert basis["counts_limited_to_residents"] == [
+        {"kreis": "03102", "control": "vocational", "age_min": 15, "age_max": 100, "persons": pytest.approx(10.)}]
+    assert len(caplog.records) == 1 and f"1/{len(audit)}" in caplog.records[0].getMessage()
+
+
+@pytest.mark.parametrize("row, without_degree, kreis", [
+    (0, 46., "03101"),  # 130 persons: above its own 120, below the 180 after it gained a cell.
+    (1, 100., "03102"),  # 184 persons: above its own 180 private residents, below all 188 residents.
+])
+def test_counts_above_the_private_residents_of_the_county_itself_stop(tmp_path, row, without_degree, kreis):
+    with pytest.raises(ValueError, match=f"Impossible vocational.*{kreis}"):
+        reassigned_counties(tmp_path, row, without_degree)
+
+
+def test_rates_use_the_census_residents_of_private_households(tmp_path):
+    """Three residents outside private households, all old by the annual profile. Hand-computed.
+
+    Census, all residents: 65 and 69 hold 5 persons per sex. Annual profile: one third each for men
+    aged 69, women aged 65 and women aged 69, so one census person each. Men aged 15 double from 4 to 8
+    while the 6 men aged 16 stay.
+    """
+    options = county_inputs(tmp_path, "A")
+    path = tmp_path / "braunschweig/popsim/population.parquet"
+    census = pd.read_parquet(path)
+    census[OUTSIDE] = [3., 0.]
+    census.to_parquet(path)
+    private = census.assign(M_AGE_15=[4., 4.], M_AGE_65=[4., 0.], M_AGE_69=[8., 0.], F_AGE_65=[6., 0.], F_AGE_69=[6., 0.])
+    tables, _, audit = county_targets(options, private, {
+        (0, "M_AGE_69"): 2., (0, "F_AGE_65"): 2., (0, "F_AGE_69"): 2.})
+
+    men = audit_row(audit, "employed", "M", 60)
+    assert (men["residents_2022"], men["private_residents"]) == (10., 12.)
+    assert men["private_residents_2022"] == pytest.approx(9.)
+    assert men["rate_2022"] == pytest.approx(5 / 9)
+    # Employed men: 2.5 of 5 aged 60-67, 2.5 of 4 aged 68+. Women: 2 of 4 in both classes.
+    assert men["target"] == pytest.approx(4 * 2.5 / 5 + 8 * 2.5 / 4)
+    assert audit_row(audit, "employed", "F", 60)["target"] == pytest.approx(6 * 2 / 4 + 6 * 2 / 4)
+    assert audit_row(audit, "employed", "M", 30)["target"] == pytest.approx(5.)
+    # Employed men aged 15-19: 5 of 10, now 14 residents. Men aged 20-29: 5 as before.
+    assert audit_row(audit, "employed", "M", 16)["target"] == pytest.approx(14 * 5 / 10 + 5)
+    school = tables["kreis_schulabschluss.parquet"].iloc[0]
+    assert school.school_age_high_60_69 == pytest.approx(4 * 24 / 17)
+    assert school.school_age_other_completed_60_69 == pytest.approx(12 * 24 / 17)
+    assert school.school_age_high_50_59 == pytest.approx(4.)
+    # Outside 20-69 only ages 15 and 16 have residents: 4 of 20 with the high degree, now 24 residents.
+    assert school.SCHULABS_STP__24 == pytest.approx(4 * 4 + 4 * 24 / 17 + 4 * 24 / 20)
+    training = tables["kreis_berufl_abschluss.parquet"].iloc[0]
+    assert training.BERUFABS_AUSF_STP__2 == pytest.approx(12 * 128 / 117)
+
+
+@pytest.mark.parametrize("defect, message", [
+    ("census column", "Pers_ausserhalb_HH"), ("all-resident ages", "M_AGE_30"),
+    ("private above all", "exceed"), ("other cells", "same cells"), ("total", "outside_estimate"),
+    ("nobody employed", "No employed persons.*03101.*F")])
+def test_unusable_inputs_stop_preparation(tmp_path, defect, message):
+    options = county_inputs(tmp_path, "A")
+    path = tmp_path / "braunschweig/popsim/population.parquet"
+    private = pd.read_parquet(path)
+    cells = raw_annual(private)
+    if defect == "census column":
+        private.drop(columns=OUTSIDE).to_parquet(path)
+    elif defect == "all-resident ages":
+        cells = cells.drop(columns="M_AGE_30")
+    elif defect == "private above all":
+        cells.loc[0, "M_AGE_35"] -= 1e-3
+    elif defect == "other cells":
+        cells = cells.iloc[::-1]
+    elif defect == "nobody employed":
+        reference = tmp_path / "braunschweig/popsim" / employment.KREIS_EMPLOYED_BY_AGE_FILE
+        shape = pd.read_csv(reference, dtype={"region": str})
+        shape.loc[shape.sex.eq("F"), "employed_persons"] = 0.
+        shape.to_csv(reference, index=False)
+    else:
+        cells["outside_estimate"] = [1., 0.]
+    with pytest.raises(ValueError, match=message):
+        county_targets(options, private, cells=cells)
+
+
+def test_a_county_without_an_annual_profile_uses_all_residents_and_is_reported(tmp_path, caplog):
+    options = county_inputs(tmp_path, "A")
+    path = tmp_path / "braunschweig/popsim/population.parquet"
+    census = pd.read_parquet(path)
+    census[OUTSIDE] = [12., 0.]
+    census.to_parquet(path)
+    with caplog.at_level(logging.WARNING, logger=annual.__name__):
+        _, basis, audit = county_targets(options, census)
+    # 12 of 120 residents live outside private households, a tenth of every age.
+    assert audit_row(audit, "employed", "M", 16)["private_residents_2022"] == pytest.approx(14.4)
+    assert audit_row(audit, "completed", "MF", 60)["private_residents_2022"] == pytest.approx(18.)
+    for estimate in basis["outside_private_households_2022"].values():
+        assert estimate["fallback_counties"] == ["03101"] and estimate["fallback_rate"] == 1.
+    assert len(caplog.records) == 2 and all("1/1" in record.getMessage() for record in caplog.records)
+
+
+def test_employment_is_projected_by_published_class_and_keeps_the_student_deduction(tmp_path):
+    """60-67 doubles, 68+ stays. The pooled rate would also give the high rate of 60-67 to 68+."""
+    options = county_inputs(tmp_path, "A")
+    options.update({annual.KEY_EMPLOYMENT_GRID: "on", KEY_STUDENT_EMPLOYMENT_CONCEPT: True})
+    data = tmp_path / "braunschweig/popsim"
+    reference = data / employment.KREIS_EMPLOYED_BY_AGE_FILE
+    shape = pd.read_csv(reference, dtype={"region": str})
+    shape.loc[shape.age_class.eq("60-67"), "employed_persons"] = .9
+    shape.loc[shape.age_class.eq("68+"), "employed_persons"] = .1
+    shape.to_csv(reference, index=False)
+    with open(data / "student_level_table.csv", "w", encoding="utf-8") as stream:
+        stream.write("# omega=0.5\n")
+        pd.DataFrame([("03101", sex, age, 1., .5) for sex in ("female", "male")
+                      for age in ("18_19", "20_24", "25_29", "30plus")],
+                     columns=["code", "sex", "age_group", "students_persons",
+                              "students_counted_employed_persons"]).to_csv(stream, index=False)
+    census = pd.read_parquet(data / "population.parquet")
+    private = census.assign(M_AGE_65=5.)
+    tables, _, audit = county_targets(options, private)
+
+    # Men aged 60-67: 4.5 of 5 employed, now 10 residents. Men aged 68+: 0.5 of 5, unchanged.
+    men = audit_row(audit, "employed", "M", 60)
+    assert men["target"] == pytest.approx(4.5 / 5 * 10 + .5 / 5 * 5)
+    assert men["target"] != pytest.approx(5 / 10 * 15)
+    classes = {part["age_class"]: part for part in men["published_classes"]}
+    assert list(classes) == ["60-67", "68+"]
+    assert (classes["68+"]["age_min"], classes["68+"]["age_max"]) == (68, 100)
+    assert [part["target"] for part in classes.values()] == pytest.approx([9., .5])
+    # One row per county, sex and grid group, each with its own deduction and none counted twice.
+    employed = [row for row in audit if row["control"] == "employed"]
+    assert len(employed) == 2 * len(employment.AGE_GROUPS)
+    assert {(row["age_min"], row["student_adjustment"]) for row in employed} == {
+        (16, 1.5), (30, .5), (40, 0.), (50, 0.), (60, 0.)}
+    levels = tables["kreis_erwerbsstatus.parquet"].iloc[0]
+    assert levels.ERWERBSTAT_KURZ_STP__11 == pytest.approx(sum(row["net_target"] for row in employed))
+    assert levels.ERWERBSTAT_KURZ_STP__11_M == pytest.approx(25 + 9.5)
 
 
 def test_missing_required_home_signal_still_stops_the_import(tmp_path):
@@ -357,3 +606,13 @@ def test_partial_family_fallback_is_distinct_from_an_empty_square():
     assert report["regional_split_squares"] == 0
     for kind in ("one_adult", "multi_adult"):
         assert report["regional_within_type"][kind] == dict(squares=1, households=1.)
+
+
+def test_private_ages_below_zero_are_kept_and_counted():
+    """The estimate is not cut off at zero, so the county total stays exact, and the report counts such ages."""
+    residents = pd.DataFrame({"M_AGE_98": [1.], "M_AGE_99": [5.]}, index=["03101"])
+    profile = pd.DataFrame({"M_AGE_98": [3.], "M_AGE_99": [0.]}, index=["03101"])
+    private, report = annual.private_census_ages(residents, pd.Series([2.], index=["03101"]), profile, "test")
+    assert private.loc["03101"].tolist() == [-1., 5.]
+    assert report["ages_below_zero"] == 1 and report["persons_below_zero"] == 1.
+    assert report["fallback_counties"] == [] and report["residents"] == 2.

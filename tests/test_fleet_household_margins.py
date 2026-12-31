@@ -261,7 +261,9 @@ def _run_stage(stage, tmp_path, monkeypatch, **config):
         from tests.test_run_fleet_stage import _stub
         return household.execute(_stub(config, path=tmp_path))
     from tests.test_incommuter_stage_wiring import _execute
-    return _execute(tmp_path, monkeypatch, enabled=False, vehicles_method="household", **config)
+    # The draw per holder needs two of the switches; test_incommuter_holder_first.py covers it.
+    return _execute(tmp_path, monkeypatch, enabled=False, vehicles_method="household",
+                    fleet_holder_first_incommuters_enabled=False, **config)
 
 
 @pytest.mark.parametrize("on", SWITCHES)
@@ -293,7 +295,8 @@ def _stage_context(stage, data_path, **config):
         household.configure(context)
         return context
     from tests.test_incommuter_stage_wiring import _SWITCH, _context
-    return _context(data_path, **{_SWITCH: False, "vehicles_method": "household", **config})
+    return _context(data_path, **{_SWITCH: False, "vehicles_method": "household",
+                                  "fleet_holder_first_incommuters_enabled": False, **config})
 
 
 @pytest.mark.parametrize("stage", ["household", "in-commuters"])

@@ -2363,9 +2363,10 @@ def test_execute_times_the_driving_in_commuters_on_the_network_and_writes_report
 
 def test_the_report_counts_the_sources_and_the_model_series_of_the_cars(monkeypatch, tmp_path):
     # The draw counts how many cars have an estimated drive type mix or no model series. Without the report file only the
-    # log of the run would say so.
+    # log of the run would say so. The draw per holder has a report of its own (test_incommuter_holder_first.py).
     import json  # noqa: PLC0415
     frames = _execute_with_the_network(monkeypatch, tmp_path, vehicles_method="household",
+                                       fleet_holder_first_incommuters_enabled=False,
                                        data_path=str(Path(__file__).resolve().parents[1] / "eqasim-data" / "data"))
     n = len(frames["persons"])
     assert n > 0

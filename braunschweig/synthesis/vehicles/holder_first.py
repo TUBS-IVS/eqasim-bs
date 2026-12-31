@@ -2,8 +2,10 @@
 
 ``work_classes`` reads the workplace group of a household from the register of regular locations, ``draw_holders`` draws
 the holder of every car slot from the rule of ``scripts/build_srv_company_car_rule.py``, ``assign_company_car_owners``
-gives the company cars to the workers of the household, and ``marque_groups`` finds the ones of listed work sites. All are
-functions on frames. Every fallback is counted in the returned report and logged.
+gives the company cars to the workers of the household, ``marque_groups`` finds the ones of listed work sites, and
+``sample_per_holder`` draws the cars of each holder. ``draw_commuter_holders`` is the draw for commuters from outside the
+region, whose rule has a term for the length of the commute (#917). All are functions on frames. Every fallback is counted
+in the returned report and logged.
 
 Every draw takes one number per household and car slot from ``holder.holder_digest``, with a label of its own, so it
 depends neither on the order of the rows nor on another draw.
@@ -22,13 +24,16 @@ import numpy as np
 import pandas as pd
 from scipy.special import expit, logit
 
+from braunschweig.data.kba import fleet_tables
 from braunschweig.data.kba.fleet_tables import KBA_SUBDIR, STATUS_LABELS
 from braunschweig.popsim.fallback_rates import log_fallback_rate
-from braunschweig.synthesis.vehicles.holder import HOLDERS, fit_binary_share, holder_digest
+from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
+from braunschweig.synthesis.vehicles.holder import HOLDER_FILES, HOLDERS, fit_binary_share, holder_digest
 
 LOG = logging.getLogger(__name__)
 
 RULE_FILE = "srv2023_company_car_rule.json"
+COMMUTE_TERMS_FILE = "mid2023_company_car_commute_terms.json"
 #: Labels of the hash numbers. One label for two draws would tie them: a company car has a low holder number.
 HOLDER_LABEL, OWNER_LABEL, MARQUE_LABEL = "fleet_holder_first", "fleet_holder_first_owner", "fleet_holder_first_marque"
 #: The licence age of ``cars.household.ADULT_AGE``, which cannot be imported here: that stage imports this module.
@@ -49,6 +54,8 @@ _FIELDS = {
     "level_target": _SUPPORT,
     "margins": {"group", "home_district", "status"},
 }
+_COMMUTE_FIELDS = {"length_from_km", "terms", "standard_errors", "margins", "holdout", "shape", "sensitivity", "region",
+                   "audit"}
 
 
 @dataclass(frozen=True)
@@ -70,27 +77,43 @@ class CompanyCarRule:
     margins: dict
 
 
-# ------------------------------------------------------------------------------------------------ the rule file
+@dataclass(frozen=True)
+class CommuteTerms:
+    """What the length of the commute adds to the log odds of a company car.
+
+    ``from_km`` maps a length class to its lower limit in km, which belongs to the class, in ascending order from 0.
+    ``log_odds`` has the same names; the first class is the reference with 0.
+    """
+
+    from_km: dict
+    log_odds: dict
 
 
-def _require_fields(found, expected, where: str) -> None:
+# ------------------------------------------------------------------------------------------------ the rule files
+
+
+def _read_json(data_path, file: str, builder: str) -> dict:
+    path = Path(data_path) / KBA_SUBDIR / file
+    if not path.is_file():
+        raise FileNotFoundError(f"{path} is missing; {builder} writes it")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _require_fields(found, expected, where: str, file: str = RULE_FILE) -> None:
     unknown, missing = (sorted(names, key=str) for names in (set(found) - set(expected), set(expected) - set(found)))
     if unknown or missing:
-        raise ValueError(f"{RULE_FILE}: {where} has the unknown field(s) {unknown} and lacks {missing}")
+        raise ValueError(f"{file}: {where} has the unknown field(s) {unknown} and lacks {missing}")
 
 
-def _number_in(value, where: str, low: float = -np.inf, high: float = np.inf) -> float:
+def _number_in(value, where: str, low: float = -np.inf, high: float = np.inf, file: str = RULE_FILE) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not low < value < high:
-        raise ValueError(f"{RULE_FILE}: {where} is {value!r}, expected a number between {low} and {high}")
+        raise ValueError(f"{file}: {where} is {value!r}, expected a number between {low} and {high}")
     return float(value)
 
 
 def read_rule(data_path) -> CompanyCarRule:
     """Read the rule below ``data_path``. Raises ``ValueError`` for an unknown, missing or unusable field."""
-    path = Path(data_path) / KBA_SUBDIR / RULE_FILE
-    if not path.is_file():
-        raise FileNotFoundError(f"{path} is missing; scripts/build_srv_company_car_rule.py writes it")
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw = _read_json(data_path, RULE_FILE, "scripts/build_srv_company_car_rule.py")
     _require_fields(raw, {*_FIELDS, "holdout", "audit"}, "the file")
     for block, fields in _FIELDS.items():
         _require_fields(raw[block], fields, block)
@@ -114,6 +137,23 @@ def read_rule(data_path) -> CompanyCarRule:
         intercept=_number_in(terms["intercept"], "terms.intercept"), status=terms["status"], group=terms["group"],
         home_district=terms["home_district"], level_target=_number_in(raw["level_target"]["share"], "level_target.share", 0, 1),
         towns=towns, group_order=order, margins=margins)
+
+
+def read_commute_terms(data_path) -> CommuteTerms:
+    """Read the terms of the length below ``data_path``. Raises ``ValueError`` for an unknown, missing or unusable field."""
+    raw = _read_json(data_path, COMMUTE_TERMS_FILE, "scripts/build_mid_commute_company_car_terms.py")
+    _require_fields(raw, _COMMUTE_FIELDS, "the file", COMMUTE_TERMS_FILE)
+    _require_fields(raw["terms"], {"intercept", "status", "length"}, "terms", COMMUTE_TERMS_FILE)
+    from_km, log_odds = raw["length_from_km"], raw["terms"]["length"]
+    _require_fields(log_odds, from_km, "terms.length", COMMUTE_TERMS_FILE)
+    limits, terms = ([_number_in(values[name], f"{where}.{name}", file=COMMUTE_TERMS_FILE) for name in from_km]
+                     for where, values in (("length_from_km", from_km), ("terms.length", log_odds)))
+    if not limits or limits[0] != 0 or any(low >= high for low, high in zip(limits, limits[1:])):
+        raise ValueError(f"{COMMUTE_TERMS_FILE}: the limits of length_from_km must start at 0 and ascend, found {from_km}")
+    if terms[0] != 0:
+        raise ValueError(f"{COMMUTE_TERMS_FILE}: the first class {next(iter(from_km))!r} is the reference and needs the log "
+                         f"odds 0, found {terms[0]}")
+    return CommuteTerms(from_km=dict(zip(from_km, limits)), log_odds=dict(zip(from_km, terms)))
 
 
 # ------------------------------------------------------------------------------------------------ workplace groups
@@ -221,21 +261,36 @@ def _mean(values: np.ndarray):
     return float(values.mean()) if len(values) else None
 
 
+def _company_shares(cars: np.ndarray, q: np.ndarray, sampled: np.ndarray) -> tuple:
+    """The number of the selected cars and their expected and sampled company share, ``None`` without such a car."""
+    return int(cars.sum()), _mean(q[cars]), _mean((sampled == "company")[cars & (sampled != "other")])
+
+
 def _by_category(labels: np.ndarray, categories, q: np.ndarray, sampled: np.ndarray, covered: np.ndarray, survey: list,
                  key: str) -> dict:
     """Per category the cars, the expected and sampled company share (all cars and covered ones) and the survey's."""
-    company, comparable = sampled == "company", sampled != "other"
     observed = {row[key]: row for row in survey}
     result = {}
     for name in categories:
         row = {}
         for suffix, cars in (("", labels == name), ("_covered", (labels == name) & covered)):
-            row["covered_cars" if suffix else "cars"] = int(cars.sum())
-            row[f"expected_share{suffix}"] = _mean(q[cars])
-            row[f"sampled_share{suffix}"] = _mean(company[cars & comparable])
+            (row["covered_cars" if suffix else "cars"], row[f"expected_share{suffix}"],
+             row[f"sampled_share{suffix}"]) = _company_shares(cars, q, sampled)
         row["survey_share"], row["survey_se"] = (observed[name][field] if name in observed else None for field in ("share", "se"))
         result[name] = row
     return result
+
+
+def _sample_holders(cars: pd.DataFrame, q: np.ndarray, other_share: float, random_seed: int) -> tuple[np.ndarray, dict]:
+    """The holder per car, ``other`` first, then ``company`` with ``(1 - other_share) * q``, and the numbers per holder."""
+    if not 0 <= other_share < 1:
+        raise ValueError(f"[fleet_holder_first] other_share {other_share} is outside [0, 1)")
+    number = _numbers(random_seed, HOLDER_LABEL, cars)
+    sampled = np.where(number < other_share, "other",
+                       np.where(number < other_share + (1 - other_share) * q, "company", "private"))
+    company = (1 - other_share) * float(q.sum())
+    expected = dict(private=len(cars) * (1 - other_share) - company, company=company, other=len(cars) * other_share)
+    return sampled, {"expected": expected, "sampled": {name: int((sampled == name).sum()) for name in HOLDERS}}
 
 
 def draw_holders(cars: pd.DataFrame, group: pd.Series, rule: CompanyCarRule, covered, other_share: float,
@@ -266,8 +321,6 @@ def draw_holders(cars: pd.DataFrame, group: pd.Series, rule: CompanyCarRule, cov
     if covered.shape != (len(cars),) or covered.dtype != bool or not covered.any():
         raise ValueError("[fleet_holder_first] covered needs true or false per car and at least one covered car: "
                          "the level of the company cars is fitted on them")
-    if not 0 <= other_share < 1:
-        raise ValueError(f"[fleet_holder_first] other_share {other_share} is outside [0, 1)")
     district = cars["kreis_ags5"].astype(str)
     if not district.str.fullmatch(r"\d{5}").all():
         raise ValueError("[fleet_holder_first] kreis_ags5 must be the 5-digit code of the home district")
@@ -288,9 +341,7 @@ def draw_holders(cars: pd.DataFrame, group: pd.Series, rule: CompanyCarRule, cov
     shift = float(np.median(logit(adjusted) - values[fitted]))
     q = expit(values + shift)[cell]
 
-    number = _numbers(random_seed, HOLDER_LABEL, cars)
-    sampled = np.where(number < other_share, "other",
-                       np.where(number < other_share + (1 - other_share) * q, "company", "private"))
+    sampled, holders = _sample_holders(cars, q, other_share, random_seed)
     out = cars.copy()
     out["holder_type"] = sampled
     out["holder_source_level"] = np.where(with_home_term, "srv_rule", "srv_rule_mean_district")
@@ -298,13 +349,11 @@ def draw_holders(cars: pd.DataFrame, group: pd.Series, rule: CompanyCarRule, cov
     without = district[~with_home_term].value_counts().sort_index()
     log_fallback_rate(LOG, "fleet_holder_first.home_district", without.sum(), len(cars), threshold=FALLBACK_WARN_SHARE,
                       what=f"cars at homes in {list(without.index)}, which the survey does not cover, home term 0")
-    company = (1 - other_share) * float(q.sum())
-    expected = dict(private=len(cars) * (1 - other_share) - company, company=company, other=len(cars) * other_share)
     report = {
         "level": {"target": rule.level_target, "shift": shift, "expected_share_covered": _mean(q[covered]),
                   "sampled_share_covered": _mean((sampled == "company")[covered & (sampled != "other")]),
                   "covered_cars": int(covered.sum())},
-        "holders": {"expected": expected, "sampled": {name: int((sampled == name).sum()) for name in HOLDERS}},
+        "holders": holders,
         "home_term": {"cars": len(cars), "cars_without_district": int(without.sum()),
                       "by_district": {name: int(count) for name, count in without.items()}},
         "by_group": _by_category(groups.to_numpy(), rule.group_order, q, sampled, covered, rule.margins["group"], "group"),
@@ -313,6 +362,58 @@ def draw_holders(cars: pd.DataFrame, group: pd.Series, rule: CompanyCarRule, cov
             rule.margins["home_district"], "home_district"),
     }
     LOG.info("[fleet_holder_first] %d cars, holders %s, level %s", len(cars), report["holders"], report["level"])
+    return out, report
+
+
+def draw_commuter_holders(cars: pd.DataFrame, rule: CompanyCarRule, terms: CommuteTerms, other_share: float,
+                          random_seed: int) -> tuple[pd.DataFrame, dict]:
+    """Draw ``holder_type`` for the cars of commuters from outside the region; returns a copy with it and
+    ``holder_source_level``, and the report.
+
+    ``cars``: ``household_id``, ``car_slot``, ``economic_status``, ``work_district`` (5-digit code of the district of the
+    workplace) and ``commute_km`` (routed, one way). The probability of a company car among private and company cars is
+    ``logit q = rule.intercept + rule.status + rule.group[town] + terms.log_odds[length class]``, with the town of
+    ``rule.towns`` or ``other``. ``other`` cars are drawn first with ``other_share``, as in :func:`draw_holders`.
+
+    No survey covers these commuters. ASSUMPTION: the rule of the residents (SrV 2023) holds for them, and the term of a far
+    way to work from the national survey (MiD 2023) adds to it; ``scripts/build_mid_commute_company_car_terms.py`` names the
+    evidence. ASSUMPTION: the home has the term 0, the mean of the surveyed districts, because it lies outside the survey.
+    The level is the intercept of the rule: it is not fitted at run time as for residents, because there is no share to fit
+    it to. Every commuter counts as one with a trip to the own workplace, also one whom the reporting day keeps at home
+    later.
+
+    One number per car from the seed, ``household_id`` and ``car_slot``, so the holder depends neither on the order of the
+    rows nor on other cars. The shares of the report, per workplace group and per length class, are among private and
+    company cars, ``None`` for an empty cell. Raises ``ValueError`` for a commute that is no finite positive number.
+    """
+    _require_unique(cars, ["household_id", "car_slot"], "the cars of the commuters")
+    commute_km = pd.to_numeric(cars["commute_km"], errors="coerce").to_numpy(dtype=float)
+    unusable = ~(np.isfinite(commute_km) & (commute_km > 0))
+    if unusable.any():
+        raise ValueError(f"[fleet_holder_first] {unusable.sum()} of {len(cars)} car(s) of commuters have no usable "
+                         f"commute_km, e.g. {cars['commute_km'][unusable].head(3).tolist()}, expected a length above 0")
+    district = cars["work_district"].astype(str)
+    if not district.str.fullmatch(r"\d{5}").all():
+        raise ValueError("[fleet_holder_first] work_district must be the 5-digit code of the district of the workplace")
+
+    town = district.map(rule.towns).fillna("other")
+    names = np.array(list(terms.from_km), dtype=object)
+    length = names[np.searchsorted(list(terms.from_km.values()), commute_km, side="right") - 1]
+    q = expit(rule.intercept + _term(cars["economic_status"], rule.status, "economic_status")
+              + _term(town, rule.group, "group") + np.array([terms.log_odds[name] for name in length], dtype=float))
+    sampled, holders = _sample_holders(cars, q, other_share, random_seed)
+    out = cars.copy()
+    out["holder_type"] = sampled
+    out["holder_source_level"] = "srv_rule_commute_length"
+
+    def by(labels, categories):
+        return {name: dict(zip(("cars", "expected_share", "sampled_share"), _company_shares(labels == name, q, sampled)))
+                for name in categories}
+
+    # A household without a trip or without work does not occur here, so its groups are left out.
+    groups = [name for name in rule.group_order if name == "other" or name in rule.towns.values()]
+    report = {"holders": holders, "by_group": by(town.to_numpy(), groups), "by_length": by(length, names)}
+    LOG.info("[fleet_holder_first] %d cars of commuters from outside the region: %s", len(cars), report)
     return out, report
 
 
@@ -465,3 +566,58 @@ def marque_groups(cars: pd.DataFrame, register: pd.DataFrame, site_marques: dict
     LOG.info("[fleet_holder_first] company cars of owners at a site with listed marques: %s", report)
     marques_of = {key: tuple(site_marques[name]) for name, key in key_of.items()}
     return pd.Series(group, index=cars.index, name="marque_group"), marques_of, report
+
+
+# ------------------------------------------------------------------------------------------------ cars
+
+
+def sample_per_holder(df_cars, data_path, random_seed, marques_of, report, *, log_label, population_label, **settings):
+    """One draw of the sampler per holder with a margin of its own; returns the cars in the order of ``df_cars`` and types.
+
+    ASSUMPTION: ``other`` cars (neither private nor company) are drawn from the tables of private cars, because no table
+    has them apart. ``report`` receives the counts of both draws, the segments and districts without own figures of the
+    holder, and the tables that were read. ``log_label`` names the caller in the log and ``population_label`` the owners of
+    the cars, ``settings`` go to ``sample_fleet``.
+
+    The private draw is seeded with ``random_seed``, the company draw with the first 8 bytes of
+    ``holder.holder_digest(random_seed, "company_draw")``, so that the two draws do not share their random numbers.
+    """
+    company = df_cars["holder_type"].eq("company")
+    draws = {"private": (df_cars[~company], random_seed, None),
+             "company": (df_cars[company],
+                         int.from_bytes(holder_digest(random_seed, "company_draw")[:8], "big"), marques_of)}
+    segments = fleet_tables.load_segment_powertrain(data_path)["segment"]
+    sizes = fleet_tables.load_segment_by_holder(data_path)
+    private_fuel = fleet_tables.load_kreis_fuel(data_path, household=True, holder="private")
+    registered = private_fuel.loc[private_fuel["source"].eq(fleet_tables.SOURCE_REGISTERED), "kreis_ags5"]
+    specs, types, counts = [], [], {}
+    for name, (cars, seed, marques) in draws.items():
+        counts[name] = {"cars": len(cars)}
+        if cars.empty:
+            LOG.warning("[%s] no car for the draw of the holder %s", log_label, name)
+            continue
+        spec, vehicle_types, _ = fleet.sample_fleet(
+            cars, data_path, random_seed=seed, holder=name, marques_of=marques, report=counts[name],
+            population_label=f"{population_label}, {name}", **settings)
+        without_ratio = sorted(set(segments) - set(sizes.loc[sizes["holder"].eq(name) & sizes["supported"], "segment"]))
+        counts[name]["segments_without_a_size_ratio"] = {
+            "segments": without_ratio, "cars": int(spec["segment"].isin(without_ratio).sum())}
+        counts[name]["cars_in_districts_without_private_figures"] = int(cars["kreis_ags5"].isin(registered).sum())
+        for count, n_fallback, what in (
+                ("segments_without_a_size_ratio", counts[name]["segments_without_a_size_ratio"]["cars"],
+                 f"cars in segments without a size ratio of the holder ({', '.join(without_ratio)})"),
+                ("cars_in_districts_without_private_figures", counts[name]["cars_in_districts_without_private_figures"],
+                 "cars in districts without own private figures, which have the mix of all their cars")):
+            log_fallback_rate(LOG, f"{log_label}.{name}.{count}", n_fallback, len(cars), what=what,
+                              threshold=FALLBACK_WARN_SHARE)
+        specs.append(spec)
+        types.append(vehicle_types)
+    report["draws"] = counts
+    report["tables"] = [RULE_FILE, *HOLDER_FILES, *fleet_tables.HOUSEHOLD_MARGIN_TABLES,
+                        *fleet_tables.PRIVATE_MARGIN_TABLES, fleet_tables.SEGMENT_BY_HOLDER_TABLE,
+                        *([fleet_tables.SITE_MARQUES_TABLE] if marques_of is not None else [])]
+    df_spec = pd.concat(specs).loc[df_cars.index]
+    # The holder stands behind the columns of the draw, as after holder.apply_holder.
+    last = ["holder_type", "holder_source_level"]
+    df_spec = df_spec[[*df_spec.columns.difference(last, sort=False), *last]]
+    return df_spec, pd.concat(types).drop_duplicates("type_id").reset_index(drop=True)

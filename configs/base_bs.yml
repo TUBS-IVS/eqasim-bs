@@ -1189,6 +1189,12 @@ config:
   fleet_site_marques_enabled: true
   # Share of these company cars that has a marque of the site, in (0, 1], no unit. ASSUMPTION, not calibrated.
   fleet_site_marque_share: 1.0
+  # Draw the holder of a car of a commuter from outside the region before the car, too, from the economic status, the work
+  # town and the length of the commute (issue #917). Private and company cars then have tables of their own, the marques of
+  # the work sites and the ages of their holder by the residents' switches fleet_site_marques_enabled,
+  # fleet_site_marque_share and fleet_area_age_enabled. ASSUMPTION: no survey covers these commuters. Needs
+  # fleet_household_margins_enabled and fleet_powertrain_first_enabled. false: one draw without a holder.
+  fleet_holder_first_incommuters_enabled: true
   fleet_hsn_tsn_attributes: true
   # Fleet realism upgrade (issue #277, ADR-0081..ADR-0086). Stated explicitly here
   # even though configure() registers the same defaults: the resolved canonical

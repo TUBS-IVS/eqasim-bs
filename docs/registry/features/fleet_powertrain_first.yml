@@ -70,7 +70,8 @@ evidence:
       the cars with an engine of another series. household_report.json holds the counts of the draw (model_series
       with fleet_holder_first_enabled off; holder_first.draws.private.model_series and
       holder_first.draws.company.model_series with it on, the production setting) and of the additions
-      (type_catalogue), incommuters_report.json those of its draw (fleet). A missing table raises.
+      (type_catalogue), incommuters_report.json those of its draw (the same keys under fleet, by
+      fleet_holder_first_incommuters_enabled). A missing table raises.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/kba/derived/kba_model_fuel.csv

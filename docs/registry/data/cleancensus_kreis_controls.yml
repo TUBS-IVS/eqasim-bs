@@ -27,7 +27,12 @@ licensing:
   license: dl-de/by-2-0 (source data)
   restricted: false
   redistribution: restricted
-limitations: All three census scales use this set. For the 2025 model use bs_2025_private_households instead (ADR-0305).
+limitations: 'The tables leave out persons in collective living quarters. Their source, the Zensus 2022 workbook
+  Regionaltabelle_Bildung_Erwerbstaetigkeit.xlsx, says so in cell B11 of its sheet on the method (Erlaeuterungen
+  zur Methodik, written with umlauts in the workbook): "Ohne Personen in Gemeinschaftsunterkuenften". It also
+  leaves out members of the armed forces, the police and the foreign service who work abroad, and their
+  families there. A rate built from these tables needs a matching population as denominator (ADR-0307).
+  All three census scales use this set; the 2025 model uses bs_2025_private_households instead (ADR-0305).'
 notes: 'Tier-3 controls and the employment-grid level; required by control_tiers ...tier3 and
   employment_grid: on.'
 distribution:

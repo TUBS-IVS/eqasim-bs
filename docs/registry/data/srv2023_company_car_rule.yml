@@ -13,6 +13,7 @@ roles:
 - calibration_target
 used_by:
 - braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
 acquisition:
   method: committed
   source: |
@@ -38,7 +39,8 @@ limitations: |
   The survey does not cover Wolfsburg residents and does not say which member of a household holds the car. The
   holdout in the file does not support the work town and the home district (ADR-0303).
 notes: |
-  Read with fleet_holder_first_enabled. A missing or unusable file raises and names the builder.
+  Read with fleet_holder_first_enabled and fleet_holder_first_incommuters_enabled. A missing or unusable file raises and
+  names the builder.
 distribution:
   route: provided
   recompute: not_possible
