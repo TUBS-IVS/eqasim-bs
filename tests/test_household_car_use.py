@@ -52,9 +52,18 @@ def _write_households(archive, marked):
 
 
 def _write_legs(archive, legs):
-    pd.DataFrame(legs, columns=["person", "dep_time", "trav_time", "distance", "start_link", "end_link",
-                                "vehicle_id"]).assign(mode="car").to_csv(
-        archive / "matsim_output" / "output_legs.csv.gz", sep=";", index=False)
+    """Every leg is a car trip of its own; the links h1, h2 and h3 are the homes. The trips without a car come from MODES."""
+    table = pd.DataFrame(legs, columns=["person", "dep_time", "trav_time", "distance", "start_link", "end_link",
+                                        "vehicle_id"]).assign(mode="car")
+    table["trip_id"] = table["person"] + "_" + table.groupby("person").cumcount().astype(str)
+    table.to_csv(archive / "matsim_output" / "output_legs.csv.gz", sep=";", index=False)
+    trips = pd.DataFrame({"person": table["person"], "trip_id": table["trip_id"], "main_mode": "car"})
+    for end, link in (("start", "start_link"), ("end", "end_link")):
+        trips[f"{end}_activity_type"] = table[link].str.startswith("h").map({True: "home", False: "work"})
+    others = pd.DataFrame([(person, f"{person}_other{number}", mode, "home", "home") for person, modes in MODES.items()
+                           for number, mode in enumerate(modes) if mode != "car"], columns=trips.columns)
+    pd.concat([trips[trips["person"] != "99"], others]).to_csv(
+        archive / "matsim_output" / "output_trips.csv.gz", sep=";", index=False)
 
 
 def _archive(tmp_path):
@@ -64,9 +73,6 @@ def _archive(tmp_path):
     (archive / f"{PREFIX}vehicles.csv").write_text(VEHICLES)
     _write_households(archive, marked=True)
     _write_legs(archive, LEGS)
-    pd.DataFrame([(person, mode) for person, modes in MODES.items() for mode in modes],
-                 columns=["person", "main_mode"]).to_csv(
-        archive / "matsim_output" / "output_trips.csv.gz", sep=";", index=False)
     # Person 4 has a trip over the border: still a resident of the synthesis table.
     pd.DataFrame({"person": list(MODES), "isOutside": [p == "4" for p in MODES]}).to_csv(
         archive / "matsim_output" / "output_persons.csv.gz", sep=";", index=False)
@@ -103,6 +109,24 @@ def test_the_report_reproduces_the_hand_computed_use_of_the_cars(tmp_path):
     unmarked = household_car_use.car_use(archive, PREFIX)
     assert (unmarked["unresolved_households"], unmarked["households_over_stock"],
             unmarked["households_over_stock_unmarked"]) == (0, 1, 1)
+
+
+@pytest.mark.parametrize("legs, over_stock", [
+    # Person 4 wants to leave at 08:30 and waits until the car is back at 08:40. The table counts the wait as travel.
+    ([LEGS[4], LEGS[5], ("4", "08:30:00", "00:20:00", 5000, "h2", "t", "3:car:0"), LEGS[7]], 0),
+    # The day begins at work, after a night shift. The car is home at 07:20.
+    ([("3", "07:00:00", "00:20:00", 9000, "w", "h2", "3:car:0"), LEGS[6], LEGS[7]], 0),
+    # A car that stands at work since yesterday is away while person 4 drives another one.
+    ([("3", "18:00:00", "00:20:00", 9000, "w", "h2", "3:car:0"),
+      ("4", "08:40:00", "00:10:00", 5000, "h2", "t", "4:routing"), ("4", "09:00:00", "00:10:00", 5000, "t", "h2", "4:routing")], 1),
+    # Person 3 comes home without the car, which stays away.
+    ([LEGS[4], ("4", "10:00:00", "00:10:00", 5000, "h2", "t", "4:routing")], 1),
+])
+def test_cars_are_counted_while_they_are_away_and_not_the_drivers_who_wait_for_them(tmp_path, legs, over_stock):
+    archive = _archive(tmp_path)
+    _write_legs(archive, legs)
+    result = household_car_use.car_use(archive, PREFIX)
+    assert result["households_over_stock"] == result["households_over_stock_unmarked"] == over_stock
 
 
 def test_an_unknown_car_fails_and_an_old_table_without_holders_reports_none(tmp_path, caplog):

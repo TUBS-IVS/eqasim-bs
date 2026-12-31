@@ -38,7 +38,9 @@ NO_OWN_CAR = "no_own_car"
 AGE_CLASSES = ("0-4", "5-9", "10-14", "15-19", "20+")
 AGE_BOUNDS_YEARS = (0, 5, 10, 15, 20, float("inf"))
 CHUNK_ROWS = 1_000_000
-LEG_COLUMNS = ["person", "dep_time", "trav_time", "distance", "mode", "start_link", "end_link", "vehicle_id"]
+LEG_COLUMNS = ["person", "trip_id", "dep_time", "trav_time", "distance", "mode", "vehicle_id"]
+TRIP_COLUMNS = ["person", "trip_id", "main_mode", "start_activity_type", "end_activity_type"]
+HOME = "home"
 
 
 def _existing(path: Path) -> Path:
@@ -88,7 +90,7 @@ def _read_car_legs(path: Path, household_of: pd.Series, cars: pd.DataFrame) -> p
     """The car legs of the residents, read in chunks; a car that is neither in the table nor a routing car fails."""
     parts = []
     for chunk in pd.read_csv(_existing(path), sep=";", usecols=LEG_COLUMNS, chunksize=CHUNK_ROWS,
-                             dtype={"person": str, "vehicle_id": str, "start_link": str, "end_link": str}):
+                             dtype={"person": str, "trip_id": str, "vehicle_id": str}):
         parts.append(chunk.loc[(chunk["mode"] == "car") & chunk["person"].isin(household_of.index)])
     legs = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=LEG_COLUMNS)
     if legs.empty:
@@ -104,26 +106,39 @@ def _read_car_legs(path: Path, household_of: pd.Series, cars: pd.DataFrame) -> p
     return legs
 
 
-def _cars_away_peak(legs: pd.DataFrame, household_of: pd.Series) -> pd.Series:
+def _cars_away_peak(legs: pd.DataFrame, trips: pd.DataFrame, household_of: pd.Series) -> pd.Series:
     """The largest number of cars away from home at one time, per household with a car leg.
 
-    Home is the start link of the first car leg of the person. A car is away from its departure there until its arrival
-    there; at equal times the return counts before the departure.
+    Cars are counted, not drivers. A car is away from the start of a trip until the end of a trip that ends at home, and
+    since the start of the day if its first trip does not start at home. The tables count the wait for a car as travel
+    time, so a car leaves at the earliest when its previous trip has ended. At equal times the return counts before the
+    departure.
     """
     timed = legs.loc[legs["dep_time"].notna() & legs["trav_time"].notna()]
     if len(timed) < len(legs):
         logger.warning("[household_car_use] %d of %d car legs have no departure or travel time and do not count as a "
                        "car away (%.3f%%)", len(legs) - len(timed), len(legs), 100.0 * (1 - len(timed) / len(legs)))
+    ends = trips.set_index("trip_id")[["start_activity_type", "end_activity_type"]].eq(HOME)
+    unknown = ~timed["trip_id"].isin(ends.index)
+    if unknown.any():
+        logger.warning("[household_car_use] %d of %d car legs belong to a trip that did not end and count as away from "
+                       "home (%.3f%%)", int(unknown.sum()), len(timed), 100.0 * unknown.mean())
     departure = pd.to_timedelta(timed["dep_time"]).dt.total_seconds()
     timed = timed.assign(departure_s=departure,
                          arrival_s=departure + pd.to_timedelta(timed["trav_time"]).dt.total_seconds(),
-                         household=timed["person"].map(household_of))
-    timed = timed.sort_values(["person", "departure_s"], kind="stable")
-    home = timed.groupby("person")["start_link"].transform("first")
-    leaving = timed.loc[timed["start_link"] == home, ["household", "departure_s"]]
-    returning = timed.loc[timed["end_link"] == home, ["household", "arrival_s"]]
-    events = pd.concat([leaving.rename(columns={"departure_s": "time_s"}).assign(change=1),
-                        returning.rename(columns={"arrival_s": "time_s"}).assign(change=-1)])
+                         household=timed["person"].map(household_of),
+                         from_home=timed["trip_id"].map(ends["start_activity_type"]).eq(True),
+                         to_home=timed["trip_id"].map(ends["end_activity_type"]).eq(True))
+    timed = timed.sort_values(["vehicle_id", "arrival_s", "departure_s"], kind="stable")
+    previous = timed.groupby("vehicle_id")[["arrival_s", "to_home"]].shift()
+    first = previous["arrival_s"].isna()
+    leaves = timed["from_home"].where(first, previous["to_home"].eq(True))
+    leaving = timed.assign(time_s=timed["departure_s"].clip(lower=previous["arrival_s"].fillna(-float("inf"))))[leaves]
+    already_away = timed.loc[first & ~timed["from_home"], ["household"]].assign(time_s=-float("inf"))
+    returning = timed.loc[timed["to_home"]].assign(time_s=timed["arrival_s"])
+    columns = ["household", "time_s"]
+    events = pd.concat([leaving[columns].assign(change=1), already_away.assign(change=1),
+                        returning[columns].assign(change=-1)])
     events = events.sort_values(["household", "time_s", "change"])
     return events.groupby("household")["change"].cumsum().groupby(events["household"]).max()
 
@@ -136,19 +151,18 @@ def _km_per_day(kilometres: pd.Series, car_class: pd.Series, classes) -> dict:
 
 
 def _read_trips(path: Path, household_of: pd.Series) -> pd.DataFrame:
-    """Number of trips of every resident per main mode, read in chunks."""
+    """The trips of the residents, read in chunks."""
     parts = []
-    for chunk in pd.read_csv(_existing(path), sep=";", usecols=["person", "main_mode"], chunksize=CHUNK_ROWS,
-                             dtype={"person": str}):
-        chunk = chunk.loc[chunk["person"].isin(household_of.index)]
-        if chunk["main_mode"].isna().any():
-            raise ValueError(f"{path}: a trip of a resident without main_mode")
-        parts.append(chunk.groupby(["person", "main_mode"]).size())
-    counts = pd.concat(parts).groupby(level=[0, 1]).sum() if parts else pd.Series(dtype=int)
-    if counts.empty:
+    for chunk in pd.read_csv(_existing(path), sep=";", usecols=TRIP_COLUMNS, chunksize=CHUNK_ROWS,
+                             dtype={"person": str, "trip_id": str}):
+        parts.append(chunk.loc[chunk["person"].isin(household_of.index)])
+    trips = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=TRIP_COLUMNS)
+    if trips.empty:
         raise ValueError(f"{path} holds no trip of a resident")
-    logger.info("[household_car_use] read %d trips of residents from %s", int(counts.sum()), path)
-    return counts.rename("trips").reset_index()
+    if trips["main_mode"].isna().any() or trips["trip_id"].duplicated().any():
+        raise ValueError(f"{path}: a trip of a resident without main_mode, or a trip_id twice")
+    logger.info("[household_car_use] read %d trips of residents from %s", len(trips), path)
+    return trips
 
 
 def _shares(trips: pd.DataFrame, modes: list) -> dict:
@@ -195,7 +209,8 @@ def car_use(archive: Path, prefix: str) -> dict:
         raise ValueError(f"{matsim / HOUSEHOLDS_FILE}: {len(strangers)} unresolved household(s) without a resident in "
                          f"the persons table, e.g. {sorted(strangers)[0]}")
     legs = _read_car_legs(matsim / archive_tables.LEGS_FILE, household_of, cars)
-    trips = _read_trips(matsim / archive_tables.TRIPS_FILE, household_of)
+    all_trips = _read_trips(matsim / archive_tables.TRIPS_FILE, household_of)
+    trips = all_trips.groupby(["person", "main_mode"]).size().rename("trips").reset_index()
 
     legs = legs.assign(km=legs["distance"] / 1000.0)
     on_routing_car = ~legs["vehicle_id"].isin(own["vehicle_id"])
@@ -204,7 +219,7 @@ def car_use(archive: Path, prefix: str) -> dict:
                 "households %d", int((~on_routing_car).sum()), len(legs), 100.0 * (~on_routing_car).mean(),
                 int(on_routing_car.sum()), 100.0 * on_routing_car.mean(), len(unresolved))
 
-    peak = _cars_away_peak(legs, household_of)
+    peak = _cars_away_peak(legs, all_trips, household_of)
     stock = own["owner_id"].map(household_of).value_counts()
     over = peak.index[peak > stock.reindex(peak.index, fill_value=0)]
 
