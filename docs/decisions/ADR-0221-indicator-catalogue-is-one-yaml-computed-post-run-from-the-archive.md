@@ -331,6 +331,18 @@ change each of them; each bullet says how to reverse it. Proposal = UCFL proposa
 
 ## Decisions of 2026-12-18, round 2 (TS06, TS04, US07 network, climate rows by vehicle class)
 
+### Correction of 2026-12-25 (transit supply)
+
+- **TS02 and TS04 count one working day of supply.** The archived schedule repeats the departures before 06:00 at +24 h
+  for late riders of the 30 h simulation (`braunschweig.matsim.scenario.transit_next_day`). `read_transit_schedule` now
+  leaves these copies out (recognised by id suffix and by an original exactly 24 h earlier on the same route; the count is
+  in the stage report). The rides on them stay in the passenger-km. Effect on prod100_cold_20261205: TS02 -4.4 % (bus),
+  -6.7 % (rail), -6.1 % (tram); TS04 18.95 -> 19.83 %, 10.07 -> 10.79 %, 13.84 -> 14.73 % (run manifest
+  `transit-next-day-copies-prod100-cold-20261205-2026-12-25`). Reverse: return the copies from
+  `_split_next_day_copies` as regular departures.
+
+### Decisions
+
 Set by the implementing session (Claude) after the owner asked on 2026-12-18 to keep building before the pull request
 and to do everything that needs no new input data and no change to the simulation. The owner can change each of them;
 each bullet says how to reverse it.
@@ -395,16 +407,6 @@ each bullet says how to reverse it.
   as content-identical with the switches off) and runs about 48 min longer on a 100 % archive; the summary stage
   writes two new files; the climate stage writes new qualifier rows; US07 is unchanged while its switch is off. No
   simulation stage changes.
-
-## Correction of 2026-12-25 (transit supply)
-
-- **TS02 and TS04 count one working day of supply.** The archived schedule repeats the departures before 06:00 at +24 h
-  for late riders of the 30 h simulation (`braunschweig.matsim.scenario.transit_next_day`). `read_transit_schedule` now
-  leaves these copies out (recognised by id suffix and by an original exactly 24 h earlier on the same route; the count is
-  in the stage report). The rides on them stay in the passenger-km. Effect on prod100_cold_20261205: TS02 -4.4 % (bus),
-  -6.7 % (rail), -6.1 % (tram); TS04 18.95 -> 19.83 %, 10.07 -> 10.79 %, 13.84 -> 14.73 % (run manifest
-  `transit-next-day-copies-prod100-cold-20261205-2026-12-25`). Reverse: return the copies from
-  `_split_next_day_copies` as regular departures.
 
 ## Open points (owner)
 
