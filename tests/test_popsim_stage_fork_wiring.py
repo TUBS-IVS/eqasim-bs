@@ -716,6 +716,7 @@ def test_execute_adds_the_surroundings_before_the_ownership_grid_and_hands_the_s
 
     def ownership_grid(context, frame, *args, **kwargs):
         seen["ownership_grid_columns"] = set(frame.columns)
+        seen["ownership_grid_surroundings_on"] = kwargs["surroundings_on"]
         return frame
 
     monkeypatch.setattr(stage, "_inject_ownership_grid_columns", ownership_grid)
@@ -724,6 +725,7 @@ def test_execute_adds_the_surroundings_before_the_ownership_grid_and_hands_the_s
 
     on = mode == "surroundings"
     assert set(modes.values()) == {mode} and len(modes) == 3
+    assert seen["ownership_grid_surroundings_on"] is on
     follow = seen["batches_kwargs"]["follow_cols"]
     section = json.loads((tmp_path / stage.CENSUS_FILTERED_REPORT_FILE).read_text("utf-8"))[
         "building_type_surroundings"]

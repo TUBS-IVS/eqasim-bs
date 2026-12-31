@@ -2342,7 +2342,8 @@ def _update_stage_report(context, key: str, entry) -> Path:
     ``_write_consistency_report`` and ``_write_work_time_class_seed_report``, key
     ``work_time_class_seed``; ``_write_immobile_participation_report``, key
     ``immobile_participation_correction``) run in every execution, so no entry of an earlier run survives.
-    ``household_swap`` is written only while the swap is on.
+    ``household_swap`` is written only while the swap is on, ``ownership_grid_surroundings`` (#927)
+    only while the car / bicycle shape is mixed by surroundings.
     Written as strict JSON (NaN / infinity become null).
     """
     path = Path(context.path()) / CENSUS_FILTERED_REPORT_FILE
@@ -3136,8 +3137,14 @@ def _inject_employment_grid_columns(context, cells: pd.DataFrame, employment_gri
     return cells
 
 
+#: Top-level key of the stage report file for the car / bicycle shape by surroundings (#927):
+#: 1 km cells with households and how many of them took the area-type marginal. Written only while
+#: the ownership grid is on and ``building_type_control`` is "surroundings".
+OWNERSHIP_GRID_SURROUNDINGS_REPORT_KEY = "ownership_grid_surroundings"
+
+
 def _inject_ownership_grid_columns(context, cells: pd.DataFrame, ownership_grid_on: bool,
-        active_entry_names, kreise) -> pd.DataFrame:
+        active_entry_names, kreise, *, surroundings_on: bool = False) -> pd.DataFrame:
     """Inject the nine OWN_* per-cell ownership target columns (issue #240).
 
     SHAPE from the committed MiD B1 RS7 x haustyp conditionals, LEVEL raked per Kreis
@@ -3151,10 +3158,16 @@ def _inject_ownership_grid_columns(context, cells: pd.DataFrame, ownership_grid_
     columns aggregate exactly to the KREIS anchor counts. When OFF (incl. the
     source!="mid" gate in _read_control_config), nothing runs -> byte-identical.
 
+    ``surroundings_on`` (``building_type_control`` "surroundings", #927): the SHAPE is mixed by
+    the household columns by surroundings of ``_add_surroundings_targets`` (which must have run)
+    instead of the dwelling composition, and the 1 km cells that take the area-type marginal are
+    written to the stage report under ``OWNERSHIP_GRID_SURROUNDINGS_REPORT_KEY``.
+
     Returns: the cells frame with the nine OWN_*_agg columns (MUST be reassigned);
     returned unchanged when the control is off.
     Mutates: nothing in place (add_ownership_grid_columns copies the frame); reads
-    the two committed conditional CSVs and the two committed target2026 CSVs.
+    the two committed conditional CSVs and the two committed target2026 CSVs; with
+    ``surroundings_on`` writes one entry into the stage report file.
     """
     if not ownership_grid_on:
         return cells
@@ -3185,9 +3198,16 @@ def _inject_ownership_grid_columns(context, cells: pd.DataFrame, ownership_grid_
     }
     _og_cars_cond, _og_bikes_cond = _og.load_ownership_conditionals(data_path)
     _og_kreis_per_cell = mid.resolved_kreis_per_cell(cells)
+    surroundings_cols, surroundings_report = None, {}
+    if surroundings_on:
+        from braunschweig.popsim import building_type_targets as _btt
+        surroundings_cols = (_btt.SURROUNDINGS_ONE_TWO_FAMILY, _btt.SURROUNDINGS_OTHER)
     cells = _og.add_ownership_grid_columns(
         cells, _og_targets["number_of_cars"], _og_targets["number_of_bicycles"],
-        _og_cars_cond, _og_bikes_cond, kreis_per_cell=_og_kreis_per_cell)
+        _og_cars_cond, _og_bikes_cond, kreis_per_cell=_og_kreis_per_cell,
+        surroundings_cols=surroundings_cols, report=surroundings_report)
+    if surroundings_on:
+        _update_stage_report(context, OWNERSHIP_GRID_SURROUNDINGS_REPORT_KEY, surroundings_report)
     logger.info(
         "[popsim.stage] ownership grid control ON: injected %d OWN_* per-cell targets "
         "(%s) over %d Kreise; SHAPE from the committed MiD RS7 x haustyp conditionals, "
@@ -4708,7 +4728,8 @@ def execute(context) -> pd.DataFrame:
         context, cells, employment_grid_on, student_employment=student_employment)
     _update_stage_report(context, STUDENT_EMPLOYMENT_REPORT_KEY, student_employment.report())
     cells = _inject_ownership_grid_columns(
-        context, cells, ownership_grid_on, active_entry_names, kreise)
+        context, cells, ownership_grid_on, active_entry_names, kreise,
+        surroundings_on=surroundings_on)
 
     # trip_class seed closure + no-diary-source guard (issues #367 / #365,
     # plan-structure-fix Task 7): both keys are declared (with defaults) in
