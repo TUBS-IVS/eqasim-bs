@@ -21,9 +21,8 @@ configuration:
     computed anew, because the weekday factors of the work trips had changed since the last full run (popsim-bs4-v8-2026-12-28).
     LIMIT: the v8 file was the production file until ADR-0308. Production reads CleanCensus 2022 since that decision, so the switch
     is adopted together with a cell file on which the two definitions were NOT compared. The 1 km file is byte-identical (checksum in
-    cells_sha256.txt against data record zensus2022_grid_cells). The CleanCensus 2022 file has all 22 columns the new state reads,
-    and so has the 2025 regional file, in which 3.9 percent of the cells have no building counts and take those of the 1 km square
-    or the Kreis (column check, its output is not archived).
+    cells_sha256.txt against data record zensus2022_grid_cells). With the CleanCensus 2022 file and with the regional file for 2025
+    only the inputs of PopulationSim were built (metric "Inputs built with the current cell files").
 sampling:
   rate: 1.0
   scope: Entire ZGB-8 population, one draw per arm
@@ -159,25 +158,42 @@ validation:
     fallback 269 of 558,148 households (0.05 percent). Rounding to whole households per cell (largest remainder): other
     buildings 25,779 households against 26,297.1 unrounded, one/two-family houses 259,497 against 258,960.8, apartment
     buildings 272,872 against 272,890.1.
-  notes: >-
-    The tiers of the building counts that decide the surroundings of a cell are written to the stage report of arm new but were
-    not extracted into the archived stage_reports.json.
   artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/stage_reports.json
+- metric: Inputs built with the current cell files (reported, not judged)
+  reference: >-
+    Arm new on the v8 file. Production configuration at commit f522a1edd03016c7818aa7a81a8b88d1cc07103e, stopped before PopulationSim
+    (assemble_batches_only)
+  result: >-
+    CleanCensus 2022: all 60 batches are built. The household targets by surroundings and tenure have the same sums as in arm new, and the
+    same 36,118 of 43,121 cells count as one/two-family surroundings; 174 cells with 506 households take the building counts of the
+    1 km square or the Kreis. Regional file for 2025 (bundle 8354ed9ae5e3): all 63 batches are built, 37,597 of 44,710 cells are
+    one/two-family surroundings, 1,929 cells with 2,481 households (0.4 percent) take the counts of a parent area. In both files
+    every cell has exactly one kind of surroundings, its count equals the households of the cell, and no owner or renter stands in the
+    other kind. The vocational factors lie between 1.014 and 1.030 (2022) and between 1.000 and 1.006 (2025).
+  notes: >-
+    This shows that the definitions can be built from the files, not how well a population fits. The bundle 8354ed9ae5e3 is to be
+    replaced by one that rests on CleanCensus 2022; assemble_files.sh 2025 has to be repeated with it (bundle id and paths change).
+    The building tiers and vocational factors of all three states are in definition_reports.json.
+  artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/file_targets.txt
 - metric: Sums of the 100 m controls by 1 km square and Kreis after the swap (reported, not judged)
   reference: The same solved batches before the swap
   result: No sum changes at either level, in either arm.
   artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/swap_sums.csv
 artifacts:
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/README.md
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/assemble_files.sh
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/cells_sha256.txt
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/check_file_targets.py
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/check_targets.py
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/common.sh
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/control_coverage.csv
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/control_errors.csv
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/definition_reports.json
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/donors_new.csv
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/donors_today.csv
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/evaluate.sh
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/evaluate_arms.py
+- docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/file_targets.txt
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/group_errors_100m.csv
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/input_files_same.txt
 - docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/inputs_new.txt

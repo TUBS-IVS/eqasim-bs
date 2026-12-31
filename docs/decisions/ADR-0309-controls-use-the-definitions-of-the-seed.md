@@ -47,8 +47,8 @@ The parking and charging draws (`braunschweig.synthesis.vehicles.cars.household`
 
 ## Limits
 
-- The control run compared the definitions on the v8 cell files. Production reads CleanCensus 2022 (ADR-0308), so the switch is adopted with a cell file on which they were not compared (run record).
-- The 2025 configuration (`configs/overlays/bs_2025.yml`) takes the same three keys, because it differs from the census run only in its input (ADR-0305, `tests/test_configs_composed.py`). The definitions were not run on its files.
+- The control run compared the definitions on the v8 cell files. Production reads CleanCensus 2022 (ADR-0308), so the switch is adopted with a cell file on which they were not compared. Its PopulationSim inputs were built and checked (run record).
+- The 2025 configuration (`configs/overlays/bs_2025.yml`) takes the same three keys, because it differs from the census run only in its input (ADR-0305, `tests/test_configs_composed.py`). For its files only the PopulationSim inputs were built, with the bundle `8354ed9ae5e3`. This check has to be repeated when a new bundle replaces it (run record).
 - The controls are fitted to the census, so a better fit is not a validation. No behaviour is compared with an observation.
 - The draw of the own building is judged only by its consistency with the dwelling counts and the placement match, not against an observed cross table: the grid does not cross building type with tenure or household size.
 - The draw of the own building rounds to whole households per cell by largest remainder, which puts fewer households into other buildings than the unrounded split. The [run record](../runs/popsim-control-definitions-100pct-2026-12-31.yml) owns the figures (from its [stage_reports.json](../runs/artifacts/popsim-control-definitions-100pct-2026-12-31/stage_reports.json)).
