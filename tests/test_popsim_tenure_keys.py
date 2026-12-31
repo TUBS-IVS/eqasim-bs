@@ -296,8 +296,8 @@ def test_production_config_couples_prepared_cell_files_owner_limit_and_swap(over
         assert Path(config[KEY_CELLS_100M]) == folder / "private_100m.parquet"
         assert Path(config[KEY_CELLS_1KM]) == folder / "families_1km.parquet"
     else:
-        assert Path(config[KEY_CELLS_100M]).name == "zensus2022_grid_100m_de_v8_denoised.parquet"
-        assert Path(config[KEY_CELLS_1KM]).name == "zensus2022_grid_1km_de_v8_denoised.parquet"
+        assert Path(config[KEY_CELLS_100M]).name == "cleancensus_2022_100m.parquet"
+        assert Path(config[KEY_CELLS_1KM]).name == "cleancensus_2022_1km.parquet"
     assert str(config[ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS]).lower() == "false", (
         "the prepared 100 m cell file already carries the owner correction (ADR-0293, ADR-0305): "
         "tenure_owner_limited_to_dwellings must be false, else owners are corrected twice")

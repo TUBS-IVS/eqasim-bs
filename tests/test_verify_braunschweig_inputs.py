@@ -333,8 +333,8 @@ def _write_columns(tmp_path, entry, columns, n_rows=1):
 def test_census_entries_are_blocking_generated_and_name_the_cleancensus_source():
     verify = _load_script()
     paths = {
-        "H1a": "braunschweig/popsim/cells/zensus2022_grid_100m_de_v8_denoised.parquet",
-        "H1b": "braunschweig/popsim/cells/zensus2022_grid_1km_de_v8_denoised.parquet",
+        "H1a": "braunschweig/popsim/cells/cleancensus_2022_100m.parquet",
+        "H1b": "braunschweig/popsim/cells/cleancensus_2022_1km.parquet",
         "H2a": "braunschweig/popsim/kreis_controls/kreis_erwerbsstatus.parquet",
         "H2b": "braunschweig/popsim/kreis_controls/kreis_schulabschluss.parquet",
         "H2c": "braunschweig/popsim/kreis_controls/kreis_berufl_abschluss.parquet",
@@ -807,6 +807,7 @@ def test_full_sample_preflight_checks_only_the_configured_census_tables(tmp_path
         _write_columns(bundle, replace(inp, rel_path=name), _file_columns(inp) + extra)
     code, output = _run_main(verify, monkeypatch, capsys, inputs, *args)
     assert code == 0, output
+    assert "H1a Configured 100 m cell file" in output and "CleanCensus 2022" not in output
     # A complete legacy table must never rescue a missing annual one.
     _write_columns(tmp_path / "eqasim-data/data", inputs[0], _file_columns(inputs[0]))
     (bundle / names[0]).unlink()

@@ -1,0 +1,9 @@
+mean absolute error in percentage points, v8 -> CleanCensus 2022, change with 95 % interval
+population one-person households, share of households each district once 5.474 -> 5.397 -0.077 [-0.172, +0.004]
+population one-person households, share of households weighted by size   4.418 -> 4.432 +0.014 [-0.025, +0.051]
+population residents in two-person households, share  each district once 4.273 -> 4.379 +0.106 [-0.066, +0.312]
+population residents in two-person households, share  weighted by size   3.506 -> 3.470 -0.036 [-0.098, +0.033]
+homes      one-person households, share of households each district once 5.485 -> 5.441 -0.044 [-0.140, +0.047]
+homes      one-person households, share of households weighted by size   4.388 -> 4.414 +0.026 [-0.027, +0.080]
+homes      residents in two-person households, share  each district once 4.299 -> 4.390 +0.091 [-0.070, +0.282]
+homes      residents in two-person households, share  weighted by size   3.514 -> 3.477 -0.037 [-0.106, +0.037]
