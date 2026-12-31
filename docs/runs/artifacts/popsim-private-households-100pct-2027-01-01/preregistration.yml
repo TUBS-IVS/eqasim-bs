@@ -2,7 +2,7 @@ id: popsim-private-households-100pct-2027-01-01
 date: '2027-01-01'
 repository:
   commit: unknown  # README step 4 writes the commit of the three runs here, before the first start
-  branch: feature/popsim-private-households
+  branch: feature/i938-popsim-private-households
   notes: >-
     PRE-REGISTRATION: this file, with the 16 rules below, and the scripts were written before any batch of the three runs was solved. The
     queue logs their checksums before the first start and refuses to start if the commit above is not the one of all three runs or a script
@@ -70,7 +70,8 @@ rules: |
   persons in the region (private persons of cells without households, moved to their neighbours).
 
   FALSE ALARM. An equally good run misses one single limit of the rules 6 to 12 and 14 by chance in at most 0.25 % of the cases, so about 4 in 100
-  for the 15 comparisons (simulated from the 60 areas of two almost equal runs of 28 and 31 December, state before the swap).
+  for the 15 comparisons. Estimate made before the runs, not evidence of record: simulated from the 60 areas of two almost equal runs of 28
+  and 31 December, state before the swap.
 
   REPORTED, NOT JUDGED: household sizes against the run's own targets, the cells with residents of homes and households, women and men from 65 and
   from 75, effective number of donors, households whose home lies outside their cell, persons per municipality.

@@ -9,7 +9,7 @@ CELLS=$HOME/eqasim-bs/eqasim-data/data/braunschweig/popsim/cells
 CELLS_100M=$CELLS/cleancensus_2022_100m.parquet; CELLS_1KM=$CELLS/cleancensus_2022_1km.parquet
 PUBLISHED=$HOME/runs/v8_verified_margins_20261227/targets.parquet  # published values, masks and solver areas of the 43,598 cells
 WORK=eqasim-bs/eqasim-data/popsim_work_allfeat_opt; BATCHES=60
-JAVA=344cbc8f08328f2585be4a45002bc5357b3bfc28; BRANCH=feature/popsim-private-households; K=braunschweig.population.popsim
+JAVA=344cbc8f08328f2585be4a45002bc5357b3bfc28; BRANCH=feature/i938-popsim-private-households; K=braunschweig.population.popsim
 MEMINFO=/proc/meminfo; POLL_S=10; START_GAP_S=600                 # seconds between two looks, and between two starts
 START_GB=34; START_LOOKS=3; STOP_GB=8; MEASURE_GB=15; DISK_GB=25; ATTEMPTS=6
 export PATH=$HOME/.local/bin:$PATH PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1

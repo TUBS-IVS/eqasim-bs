@@ -9,7 +9,7 @@ Run folder on the run server: `~/runs/popsim_private_households_20270101`. `comm
 ## Order of commands
 
 1. Local, on the branch that holds the switch and this folder:
-   `git bundle create branch.bundle $(git merge-base origin/main HEAD)..feature/popsim-private-households`
+   `git bundle create branch.bundle $(git merge-base origin/main HEAD)..feature/i938-popsim-private-households`
 2. Copy this folder, `branch.bundle` and `scripts/isolated_run.py` of the same commit into the run folder.
 3. `for a in a a2 b; do bash setup_run.sh $a || break; done`. Creates `a/`, `a2/` and `b/` and starts nothing. Copies the two scripts that are used
    unchanged out of the commit: `export_exact_targets.py` (folder `popsim-swap-denoise-100pct-2026-12-22`) and `surroundings_columns.py`
