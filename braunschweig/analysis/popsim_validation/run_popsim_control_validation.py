@@ -76,17 +76,19 @@ def _parse_args(argv):
     ap.add_argument("--kreis-controls-dir", type=Path)
     ap.add_argument(
         "--building-type-target-basis", choices=C.BUILDING_TYPE_TARGET_BASES,
-        default="households",
-        help="basis of the building_type target; pass 'dwellings' for a run with "
-             "braunschweig.population.popsim.building_type_targets_to_households off and "
-             "'surroundings' for a run with ...building_type_control 'surroundings'")
+        default="surroundings",
+        help="basis of the building_type target (default 'surroundings', as in production, ADR-0309); "
+             "pass 'households' for a run with braunschweig.population.popsim.building_type_control "
+             "'own_dwelling', or 'dwellings' if that run also had ...building_type_targets_to_households off")
     ap.add_argument(
-        "--vocational-from-15", action=argparse.BooleanOptionalAction, default=False,
-        help="count the vocational degrees of persons from 15 only; pass it for a run with "
-             "braunschweig.population.popsim.seed_resolve_vocational_degree on")
+        "--vocational-from-15", action=argparse.BooleanOptionalAction, default=True,
+        help="count the vocational degrees of persons from 15 only (default on, as in production); pass "
+             "--no-vocational-from-15 for a run with braunschweig.population.popsim."
+             "seed_resolve_vocational_degree off")
     ap.add_argument(
-        "--lone-parent-further-adult-share", type=float, default=0.0,
-        help="the run's braunschweig.population.popsim.lone_parent_further_adult_share (0 <= x < 1, default 0)")
+        "--lone-parent-further-adult-share", type=float, default=0.27,
+        help="the run's braunschweig.population.popsim.lone_parent_further_adult_share (0 <= x < 1, default "
+             "0.27, as in production); pass 0 for a run without it")
     ap.add_argument(
         "--tenure-owner-limited-to-dwellings", action=argparse.BooleanOptionalAction,
         default=False,

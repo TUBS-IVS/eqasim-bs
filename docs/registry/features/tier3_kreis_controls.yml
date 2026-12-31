@@ -64,7 +64,7 @@ assessment:
   source: ADR-0015
 notes: |
   Since ADR-0203 a KREIS person control with an age universe is split over the batches by the batch's share of the persons of that universe (key braunschweig.population.popsim.kreis_batch_apportionment); the school-by-age controls use their respective decades, the other Tier-3 controls use the universe 15 and over (control_spec.TIER3_PERSON_MIN_AGE, an ASSUMPTION stated in ADR-0203).
-  With braunschweig.population.popsim.seed_resolve_vocational_degree (issue #927, ADR-0309, off in production today)
+  With braunschweig.population.popsim.seed_resolve_vocational_degree (issue #927, ADR-0309, on in production)
   every donor person from 15 gets a vocational degree class before PopulationSim
   (braunschweig.popsim.attributes.resolve_vocational_degree), the three vocational controls count persons from 15
   and their county targets are scaled to those persons (braunschweig.popsim.mid.kreis_controls.scale_columns_to_persons).

@@ -269,6 +269,12 @@ def test_popsim_validation_receives_the_runs_tenure_limit(
     assert PV._parse_args(["--sim-cache", "x", "--tenure-owner-limited-to-dwellings"]
                           ).tenure_owner_limited_to_dwellings is True
     assert PV._parse_args(["--sim-cache", "x"]).family_controls == "minor_child_1km"
+    # the hand-run defaults are the production control definitions (ADR-0309)
+    ns = PV._parse_args(["--sim-cache", "x"])
+    assert (ns.building_type_target_basis, ns.vocational_from_15, ns.lone_parent_further_adult_share) == (
+        "surroundings", True, 0.27)
+    IQ = pytest.importorskip("braunschweig.analysis.run_integerizer_quality")
+    assert IQ._parse(["--work-dir", "w", "--mid-dir", "m", "--output-dir", "o"]).building_type_control == "surroundings"
 
 
 def test_dashboard_and_education_skip_without_inputs(tmp_path, monkeypatch):

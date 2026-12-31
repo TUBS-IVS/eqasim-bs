@@ -142,6 +142,6 @@ notes: 'Sibling of employment_grid (ADR-0016): the SAME per-cell shape-then-rake
   the #240 control-fit measurement (car-free -3.6pp, bicycle-free -4.7pp against the 100% run,
   both urban-core concentrated) that the coarse KREIS-only control could not address.
 
-  With braunschweig.population.popsim.building_type_control surroundings (issue #927, ADR-0309, off in production today)
+  With braunschweig.population.popsim.building_type_control surroundings (issue #927, ADR-0309, on in production)
   the shape is mixed by the households per kind of surroundings of a cell instead of its dwelling composition, because
   MiD haustyp codes the settlement block. The county anchors do not change.'

@@ -405,9 +405,6 @@ def test_the_flags_the_column_sources_use_are_those_of_the_production_config():
 
     assert flags, "no flags"
     for key, value in flags.items():
-        if key == ck.KEY_BUILDING_TYPE_CONTROL and key not in config:
-            assert value == ck.BUILDING_TYPE_CONTROL_DEFAULT  # unset in the config: the stage takes its code default
-            continue
         assert key in config and same(config[key], value), (key, config.get(key), value)
     assert ck.KEY_BUILDING_TYPE_CONTROL in flags
     toggles = set(ck._KREIS_CONTROL_TOGGLE_KEY.values())
@@ -454,13 +451,15 @@ def test_h1a_equals_what_the_stage_requests_plus_the_other_readers_of_the_file(t
     context, config, active, tier3_names = _production_stage_inputs()
     candidates = [f"{sex}_AGE_{year}" for sex in "MF" for year in range(controls_builder.SINGLE_YEAR_MAX_AGE + 1)]
     cells_path = tmp_path / "cells.parquet"
-    pd.DataFrame({c: [1.0] for c in [*candidates, *ownership_grid.DWELLING_INPUT_COLUMNS]}).to_parquet(cells_path)
+    present = [*candidates, *ownership_grid.DWELLING_INPUT_COLUMNS, *controls_builder.surroundings_source_columns()]
+    pd.DataFrame({c: [1.0] for c in present}).to_parquet(cells_path)
     asked = _resolve_cell_load_columns(
         context, config[ck.KEY_CONTROLS_SOURCE], "mid", tuple(config[ck.KEY_CONTROL_TIERS].split(",")), [],
         True, cells_path, active, fine_teen_age_bands=True, ownership_grid_on=True,
         kreis_batch_apportionment=config[ck.KEY_KREIS_BATCH_APPORTIONMENT], tier3_control_names=tier3_names,
         tenure_owner_limited_to_dwellings=bool(config[ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS]),
-        family_controls=config[ck.KEY_FAMILY_CONTROLS])
+        family_controls=config[ck.KEY_FAMILY_CONTROLS],
+        building_type_control=config[ck.KEY_BUILDING_TYPE_CONTROL])
     # the household total of the tilt is a control column of every run; rent and owner quote are tilt-only
     tilt = {tilt_columns._TILT_RENT_COL, tilt_columns._TILT_QUOTE_COL}
     assert tilt <= set(asked) and config[ck.KEY_PLACEMENT_INCOME] is True

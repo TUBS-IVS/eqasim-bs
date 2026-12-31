@@ -163,8 +163,7 @@ def production_popsim_flags() -> dict:
         ck.KEY_OWNERSHIP_GRID: "on",
         ck.KEY_FINE_TEEN_AGE_BANDS: "on",
         ck.KEY_FAMILY_CONTROLS: "minor_child_1km",
-        # unset in the config, so the stage's code default
-        ck.KEY_BUILDING_TYPE_CONTROL: ck.BUILDING_TYPE_CONTROL_DEFAULT,
+        ck.KEY_BUILDING_TYPE_CONTROL: "surroundings",
         ck.KEY_KREIS_BATCH_APPORTIONMENT: "universe",
         ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS: False,
         ck.KEY_SCHOOL_AGE: True,

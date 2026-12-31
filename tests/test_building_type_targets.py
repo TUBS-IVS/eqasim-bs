@@ -253,7 +253,7 @@ def test_validation_cli_basis_flag_reaches_the_target_and_the_output(monkeypatch
     from braunschweig.analysis.popsim_validation import controls as C
     from braunschweig.analysis.popsim_validation import run_popsim_control_validation as RV
 
-    assert RV._parse_args(["--sim-cache", "x"]).building_type_target_basis == "households"
+    assert RV._parse_args(["--sim-cache", "x"]).building_type_target_basis == "surroundings"  # production, ADR-0309
     ns = RV._parse_args(["--sim-cache", "x", "--building-type-target-basis", "dwellings"])
     assert ns.building_type_target_basis == "dwellings"
 

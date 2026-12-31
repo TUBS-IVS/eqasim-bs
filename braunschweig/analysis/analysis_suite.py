@@ -447,11 +447,11 @@ def execute(context):
         argv.append("--tenure-owner-limited-to-dwellings"
                     if context.config(KEY_TENURE_OWNER_LIMITED)
                     else "--no-tenure-owner-limited-to-dwellings")
-        if context.config(KEY_SEED_RESOLVE_VOCATIONAL_DEGREE):
-            argv.append("--vocational-from-15")
-        if context.config(KEY_LONE_PARENT_FURTHER_ADULT_SHARE):
-            argv += ["--lone-parent-further-adult-share",
-                     str(context.config(KEY_LONE_PARENT_FURTHER_ADULT_SHARE))]
+        # always explicit: the CLI defaults are the production values, not the run's
+        argv.append("--vocational-from-15" if context.config(KEY_SEED_RESOLVE_VOCATIONAL_DEGREE)
+                    else "--no-vocational-from-15")
+        argv += ["--lone-parent-further-adult-share",
+                 str(context.config(KEY_LONE_PARENT_FURTHER_ADULT_SHARE))]
         report = R.run(R._parse_args(argv))
         # PopulationSim runs are expected to measure every control of the registry: a gap is a failure.
         gap = _control_gap_text(report)
@@ -467,9 +467,8 @@ def execute(context):
                 and mid_dir is not None and Path(mid_dir).is_dir())
     def _iq():
         from braunschweig.analysis import run_integerizer_quality as R
-        argv = ["--work-dir", work_dir, "--mid-dir", mid_dir, "--output-dir", str(output_path)]
-        if building_type_control != "own_dwelling":
-            argv += ["--building-type-control", str(building_type_control)]
+        argv = ["--work-dir", work_dir, "--mid-dir", mid_dir, "--output-dir", str(output_path),
+                "--building-type-control", str(building_type_control)]
         R.main(argv)
     _run(summary, "integerizer_quality",
          context.config(KEY_INTEGERIZER_QUALITY), iq_ready,

@@ -345,7 +345,7 @@ notes: >-
   braunschweig.population.popsim.household_swap (value: configs/base_bs.yml, ADR-0293) exchanges the 100 m cells of whole households
   inside a batch, 1 km square and Kreis after the merge (braunschweig.popsim.household_swap); the report file
   census_filtered_report.json carries the section household_swap while the key is on.
-  CONTROL DEFINITIONS (#927, ADR-0309, off in production today): the keys
+  CONTROL DEFINITIONS (#927, ADR-0309, on in production): the keys
   braunschweig.population.popsim.building_type_control, .seed_resolve_vocational_degree and
   .lone_parent_further_adult_share (meaning and valid values: braunschweig/popsim/stage/config_keys.py). With
   building_type_control surroundings the stage also reads the building and dwelling counts of the cell file and

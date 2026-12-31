@@ -22,8 +22,9 @@ def _parse(argv):
     p.add_argument("--output-dir", required=True)
     p.add_argument("--random-seed", type=int, default=1234)
     p.add_argument("--tiers", default="tier0,tier1,tier2,tier3")
-    p.add_argument("--building-type-control", default="own_dwelling",
-                   help="the run's braunschweig.population.popsim.building_type_control")
+    p.add_argument("--building-type-control", default="surroundings",
+                   help="the run's braunschweig.population.popsim.building_type_control "
+                        "(default 'surroundings', as in production)")
     p.add_argument("--employment-grid", dest="employment_grid", action="store_true", default=True)
     p.add_argument("--no-employment-grid", dest="employment_grid", action="store_false")
     p.add_argument("--weekend", dest="weekend", action="store_true", default=True)
