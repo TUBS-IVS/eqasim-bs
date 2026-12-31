@@ -22,6 +22,8 @@ def _parse(argv):
     p.add_argument("--output-dir", required=True)
     p.add_argument("--random-seed", type=int, default=1234)
     p.add_argument("--tiers", default="tier0,tier1,tier2,tier3")
+    p.add_argument("--building-type-control", default="own_dwelling",
+                   help="the run's braunschweig.population.popsim.building_type_control")
     p.add_argument("--employment-grid", dest="employment_grid", action="store_true", default=True)
     p.add_argument("--no-employment-grid", dest="employment_grid", action="store_false")
     p.add_argument("--weekend", dest="weekend", action="store_true", default=True)
@@ -37,7 +39,8 @@ def main(argv=None) -> int:
     roundings = zone_feasibility.classify_simultaneous_roundings(args.work_dir)
     error_long = cell_error.cell_error_table(
         args.work_dir, args.mid_dir, random_seed=args.random_seed, tiers=tiers,
-        employment_grid=args.employment_grid, weekend=args.weekend)
+        employment_grid=args.employment_grid, weekend=args.weekend,
+        building_type_control=args.building_type_control)
     outputs = report.build_outputs(error_long, zones, roundings=roundings)
     report.write_report(outputs, args.output_dir)
     logger.info("[integerizer_quality] wrote report to %s/integerizer_quality/", args.output_dir)

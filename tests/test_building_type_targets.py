@@ -292,3 +292,61 @@ def _stage_cells() -> pd.DataFrame:
         for col in sources:
             frame[col] = rng.integers(1, 9, size=4).astype("float64")
     return frame
+
+
+def test_surroundings_basis_reaches_the_target_and_the_output_table(tmp_path):
+    """With building_type_control "surroundings" both sides are the block the household lives in (#927).
+
+    Defect caught: the run steered the surroundings while the validation still scored the three own-building
+    classes (or read ``own_building_type``, the building drawn for the home placement).
+    """
+    import geopandas as gpd
+    from shapely.geometry import Point
+
+    from braunschweig.analysis.popsim_validation import controls as C
+    from braunschweig.analysis.population_validation import control_validation as CV
+    from braunschweig.analysis.population_validation.population_source import PopulationFrames
+    from braunschweig.synthesis.locations.cell_building_signals import BUILDING_COUNT_COLS
+
+    # 30 households in a cell of houses, 10 in a cell of apartment buildings.
+    cells = pd.DataFrame({
+        "GITTER_ID_100m": ["CRS3035RES100mN2689200E4331000", "CRS3035RES100mN2699200E4341000"],
+        "RegionalSchlussel_ARS": ["031010000000"] * 2,
+        HH: [30.0, 10.0],
+        "EigentuemerHH_Tenure_100m_Gitter": [20.0, 2.0],
+        "MieterHH_Tenure_100m_Gitter": [10.0, 8.0],
+    })
+    for _, sources, _ in control_spec._TIER2_BUILDING_TYPE_ENTRIES:
+        for column in sources:
+            cells[column] = 1.0
+    for kind, columns in BUILDING_COUNT_COLS.items():
+        for column in columns:
+            cells[column] = [1.0 if kind == "efh_zfh" else 0.0, 1.0 if kind == "mfh" else 0.0]
+    parquet = tmp_path / C._PARQUET_SUBPATH
+    parquet.parent.mkdir(parents=True)
+    cells.to_parquet(parquet)
+
+    persons = pd.DataFrame({
+        "person_id": ["a1", "b1", "c1", "d1"], "household_id": ["a", "b", "c", "d"],
+        "building_type_3class": ["ein_zweifamilienhaus", "mehrfamilienhaus", "sonstiges", "ein_zweifamilienhaus"],
+        "own_building_type": ["sonstiges"] * 4,
+    })
+    homes = gpd.GeoDataFrame({"household_id": list("abcd")}, geometry=[Point(605000, 5790000)] * 4,
+                             crs="EPSG:25832")
+    frames = PopulationFrames(persons, pd.DataFrame({"household_id": list("abcd")}), homes, None,
+                              "run_output", "/tmp", "t_")
+    geo = pd.DataFrame({"household_id": list("abcd"), "ars5": ["03101"] * 4})
+
+    registry = [c for c in C.build_registry(str(tmp_path), building_type_target_basis="surroundings")
+                if c.name == "building_type"]
+    C.clear_cells_cache()
+    try:
+        out = CV.evaluate_all(registry, frames, geo, str(tmp_path)).set_index("category")
+    finally:
+        C.clear_cells_cache()
+
+    assert sorted(out.index) == ["one_two_family", "other"]
+    assert out.loc["one_two_family", "target_pct"] == pytest.approx(75.0)
+    assert out.loc["other", "target_pct"] == pytest.approx(25.0)
+    assert out.loc["one_two_family", "synthetic_pct"] == pytest.approx(50.0)
+    assert out.loc["other", "synthetic_pct"] == pytest.approx(50.0)

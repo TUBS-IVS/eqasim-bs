@@ -511,3 +511,34 @@ def test_suite_adds_no_control_entry_when_empty_values_were_only_not_checked(tmp
     summary = _run_both_validations(tmp_path, monkeypatch, report, report)
     names = [e["analysis"] for e in summary["failed"] + summary["skipped"]]
     assert not [n for n in names if n.endswith(".controls")]
+
+
+@pytest.mark.parametrize("control, vocational, share", [
+    ("own_dwelling", False, 0.0), ("surroundings", False, 0.0), ("own_dwelling", True, 0.0),
+    ("own_dwelling", False, 0.27)])
+def test_popsim_analyses_receive_the_runs_control_definitions(tmp_path, monkeypatch, control, vocational, share):
+    """The three definition switches of #927 reach the validation and the cell errors exactly as the run set them."""
+    PV = pytest.importorskip("braunschweig.analysis.popsim_validation.run_popsim_control_validation")
+    IQ = pytest.importorskip("braunschweig.analysis.run_integerizer_quality")
+    from braunschweig.popsim.stage import config_keys
+
+    assert (AS.KEY_BUILDING_TYPE_CONTROL, AS.KEY_SEED_RESOLVE_VOCATIONAL_DEGREE,
+            AS.KEY_LONE_PARENT_FURTHER_ADULT_SHARE) == (
+        config_keys.KEY_BUILDING_TYPE_CONTROL, config_keys.KEY_SEED_RESOLVE_VOCATIONAL_DEGREE,
+        config_keys.KEY_LONE_PARENT_FURTHER_ADULT_SHARE)
+    _write_min_output(tmp_path)
+    _install_pop_spy(monkeypatch, [])
+    work = tmp_path / "work"; work.mkdir()
+    (tmp_path / "braunschweig" / "popsim" / "mid2023_raw").mkdir(parents=True)
+    seen, iq_calls = [], []
+    monkeypatch.setattr(PV, "run", lambda ns: seen.append(
+        (ns.building_type_target_basis, ns.vocational_from_15, ns.lone_parent_further_adult_share)))
+    monkeypatch.setattr(IQ, "main", lambda argv: iq_calls.append(IQ._parse(argv)))
+    ctx = _execute_context(tmp_path, **{
+        AS.KEY_METHOD: "popsim_mid", AS.KEY_WORK_DIR: str(work),
+        AS.KEY_BUILDING_TYPE_CONTROL: control, AS.KEY_SEED_RESOLVE_VOCATIONAL_DEGREE: vocational,
+        AS.KEY_LONE_PARENT_FURTHER_ADULT_SHARE: share})
+    AS.execute(ctx)
+    basis = "surroundings" if control == "surroundings" else "households"
+    assert seen == [(basis, vocational, share)]
+    assert [ns.building_type_control for ns in iq_calls] == [control]

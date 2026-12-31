@@ -113,8 +113,13 @@ def _load_targets(control_totals_path: Union[str, Path]) -> pd.DataFrame:
 
 
 def cell_error_table(work_dir, mid_dir, *, random_seed: int, tiers, employment_grid: bool,
-                     weekend: bool) -> pd.DataFrame:
-    """Long [zensus100m, control, realised, target, abs_error, batch, KREIS] over all batches."""
+                     weekend: bool, building_type_control: str = "own_dwelling") -> pd.DataFrame:
+    """Long [zensus100m, control, realised, target, abs_error, batch, KREIS] over all batches.
+
+    ``building_type_control`` is the run's config key of the same name (#927). Raises ``ValueError``
+    when the run's targets count the surroundings and these controls are not evaluated, or the mode is
+    "surroundings" and tier2 targets carry none of them.
+    """
     from braunschweig.popsim import control_spec, seed as seedmod
     from braunschweig.popsim.mid import donor as midmod
 
@@ -122,7 +127,11 @@ def cell_error_table(work_dir, mid_dir, *, random_seed: int, tiers, employment_g
 
     work_dir = Path(work_dir)
     controls = control_spec.full_catalog(include_tiers=tuple(tiers),
-                                         include_employment_grid=employment_grid)
+                                         include_employment_grid=employment_grid,
+                                         building_type_control=building_type_control)
+    surroundings_fields = {f"{c.name}_{c.geography}" for c in control_spec.surroundings_controls()}
+    expects_surroundings = (building_type_control == control_spec.BUILDING_TYPE_CONTROL_SURROUNDINGS
+                            and "tier2" in tuple(tiers))
     controls = [c for c in controls if getattr(c, "geography", None) == _CELL]
     logger.info("[integerizer_quality] %d ZENSUS100m controls; loading completed donor "
                 "(member completion + weekend match) -- this is the slow phase...",
@@ -166,6 +175,14 @@ def cell_error_table(work_dir, mid_dir, *, random_seed: int, tiers, employment_g
         total_resolved += n_resolved
         total_skipped += n_skipped
         target = _load_targets(targets_path)
+        in_target = surroundings_fields & set(target["control"])
+        if in_target - resolved_fields or (expects_surroundings and not in_target):
+            raise ValueError(
+                f"[integerizer_quality] batch {batch_dir.name}: the targets and "
+                f"building_type_control={building_type_control!r} disagree (surroundings targets not "
+                f"evaluated: {sorted(in_target - resolved_fields)}; surroundings targets in the file: "
+                f"{len(in_target)}); pass the run's braunschweig.population.popsim.building_type_control "
+                "and check the donor columns haustyp and H_MIETE")
         # Only score controls that were actually EVALUATED against the synthetic
         # population. A skipped control (missing donor column / no expression)
         # produces no realised rows; keeping its target and filling realised=0

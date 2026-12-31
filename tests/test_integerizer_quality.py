@@ -362,3 +362,35 @@ def test_a_log_with_both_formats_keeps_the_sequential_status_and_fills_the_rest_
     rep.write_report(out, tmp_path)
     summary = (tmp_path / "integerizer_quality" / "summary.md").read_text(encoding="utf-8")
     assert "upper bound" in summary and "nan" not in summary
+
+
+def test_cell_error_table_counts_the_surroundings_controls_only_with_the_runs_mode(tmp_path, monkeypatch):
+    """A "surroundings" run is scored on its two building and four tenure controls, never without them (#927).
+
+    Defect caught: the table built the own-dwelling catalog, so the six new targets dropped out with a warning.
+    """
+    from braunschweig.popsim.building_type_targets import SURROUNDINGS_COLUMNS
+    from braunschweig.popsim.mid import donor as midmod
+
+    donor_hh = pd.DataFrame({"H_ID": [1, 2], "haustyp": [1, 3], "H_MIETE": [2, 1]})
+    donor_p = pd.DataFrame({"H_ID": [1, 2], "HP_ALTER": [40, 40], "HP_SEX": [1, 2]})
+    monkeypatch.setattr(midmod, "load_completed_donor", lambda *a, **k: (donor_hh, donor_p, None, None))
+    batch = tmp_path / "batch_000"
+    (batch / "output").mkdir(parents=True)
+    (batch / "data").mkdir()
+    pd.DataFrame({"ZENSUS100m": ["c1", "c1"], "H_ID": [1, 2]}).to_csv(
+        batch / "output" / "synthetic_households.csv", index=False)
+    fields = [f"{name}_ZENSUS100m" for name in SURROUNDINGS_COLUMNS]
+    pd.DataFrame({"ZENSUS100m": ["c1"], **{field: [1] for field in fields}}).to_csv(
+        batch / "data" / "control_totals_ZENSUS100m.csv", index=False)
+    kwargs = dict(random_seed=1, tiers=("tier2",), employment_grid=False, weekend=False)
+
+    table = ce.cell_error_table(tmp_path, tmp_path, building_type_control="surroundings", **kwargs)
+
+    realised = table.set_index("control")["realised"].to_dict()
+    assert set(realised) == set(fields)
+    assert realised["building_type_surroundings_one_two_family_ZENSUS100m"] == 1
+    assert realised["EigentuemerHH_Tenure_surroundings_one_two_family_ZENSUS100m"] == 1
+    assert realised["MieterHH_Tenure_surroundings_other_ZENSUS100m"] == 1
+    with pytest.raises(ValueError, match="building_type_control"):
+        ce.cell_error_table(tmp_path, tmp_path, **kwargs)

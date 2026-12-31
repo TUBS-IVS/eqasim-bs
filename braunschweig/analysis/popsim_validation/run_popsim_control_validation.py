@@ -12,7 +12,9 @@ Usage (PowerShell, conda env eqasim):
 
 The tenure and building-type targets follow the production values of configs/base_bs.yml by
 default; a run made with other values needs the matching --building-type-target-basis and
---[no-]tenure-owner-limited-to-dwellings options (analysis_suite passes the run's own values).
+--[no-]tenure-owner-limited-to-dwellings options, and a run with the control definitions of #927
+needs --building-type-target-basis surroundings, --vocational-from-15 and
+--lone-parent-further-adult-share (analysis_suite passes the run's own values).
 
 Output files (in --analysis-out or <source>/analysis/popsim_validation/):
     controls_long.csv       -- per-(control, geo, category) deviations
@@ -76,7 +78,15 @@ def _parse_args(argv):
         "--building-type-target-basis", choices=C.BUILDING_TYPE_TARGET_BASES,
         default="households",
         help="basis of the building_type target; pass 'dwellings' for a run with "
-             "braunschweig.population.popsim.building_type_targets_to_households off")
+             "braunschweig.population.popsim.building_type_targets_to_households off and "
+             "'surroundings' for a run with ...building_type_control 'surroundings'")
+    ap.add_argument(
+        "--vocational-from-15", action=argparse.BooleanOptionalAction, default=False,
+        help="count the vocational degrees of persons from 15 only; pass it for a run with "
+             "braunschweig.population.popsim.seed_resolve_vocational_degree on")
+    ap.add_argument(
+        "--lone-parent-further-adult-share", type=float, default=0.0,
+        help="the run's braunschweig.population.popsim.lone_parent_further_adult_share (0 <= x < 1, default 0)")
     ap.add_argument(
         "--tenure-owner-limited-to-dwellings", action=argparse.BooleanOptionalAction,
         default=False,
@@ -178,7 +188,13 @@ def run(ns) -> dict:
         inputs, building_type_target_basis=basis,
         tenure_owner_limited_to_dwellings=tenure_limited,
         tenure_min_households_outside=ns.tenure_min_households_outside,
-        family_controls=ns.family_controls)
+        family_controls=ns.family_controls,
+        vocational_from_15=ns.vocational_from_15,
+        lone_parent_further_adult_share=ns.lone_parent_further_adult_share)
+    # Recorded only when a run uses them, so the outputs of every other run stay as they were.
+    definitions = {key: value for key, value in (
+        ("vocational_from_15", ns.vocational_from_15),
+        ("lone_parent_further_adult_share", ns.lone_parent_further_adult_share)) if value}
     try:
         long = _annotate_target_basis(CV.evaluate_all(registry, frames, geo, inputs), basis)
     finally:
@@ -209,6 +225,7 @@ def run(ns) -> dict:
         "tenure_owner_limited_to_dwellings": tenure_limited,
         "tenure_min_households_outside": float(ns.tenure_min_households_outside),
         "family_controls": ns.family_controls,
+        **definitions,
         "sampling_rate": ns.sampling_rate,
         "n_persons": int(len(frames.persons)),
         "n_households": int(len(frames.households)),
@@ -230,6 +247,7 @@ def run(ns) -> dict:
         f"- Git commit: `{report['git_commit']}`",
         f"- building_type target basis: {basis}",
         f"- tenure target: owner households limited to dwellings: {tenure_limited}",
+        *(f"- {key}: {value}" for key, value in definitions.items()),
         f"- Persons: {report['n_persons']:,} | Households: {report['n_households']:,}", "",
         *CV.coverage_markdown(coverage, len(frames.persons)),
         "## Headline quality by family", "",
