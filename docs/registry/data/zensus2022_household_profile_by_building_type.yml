@@ -27,7 +27,7 @@ verification:
 requirements:
   synthesis: optional
   matsim: not_needed
-  production: optional
+  production: required
 licensing:
   license: dl-de/by-2-0 (source data)
   restricted: false

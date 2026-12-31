@@ -323,11 +323,9 @@ HOUSEHOLD_LESS_CELL_MAX_PERSONS_DEFAULT = 20.0
 FAMILY_CONTROLS_DEFAULT = "zensus_family5"
 # Share of the one-adult target of households with a minor that moves to the multi-adult target
 # (issue #927; applied in braunschweig.popsim.minor_child_targets.per_cell_targets). Valid range:
-# 0 <= x < 1. A value above 0 needs family_controls "minor_child_1km". Default 0.0 in code
-# (production: 0.27).
-# ASSUMPTION: the census counts a lone parent with a further grown-up child at home as a lone-parent
-# family, the MiD seed counts that household as one with several adults; 0.27 of the lone-parent
-# households with a minor are taken to be such households (assumed range 0.19 to 0.42).
+# 0 <= x < 1. A value above 0 needs family_controls "minor_child_1km". Default 0.0 in code. The
+# production value is set in configs/base_bs.yml; it is an ASSUMPTION, reasoned with its range in
+# docs/decisions/ADR-0309.
 KEY_LONE_PARENT_FURTHER_ADULT_SHARE = "braunschweig.population.popsim.lone_parent_further_adult_share"
 LONE_PARENT_FURTHER_ADULT_SHARE_DEFAULT = 0.0
 # Swap whole households between the 100 m cells of one batch, 1 km square and Kreis after

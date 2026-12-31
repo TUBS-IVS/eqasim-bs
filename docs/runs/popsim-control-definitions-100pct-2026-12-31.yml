@@ -7,7 +7,8 @@ repository:
     Both arms ran this commit. With the three switches at their code defaults, the 660 PopulationSim input files of arm today are
     byte-identical to those built by the base commit a7b1a7b856d313b125f09b112196dd2a898cfb92 (before this branch). Those of arm
     new are identical to the ones built at 0bcac0d0b57203bac108bc39917ed22fdef870c7, the state used for the twelve-area test
-    (input_files_same.txt; hashes per file in inputs_today.txt and inputs_new.txt).
+    (input_files_same.txt; hashes per file in inputs_today.txt and inputs_new.txt). The hash list of the base commit is not
+    archived separately: by input_files_same.txt it has the same content as inputs_today.txt.
 configuration:
   base: configs/base_bs.yml
   overlays:
@@ -51,7 +52,8 @@ validation:
   reference: Zensus 2022 published mean age, weighted by residents after one constant offset, at most 3 percent above arm today
   result: >-
     2.495 to 2.533 years (+1.5 percent, limit 2.569). The 95 percent interval of the change is +0.008 to +0.067 years
-    (metrics.csv), so it is slightly worse. Holds.
+    (metrics.csv), so it is slightly worse. Holds. The value is from yardstick.csv (37,882 cells), the interval from
+    metrics.csv (37,877 cells).
   artifact: docs/runs/artifacts/popsim-control-definitions-100pct-2026-12-31/yardstick.csv
 - metric: Error in persons per household (rule 2)
   reference: Zensus 2022 published mean household size, at most 3 percent above arm today
@@ -154,7 +156,9 @@ validation:
   reference: Dwelling counts of the cell itself
   result: >-
     Own cell 557,879 households in 43,024 cells, 1 km square 263 households in 90 cells, Kreis 6 households in 2 cells;
-    fallback 269 of 558,148 households (0.05 percent).
+    fallback 269 of 558,148 households (0.05 percent). Rounding to whole households per cell (largest remainder): other
+    buildings 25,779 households against 26,297.1 unrounded, one/two-family houses 259,497 against 258,960.8, apartment
+    buildings 272,872 against 272,890.1.
   notes: >-
     The tiers of the building counts that decide the surroundings of a cell are written to the stage report of arm new but were
     not extracted into the archived stage_reports.json.

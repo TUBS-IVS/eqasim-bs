@@ -10,11 +10,11 @@ Usage (PowerShell, conda env eqasim):
         --run-output-dir eqasim-data/output_popsim_25pct `
         --label popsim_25pct --sampling-rate 0.25
 
-The tenure and building-type targets follow the production values of configs/base_bs.yml by
-default; a run made with other values needs the matching --building-type-target-basis and
---[no-]tenure-owner-limited-to-dwellings options, and a run with the control definitions of #927
-needs --building-type-target-basis surroundings, --vocational-from-15 and
---lone-parent-further-adult-share (analysis_suite passes the run's own values).
+The targets follow the production values of configs/base_bs.yml by default, including the control
+definitions of #927 (ADR-0309); a run made with other values needs the matching options
+(analysis_suite passes the run's own values). A run made before these definitions became the
+default needs --building-type-target-basis households (or dwellings), --no-vocational-from-15 and
+--lone-parent-further-adult-share 0.
 
 Output files (in --analysis-out or <source>/analysis/popsim_validation/):
     controls_long.csv       -- per-(control, geo, category) deviations
