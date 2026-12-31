@@ -1,0 +1,3 @@
+phase,version,households,persons,households_outside,persons_outside,wrong_cells,household_l1,resident_l1,published_resident_l1,size_wape_percent,published_size_wape_percent,mean_age_error_years,age_cells,mean_size_error_percent,size_cells
+income,bs.3,558205,1129495,0,0,6,57,87599.02618342,86506,13.34227781,32.52534716,2.50623762,37877,4.15217935,10770
+income,bs.4,558148,1129431,0,0,0,0,87572.84508659,86477,13.34350360,32.52458855,2.50518400,37877,4.15869107,10770

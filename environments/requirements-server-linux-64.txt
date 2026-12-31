@@ -1,4 +1,4 @@
-# Effective pip layer captured from the production server; install with --no-deps after server-linux-64.lock.
+# Effective pip layer captured from the production server, plus the Brotli security patch at the end; install with --no-deps after server-linux-64.lock.
 # PyPI URLs and hashes are verified against the project JSON for the recorded version.
 # chainsolvers is pinned to the server-recorded VCS commit; pip cannot attach a wheel hash to a VCS source.
 py-spy @ https://files.pythonhosted.org/packages/f9/34/dd7d3c763a00b7b965e25a5eab0acd1a345dbaf0f45fffe595278873a1c0/py_spy-0.4.2-py2.py3-none-manylinux_2_5_x86_64.manylinux1_x86_64.whl#sha256=aeb0323409199c785f730645e9f4bb7a7b9ca2c481f2c331a55642b5d13fa52f
@@ -16,3 +16,6 @@ pdfplumber @ https://files.pythonhosted.org/packages/8b/c8/cdbc975f5b634e249cfa6
 pdfminer.six @ https://files.pythonhosted.org/packages/65/d7/b288ea32deb752a09aab73c75e1e7572ab2a2b56c3124a5d1eb24c62ceb3/pdfminer_six-20251230-py3-none-any.whl#sha256=9ff2e3466a7dfc6de6fd779478850b6b7c2d9e9405aa2a5869376a822771f485
 pypdfium2 @ https://files.pythonhosted.org/packages/03/4b/fff16a831a6f07aad02da0d02b620c455310b8bf4e2642909175dcb7ccae/pypdfium2-5.7.1-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl#sha256=fc2cdf603ac766b91b7c1b455197ec1c3471089d75f999b046edb65ed6cedd80
 cryptography @ https://files.pythonhosted.org/packages/8a/6c/1a42450f464dda6ffbe578a911f773e54dd48c10f9895a23a7e88b3e7db5/cryptography-46.0.7-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl#sha256=128c5edfe5e5938b86b03941e94fac9ee793a94452ad1365c9fc3f4f62216832
+# Patched Brotli decoders (CVE-2026-111497): conda-forge has no patched Python 3.10 build of these two packages.
+brotli @ https://files.pythonhosted.org/packages/aa/f6/8965fda7552aaa285804b9e07c6eac7c475d25fd1de8696103bf8e192bfb/brotli-1.2.1-cp310-cp310-manylinux2014_x86_64.manylinux_2_17_x86_64.whl#sha256=f760d9a9c441bfc87eee720ddb0946d3e19995b20983ae14038e033f1664efcb
+brotlicffi @ https://files.pythonhosted.org/packages/f1/93/e2735a441a0f071b8094a2b9baadad5fb9811708c088b294ccb0e90aeb46/brotlicffi-1.2.1.0-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl#sha256=0a7281a39de91432e90c27ab9c4f9feb3a9cf33fda3873534c2a88270d9f60a2

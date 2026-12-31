@@ -18,6 +18,9 @@ STUDENTS = optionally (design A2 of the student layer, ADR-0211) the students th
          ASSUMPTION (year mix): the subtracted students are the model-year level times the
          census-year omega, the LEVEL they leave is the Zensus 2022 one (ADR-0210, ADR-0211).
 
+For the optional annual import, both level and shape come from the projected
+county targets in the prepared file. The same student adjustment follows.
+
 Produces 10 control columns: EMPLOYED_{M,F}_{16_29,30_39,40_49,50_59,60plus}_agg.
 """
 from __future__ import annotations
@@ -36,6 +39,16 @@ logger = logging.getLogger(__name__)
 MIN_EMPLOYMENT_AGE = 16
 
 _SEX = (("M", "ERWERBSTAT_KURZ_STP__11_M"), ("F", "ERWERBSTAT_KURZ_STP__11_W"))
+
+
+def annual_shares(levels):
+    """Reconstruct the projected age distribution for the existing cell allocation."""
+    return {
+        row.ARS_kreis: {
+            sex: {band: getattr(row, f"annual_share_{sex}_{band}") for band, _, _ in AGE_GROUPS}
+            for sex, _ in _SEX
+        } for row in levels.itertuples(index=False)
+    }
 
 
 def _group_cell_pop(cells, prefix, lo, hi, min_age, single_year_max):

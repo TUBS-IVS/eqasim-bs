@@ -44,6 +44,11 @@ def tiles_for_region(index: dict, region_4326) -> list[dict]:
 
 def download_tiles(tiles, cache_dir, *, downloader=urllib.request.urlretrieve,
                    max_workers=8, retries=3):
+    """Fetch the zip of every tile into ``cache_dir``; returns ``(paths of the tiles, ids of the failed ones)``.
+
+    A tile is written to ``<dest>.part`` and renamed when it is complete, so a ``<tile_id>.zip`` is never half a
+    download; an existing one is not fetched again.
+    """
     os.makedirs(cache_dir, exist_ok=True)
     ok, failed = [], []
 
@@ -52,14 +57,19 @@ def download_tiles(tiles, cache_dir, *, downloader=urllib.request.urlretrieve,
         dest_fwd = dest.replace(os.sep, "/")
         if os.path.exists(dest) and os.path.getsize(dest) > 0:
             return ("ok", dest_fwd)                   # resume: skip existing
+        part = dest + ".part"
         for attempt in range(retries):
             try:
-                downloader(t["shp"], dest)
+                downloader(t["shp"], part)
+                os.replace(part, dest)
                 return ("ok", dest_fwd)
-            except Exception as exc:                  # transient network/IO
+            except Exception:                         # transient network/IO
                 if attempt == retries - 1:
                     return ("fail", t["tile_id"])
                 time.sleep(0.5 * (attempt + 1))
+            finally:
+                if os.path.exists(part):
+                    os.remove(part)
         return ("fail", t["tile_id"])
 
     with ThreadPoolExecutor(max_workers=max_workers) as ex:

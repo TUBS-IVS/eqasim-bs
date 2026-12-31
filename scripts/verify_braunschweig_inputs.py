@@ -8,7 +8,7 @@ Two modes over the same ``INPUTS`` catalog:
     Prints a checklist of expected files with status (OK/MISSING) and download
     source URLs for each missing dataset. The grouping mirrors
     the data records in ``docs/registry/data/``: federal datasets (A),
-    Lower-Saxony statistical inputs (B), preprocessed ALKIS/ATKIS/OSM (C), and
+    Lower-Saxony statistical inputs (B), preprocessed ALKIS/OSM (C), and
     MATSim-only inputs (D, optional).
 
 *Source reachability* (``--check-urls``) --
@@ -798,21 +798,116 @@ INPUTS: List[Input] = [
         optional=True,
     ),
 
-    # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
+    Input(
+        name="B33 Household cars per district by drive type and by Euro class",
+        rel_path="braunschweig/kba/derived/kba_kreis_fuel_household.csv",
+        source="Committed with the repository (docs/registry/data/kba_household_fleet_margins.yml); regenerate with "
+               "python scripts/build_household_fleet_margins.py (committed inputs only).",
+        notes="Required when fleet_household_margins_enabled is on (ADR-0290): the fleet stage and the in-commuter "
+              "stage raise if one of the two household tables is missing. The two private tables are required with "
+              "fleet_holder_first_enabled (ADR-0303).",
+        optional=True,
+        companion_files=["kba_kreis_euro_household.csv", "kba_kreis_fuel_private.csv", "kba_kreis_euro_private.csv"],
+    ),
+    Input(
+        name="B34 National cars per model series by segment and by drive type",
+        rel_path="braunschweig/kba/derived/kba_model_fuel.csv",
+        source="Committed with the repository (docs/registry/data/kba_fleet_derived.yml); regenerate with "
+               "python scripts/extract_kba_fleet.py from the local KBA raw files.",
+        notes="Required when fleet_powertrain_first_enabled is on (ADR-0291): the fleet stage and the in-commuter "
+              "stage raise if one of the two tables is missing.",
+        optional=True,
+        companion_files=["kba_segment_model.csv"],
+    ),
+    Input(
+        name="B35 Vehicle types and displacements looked up by hand",
+        rel_path="braunschweig/kba/derived/type_catalogue_supplement.csv",
+        source="Committed with the repository, one public source per row (type_catalogue_supplement.yml).",
+        notes="Required when fleet_powertrain_first_enabled is on together with strict engine matching (ADR-0295): the "
+              "fleet stage raises if one of the two tables is missing.",
+        optional=True,
+        companion_files=["type_displacement_supplement.csv"],
+    ),
+    Input(
+        name="B36 Registered vehicle types that the HSN/TSN lookup lacks, with their model series",
+        rel_path="braunschweig/kba/derived/kba_vehicle_types.csv",
+        source="Committed with the repository (docs/registry/data/kba_vehicle_types.yml); regenerate with "
+               "python scripts/build_kba_vehicle_types.py from the KBA list FZ 6 and the local type data.",
+        notes="Required under the same settings as B35: the fleet stage raises if it is missing.",
+        optional=True,
+    ),
+    Input(
+        name="B37 National gas and hydrogen cars per model series",
+        rel_path="braunschweig/kba/derived/kba_model_gas_hydrogen.csv",
+        source="Committed with the repository (docs/registry/data/kba_model_gas_hydrogen.yml); regenerate with "
+               "python scripts/build_kba_model_gas_hydrogen.py after a change of B34 or B36.",
+        notes="Required under the same setting as B34: the fleet stage and the in-commuter stage raise if it is missing.",
+        optional=True,
+    ),
+    Input(
+        name="B40 Year and displacement by type code",
+        rel_path="braunschweig/kba/derived/fleet_type_codes.json",
+        notes="Required under the same settings as B35 when B29 is read, too: the fleet stage raises if it is missing.",
+    ),
+    Input(
+        name="B41 Ages of the registered cars per segment and drive type",
+        rel_path="braunschweig/kba/derived/kba_segment_age.csv",
+        source="Committed with the repository (docs/registry/data/kba_segment_age.yml); regenerate with "
+               "python scripts/build_kba_segment_age.py after a change of B34 to B37, B40 or the local type data.",
+        notes="Required when fleet_registered_proportions_enabled is on (ADR-0300): the fleet stage and the in-commuter "
+              "stage raise if it is missing.",
+        optional=True,
+    ),
+
+    Input(
+        name="B42 Rule for company cars from SrV 2023",
+        rel_path="braunschweig/kba/derived/srv2023_company_car_rule.json",
+        source="Committed with the repository (docs/registry/data/srv2023_company_car_rule.yml); regenerate with "
+               "python scripts/build_srv_company_car_rule.py from the local SrV raw files.",
+        notes="Required when fleet_holder_first_enabled (ADR-0303) or fleet_holder_first_incommuters_enabled (ADR-0306) is "
+              "on: the stage of the switch raises if it is missing.",
+        optional=True,
+    ),
+    Input(
+        name="B43 Sizes of private and company cars from MiD 2023",
+        rel_path="braunschweig/kba/derived/mid2023_segment_by_holder.csv",
+        source="Committed with the repository (docs/registry/data/mid2023_segment_by_holder.yml); regenerate with "
+               "python scripts/build_mid_segment_by_holder.py from the local MiD B1 files.",
+        notes="Required under the same settings as B42.",
+        optional=True,
+    ),
+    Input(
+        name="B44 Marques of company cars per pinned work site",
+        rel_path="braunschweig/kba/derived/fleet_site_marques.csv",
+        source="Committed with the repository (docs/registry/data/fleet_site_marques.yml), written by hand.",
+        notes="Required when fleet_site_marques_enabled is on (ADR-0303): the fleet stage raises if it is missing.",
+        optional=True,
+    ),
+    Input(
+        name="B45 Company cars by the length of the way to work from MiD 2023",
+        rel_path="braunschweig/kba/derived/mid2023_company_car_commute_terms.json",
+        source="Committed with the repository (docs/registry/data/mid2023_company_car_commute_terms.yml); regenerate with "
+               "python scripts/build_mid_commute_company_car_terms.py from the local MiD B1 and SrV raw files.",
+        notes="Required when fleet_holder_first_incommuters_enabled is on (ADR-0306): the in-commuter stage raises if it "
+              "is missing.",
+        optional=True,
+    ),
+
+    # --- C: Preprocessed ALKIS / OSM parquets ---------------------
     Input(
         name="C1  ALKIS buildings preprocessed parquet",
         generated=True,
         rel_path="braunschweig/preprocessed/alkis_buildings.parquet",
-        source="Run python scripts/preprocess_alkis_landuse.py (raw input: braunschweig/buildings/gebaeude-ni.zip from https://opengeodata.lgln.niedersachsen.de)",
+        source="Run python scripts/preprocess_alkis_landuse.py (raw input: ALKIS Hausumringe, braunschweig/buildings/gebaeude-ni.zip from https://ni-lgln-opengeodata.hub.arcgis.com/pages/alkis-hausumringe)",
         notes="CC BY 4.0 (LGLN). Read by braunschweig/data/alkis.py. OI is the key of the LoD2 height join; "
               "builds before OI was kept lack it and must be rebuilt.",
         required_columns=["AGS", "GFK", "OI", "geometry", "area_m2", "activity"],
     ),
     Input(
-        name="C2  ATKIS landuse preprocessed parquet",
+        name="C2  ALKIS land use preprocessed parquet",
         generated=True,
         rel_path="braunschweig/preprocessed/landuse.parquet",
-        source="Run python scripts/preprocess_alkis_landuse.py (raw input: braunschweig/landuse/FS_LN_03_NI_*.zip from https://opengeodata.lgln.niedersachsen.de)",
+        source="Run python scripts/preprocess_alkis_landuse.py (raw input: ALKIS Landnutzung, braunschweig/landuse/FS_LN_03_NI_*.zip from https://ni-lgln-opengeodata.hub.arcgis.com/pages/alkis-landnutzung)",
         notes="CC BY 4.0 (LGLN). Read by braunschweig/data/landuse.py.",
     ),
     Input(
@@ -895,9 +990,9 @@ INPUTS: List[Input] = [
         matsim_only=True,
     ),
     Input(
-        name="D2  GTFS feed (Delfi or ZGB)",
+        name="D2  GTFS feed of Germany (gtfs.de)",
         rel_path="gtfs_cordon",
-        source="https://www.opendata-oepnv.de/ht/de/organisation/delfi/startseite or https://www.zgb.de",
+        source="https://gtfs.de/de/feeds/de_full/",
         notes="Config key gtfs_path (gtfs_cordon in configs/base_bs.yml). data.gtfs.cleaned.get_input_files reads every "
               ".zip of the folder.",
         matsim_only=True,
@@ -1162,7 +1257,7 @@ INPUTS: List[Input] = [
     # are replaced from time to time, so a launch must refuse a missing, empty or incomplete one.
     Input(
         name="H1a Zensus 2022 denoised 100 m cell file (cleancensus)",
-        rel_path="braunschweig/popsim/cells/zensus2022_grid_100m_de_v6_denoised.parquet",
+        rel_path="braunschweig/popsim/cells/zensus2022_grid_100m_de_v8_denoised.parquet",
         source="Generated by the cleancensus repository (https://github.com/TUBS-IVS/cleancensus); see the data "
                "record zensus2022_grid_cells. Copy the file unchanged to this path.",
         notes="Config key braunschweig.population.popsim.cells_100m_path. Read by braunschweig.popsim.stage "
@@ -1175,7 +1270,7 @@ INPUTS: List[Input] = [
     ),
     Input(
         name="H1b Zensus 2022 denoised 1 km square file (cleancensus)",
-        rel_path="braunschweig/popsim/cells/zensus2022_grid_1km_de_v6_denoised.parquet",
+        rel_path="braunschweig/popsim/cells/zensus2022_grid_1km_de_v8_denoised.parquet",
         source="Generated by the cleancensus repository (https://github.com/TUBS-IVS/cleancensus); see the data "
                "record zensus2022_grid_cells. Copy the file unchanged to this path.",
         notes="Config key braunschweig.population.popsim.cells_1km_path. Read by braunschweig.popsim.stage "

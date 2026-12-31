@@ -1,6 +1,9 @@
 # ADR-0081 · 2026-07-02 · Fleet data-regionalization ceiling + multi-vintage provenance discipline (originally numbered ADR-0050 on `feature/fleet-quality-and-data`; renumbered at merge -- ADR-0050 on `main` is a different, unrelated record)
 
 - **Status:** active — fleet regionalization complete on `feature/fleet-quality-and-data`.
+- **Pointer 2026-12-23:** the per-district fuel and Euro tables of this record count all registered cars. With `fleet_household_margins_enabled` on (production) the fleet draws from tables of household cars instead, see [ADR-0290](ADR-0290-household-fleet-margins.md); this record describes the switch off.
+- **Pointer 2026-12-24:** with `fleet_powertrain_first_enabled` on (production) point A4 below no longer holds for the type code of a car (`hsn`, `tsn`): it is empty where the source of the vehicle type gives none, see [ADR-0295](ADR-0295-engine-types-for-every-model-series.md).
+- **Pointer 2026-12-30:** unlike the rationale below says, the 5 km grid factor (point 5) does not keep the electric share of a municipality. With `fleet_district_shares_after_place_factors_enabled` on (production) the draw restores the share of the district, and with `fleet_grid_tilt_skips_company_fleet_cities_enabled` on (production) homes in Braunschweig and Wolfsburg get no grid factor, see [ADR-0304](ADR-0304-a-district-keeps-its-drive-types-after-the-place-factors.md).
 - **Context:** The household-fleet synthesis requires per-Kreis vehicle characteristics to
   regionalise the national-level KBA reference tables.  Four dimensions were evaluated:
   fuel/powertrain type, Euro emission class, vehicle age band, and segment.  Regional

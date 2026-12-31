@@ -1,0 +1,33 @@
+{
+ "households": 558148,
+ "moved": 264751,
+ "groups": 2054,
+ "groups_with_a_single_cell": 359,
+ "objective_before": 1217892.8379024987,
+ "objective_after": 828212.4914842901,
+ "objective_before_by_group": {
+  "size": 302517.568637156,
+  "age": 470965.40277038113,
+  "persons": 109110.09689105957,
+  "employed": 153068.83076260937,
+  "tenure": 91406.69893703514,
+  "building": 90824.23990425757
+ },
+ "objective_after_by_group": {
+  "size": 199184.51137138234,
+  "age": 303720.18947213166,
+  "persons": 62335.90487876264,
+  "employed": 111921.7977503706,
+  "tenure": 67100.59545758962,
+  "building": 83949.49255405329
+ },
+ "missing_target_values": 0,
+ "target_values": 1853988,
+ "missing_target_values_by_column": {},
+ "expected": {
+  "moved": 264751,
+  "objective_after": 828212.4914842901
+ },
+ "identical": true,
+ "seconds": 192.6
+}

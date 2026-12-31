@@ -349,7 +349,7 @@ def test_incommuter_fleet_passes_owner_age(monkeypatch):
 
     captured = {}
 
-    def _fake_sample_fleet(df_cars, data_path, random_seed, population_label="", *, kba_bev_only):
+    def _fake_sample_fleet(df_cars, data_path, random_seed, population_label="", *, kba_bev_only, **_other_settings):
         captured["kba_bev_only"] = kba_bev_only
         captured["df_cars"] = df_cars.copy()
         n = len(df_cars)

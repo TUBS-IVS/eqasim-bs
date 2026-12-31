@@ -140,3 +140,46 @@ class TestUrbistatNameDropRate:
         out = capsys.readouterr().out
         assert "Dropping 1/3" in out
         assert "WARNING" in out  # 1/3 = 33.3% far above the 5% threshold
+
+
+def _destatis_export(path, date_in_every_row, dates=("31.12.2024",)):
+    """A small export of table 12411-0018 in the layout of April 2026 or of December 2026."""
+    header = ["Tabelle: 12411-0018", "title", "statistic", "content", ";;sex", ";;age"]
+    rows = []
+    for date in dates:
+        kreise = [";".join([ars, name] + [f"{base + i};e" for i in range(34)])
+                  for ars, name, base in (("03101", "Braunschweig", 100), ("03102", "Salzgitter", 500))]
+        rows += [f"{date};{row}" for row in kreise] if date_in_every_row else [date + ";" * 69, *kreise]
+    path.write_text("\n".join(header + rows + ["__________", "Stand: 24.12.2026"]), encoding="utf-8-sig")
+    return str(path)
+
+
+def test_both_layouts_of_the_destatis_export_give_the_same_counts(tmp_path):
+    old = pop._load_destatis(_destatis_export(tmp_path / "old.csv", False), {"03101", "03102"})
+    new = pop._load_destatis(_destatis_export(tmp_path / "new.csv", True), {"03101", "03102"})
+    pd.testing.assert_frame_equal(old, new)
+    first = new[(new["kreis"] == "03101") & (new["age_class"] == 0)].set_index("sex")["weight"]
+    assert first.to_dict() == {"male": 100, "female": 117}
+
+
+@pytest.mark.parametrize("date_in_every_row", [False, True])
+def test_an_export_with_two_reference_dates_is_refused(tmp_path, date_in_every_row):
+    path = _destatis_export(tmp_path / "two.csv", date_in_every_row, dates=("31.12.2024", "31.12.2025"))
+    with pytest.raises(RuntimeError, match="2 reference dates"):
+        pop._load_destatis(path, {"03101"})
+
+
+@pytest.mark.parametrize("date_in_every_row", [False, True])
+def test_the_validation_reference_reads_both_layouts_of_the_export(tmp_path, monkeypatch, date_in_every_row):
+    from scripts.validate_bs_10pct import references
+
+    _destatis_export(tmp_path / "12411-0018_de.csv", date_in_every_row)
+    monkeypatch.setattr(references, "DATA_DIR", tmp_path)
+    references.load_zensus_population.cache_clear()
+    try:
+        table = references.load_zensus_population()
+    finally:
+        references.load_zensus_population.cache_clear()
+    # 34 cells per Kreis with the values base .. base + 33.
+    assert table.to_dict("list") == {"ars5": ["03101", "03102"], "kreis_name": ["SK Braunschweig", "SK Salzgitter"],
+                                     "zensus_2022": [3961, 17561]}

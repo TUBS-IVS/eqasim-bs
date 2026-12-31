@@ -29,8 +29,7 @@ verification:
   verifier_entry: null
   notes: |
     One committed file: srv2023_work_by_employment_by_kreis.csv (9 rows: 8 kreis + 1 03ZGB).
-    Not listed in scripts/verify_braunschweig_inputs.py and not in the README data-setup
-    tables: the file ships committed with every clone, no SrV table is listed in the
+    Not listed in scripts/verify_braunschweig_inputs.py: the file ships committed with every clone, no SrV table is listed in the
     verifier at all, and no pipeline stage reads it - it is a BUILD-TIME input to the
     work_by_employment target builder, which is why requirements.production is "optional".
     Same treatment as the sibling srv2023_ticket_groups4_14plus_by_kreis. Definitions live in

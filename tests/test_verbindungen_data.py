@@ -23,49 +23,77 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 # --- download script helpers ------------------------------------------------
 
-def test_needs_download_missing_file(tmp_path):
-    from download_verbindungen import needs_download
-    target = tmp_path / "absent.csv"
-    assert needs_download(str(target), expected_sha256=None, force=False) is True
-
-
-def test_needs_download_present_no_hash_pinned(tmp_path):
-    from download_verbindungen import needs_download
+def test_a_missing_or_changed_file_is_unpacked_and_an_accepted_one_is_kept(tmp_path):
+    from download_verbindungen import _sha256_of, needs_unpacking
     target = tmp_path / "present.csv"
-    target.write_bytes(b"hello")
-    # No pinned hash yet (first acquisition): keep the existing file.
-    assert needs_download(str(target), expected_sha256=None, force=False) is False
-
-
-def test_needs_download_hash_mismatch_triggers_redownload(tmp_path):
-    from download_verbindungen import needs_download, _sha256_of
-    target = tmp_path / "present.csv"
+    assert needs_unpacking(str(target), ("0" * 64,), force=False) is True
     target.write_bytes(b"hello")
     good = _sha256_of(str(target))
-    assert needs_download(str(target), expected_sha256=good, force=False) is False
-    assert needs_download(str(target), expected_sha256="0" * 64, force=False) is True
-    assert needs_download(str(target), expected_sha256=good, force=True) is True
+    assert needs_unpacking(str(target), ("0" * 64, good), force=False) is False
+    assert needs_unpacking(str(target), ("0" * 64,), force=False) is True
+    assert needs_unpacking(str(target), (good,), force=True) is True
 
 
-def test_render_provenance_contains_all_fields():
-    from download_verbindungen import render_provenance
-    entries = [dict(
-        filename="QZM-Berufspendler-VerBindungen-Verkehrszellen.csv",
-        offer_id="767413386339078144",
-        url="https://mobilithek.info/mdp-api/files/aux/767413386339078144/QZM-Berufspendler-VerBindungen-Verkehrszellen.csv",
-        sha256="abc123",
-        size_bytes=5426330,
-        downloaded_at="2026-07-15T12:00:00",
-    )]
-    text = render_provenance(entries)
-    assert "QZM-Berufspendler-VerBindungen-Verkehrszellen.csv" in text
-    assert "767413386339078144" in text
-    # The full per-file URL must be rendered literally, not just its components.
-    assert ("https://mobilithek.info/mdp-api/files/aux/767413386339078144/"
-            "QZM-Berufspendler-VerBindungen-Verkehrszellen.csv") in text
-    assert "abc123" in text
-    assert "31.12.2019" in text          # reference date note
-    assert "LICENSE_FREE_USE_OPEN_DATA" in text
+def _package(tmp_path, monkeypatch, leave_out=()):
+    """A small package in the layout of the ministry, with its pins, in place of the 0.63 GB one."""
+    import hashlib
+    import zipfile
+
+    import download_verbindungen as script
+    members = {name: name.encode() for name in (*script.SHAPE_MEMBERS, *script.FILES)
+               if name != script.SHAPE_ZIP and name not in leave_out}
+    path = tmp_path / script.PACKAGE_NAME
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, content in members.items():
+            archive.writestr(name, content)
+    with zipfile.ZipFile(path) as package:
+        script.unpack(package, script.SHAPE_ZIP, str(tmp_path / "expected.zip"))
+    pins = {name: (hashlib.sha256(name.encode()).hexdigest(),) for name in script.FILES}
+    pins[script.SHAPE_ZIP] = (script._sha256_of(str(tmp_path / "expected.zip")),)
+    monkeypatch.setattr(script, "FILES", pins)
+    monkeypatch.setattr(script, "PACKAGE_SHA256", script._sha256_of(str(path)))
+    monkeypatch.setattr(script, "download", lambda *a: pytest.fail("the package is there, nothing to download"))
+    return script
+
+
+def test_the_package_in_the_folder_gives_all_files_under_the_names_the_stages_read(tmp_path, monkeypatch):
+    import zipfile
+    script = _package(tmp_path, monkeypatch)
+    assert script.main(["--dest", str(tmp_path)]) == 0
+    assert all((tmp_path / name).is_file() for name in script.FILES)
+    with zipfile.ZipFile(tmp_path / script.SHAPE_ZIP) as archive:
+        assert sorted(archive.namelist()) == sorted(script.SHAPE_MEMBERS)
+    provenance = (tmp_path / "PROVENANCE.md").read_text(encoding="utf-8")
+    assert "31.12.2019" in provenance and "LICENSE_FREE_USE_OPEN_DATA" in provenance
+    assert script.PACKAGE_URL in provenance and all(name in provenance for name in script.FILES)
+
+
+def test_a_package_without_one_of_the_tables_fails_and_names_it(tmp_path, monkeypatch, capsys):
+    name = "SvBaGeB_Statisch_WO_Verkehrszellen.csv"
+    script = _package(tmp_path, monkeypatch, leave_out=(name,))
+    assert script.main(["--dest", str(tmp_path)]) == 2
+    assert f"{name}: missing" in capsys.readouterr().err
+    assert name not in (tmp_path / "PROVENANCE.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("checked_version", [True, False])
+def test_a_missing_package_is_downloaded_and_another_version_only_warns(tmp_path, monkeypatch, capsys,
+                                                                        checked_version):
+    script = _package(tmp_path, monkeypatch)
+    if not checked_version:
+        monkeypatch.setattr(script, "PACKAGE_SHA256", "0" * 64)
+    asked = []
+
+    def fake_download(url, target):
+        asked.append(url)
+        target.write_bytes((tmp_path / script.PACKAGE_NAME).read_bytes())
+        return script._sha256_of(str(target)), target.stat().st_size
+    monkeypatch.setattr(script, "download", fake_download)
+    destination = tmp_path / "empty"
+    assert script.main(["--dest", str(destination)]) == 0  # the files are checked one by one
+    assert asked == [script.PACKAGE_URL]
+    assert all((destination / name).is_file() for name in script.FILES)
+    assert ("differs from the version" in capsys.readouterr().out) is not checked_version
 
 
 # --- zones loader -----------------------------------------------------------

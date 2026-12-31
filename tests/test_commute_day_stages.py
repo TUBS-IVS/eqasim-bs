@@ -1152,7 +1152,7 @@ def test_far_rule_requires_joint_absence():
     for module in (STATE, initial_primary):
         recorder = _ConfigureRecorder({**needed, FAR_SWITCH: True})
         module.configure(recorder)
-        assert recorder.config_keys[FAR_SHARE] == 0.397
+        assert recorder.config_keys[FAR_SHARE] == 0.30
         for key in needed:
             with pytest.raises(ValueError, match=key):
                 module.configure(_ConfigureRecorder({**needed, FAR_SWITCH: True, key: False}))

@@ -1,0 +1,74 @@
+id: popsim-cell-file-v10-100pct-2026-12-30
+date: '2026-12-30'
+repository:
+  commit: 77a95977b048c8a9eeaddbc54f481c37c62af06e
+  branch: feature/i646-bs4-v8
+  notes: >-
+    PRE-REGISTRATION: this file, with the rule below, and the evaluation scripts were written before any batch of the new
+    arm was solved; the queue logs their checksums before the start. The commit is the one of the reference run
+    popsim-bs4-v8-2026-12-28 and part of main. Later commits on main change the PopulationSim inputs only when the optional
+    annual tables are configured; that main builds the same exact targets from both files is checked separately.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - server-local overlay derived from docs/runs/artifacts/popsim-bs4-v8-2026-12-28/v8-felix.yml
+  notes: >-
+    Reference arm: run popsim-bs4-v8-2026-12-28 (cell file v8, production). New arm: the same commit, seed 1234, donor pool
+    (cache of the reference run), PopulationSim 0.10.0+bs.4, 750 cells per batch, household swap and preserved household
+    counts; only cells_100m_path and cells_1km_path point to CleanCensus v10. The 1 km files of v8 and v10 are
+    byte-identical. In the region the 100 m files differ in the household sizes, family types and seniors status of the
+    cells; households, residents, ages and buildings per cell and all regional sums per size are the same (six cells differ
+    by 0.1 dwellings in total in the heating energy).
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8 population, one draw per arm
+pipeline:
+  targets:
+  - braunschweig.synthesis.locations.home_cell
+  notes: PopulationSim, swap, income balance and home placement. No trips, no MATSim.
+classification:
+- ab_test
+- production_candidate
+status:
+  execution: running
+  notes: >-
+    Rule, fixed before the run. v10 becomes the production file only if ALL conditions hold. Judged is the population after
+    swap and income balance, on the same cells, masks and published values in both arms. Ladder = batches 000, 013, 028, 032.
+    NO HARM, conditions (1) to (6) as in the last control run (popsim-cell-file-v8-100pct-2026-12-26):
+    (1) mean-age error per cell at most 3 % above v8, ladder and region;
+    (2) error in persons per household at most 3 % above v8, ladder and region;
+    (3) no 1 km or Kreis sum of the 100 m controls differs between the solved batches and the final population;
+    (4) 100 m WAPE from the arm's own exact targets on the ladder: tenure at most 7.840 %, building type at most 7.974 %;
+    (5) the same for the employed persons per age band, sexes summed: at most 17.079 %, or at most 3 % above v8 where v8
+    already lies above;
+    (6) households in cells of the wrong size class at most 3 % above v8 (the last run asked for half of the former file,
+    because it was built to repair this; v10 leaves the household totals of the cells unchanged);
+    (7) NEW: households by six sizes against the PUBLISHED counts (38,327 cells): summed deviation at most 3 % above v8.
+    Reason: nationwide the v10 targets lie 14 % further from the published sizes than those of v8;
+    (8) NEW: households of five and more persons over the 74 districts of Braunschweig against the household statistics of
+    the city (HHGEN, 31.12.2022, estimated from the population register), both scaled to the city total: not clearly worse, that
+    is, the lower end of the 95 % interval of the change (districts resampled, rounding of the printed shares drawn) is not
+    above zero. It is the only reference that does not come from the census grid;
+    (9) NEW: (1), (2) and (7) for the region also after the home placement.
+    BENEFIT:
+    (10) NEW: the residents per cell come closer to the PUBLISHED residents (42,974 cells): the 95 % interval of the change of the
+    summed deviation (1 km squares resampled) lies below zero. This is what v10 is built for, measured on published values.
+    If a condition of (1) to (9) is missed, or (10) is not shown, production stays on v8 and the owner decides.
+    CHANCE: rehearsal on known data (v8 against the early v9 file of 2026-12-27, evaluation scripts unchanged since). It
+    reproduced the archived figures of the reference run. Standard errors of the change in percent of v8: (10) 0.26, (7) 0.16,
+    (1) region 0.4 and ladder 1.5, (2) region 0.5 and ladder 1.8. A file without any effect passes (10) in 2.5 % of the
+    cases; an effect like that of the early v9 (-0.86 %) passes it in about nine of ten. A harmless file misses (1) or (2)
+    on the ladder by chance in roughly 7 % of the cases; it still counts as missed. The 3 % and the factor behind (4) and (5)
+    are ASSUMPTIONS taken over from the last control runs.
+    REPORTED, NOT JUDGED: deviations from the arm's own size targets, single size classes, city and surroundings, all
+    measures after the home placement, the rest of the tables of evaluate_arms.py and small_cells_population.py.
+environment: run server (Linux, 64 cores, 94 GB), conda eqasim (Python 3.10), unchanged since the reference run
+source: >-
+  setup_run.sh, targets.sh and run_v10.sh on the run server; evaluation by evaluate_arms.py and small_cells_population.py
+  (both unchanged from the last control runs), make_off_arm.py, compare_cell_files.py and districts_large_households.py
+issues:
+- '#864'
+decisions:
+- ADR-0293
+- ADR-0298
+- ADR-0301

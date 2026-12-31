@@ -231,6 +231,10 @@ class AgeIncomeModel:
 
     # -- core query ----------------------------------------------------------
 
+    def has_cell(self, segment: str, status: str) -> bool:
+        """Whether the survey has enough cars of the segment and status for a tilt of their own."""
+        return (segment, status) in self._cell_pmfs
+
     def age_tilt(self, segment: str, status: str) -> np.ndarray:
         """Return the length-7 multiplicative tilt vector.
 

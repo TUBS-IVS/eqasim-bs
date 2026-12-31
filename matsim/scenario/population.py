@@ -389,6 +389,11 @@ VEHICLE_FIELDS = [
     "owner_id", "vehicle_id", "mode"
 ]
 
+# Optional boolean column of the vehicles (#910): whether a car is the one its owner drives. The household fleet
+# (braunschweig.synthesis.vehicles.cars.household.OWNER_MAIN_CAR) sets it; tests/test_population_owner_main_car.py pins
+# the two names equal.
+OWNER_MAIN_CAR_COLUMN = "owner_main_car"
+
 def add_person(writer, person, activities, trips, vehicles, enable_urban_parking = False,
                write_income_eur = False, person_fields = None,
                remode_carless_car_legs = False, id_attribute_types = None,
@@ -760,6 +765,34 @@ def add_person(writer, person, activities, trips, vehicles, enable_urban_parking
     writer.end_plan()
     writer.end_person()
 
+def driven_vehicles(df_vehicles):
+    """The vehicles without the cars that their owner does not drive (``owner_main_car`` false).
+
+    The person attribute ``vehicles`` has one vehicle per mode, so of several cars it can name only one. A missing value
+    counts as true: vehicles of another mode and the cars of in-commuters have none. Without the column the frame is
+    returned as it is. The cars left out are still in the vehicles file. Raises for a value that is not a boolean, and for
+    an owner without a main car, whose car legs would otherwise become passenger legs.
+    """
+    if OWNER_MAIN_CAR_COLUMN not in df_vehicles.columns:
+        return df_vehicles
+    is_main = df_vehicles[OWNER_MAIN_CAR_COLUMN]
+    # A merge with frames that lack the column can turn the booleans into 0.0 and 1.0.
+    invalid = is_main.notna() & ~is_main.isin([True, False])
+    if invalid.any():
+        raise ValueError("[population] %s of %d vehicle(s) is no boolean, e.g. %r"
+                         % (OWNER_MAIN_CAR_COLUMN, int(invalid.sum()), is_main[invalid].iloc[0]))
+    is_car = df_vehicles["mode"] == "car"
+    left_out = is_car & is_main.isin([False])
+    owners = df_vehicles.loc[left_out, "owner_id"]
+    without_car = owners[~owners.isin(df_vehicles.loc[is_car & ~left_out, "owner_id"])].unique()
+    if len(without_car) > 0:
+        raise ValueError("[population] %d owner(s) of cars have no main car (%s), e.g. %r"
+                         % (len(without_car), OWNER_MAIN_CAR_COLUMN, without_car[:5].tolist()))
+    logger.info("[population] %d of %d cars are not in the attribute 'vehicles' of their %d owner(s), who drive "
+                "another car", int(left_out.sum()), int(is_car.sum()), owners.nunique())
+    return df_vehicles[~left_out]
+
+
 def prepare_frames(df_persons, df_activities, df_locations, df_trips, df_vehicles):
     """Order + merge the raw synthesis frames into the writer's expected shape.
 
@@ -782,7 +815,7 @@ def prepare_frames(df_persons, df_activities, df_locations, df_trips, df_vehicle
                              on = ["person_id", "activity_index"])
     df_trips = df_trips.copy()
     df_trips["travel_time"] = df_trips["arrival_time"] - df_trips["departure_time"]
-    df_vehicles = df_vehicles.sort_values(by = ["owner_id"])
+    df_vehicles = driven_vehicles(df_vehicles).sort_values(by = ["owner_id"])
     return df_persons, df_activities, df_trips, df_vehicles
 
 

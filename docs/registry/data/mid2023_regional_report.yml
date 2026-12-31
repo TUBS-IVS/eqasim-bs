@@ -28,5 +28,7 @@ licensing:
   restricted: true
   redistribution: forbidden
 limitations: null
-notes: Source of the committed aggregate reference tables (mid2023_reference_tables); only the
-  small derived CSVs are committed.
+notes: |
+  Source of the committed aggregate reference tables (mid2023_reference_tables); only the
+  small derived CSVs are committed. The regional report is delivered by ZGB or BMDV. scripts/extract_mid_tables.py
+  reads it as eqasim-data/data/braunschweig/Ergebnistabellen_MiD2023_Version2_infas_7555_Großraum_Braunschweig.pdf.

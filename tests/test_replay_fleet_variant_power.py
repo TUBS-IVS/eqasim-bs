@@ -427,6 +427,9 @@ def test_euro_replay_pairs_full_residents_and_keeps_writer_inputs_local(
     def execute(context):
         assert context.config("fleet_euro_cross_age_enabled") is enabled
         assert context.config("fleet_euro_variant_exchange_enabled") is variants
+        # The baselines predate ADR-0304: a replay that left the grid factor out in two cities would not be theirs.
+        assert context.config("fleet_district_shares_after_place_factors_enabled") is False
+        assert context.config("fleet_grid_tilt_skips_company_fleet_cities_enabled") is False
         (Path(context.path()) / "household_report.json").write_text(json.dumps(stage_report), encoding="utf-8")
         return types, pd.concat([after if changed else before, default], ignore_index=True)
 

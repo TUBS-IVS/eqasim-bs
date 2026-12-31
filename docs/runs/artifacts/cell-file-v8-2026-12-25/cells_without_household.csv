@@ -1,0 +1,9 @@
+file,area,residents,cells,persons
+previous,region,below 20,4645,21161
+previous,region,20 and more,93,7554
+previous,Germany,below 20,520054,2364309
+previous,Germany,20 and more,6852,522047
+new,region,below 20,1,3
+new,region,20 and more,92,7534
+new,Germany,below 20,232,1407
+new,Germany,20 and more,6807,526039

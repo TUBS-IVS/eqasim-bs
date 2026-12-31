@@ -426,6 +426,21 @@ def test_a_lost_household_stops_the_run(region, monkeypatch):
         swap_households(**region, random_seed=1, num_workers=1)
 
 
+def test_failed_swap_writes_cell_evidence_before_invariant_check(region, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(household_swap, "swap_group", lambda c, cell, *a, **k: np.zeros_like(cell))
+    context = SimpleNamespace(path=lambda: tmp_path, set_info=lambda *args: None)
+    targets = region["combined"]["ZENSUS100m"].value_counts()
+    inputs = {key: value for key, value in region.items() if key != "combined"}
+    with pytest.raises(RuntimeError, match="after_swap"):
+        stage._swap_households_between_cells(
+            context, SimpleNamespace(combined=region["combined"]), **inputs,
+            random_seed=1, num_workers=1, targets=targets)
+    counts = pd.read_csv(tmp_path / "household_counts_after_swap.csv")
+    assert counts.difference.ne(0).any() and counts.difference.sum() == 0
+
+
 @pytest.mark.parametrize("merged, message", [((0, 1), "100 m controls"), ((1, 3), "household ids")],
                          ids=["two squares", "two Kreise of one square"])
 def test_a_wrong_grouping_stops_the_run(region, monkeypatch, merged, message):
