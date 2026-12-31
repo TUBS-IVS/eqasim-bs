@@ -31,6 +31,12 @@ def _run(tmp_path, people):
         legs += [dict(H_ID=number, P_ID=1, W_ID=i, W_GEW=1.0438 * person["weight"], **leg)
                  for i, leg in enumerate(person["legs"], start=1)]
     persons.append({**persons[0], "H_ID": 0})  # a person row without a household
+    # The stroll probabilities are estimated on labelled weekday leisure walks. These two persons are in the leg file only:
+    # from home, 60 minutes, no way home: 710 is a stroll, 701 (a visit) is not, so the probability is 1/2.
+    legs += [dict(H_ID=10**6 + i, P_ID=1, W_ID=1, W_GEW=1.0, **_leg(4, minutes=60, hvm=1, purpose=7, detail=detail))
+             for i, detail in enumerate((710, 701) * COPIES)]
+    kernwo = {person["H_ID"]: person["kernwo"] for person in persons}
+    legs = [{**leg, "kernwo": kernwo.get(leg["H_ID"], 2)} for leg in legs]
     pd.DataFrame(persons).to_csv(tmp_path / "MiD2023_Personen.csv", index=False)
     pd.DataFrame(legs).to_csv(tmp_path / "MiD2023_Wege.csv", index=False)
     extract.main(["--raw", str(tmp_path), "--out-dir", str(tmp_path), "--source-commit", "test", "--repetitions", "20"])
@@ -102,7 +108,22 @@ def test_a_stroll_the_model_keeps_at_its_start_has_no_length_in_its_own_reading(
     assert table["mean_saturday"].loc["germany", "all_strolls_at_start", "person_km_all_modes"] == pytest.approx(20.0)
     # Person weight 1 per day type: (4 + 0 + 0) / 3 over 4 km.
     assert at_start["factor"] == pytest.approx(1 / 3, abs=1e-3)
-    assert f"'legs_of_strolls_at_start': {COPIES}" in text
+    assert f"'strolls_at_start_by_detail_code': {COPIES}" in text
+
+
+def test_a_leisure_walk_without_a_detail_code_counts_with_its_stroll_probability(tmp_path):
+    walk = dict(minutes=60, hvm=1, purpose=7, detail=2202)
+    table, text = _run(tmp_path, [
+        _person(2, legs=(_leg(4, **walk), _leg(4, minutes=60, hvm=1, purpose=8))),  # out and back: keeps its length
+        _person(6, mobil=0),
+        _person(7, legs=(_leg(4, **walk),)),
+    ])
+    working, sunday = (table[f"mean_{day}"].loc["germany", "first_100_km_strolls_at_start"]
+                       for day in ("working_day", "sunday_or_public_holiday"))
+    assert working["walk_km"] == pytest.approx(8.0)
+    assert sunday["walk_km"] == pytest.approx(2.0)  # 4 km x (1 - 1/2)
+    assert sunday["active_minutes"] == pytest.approx(30.0)
+    assert f"'legs_with_a_stroll_probability': {COPIES}" in text
 
 
 def test_a_missing_code_never_becomes_a_distance(tmp_path):
