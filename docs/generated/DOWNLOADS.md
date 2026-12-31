@@ -8,8 +8,8 @@ Pick the way you want to run the model and see which inputs it reads.
 
 | Way | Download | Apply | Request | Generate | Already in the repository |
 |---|---|---|---|---|---|
-| Production (MiD) (id `popsim_mid`) | 20 | 1 | 6 | 9 | 78 |
-| PopulationSim with open data (id `popsim_open`) | 20 | 1 | 3 | 9 | 63 |
+| Production (MiD) (id `popsim_mid`) | 20 | 1 | 6 | 9 | 79 |
+| PopulationSim with open data (id `popsim_open`) | 20 | 1 | 3 | 9 | 64 |
 | Simple IPF with open data (id `simple_ipf_open`) | 20 | 1 | 0 | 7 | 25 |
 
 The counts are for the full configuration of each way. The two open ways also need the tables that are built from the MiD package, so "open data" does not mean that no application is needed. With open data alone you can run the two small examples; they need no application and no request. The one of the simple IPF way is described in the [quick start](../../README.md#quick-start). The one of the PopulationSim way also needs the prepared census cells (section Generate) and the open 100 m population grid (section Download); its configuration is `configs/fixtures/config_smoke_popsim_open_mini.yml`.
@@ -952,6 +952,7 @@ These files are committed. Nothing has to be downloaded.
 | [Student origin-destination table T(home Kreis, university site) and its balance (four committed tables)](../registry/data/student_od_balance.yml) | Production (MiD), PopulationSim with open data | derived in-repo from the CHE origin table, the LSN site enrollment and the VG250 geometry | compiled from public sources |
 | [SrV 2023 split of the escort legs to a school between primary and other schools (committed aggregate)](../registry/data/srv2023_escort_school_level_shares.yml) | Production (MiD) | derived in-repo from the SrV 2023 Braunschweig + RGB scientific-use file (TU Dresden), trip table | cannot be recomputed |
 | [Pilot fit of the weight of shift places per work-time class (early, late, evening), with and without Wolfsburg and Salzgitter](../registry/data/shift_place_weights.yml) | Production (MiD) | derived in-repo from the SrV 2023 destination shares and the building potentials of release 2025c, the release production reads (since ... | cannot be recomputed |
+| [Tenure and household size of households in one/two-family houses and in apartment buildings (Zensus 2022)](../registry/data/zensus2022_household_profile_by_building_type.yml) | Production (MiD), PopulationSim with open data | derived in-repo from the Zensus 2022 100 m grid | compiled from public sources |
 | [Per-Kreis FINAL targets for the three education-by-age controls (0-5, 6-17, 18+), straight SrV conditional shares](../registry/data/target2026_education_by_age_by_kreis.yml) | Production (MiD), PopulationSim with open data | derived in-repo from the committed SrV 2023 education-by-age aggregate | cannot be recomputed |
 | [Blended per-Kreis FINAL target for the work_by_employment control (employment_status margin x SrV conditional work-trip rate, 14+)](../registry/data/target2026_work_by_employment_by_kreis.yml) | Production (MiD), PopulationSim with open data | derived in-repo from the committed blended employment_status target x the committed SrV 2023 work-by-employment aggregate | cannot be recomputed |
 | [Student level by home Kreis, sex and age group, with the share counted as employed](../registry/data/student_level_table.yml) | Production (MiD), PopulationSim with open data | derived in-repo from the student balance (student_od_balance), MiD 2023 age and sex cells, LSN-Online population aged 20 to 29 and Zensus ... | can be recomputed from your own MiD data |
