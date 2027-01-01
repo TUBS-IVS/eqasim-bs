@@ -42,7 +42,7 @@ verification:
   notes: |
     Listed as D21 (matsim_only, committed, optional) in scripts/verify_braunschweig_inputs.py. Read through
     braunschweig.costs.attach by the MATSim vehicles and population writers only when driving_cost_per_car_enabled
-    is true (off in configs/base_bs.yml, issue #930). braunschweig.costs.driving_costs.read_table refuses a missing
+    is true (feature record driving_cost_per_car, ADR-0313). braunschweig.costs.driving_costs.read_table refuses a missing
     column or key, a key that occurs twice and an impossible value; tests/test_driving_costs.py compares the cost per
     kind of car computed from the committed table with a hand calculation.
 requirements:

@@ -1351,9 +1351,8 @@ config:
   driving_cost_parts: energy_upkeep
   # Factor above 0 on all energy prices, no unit, for price scenarios; 1.0 keeps the prices of 2025.
   driving_cost_energy_factor: 1.0
-  # Utils added to the constant of the car (module braunschweigDrivingCosts, carConstantShift_u). Set later by the
-  # measurement so that the share of car driver trips stays where it was; this is no calibration, and the key ends with
-  # issue 23. Without effect while the switch is off.
+  # Utils added to the constant of the car (module braunschweigDrivingCosts, carConstantShift_u). For the calibration
+  # of issue 23 and for trials; 0.0 leaves the constant as it is (ADR-0313). Without effect while the switch is off.
   driving_cost_car_constant_shift_u: 0.0
   # ASSUMPTION T1: a terminal stay pays until the fee window of the arrival day ends. The only
   # supported value; the preparation stage and the Java ParkingConfigGroup reject others.

@@ -1,0 +1,79 @@
+feature: driving_cost_per_car
+title: Cost a car kilometre by the energy and upkeep of its car (#930)
+plain_title: A car kilometre costs what that car costs
+plain_text: >-
+  Each person pays for a kilometre the energy and upkeep of the own or the household's car at prices of 2025. A small
+  electric car and a large petrol car then no longer cost the same.
+area: matsim
+description: |
+  The writer stages compute a cost per car from drive type, engine size, holder and charging place, and write it to the
+  vehicles and, as the cost of the own or the household's car, to every person. The preparation stage switches on the
+  module braunschweigDrivingCosts, with which the car cost models of eqasim-java-bs read the value of the person and add
+  carConstantShift_u to the constant of the car. That shift stays 0.0 and exists for the calibration and for trials: no
+  shift is fitted, so until the calibration of issue 23 the share of car trips is somewhat higher, and mode shares of
+  runs with the switch on are no result to interpret. Settings: driving_cost_per_car_enabled, driving_cost_parts,
+  driving_cost_energy_factor, driving_cost_car_constant_shift_u. Needs the household fleet with fleet_model_enabled.
+  Inputs: data record driving_costs_2025. Rule, assumptions and limits: ADR-0313.
+stages:
+- matsim.scenario.population
+- matsim.scenario.vehicles
+- matsim.simulation.prepare
+pipelines:
+  popsim_mid: supported
+  popsim_open: not_used
+  simple_ipf_open: not_used
+lifecycle: supported
+production:
+  enabled: false
+  flags:
+  - driving_cost_per_car_enabled
+introduced:
+  issue: 930
+  pr: null
+  adr: ADR-0313
+detail_doc: null
+code_paths:
+- braunschweig/costs/driving_costs.py
+- braunschweig/costs/attach.py
+- braunschweig/costs/switch.py
+- braunschweig/matsim/scenario/population.py
+- braunschweig/matsim/scenario/vehicles.py
+- braunschweig/matsim/simulation/driving_costs.py
+- braunschweig/matsim/simulation/prepare.py
+- matsim/scenario/population.py
+- matsim/scenario/vehicles.py
+- matsim/writers.py
+evidence:
+  tests:
+  - tests/test_driving_costs.py
+  - tests/test_driving_cost_attributes.py
+  - tests/test_driving_costs_prepare.py
+  off_path_byte_identical:
+    claimed: true
+    test: tests/test_driving_cost_attributes.py::test_switched_off_neither_file_changes_and_nothing_is_requested
+    note: |
+      The comparison of whole scenario files with origin/main belongs to the run manifest of issue 930.
+  fallback_rate:
+    instrumented: true
+    log_marker: "cost of the person"
+    note: |
+      braunschweig.costs.attach logs how many persons take the own car, the mean of the household or the mean of the
+      residents' cars; braunschweig.costs.driving_costs logs the rates of unknown engine size, charging place, hybrid
+      fuel, drive type and holder.
+  reference:
+    kind: committed
+    path: eqasim-data/data/braunschweig/costs/driving_costs_2025.csv
+    note: The table holds the inputs of the cost. No survey of the region states what a car kilometre costs.
+validation:
+  state: unvalidated
+  runs: []
+  metric: null
+  note: |
+    The run manifest driving-costs-2025-2027-01-01 is a measurement, no validation. The response to the cost is not
+    compared with observed behaviour of the region.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: The owner has not yet read the measurement.
+  source: ADR-0313

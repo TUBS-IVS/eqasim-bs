@@ -57,7 +57,8 @@ description: Prepares the MATSim run (config, freight injection, subpopulations)
   RunPopulationRouting moves every plan whose ROUTED last arrival is later earlier as a whole day and routes it
   again (DayEndShift, ADR-0160), logged as a rate with the unresolved plans.
   With driving_cost_per_car_enabled (issue 930) it writes, before the initial mode choice copies the config, the
-  module braunschweigDrivingCosts (enabled, carConstantShift_u from driving_cost_car_constant_shift_u in utils).
+  module braunschweigDrivingCosts (enabled, carConstantShift_u from driving_cost_car_constant_shift_u in utils;
+  ADR-0313) and raises before that when the jar of the run does not hold its classes.
   After eqasim's RunPreparation, the
   Java step RunAdaptLargeFacilityAccess works on large sites (all facilities at one coordinate, from
   large_facility_access_minimum_activities at 100 %). Work sites and universities spread their car access over
@@ -83,6 +84,7 @@ code:
 - braunschweig/matsim/initial_mode_choice.py
 - braunschweig/matsim/simulation/loop_mode_rule.py
 - braunschweig/matsim/simulation/household_vehicles.py
+- braunschweig/matsim/simulation/driving_costs.py
 - braunschweig/matsim/scenario/day_end_margin.py
 - braunschweig/matsim/simulation/cordon_subpopulation.py
 - braunschweig/matsim/scenario/osm_road_runtime.py
@@ -99,6 +101,7 @@ features:
 - osm_road_enrichment
 - household_vehicle_sharing
 - mid_passenger_availability
+- driving_cost_per_car
 - cordon_network_ring
 - freight_assumptions
 - freight_boundary_links
@@ -135,6 +138,7 @@ decisions:
 - ADR-0206
 - ADR-0207
 - ADR-0311
+- ADR-0313
 notes: >-
   Frozen pt walk lift (ADR-0189, issue #575). After the cut, the freight injection and the initial mode choice and
   before the plan check, braunschweig.matsim.simulation.frozen_pt_walk_lift lifts the long pt-as-walk trips of frozen
