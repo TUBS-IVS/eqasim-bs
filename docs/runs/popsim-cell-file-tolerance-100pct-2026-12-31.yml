@@ -45,7 +45,8 @@ status:
     verbatim in preregistration.yml; its checksum and those of the scripts, the candidate file and its
     exact targets are in queue.txt before the launch. Conditions 2 to 10 hold. Condition 1 holds for the
     region and is missed on the ladder (batches 000, 013, 028 and 032 together). By the rule the candidate
-    does not pass and production stays on v8. Passing would not have switched production either: the
+    does not pass and production stayed on v8. CleanCensus 2022 replaced v8 on the same day (ADR-0308). Its household
+    step accepts the same gap of 1.41 persons per cell, but goes three quarters of the way and uses new ages. Passing would not have switched production either: the
     candidate exists for the region only and misses the acceptance rule of CleanCensus on purpose (see the
     pre-test below). The candidate was admitted by the owner after its five pre-test measures were known;
     the plan had named the variant without the tolerance, which missed the age criterion of the pre-test
@@ -84,7 +85,7 @@ validation:
   reference: Each arm's own unrounded targets, limit 17.079 percent or v8 plus 3 percent if already above
   result: >-
     Pooled 11.595 to 11.598 percent. The 60+ band goes from 21.240 to 21.258 percent (limit 21.877).
-    The other bands stay below 11.5 percent. Holds.
+    The other bands stay below 11.7 percent in both arms. Holds.
   artifact: docs/runs/artifacts/popsim-cell-file-tolerance-100pct-2026-12-31/group_errors_100m.csv
 - metric: Estimated households in cells of the wrong size class in the region (condition 6)
   reference: >-
@@ -246,6 +247,7 @@ source: >-
 issues:
 - '#864'
 decisions:
+- ADR-0308
 - ADR-0293
 - ADR-0298
 - ADR-0301
