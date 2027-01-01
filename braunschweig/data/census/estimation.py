@@ -50,11 +50,11 @@ LONE_PARENT_SHIFT = 0.01
 FILES = ("cells_100m", "cells_1km", "control_keys", "household_controls", "with_minors_soft")
 RELEASE = "braunschweig.population.popsim.regional_release"
 # Canonical JSON digest of the independently issued CleanCensus receipt.
-BS2025_RECEIPT = "7a911a7d9e578525fb62c3b653e7a5d981c9d83cc8a6bf74fc1e7536e9a81c04"
+BS2025_RECEIPT = "51d0c0e3081e8cf502c12790f090799a68076b514f55296a0ebfcd332f3c5ded"
 # The rate evidence and the prepared table are an eqasim input pair, separate
 # from the CleanCensus receipt. Renaming a package cannot approve another pair.
-EMPLOYMENT_CHANGE = "38485fbe902aed6615707cfa04d22374d7d40b3addec0ad785e33e64325fc8ac"
-EMPLOYMENT_TABLE = "6f0a0df0d69d6ac2daf86d5fdd9dc7b3a8b094c51589da1e9d5c8705dd32c819"
+EMPLOYMENT_CHANGE = "f84e739d07be58256f86aa5e114898de1f73fe90c8d3c28e9b91b84fc573c261"
+EMPLOYMENT_TABLE = "fc0862573f2d8a893381a2953a61f06b6ffa5b38114424c543c4ceaaf82fde36"
 #: Census-date residents outside private households per cell, after ``clean_col_name``.
 OUTSIDE = "Pers_ausserhalb_HH_100m_Gitter"
 #: Largest rounding difference in persons between a cell's private and all residents.
