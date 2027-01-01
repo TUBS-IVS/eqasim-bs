@@ -253,7 +253,7 @@ _CHANGE_EVENTS = """<?xml version="1.0" encoding="UTF-8"?>
 
 _LANES = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <laneDefinitions xmlns="http://www.matsim.org/files/dtd">
-    <lanesToLinkAssignment linkIdRef="2">
+    <lanesToLinkAssignment linkIdRef="{lane_link}">
         <lane id="2.0"><startsAt meterFromLinkEnd="500.0"/></lane>
         <lane id="2.1"><startsAt meterFromLinkEnd="60.0"/></lane>
     </lanesToLinkAssignment>
@@ -271,7 +271,8 @@ ROAD_CHANGE_DRIVES = [
 ]
 
 
-def write_road_changes(archive: Path, *, drives=ROAD_CHANGE_DRIVES, change_type: str = "absolute") -> None:
+def write_road_changes(archive: Path, *, drives=ROAD_CHANGE_DRIVES, change_type: str = "absolute",
+                       lane_link: str = "2") -> None:
     """Turn ``archive`` into one of a run with a night speed limit on link 1 and turn lanes on link 2.
 
     The config names the run's INPUT files, as a real ``output_config.xml`` does; the archive holds MATSim's
@@ -281,7 +282,7 @@ def write_road_changes(archive: Path, *, drives=ROAD_CHANGE_DRIVES, change_type:
     config.write_text(config.read_text(encoding="utf-8").replace("</config>", _ROAD_CONFIG + "</config>"),
                       encoding="utf-8")
     _gz(archive / "output_change_events.xml.gz", _CHANGE_EVENTS.format(change_type=change_type))
-    _gz(archive / "output_lanes.xml.gz", _LANES)
+    _gz(archive / "output_lanes.xml.gz", _LANES.format(lane_link=lane_link))
     events = []
     for entered, link, vehicle, left, parks in drives:
         events.append((entered, f'type="entered link" link="{link}" vehicle="{vehicle}"  '))

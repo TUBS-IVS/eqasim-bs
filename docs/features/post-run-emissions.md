@@ -73,8 +73,12 @@ A run may lower the free speed of a link for part of the day (30 km/h at night) 
 lanes. The emissions contrib compares the average speed of a drive with one free speed per link and knows
 no time of day. The view therefore holds such a link once more for every other speed (a twin link), and a
 drive is priced on the twin when the vehicle entered the link in that period. Results are reported on the
-links of the run. Every drive is compared with its free speed before the calculation starts; an
-unexplained excess stops the chain.
+links of the run. For a run with speed changes or turn lanes every drive is compared with its free speed
+before the calculation starts; an unexplained excess stops the chain.
+
+LIMITATION: how much a twin corrects depends on the computation method. `StopAndGoFraction` uses its free
+speed; `AverageSpeed` knows only the road type, which often stays that of the faster road. The input stage
+counts these cases and warns (ADR-0209 E2).
 
 ASSUMPTION: a vehicle that parks on a link with turn lanes is priced at free flow on the whole link,
 because the simulation ends its drive at the end of the link's first lane. Reasons and rejected

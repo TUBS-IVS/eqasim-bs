@@ -32,7 +32,8 @@ twin links of the view to the links of the run; a reader of per-link results has
 under ``road_types`` in the report include the twin links, ``view.links`` does not.
 
 Returns ``{"view_path", "report_path", "archive", "archive_sample_size", "lookups", "settings",
-"tables", "speed_period_links"}``; both paths are relative to the stage directory. ``archive_sample_size`` is the rate
+"tables", "speed_period_links", "run_speeds"}``; both paths are relative to the stage directory.
+``archive_sample_size`` is the rate
 the archived simulation ran with (:func:`archive_sample_size`), which the events stage compares
 with ``sampling_rate`` before it lets the tool scale anything.
 """
@@ -78,7 +79,8 @@ KEY_CONSISTENCY_CHECK = "emissions_table_consistency_check"
 DEFAULT_CONSISTENCY_CHECK = "consistent"
 CONSISTENCY_CHECKS = ("allCombinations", "consistent", "none")
 #: Whether an average speed above the free speed is accepted and capped. False stops the chain on it, except for
-#: vehicles that park on a link with turn lanes (``braunschweig.emissions.run_speeds``), which are always capped.
+#: the two expected cases on links with turn lanes (``braunschweig.emissions.run_speeds``), which are always capped.
+#: The chain checks it before the Java run when the run has speed changes or turn lanes; else the tool stops on it.
 KEY_HANDLE_HIGH_SPEEDS = "emissions_handle_high_average_speeds"
 DEFAULT_HANDLE_HIGH_SPEEDS = False
 #: Network modes of the vehicles that emit; a link none of them may use cannot matter.
@@ -282,4 +284,5 @@ def execute(context):
         "settings": settings,
         "tables": report["tables"],
         "speed_period_links": view_report.speed_period_links,
+        "run_speeds": view_report.run_speeds,
     }

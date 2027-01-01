@@ -10,14 +10,15 @@ description: >-
   module added, events and schedule linked; the archive stays byte-identical. For a run with network change
   events or turn lanes the view carries the speeds of the run (ADR-0209 E1 to E3): the two files under safe
   names, a twin link per other free speed, a copy of the events with the drives of such a period on the
-  twin, and a comparison of every drive with its free speed. The pre-check replays the
+  twin, and a comparison of every drive with its free speed. Under AverageSpeed a twin with the road type of its link has
+  no effect; such twins are counted and warned about. The pre-check replays the
   tool's lookup order per vehicle type, road type and component on the key index, and
   emissions_inputs_report.json records what was mapped, replaced and excluded, the road-type fallback and
   the table level that answers each type. The stage stops BEFORE the Java run when a lookup has no answer
   in any table, when more drivable link length than allowed has no HBEFA road class, or when more fleet
   types than allowed are answered below the detailed table; both bounds default to 0. A missing archive
   raises. Returns the view path, the report path, the archive, the sample size the archive was simulated
-  with, the pre-check, the settings and the map from twin links to links of the run.
+  with, the pre-check, the settings, the map from twin links to links of the run and the counts of the speed comparison.
 lineage:
   type: braunschweig_new
   upstream: null
@@ -51,8 +52,8 @@ notes: >-
   Not in any run list (see braunschweig.data.hbefa). Reads output_path. Config keys with their defaults:
   emissions_computation_method (StopAndGoFraction or AverageSpeed; NO default, the owner choice is open,
   issue #688); emissions_lookup_behavior (tryDetailedThenTechnologyAverageThenAverageTable);
-  emissions_table_consistency_check (consistent); emissions_handle_high_average_speeds (false: an average speed above the free speed stops this stage, except for
-  vehicles that park on a link with turn lanes, ADR-0209 E3);
+  emissions_table_consistency_check (consistent); emissions_handle_high_average_speeds (false: for a run with speed changes or turn lanes an unexplained average speed
+  above the free speed stops this stage, ADR-0209 E3; any other run is not read here and the tool stops on it);
   emissions_emitting_network_modes ([car, truck]); emissions_fallback_road_type (URB/Local/50);
   emissions_max_road_type_fallback_length_share (0.0, share of drivable link length);
   emissions_max_detailed_fallback_type_share (0.0, share of fleet types); emissions_coordinate_system

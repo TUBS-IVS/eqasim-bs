@@ -208,7 +208,7 @@ def build_emissions_view(
         if speeds is None:
             report.events_link_mode = _link_or_copy(archive / "output_events.xml.gz", view_dir)
         else:
-            cap_speeds = _write_events(archive / "output_events.xml.gz", view_dir, speeds, settings, report) or cap_speeds
+            cap_speeds = _write_events(archive / "output_events.xml.gz", view_dir, speeds, settings, report)
         config_label = _rewrite_config(
             archive / "output_config.xml", view_dir / "output_config.xml", settings, cap_speeds, changes_used, lanes_used)
         if target_crs:
@@ -273,7 +273,7 @@ def _write_events(source: Path, view_dir: Path, speeds: _run_speeds.RunSpeeds, s
     """Put the events with the speeds of the run into the view; return whether the tool has to cap a speed.
 
     Every drive is compared with its free speed before the Java run. The tool stops on the first average speed
-    above it; that is expected only for a vehicle that parks on a link with turn lanes, so those alone switch
+    above it. Two cases on links with turn lanes are expected (:mod:`braunschweig.emissions.run_speeds`) and switch
     the tool's cap on. Any other case raises, unless ``handle_high_average_speeds`` accepts it.
     """
     if speeds.twins:
@@ -282,15 +282,17 @@ def _write_events(source: Path, view_dir: Path, speeds: _run_speeds.RunSpeeds, s
     else:
         drives = _run_speeds.move_drives(source, None, speeds)
         report.events_link_mode = _link_or_copy(source, view_dir)
-    parked, other = drives.parked_too_fast, drives.other_too_fast
-    if parked or other:
+    parked, sped_up, other = drives.parked_too_fast, drives.sped_up_on_lanes, drives.other_too_fast
+    if parked or sped_up or other:
         # The tool prices no driving of an excluded type, whatever its speed.
         excluded = {r.type_id.encode("utf-8") for r in report.vehicle_types + report.transit_vehicle_types if r.excluded}
         types = _vehicle_km.read_vehicle_types(view_dir)
-        parked, other = ({vehicle: found for vehicle, found in cases.items() if types.get(vehicle) not in excluded}
-                         for cases in (parked, other))
-    capped = sum(count for count, _ in parked.values())
-    unexplained = sum(count for count, _ in other.values())
+        parked, sped_up, other = (
+            {vehicle: found for vehicle, found in cases.items() if types.get(vehicle) not in excluded}
+            for cases in (parked, sped_up, other))
+    capped, capped_rises, unexplained = (sum(count for count, _ in cases.values()) for cases in (parked, sped_up, other))
+    cap_speeds = settings.handle_high_average_speeds or capped + capped_rises > 0
+    same_type = len(speeds.twins_with_same_road_type)
     report.speed_period_links = dict(speeds.twins)
     report.run_speeds = {
         "links_with_speed_changes": len(speeds.changes),
@@ -299,15 +301,27 @@ def _write_events(source: Path, view_dir: Path, speeds: _run_speeds.RunSpeeds, s
         "link_entries": drives.link_entries,
         "link_entries_in_speed_periods": drives.link_entries_in_speed_periods,
         "meters_in_speed_periods": drives.meters_in_speed_periods,
+        "twin_links_with_the_road_type_of_their_link": same_type,
+        "link_entries_on_twins_with_the_road_type_of_their_link": drives.link_entries_on_twins_with_same_road_type,
         "arrivals_on_lane_links": drives.arrivals_on_lane_links,
         "capped_arrivals_on_lane_links": capped,
+        "capped_drives_over_a_speed_rise_on_lane_links": capped_rises,
         "other_speeds_above_free_speed": unexplained,
+        # handleHighAverageSpeeds as the tool gets it; "settings" of the reports hold the configured value.
+        "tool_caps_high_average_speeds": cap_speeds,
     }
     logger.info(
         "[emissions.view] speeds of the run: %d of %d link entries in a period with another free speed (%d twin links); "
-        "%d of %d arrivals on links with turn lanes end before the end of the link and are priced at free flow",
+        "%d of %d arrivals on links with turn lanes end before the end of the link and %d drives cross a speed rise on "
+        "such a link, all priced at free flow",
         drives.link_entries_in_speed_periods, drives.link_entries, len(speeds.twins), capped,
-        drives.arrivals_on_lane_links)
+        drives.arrivals_on_lane_links, capped_rises)
+    if same_type and settings.computation_method == "AverageSpeed":
+        logger.warning(
+            "[emissions.view] AverageSpeed knows the road type of a link, not its free speed: on %d of %d twin links the "
+            "road type stays that of the link, so %d of %d link entries in speed periods are priced as without the speed "
+            "change (ADR-0209 E2)", same_type, len(speeds.twins), drives.link_entries_on_twins_with_same_road_type,
+            drives.link_entries_in_speed_periods)
     if unexplained:
         examples = [example for _, example in list(other.values())[:5]]
         message = (f"{unexplained} drives have an average speed above the free speed of their link that no turn lane "
@@ -315,7 +329,7 @@ def _write_events(source: Path, view_dir: Path, speeds: _run_speeds.RunSpeeds, s
         if not settings.handle_high_average_speeds:
             raise ValueError(message)
         logger.warning("[emissions.view] %s; accepted by the configuration, the tool caps them", message)
-    return capped > 0
+    return cap_speeds
 
 
 def _validate_settings(settings: EmissionsViewSettings) -> None:
@@ -449,15 +463,17 @@ def _rewrite_link(block: list[str], road_type: str) -> list[str]:
     return [head, "\t\t\t<attributes>\n", attribute, "\t\t\t</attributes>\n"] + body
 
 
-def _twin_link(block: list[str], twin_id: str, speed: float, road_type_of_link: Callable[[LinkRecord], str]) -> list[str]:
-    """The link once more under ``twin_id`` with the free speed ``speed`` and the road type that belongs to it."""
+def _twin_link(block: list[str], twin_id: str, speed: float,
+               road_type_of_link: Callable[[LinkRecord], str]) -> tuple[list[str], str]:
+    """The link once more under ``twin_id`` with the free speed ``speed``, and the road type that belongs to it."""
     head = re.sub(r'(<link id=")[^"]*(")', lambda m: m.group(1) + twin_id + m.group(2), block[0], count=1)
     head = re.sub(r'( freespeed=")[^"]*(")', lambda m: m.group(1) + repr(speed) + m.group(2), head, count=1)
     twin = [head, *(line for line in block[1:] if f'name="{_ALLOWED_SPEED_ATTRIBUTE}"' not in line)]
     record = _link_record(twin)
     if (record.link_id, record.freespeed_meters_per_second) != (twin_id, speed):
         raise ValueError(f"cannot write a twin of link {block[0].strip()!r}")
-    return _rewrite_link(twin, road_type_of_link(record))
+    road_type = road_type_of_link(record)
+    return _rewrite_link(twin, road_type), road_type
 
 
 def _relabel_coordinate_system(line: str, target_crs: str, file_name: str) -> tuple[str, str | None]:
@@ -528,8 +544,12 @@ def _rewrite_network(
                     raise ValueError(f"road type function returned an empty value for link {lines[0].strip()!r}")
                 twins = speeds.add_link(record.link_id, record.length_meters, record.freespeed_meters_per_second) \
                     if speeds is not None else ()
-                lines = sum((_twin_link(lines, twin, speed, road_type_of_link) for twin, speed in twins),
-                            _rewrite_link(lines, road_type))
+                block, lines = lines, _rewrite_link(lines, road_type)
+                for twin, speed in twins:
+                    twin_lines, twin_road_type = _twin_link(block, twin, speed, road_type_of_link)
+                    lines = lines + twin_lines
+                    if twin_road_type == road_type:
+                        speeds.twins_with_same_road_type.add(twin.encode("utf-8"))
                 links += 1
             writer.writelines(lines)
     if speeds is not None:

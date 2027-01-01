@@ -237,6 +237,8 @@ def execute(context):
         "archive": inputs["archive"],
         "archive_sample_size": inputs["archive_sample_size"],
         "twin_links_of_the_view": len(inputs["speed_period_links"]),
+        # Null for a run without speed changes and turn lanes; names the cap the tool really used.
+        "run_speeds": inputs["run_speeds"],
         "tables": inputs["tables"],
         "run_events_link_mode": events_link_mode,
         "runtime_seconds": runtime_seconds,

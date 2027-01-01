@@ -428,12 +428,24 @@ implementing session; the owner's requirement was that emissions use the speeds 
 - **E2. Every other speed of a link becomes a twin link in the view.** The contrib reads `Link.getFreespeed()` without a
   time, also with the change events loaded, so a car at 30 km/h in a 30 km/h period would silently count as held up by
   traffic. The twin has the free speed and the road type of the period; a drive belongs to it when the vehicle entered the
-  link in the period, because the simulation fixes the travel time at the entry. Results are added back to the link of the
-  run. Consequence: for a run with speed changes the view holds a copy of the events instead of a link.
+  link in the period, because the simulation fixes the travel time of a link without turn lanes at the entry. Results are
+  added back to the link of the run. Consequence: for a run with speed changes the view holds a copy of the events instead
+  of a link.
+  **Limit, depending on the computation method (D8).** `StopAndGoFraction` measures a drive against the free speed of the
+  twin, so it no longer counts as held up. `AverageSpeed` is handed the free speed but never reads it; it compares the
+  average speed with the table speeds of the ROAD TYPE. The road type has a lowest speed per road class (D6: a secondary
+  road at 30 km/h stays `URB/Distr/50`), so there the twin often changes nothing and the drive is still priced as on the
+  faster road. For the same reason the free-flow factor under `StopAndGoFraction` stays that of the faster road. Both
+  hold for every slow link of the network, not only for speed periods. The inputs stage counts such twins and the drives on them
+  (run manifest: how many) and warns under `AverageSpeed`. Only another road-type method (open point 3) would remove it.
 - **E3. A vehicle that parks on a link with turn lanes is priced at free flow on the whole link.** ASSUMPTION; it is what
-  the tool's own cap computes. The stage compares every drive with its free speed before the Java run, switches the cap on
-  for these arrivals only, and stops on any other excess unless `emissions_handle_high_average_speeds` accepts it. This
-  narrows D9: false still refuses every unexplained excess, and now before the Java run instead of inside the events.
+  the tool's own cap computes. For a run with speed changes or turn lanes the stage compares every drive with its free
+  speed before the Java run and switches the cap on for these arrivals and for one more expected case: on a link with
+  turn lanes the simulation reads the free speed again at every lane, so a drive across a rise of the free speed may be
+  faster than at its entry (capped up to the highest free speed between entry and exit). Any other excess stops the stage
+  unless `emissions_handle_high_average_speeds` accepts it. This narrows D9: false still refuses every unexplained
+  excess. A run with neither is not read in advance; there the tool itself stops, as before. The reports name the cap the
+  tool used (`run_speeds.tool_caps_high_average_speeds`) beside the configured setting.
 
 Rejected: switching speed changes and lanes off in the view (wrong speeds, no message); only adding the two files (the
 tool then runs and ignores the changed speeds); `handleHighAverageSpeeds` for all drives (would hide events that do not

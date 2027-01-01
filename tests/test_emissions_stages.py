@@ -21,7 +21,8 @@ from braunschweig.data import hbefa as hbefa_stage
 from braunschweig.emissions import cordon_cold_starts as cordon
 from braunschweig.emissions import events as events_stage
 from braunschweig.emissions import inputs as inputs_stage
-from braunschweig.emissions import road_type_proof
+from braunschweig.emissions import road_type_proof, road_types
+from braunschweig.emissions import view as emissions_view
 from braunschweig.emissions import summary as summary_stage
 from braunschweig.emissions import vehicle_km
 from braunschweig.emissions import vehicle_link_events as vehicle_link_events_stage
@@ -320,6 +321,11 @@ def test_a_run_with_speed_changes_and_turn_lanes_is_priced_with_the_speeds_of_th
     assert speeds_report["meters_in_speed_periods"] == 1000.0
     assert speeds_report["capped_arrivals_on_lane_links"] == 1
     assert speeds_report["other_speeds_above_free_speed"] == 0
+    # The setting is false, the tool caps nevertheless: the report says so.
+    assert speeds_report["tool_caps_high_average_speeds"] is True
+    # A tertiary road keeps URB/Local/50 at 30 km/h (class minimum): this twin differs in the free speed only.
+    assert speeds_report["twin_links_with_the_road_type_of_their_link"] == 1
+    assert speeds_report["link_entries_on_twins_with_the_road_type_of_their_link"] == 1
 
     # The tool answers on the links of the view; the result is on the links of the run.
     tool = eqasim.run
@@ -334,12 +340,40 @@ def test_a_run_with_speed_changes_and_turn_lanes_is_priced_with_the_speeds_of_th
     per_link = (pipeline.root / STAGE_NAMES[events_stage] / events["files"]["per_link"]).read_text(encoding="utf-8")
     rows = {row.split(",")[0]: [float(value) for value in row.split(",")[1:]] for row in per_link.splitlines()[1:]}
     assert rows == {"1": [9000.0, 7400.5001], "2": [7000.0, 5600.0]}
+    pipeline.run(summary_stage)
+    assert pipeline.report(summary_stage, "emissions_summary_report.json")["run_speeds"] == speeds_report
+
+
+def test_a_speed_rise_on_a_link_with_turn_lanes_is_capped_not_refused(tmp_path):
+    """The simulation reads the free speed again at every lane: who crosses 30:00 (108000 s) ends faster."""
+    # 1000 m in 113 s = 31.9 km/h: above the 30 km/h of the entry, below the 50 km/h from 30:00 on.
+    pipeline = _Pipeline(tmp_path)
+    write_road_changes(pipeline.archive, drives=[(107950.0, "1", "v_petrol", 108063.0, False)], lane_link="1")
+    pipeline.run(hbefa_stage)
+    inputs = pipeline.run(inputs_stage)
+    report = pipeline.report(inputs_stage, inputs["report_path"])["run_speeds"]
+    assert report["capped_drives_over_a_speed_rise_on_lane_links"] == 1
+    assert report["capped_arrivals_on_lane_links"] == 0 and report["tool_caps_high_average_speeds"] is True
+
+
+def test_average_speed_warns_when_a_twin_changes_nothing(tmp_path, caplog):
+    """``AverageSpeed`` looks at the road type only, so a twin with the road type of its link has no effect."""
+    archive = write_archive(tmp_path / "output")
+    write_road_changes(archive)
+    for method, warns in (("StopAndGoFraction", False), ("AverageSpeed", True)):
+        caplog.clear()
+        with caplog.at_level("WARNING", logger="braunschweig.emissions.view"):
+            emissions_view.build_emissions_view(archive, tmp_path / method, emissions_view.EmissionsViewSettings(
+                tables=dict.fromkeys(emissions_view.TABLE_KEYS, "table.csv"), lookup_behavior="directlyTryAverageTable",
+                consistency_check_level="none", computation_method=method, handle_high_average_speeds=False),
+                road_types.RoadTypeTagger(frozenset({"car"}), "URB/Local/50", 0.0))
+        assert any("AverageSpeed" in record.getMessage() for record in caplog.records) is warns
 
 
 @pytest.mark.parametrize("drive, message", [
     # 1000 m in 60 s are 60 km/h: possible in the day, not in the 30 km/h period.
     ((80000.0, "1", "v_petrol", 80060.0, False), "above the free speed"),
-    # Driving THROUGH a link with turn lanes too fast is no parking artefact.
+    # Driving THROUGH a link with turn lanes too fast, without a speed change on the way, is no artefact.
     ((100.0, "2", "v_petrol", 110.0, False), "above the free speed"),
 ])
 def test_an_unexplained_speed_above_the_free_speed_stops_before_the_tool(tmp_path, drive, message):

@@ -40,10 +40,12 @@ stand behind a fleet concept) lives in the committed CSV tables, not in Python. 
    change:** `road_types.py` (`org.matsim.contrib.emissions.OsmHbefaMapping`), `table_keys.py`
    (`HbefaTables`, `EmissionUtils`, `WarmEmissionAnalysisModule.getEf`,
    `ColdEmissionAnalysisModule.getEmissionsFactor`), `run_speeds.py` (`WarmEmissionHandler`,
-   `WarmEmissionAnalysisModule.calculateWarmEmissions`: travel time, tolerated excess; in MATSim itself
+   `WarmEmissionAnalysisModule.calculateWarmEmissions`: travel time, tolerated excess; `getTrafficSituation`: free speed
+   unused; in MATSim itself
    `QueueWithBuffer.addFromUpstream`) and `hbefa_tables.py` (the sample-table
    hashes). They were checked against matsim-libs `main` and, for enum values and string constants,
-   with `javap` against the pinned `2026.0-2026w12` jar on 2026-11-26. Also re-check the three
+   with `javap` against the pinned `2026.0-2026w12` jar on 2026-11-26, `run_speeds.py` on 2027-01-01 (sources of release
+   2026.0, decisive lines with `javap` in the pinned jars). Also re-check the three
    tool facts the summary relies on: outputs already scaled by `1 / sample size`, the 24:00
    cut-off of the total, per-link and grid files, and the file and column names.
 5. **Line patterns, not an XML parser.** `view.py` and `vehicle_km.py` read MATSim's files line

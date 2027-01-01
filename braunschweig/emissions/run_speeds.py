@@ -9,13 +9,22 @@ reads them:
 * :class:`RunSpeeds` names for every link and every other speed it has during the run a *twin link*: the
   same link with that free speed. ``braunschweig.emissions.view`` writes the twins into the view's network;
 * :func:`move_drives` copies the events and moves a drive to the twin when the vehicle ENTERED the link in
-  such a period. The simulation fixes the travel time of a link with the free speed at the entry
-  (``QueueWithBuffer.addFromUpstream``), so the entry decides, not the exit;
+  such a period. The simulation fixes the travel time of a link without turn lanes with the free speed at
+  the entry (``QueueWithBuffer.addFromUpstream``), so the entry decides, not the exit. On a link with turn
+  lanes it reads the free speed again at every lane; the entry still chooses the twin;
 * :func:`fold_per_link` adds the results of the twins to the link of the run again.
 
+What a twin changes depends on the computation method (ADR-0209 E2). ``StopAndGoFraction`` measures a drive
+against the free speed, so every twin counts. ``AverageSpeed`` is handed the free speed but never reads it
+(``WarmEmissionAnalysisModule.getTrafficSituation``): it knows the road type only, and a road class has a
+lowest speed in ``osm_hbefa_road_classes.csv``, so a secondary road at 30 km/h stays ``URB/Distr/50``. Twins
+with the road type of their link are therefore counted, and reported as a warning under that method.
+
 Average speeds above the free speed: the tool stops on the first one that exceeds it by more than 1 km/h,
-possibly hours into the events. :func:`move_drives` repeats that comparison for every drive before the Java run. One case is an
-artefact of the events and expected: a vehicle that parks on a link with turn lanes leaves the traffic at
+possibly hours into the events. :func:`move_drives` repeats that comparison for every drive before the Java
+run. Two cases are expected, both on links with turn lanes. A vehicle that crosses a rise of the free speed
+drives the later lanes faster than at its entry; up to the highest free speed between entry and exit that is
+right, and the tool's cap prices it at free flow of the entry speed. And an artefact of the events: a vehicle that parks on a link with turn lanes leaves the traffic at
 the end of the link's FIRST lane, so the events give the time for a part of the link and the tool divides
 the full length by it. ASSUMPTION for these arrivals: free flow on the whole link, which is what the tool's
 own cap (``handleHighAverageSpeeds``) computes. Every other case is counted separately and stops the chain
@@ -126,6 +135,8 @@ class RunSpeeds:
     periods: dict[bytes, tuple[list[float], list[tuple[bytes, float]]]] = field(default_factory=dict)
     #: ``{twin link id: link id of the run}``
     twins: dict[str, str] = field(default_factory=dict)
+    #: Twin links (as in the events) whose road type is that of their link; filled by the writer of the network.
+    twins_with_same_road_type: set[bytes] = field(default_factory=set)
 
     def add_link(self, link_id: str, length_meters: float, freespeed_meters_per_second: float) -> list[tuple[str, float]]:
         """Register a link; return ``[(twin link id, free speed in m/s)]`` for its other speeds in the run."""
@@ -144,6 +155,14 @@ class RunSpeeds:
             self.periods[link] = (starts, used)
             self.twins.update(dict.fromkeys(twins.values(), link_id))
         return [(twin, speed) for speed, twin in twins.items()]
+
+    def highest_speed(self, link: bytes, entry_seconds: float, exit_seconds: float) -> float:
+        """The highest free speed (m/s) a link of the run had between entering and leaving it."""
+        starts, used = self.periods.get(link, ([], []))
+        first = bisect_right(starts, entry_seconds) - 1
+        highest = max((speed for _, speed in used[max(first, 0):bisect_right(starts, exit_seconds)]), default=0.0)
+        # Before its first change a link has the free speed of the network.
+        return max(highest, self.links[link][1]) if first < 0 else highest
 
     def check_links(self) -> None:
         """Raise when a change or a lane names a link the network lacks, or a twin id is taken."""
@@ -164,9 +183,11 @@ class DriveReport:
     link_entries: int = 0
     link_entries_in_speed_periods: int = 0
     meters_in_speed_periods: float = 0.0
+    link_entries_on_twins_with_same_road_type: int = 0
     arrivals_on_lane_links: int = 0
     #: Drives above the free speed by more than the tool tolerates, as ``{vehicle: [count, example]}``.
     parked_too_fast: dict[bytes, list] = field(default_factory=dict)
+    sped_up_on_lanes: dict[bytes, list] = field(default_factory=dict)
     other_too_fast: dict[bytes, list] = field(default_factory=dict)
 
 
@@ -180,6 +201,7 @@ def move_drives(source: Path, target: Path | None, speeds: RunSpeeds) -> DriveRe
     report = DriveReport()
     links, periods = speeds.links, speeds.periods
     lane_links = {link.encode("utf-8") for link in speeds.lane_links}
+    same_road_type = speeds.twins_with_same_road_type
     entered_mark, left_mark, parked_mark = _DRIVE_MARKS
     search = _DRIVE.search
     # vehicle -> (link of the run, link in the view, free speed, entry time)
@@ -210,6 +232,7 @@ def move_drives(source: Path, target: Path | None, speeds: RunSpeeds) -> DriveRe
                 if used != link:
                     report.link_entries_in_speed_periods += 1
                     report.meters_in_speed_periods += known[0]
+                    report.link_entries_on_twins_with_same_road_type += used in same_road_type
             else:
                 drive = driving.get(vehicle)
                 if drive is None or drive[0] != link:
@@ -221,11 +244,17 @@ def move_drives(source: Path, target: Path | None, speeds: RunSpeeds) -> DriveRe
                 seconds = time_seconds - entry_seconds + (ARRIVAL_EXTRA_SECONDS if parked else 0.0)
                 length = links[link][0]
                 average_kmh = length / seconds * 3.6 if seconds > 0.0 else (math.inf if length > 0.0 else 0.0)
-                on_lanes = parked and link in lane_links
-                report.arrivals_on_lane_links += on_lanes
+                on_lanes = link in lane_links
+                report.arrivals_on_lane_links += on_lanes and parked
                 if average_kmh - free_speed * 3.6 > TOLERATED_EXCESS_KMH:
-                    found = (report.parked_too_fast if on_lanes else report.other_too_fast).setdefault(
-                        vehicle, [0, f"link {link.decode()} at {time_text} s: {average_kmh:.1f} km/h, "
+                    cases = report.other_too_fast
+                    if on_lanes and parked:
+                        cases = report.parked_too_fast
+                    elif on_lanes and average_kmh - speeds.highest_speed(link, entry_seconds, time_seconds) * 3.6 \
+                            <= TOLERATED_EXCESS_KMH:
+                        cases = report.sped_up_on_lanes
+                    found = cases.setdefault(
+                        vehicle, [0, f"link {link.decode()} at {time_text.decode()} s: {average_kmh:.1f} km/h, "
                                      f"free speed {free_speed * 3.6:.1f} km/h"])
                     found[0] += 1
             if used != link:
