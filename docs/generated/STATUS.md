@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 163 | stages: 157 | datasets: 197 | ADRs: 299 | run manifests: 274
+- Features: 163 | stages: 157 | datasets: 197 | ADRs: 300 | run manifests: 276
 
 ## Population synthesis
 
@@ -118,7 +118,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [Age and stock weighting for exact engine variants](../registry/features/fleet_variant_age_power.yml) | active | ON | A/A/- | unvalidated | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 | [Wohnmobile holder-age tilt (exact-marginal Bayes)](../registry/features/fleet_wohnmobile_age_tilt.yml) | active | ON | A/A/- | unvalidated | [#315](https://github.com/TUBS-IVS/eqasim-bs/issues/315) |
 | [Household fleet (vs default car)](../registry/features/household_fleet.yml) | active | ON | A/A/A | unvalidated |  |
-| [Share real resident vehicles in MATSim](../registry/features/household_vehicle_sharing.yml) | EXPERIMENTAL | off | s/-/- | unvalidated | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
+| [Share real resident vehicles in MATSim](../registry/features/household_vehicle_sharing.yml) | active | ON | A/-/- | unvalidated (`household-cars-shared-2026-12-31`, `household-cars-new-population-2027-01-01`) | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 
 ## Home locations
 
