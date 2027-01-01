@@ -2,9 +2,12 @@
 
 ## Status
 
+Amended by [ADR-0311](ADR-0311-household-cars-are-shared-in-production.md) (2026-12-31): the regional run has passed the
+checks, and sharing is on in the base configuration.
+
 Experimental extension to [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316).
-The four survey enrichments run independently. Sharing remains off in the base configuration
-until the paired Java build and a regional run have passed the physical checks.
+The four survey enrichments run independently. When this was written, sharing was to stay off in the base
+configuration until the paired Java build and a regional run have passed the physical checks.
 
 ## Decision
 

@@ -107,14 +107,31 @@ def _car(type_id, technology, size, concept, mode="car"):
                         engine=_ENGINE.format(technology=technology, size=size, concept=concept))
 
 
-def write_car_events(archive, drives):
-    """Write (person, vehicle, start time, origin, entered links, end time) in event order."""
-    events = []
+def write_car_events(archive, drives, beyond=(), others=()):
+    """Write (person, vehicle, start time, origin, entered links, end time) in event order.
+
+    ``beyond`` adds the ways of a person outside the area: (person, start time, exit link, entry link, end time) and,
+    if it is not the facility of the exit link, the one the way starts at. ``others`` adds events as (time, type, link,
+    attributes). A drive with the end time None stays in traffic. Every way starts and ends at an activity, ``home`` on
+    link 1 and ``work`` elsewhere.
+    """
+    events = list(others)
+
+    def activity(time, kind, person, link, facility=None):
+        purpose = "home" if link == "1" and facility is None else "work"
+        events.append((time, kind, link, f'person="{person}" facility="{facility or "at_" + link}" actType="{purpose}"'))
+
+    for person, start, exit_link, entry_link, end, *facility in beyond:
+        activity(start, "actend", person, exit_link, *facility)
+        for time, kind, link in ((start, "departure", exit_link), (end, "arrival", entry_link)):
+            events.append((time, kind, link, f'person="{person}" legMode="outside"'))
+        activity(end, "actstart", person, entry_link)
     for person, car, start, origin, links, end in drives:
         mode = "truck" if car == "v_truck" else "car"
         driver = f'person="{person}"'
         vehicle = f'vehicle="{car}"'
         traffic = f'{driver} {vehicle} networkMode="{mode}" relativePosition="1.0"'
+        activity(start, "actend", person, origin)
         events.append((start, "departure", origin, f'{driver} legMode="{mode}"'))
         events.append((start, "vehicle enters traffic", origin, traffic))
         link = origin
@@ -122,8 +139,12 @@ def write_car_events(archive, drives):
             events.append((start + i, "left link", link, vehicle))
             events.append((start + i, "entered link", next_link, vehicle))
             link = next_link
+        if end is None:
+            continue
         events.append((end, "vehicle leaves traffic", link, traffic))
         events.append((end, "arrival", link, f'{driver} legMode="{mode}"'))
+        events.append((end, "actstart", link, f'{driver} actType="car interaction"'))
+        activity(end, "actstart", person, link)
     _gz(archive / "output_events.xml.gz", '<events version="1.0">\n' + "".join(
         f'\t<event time="{time}" type="{kind}" link="{link}" {attrs} />\n'
         for time, kind, link, attrs in sorted(events, key=lambda row: row[0])) + "</events>\n")

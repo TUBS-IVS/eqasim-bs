@@ -1,0 +1,274 @@
+{
+  "passes": [
+    {
+      "households": 5685,
+      "repairs": 646,
+      "evaluations": 4568,
+      "choice_households": 673,
+      "evaluation_s": 322.873,
+      "wall_s": 33.753,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3991
+    },
+    {
+      "households": 5685,
+      "repairs": 0,
+      "evaluations": 0,
+      "choice_households": 0,
+      "evaluation_s": 0.0,
+      "wall_s": 0.277,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3990
+    },
+    {
+      "households": 5685,
+      "repairs": 47,
+      "evaluations": 303,
+      "choice_households": 47,
+      "evaluation_s": 15.01,
+      "wall_s": 3.224,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3985
+    },
+    {
+      "households": 5685,
+      "repairs": 50,
+      "evaluations": 337,
+      "choice_households": 50,
+      "evaluation_s": 26.429,
+      "wall_s": 3.432,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3986
+    },
+    {
+      "households": 5685,
+      "repairs": 38,
+      "evaluations": 244,
+      "choice_households": 38,
+      "evaluation_s": 13.764,
+      "wall_s": 2.167,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3987
+    },
+    {
+      "households": 5685,
+      "repairs": 35,
+      "evaluations": 233,
+      "choice_households": 35,
+      "evaluation_s": 12.329,
+      "wall_s": 2.315,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3986
+    },
+    {
+      "households": 5685,
+      "repairs": 38,
+      "evaluations": 239,
+      "choice_households": 38,
+      "evaluation_s": 7.156,
+      "wall_s": 0.742,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3983
+    },
+    {
+      "households": 5685,
+      "repairs": 36,
+      "evaluations": 210,
+      "choice_households": 36,
+      "evaluation_s": 5.014,
+      "wall_s": 0.457,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3980
+    },
+    {
+      "households": 5685,
+      "repairs": 25,
+      "evaluations": 177,
+      "choice_households": 25,
+      "evaluation_s": 8.436,
+      "wall_s": 2.477,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3980
+    },
+    {
+      "households": 5685,
+      "repairs": 24,
+      "evaluations": 165,
+      "choice_households": 24,
+      "evaluation_s": 5.988,
+      "wall_s": 1.393,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3979
+    },
+    {
+      "households": 5685,
+      "repairs": 46,
+      "evaluations": 304,
+      "choice_households": 46,
+      "evaluation_s": 51.558,
+      "wall_s": 35.213,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3979
+    },
+    {
+      "households": 5685,
+      "repairs": 41,
+      "evaluations": 267,
+      "choice_households": 41,
+      "evaluation_s": 12.409,
+      "wall_s": 2.013,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3979
+    },
+    {
+      "households": 5685,
+      "repairs": 35,
+      "evaluations": 226,
+      "choice_households": 35,
+      "evaluation_s": 6.222,
+      "wall_s": 0.609,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3976
+    },
+    {
+      "households": 5685,
+      "repairs": 30,
+      "evaluations": 205,
+      "choice_households": 30,
+      "evaluation_s": 11.119,
+      "wall_s": 4.357,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3976
+    },
+    {
+      "households": 5685,
+      "repairs": 34,
+      "evaluations": 217,
+      "choice_households": 34,
+      "evaluation_s": 5.506,
+      "wall_s": 0.661,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3975
+    },
+    {
+      "households": 5685,
+      "repairs": 43,
+      "evaluations": 251,
+      "choice_households": 43,
+      "evaluation_s": 7.167,
+      "wall_s": 1.46,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3976
+    },
+    {
+      "households": 5685,
+      "repairs": 36,
+      "evaluations": 234,
+      "choice_households": 36,
+      "evaluation_s": 9.622,
+      "wall_s": 1.1,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3972
+    },
+    {
+      "households": 5685,
+      "repairs": 40,
+      "evaluations": 253,
+      "choice_households": 40,
+      "evaluation_s": 19.233,
+      "wall_s": 7.005,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3973
+    },
+    {
+      "households": 5685,
+      "repairs": 31,
+      "evaluations": 197,
+      "choice_households": 31,
+      "evaluation_s": 6.779,
+      "wall_s": 0.798,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3974
+    },
+    {
+      "households": 5685,
+      "repairs": 29,
+      "evaluations": 192,
+      "choice_households": 29,
+      "evaluation_s": 5.1,
+      "wall_s": 1.162,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3974
+    },
+    {
+      "households": 5685,
+      "repairs": 37,
+      "evaluations": 242,
+      "choice_households": 37,
+      "evaluation_s": 11.975,
+      "wall_s": 1.497,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3973
+    },
+    {
+      "households": 5685,
+      "repairs": 37,
+      "evaluations": 238,
+      "choice_households": 37,
+      "evaluation_s": 6.251,
+      "wall_s": 0.659,
+      "threads": 56,
+      "unresolved": 0,
+      "driver_households": 3973
+    }
+  ],
+  "one_thread": {
+    "ordinary_plans": 11468,
+    "ordinary_s_per_plan": 0.023778601325427275,
+    "sharing_s_per_choice": 0.0398473465822232,
+    "ratio": 1.6757649466797302,
+    "seconds_beside_the_choices": 0.6589999999999918,
+    "pass": {
+      "households": 5685,
+      "repairs": 641,
+      "evaluations": 4579,
+      "choice_households": 688,
+      "evaluation_s": 182.461,
+      "wall_s": 183.12,
+      "threads": 1,
+      "unresolved": 20,
+      "driver_households": 3991
+    }
+  },
+  "check_3_households_over_stock_unmarked": 0,
+  "check_4": {
+    "choices_before_iteration_0": 4568,
+    "full_minutes_before_iteration_0": 34.17363516264735,
+    "most_choices_in_an_iteration": 337,
+    "full_minutes_per_iteration": 2.521128513531558,
+    "full_minutes_beside_the_choices_per_pass_on_one_thread": 1.0983333333333196,
+    "largest_unresolved_share": 0.0,
+    "most_unresolved_households": 0
+  }
+}

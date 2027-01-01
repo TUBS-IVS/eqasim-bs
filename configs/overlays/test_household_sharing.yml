@@ -1,4 +1,5 @@
-# Standalone 1% overlay for matching Python and Java revisions of #316.
+# Short 1% run with a cache and an output of its own, to check a pair of Python and Java revisions
+# with shared household cars (#316, #846). Sharing itself is on in base_bs.yml.
 working_directory: eqasim-data/cache_bs_1pct_household_sharing
 
 run:
@@ -11,7 +12,6 @@ run:
 
 config:
   sampling_rate: 0.01
-  household_vehicle_sharing_enabled: true
   matsim_last_iteration: 2
   eqasim_source_path: ../eqasim-java-bs
   output_path: eqasim-data/output_bs_1pct_household_sharing

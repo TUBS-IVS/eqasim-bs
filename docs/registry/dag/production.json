@@ -1594,6 +1594,10 @@
   ],
   [
    "synthesis.vehicles.vehicles",
+   "matsim.scenario.households"
+  ],
+  [
+   "synthesis.vehicles.vehicles",
    "matsim.scenario.population"
   ],
   [

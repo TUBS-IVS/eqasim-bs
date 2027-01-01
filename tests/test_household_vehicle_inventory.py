@@ -80,18 +80,28 @@ def test_sharing_requires_matching_jar_and_preserves_existing_constraints(tmp_pa
             if entry.startswith("org/eqasim/braunschweig/"):
                 archive.writestr(entry, b"")
     with pytest.raises(RuntimeError, match="Household"):
-        sharing.apply(config, jar, True)
+        sharing.apply(config, jar, True, 0.001)
     assert config.read_bytes() == original
+    # A jar from before the limit (all classes, but no such parameter) and a share outside 0 to 1 edit nothing.
     with zipfile.ZipFile(jar, "w") as archive:
         for entry in sharing.CLASSES:
             archive.writestr(entry, b"")
-    sharing.apply(config, jar, True)
+    with pytest.raises(RuntimeError, match="maxUnresolvedShare"):
+        sharing.apply(config, jar, True, 0.001)
+    with zipfile.ZipFile(jar, "w") as archive:
+        for entry in sharing.CLASSES:
+            archive.writestr(entry, b"maxUnresolvedShare")
+    with pytest.raises(ValueError, match="household_vehicle_max_unresolved_share"):
+        sharing.apply(config, jar, True, 1.5)
+    assert config.read_bytes() == original
+    sharing.apply(config, jar, True, 0.00001)
     first = config.read_bytes()
-    sharing.apply(config, jar, True)
+    sharing.apply(config, jar, True, 0.00001)
     assert config.read_bytes() == first
     assert b'StrollNonMotorised, HouseholdCar' in first
     assert b'FromTripBased, VehicleContinuity' in first
     assert b'braunschweigHouseholdVehicles' in first
+    assert b'name="maxUnresolvedShare" value="0.00001"' in first
 
 
 def test_restricted_comparison_reaches_only_the_verified_household(tmp_path, monkeypatch):
