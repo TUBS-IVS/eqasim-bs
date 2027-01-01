@@ -13,7 +13,7 @@ configuration:
   overlays:
   - Server overlay written by setup_run.sh, derived from docs/runs/artifacts/popsim-bs4-v8-2026-12-28/v8-felix.yml
   notes: >-
-    Arm v8 is the reference run itself (production cell file, ADR-0298), set up as in
+    Arm v8 is the reference run itself (cell file v8, ADR-0298, the production file at the launch), set up as in
     popsim-cell-file-v10-100pct-2026-12-30. Arm tol repeats it with the candidate file and the same commit,
     seed 1234, donor pool, PopulationSim 0.10.0+bs.4, 750 cells per batch, household swap and preserved
     household counts. The candidate holds the 43,660 cells of the region, cut from the national 100 m grid
@@ -45,12 +45,19 @@ status:
     verbatim in preregistration.yml; its checksum and those of the scripts, the candidate file and its
     exact targets are in queue.txt before the launch. Conditions 2 to 10 hold. Condition 1 holds for the
     region and is missed on the ladder (batches 000, 013, 028 and 032 together). By the rule the candidate
-    does not pass and production stays on v8. Passing would not have switched production either: the
-    candidate exists for the region only and misses the acceptance rule of CleanCensus on purpose (see the
-    pre-test below). The candidate was admitted by the owner after its five pre-test measures were known;
+    does not pass, and the run changes nothing in production. Passing would not have switched production
+    either: the candidate exists for the region only and misses the acceptance rule of CleanCensus on
+    purpose (see the pre-test below). Production moved from v8 to CleanCensus 2022 on the same day, through
+    another candidate with its own control run (ADR-0308, popsim-cell-file-2022-100pct-2026-12-31). By
+    ADR-0308 that file takes a household step of this kind three quarters of the way and brings in the ages
+    of the cells as a second measurement; this candidate takes the step the whole way and has no such step
+    for the ages. The two were built separately, and neither their code nor their cell files were compared
+    here. The candidate was admitted by the owner after its five pre-test measures were known;
     the plan had named the variant without the tolerance, which missed the age criterion of the pre-test
     and was not run. The 3 percent tolerance and the limits of conditions 4 and 5 are assumptions.
-environment: run server (Linux, 64 cores, 94 GB), conda eqasim (Python 3.10), eight workers, shared with another control run
+environment: >-
+  run server (Linux, 64 cores, 94 GB), conda eqasim (Python 3.10), eight workers, shared until 11:26 CET
+  with the control run popsim-cell-file-2022-100pct-2026-12-31
 validation:
 - metric: Mean age error per 100 m cell in years (condition 1)
   reference: Zensus 2022 published mean age, population weighted with an offset, at most 3 percent above v8
@@ -217,6 +224,10 @@ notes: >-
   which holds the same measures for the v10 arm. Against that arm the candidate removes the extra deviation
   from the published sizes, has about half of the extra mean age error in the region and about three
   quarters of the gain in residents per cell.
+  The figures can also be set beside those of popsim-cell-file-2022-100pct-2026-12-31, the control run of
+  the file that went into production: both conditions.csv carry the same v8 values and limits, the seven
+  evaluation scripts have the same hashes in both queue.txt, and the two copies of judge.py differ in one
+  printed sentence. That record holds the other candidate's figures.
   Limits. One draw per arm: the intervals cover the scatter between 1 km squares, not a second seed. The
   ladder is 4 of 60 batches, and the pre-registration puts the chance that a harmless file misses condition
   1 or 2 there at roughly 7 percent; the miss still counts. The published counts are perturbed for
@@ -249,3 +260,4 @@ decisions:
 - ADR-0293
 - ADR-0298
 - ADR-0301
+- ADR-0308
