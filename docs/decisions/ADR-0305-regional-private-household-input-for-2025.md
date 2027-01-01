@@ -60,6 +60,6 @@ The owner decided on 2026-12-31 to finish this configuration first and then rebu
 See [the input review](../runs/bs-2025-regional-input.yml), [the synthesis run](../runs/bs-2025-popsim-100pct-2026-12-30.yml) and
 [the preparation procedure](../population/DATA_LAYOUT.md#optional-annual-estimates).
 
-## Note (2026-12-31, issue #938)
+## Note (2026-12-31, updated 2027-01-01, issue #938)
 
-The census-date run can apply the same resident rule with a setting (off by default), so that both years can count private households only: [ADR-0312](ADR-0312-population-of-private-households-behind-a-switch.md).
+The census-date run applies the same resident rule since 2027-01-01, so that both years count private households only: [ADR-0312](ADR-0312-population-of-private-households-behind-a-switch.md).

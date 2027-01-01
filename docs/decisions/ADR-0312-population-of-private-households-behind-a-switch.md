@@ -1,6 +1,6 @@
 # ADR-0312 · 2026-12-31 · A population of private households, behind a switch
 
-- **Status:** proposed. The switch is off by default; the owner decides on the default after the three runs.
+- **Status:** accepted 2027-01-01. On in production for the census date by the owner's decision, with one of the 16 rules fixed beforehand not met ([Outcome](#outcome)). Off for 2025, whose grid already holds private residents only.
 - **Issue:** #938.
 - **Related:** [ADR-0204](ADR-0204-household-targets-use-the-universes-and-definitions-the-seed-can-match.md) (persons of household-less cells), [ADR-0278](ADR-0278-improve-residual-home-cells-within-municipalities.md) (residual home cells), [ADR-0305](ADR-0305-regional-private-household-input-for-2025.md) (2025 input), [ADR-0059](ADR-0059-large-hh-6-validation-gap-is-donor-bound-not-weight-fixable.md) (six-member cap). Rule and valid values: `braunschweig.popsim.private_households` and `KEY_PRIVATE_HOUSEHOLDS_ONLY` in `braunschweig.popsim.stage.config_keys`.
 
@@ -10,7 +10,7 @@ The 100 m census cells count every resident, including those of care homes, dorm
 
 ## Decision
 
-One switch, `braunschweig.population.popsim.private_households_only`, default `false`. With `true` the stage changes the cells before any target is derived. The switch has two parts:
+One switch, `braunschweig.population.popsim.private_households_only`. The code default is `false`. `configs/base_bs.yml` sets `true` for every run at the census date, and `configs/overlays/bs_2025.yml` sets `false`. With `true` the stage changes the cells before any target is derived. The switch has two parts:
 
 1. **Residents.** The share of residents outside private households leaves every resident column of a cell, the same share at every age and for both sexes. This is the resident rule of the 2025 input, chosen so that both years are built alike. The census publishes no sex per cell for these residents. [ADR-0307](ADR-0307-annual-county-targets-use-rates-of-private-households.md) rejects an equal share at every age for the rates of a whole county; here the share applies inside a 100 m cell, so the age structure of the cells with residents of homes stays in.
 2. **Household sizes.** The households of a cell stay and shift between the size classes, so that the households of a municipality need exactly its private residents (`braunschweig.popsim.private_households.to_private_households`). Part 1 alone is not enough: the published household sizes need more persons than live in private households, so size and person targets would contradict each other.
@@ -23,6 +23,10 @@ The home placement (`braunschweig.synthesis.locations.home_residuals.read_grid`)
 
 - The residents outside private households are not in the population, so their trips are missing. This includes residents of shelters. The stage writes `residents_outside_households_by_municipality.csv`, with which population sums can be completed.
 - The general population validation against DESTATIS compares with all residents. It then shows too few of the oldest persons, on purpose.
+
+## Known limitation: large households
+
+Counted from five persons on, the number of large households in the region is closer to the census than before, but the persons in them are farther away. Counted from six persons on, both are farther away. A household of the largest class holds exactly six persons in the model and more in the census, and the size alignment moves households to smaller sizes. Figures and reasons are in the [run record](../runs/popsim-private-households-100pct-2027-01-01.yml), entry "Large households against the census".
 
 ## Assumptions
 
@@ -49,8 +53,11 @@ Three full runs up to the home placement: the switch off, the switch off with an
 
 - Off, the control tables, the batch signature and the population are those of before; the step report gains a section. On, PopulationSim and everything downstream recompute.
 - On, the stage stops at a cell file without the column of the persons outside private households, or with nobody in it. This also refuses the 2025 grid, which already holds private residents only.
+- Both years describe the same population. What still differs, and what to settle before a 2025 run is judged, is in the [note on the comparison](../codebase/notes/comparing-the-census-date-with-2025.md).
 - The report of the step is the section `private_households` of `census_filtered_report.json`; `enabled` says whether the switch was on.
 
 ## Outcome
 
-All three runs finished and are recorded in the [run record](../runs/popsim-private-households-100pct-2027-01-01.yml). With the switch on, the solver, the homes and the swap stayed sound, no judged measure per cell or per county group got worse beyond its limit, and both aims, the persons from 65 and the persons at their home cell, were reached. The rule on the persons of the region against their rounded target was missed; the record holds an exploratory explanation found after the verdict, which does not change it. By the fixed rule the switch stays off until the owner decides.
+All three runs finished and are recorded in the [run record](../runs/popsim-private-households-100pct-2027-01-01.yml). With the switch on, the solver, the homes and the swap stayed sound, no judged measure per cell or per county group got worse beyond its limit, and both aims, the persons from 65 and the persons at their home cell, were reached. The rule on the persons of the region against their rounded target was missed; the record holds an exploratory explanation found after the verdict, which does not change it. By the fixed rule this left the decision to the owner.
+
+On 2027-01-01 the owner accepted the missed rule on professional grounds and switched the population of private households on for the census date. The verdict of 15 of 16 stays as judged. What speaks for the switch: both years then count the same people, the persons from 65 come much closer to the only reference that enters no target, and no judged measure per cell or per county group is worse beyond chance. What stays open: the limitation on large households above, and everything beyond the home, such as trips, cars and traffic, which these runs do not measure.

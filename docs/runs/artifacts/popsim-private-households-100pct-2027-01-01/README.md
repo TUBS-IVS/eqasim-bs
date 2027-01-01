@@ -1,6 +1,6 @@
 # Three full runs: residents of homes out of the private households (issue 938)
 
-Run a is today's state, run a2 is run a with another random seed, run b has `braunschweig.population.popsim.private_households_only: true`.
+Run a is the state before the switch, run a2 is run a with another random seed, run b has `braunschweig.population.popsim.private_households_only: true`.
 Runs a and a2 show how much chance alone changes. From them come the limits, and run b is judged with the 16 rules of
 [preregistration.yml](preregistration.yml), which also holds the formula of the limit and the definition of every measure.
 
@@ -39,6 +39,7 @@ first start. It waits, stops and resumes as described in the head of `run_three_
 | `stage_reports.json`, `queue.txt`, `cells_sha256.txt`, `scripts_sha256.txt`, `source_ARM.yml` | stage reports, queue log, checksums of cell files and scripts, server overlays |
 | `persons_total.py`, `persons_total.csv` | exploratory, written after the verdict: why the persons differ from their rounded target |
 | `reported_region.py`, `reported_region.csv` | reported, not judged: region sums of `reported_ARM.csv` |
+| `household_sizes.py`, `household_sizes_by_county.csv` | reported, written after the verdict: households and persons by household size against two census tables |
 | `compare_inputs.py`, `compare_off_on.txt` | inputs of PopulationSim with the switch on against off |
 | `input_files_base_and_off.txt` | one hash list of the inputs built by the base commit and with the switch off (byte-identical) |
 | `lead_checks.txt` | checks of the cell files and inputs around the queue |
@@ -56,5 +57,7 @@ are the median and the 95th percentile of the absolute difference between a and 
 
 ## After the runs
 
-`targets_a/`, `targets_a2/` and `targets_b/` are only needed for the exact targets and can go. Never commit anything below the `cache/` of a run.
-The checkouts are git worktrees of the shared repositories: remove them with `git worktree remove`, not by deleting the folder.
+Keep `a/`, `a2/`, `b/`, `targets_*/`, `exact_targets_*.parquet` and `eval/`: run b is the census-date twin of the 2025 run
+([note](../../../codebase/notes/comparing-the-census-date-with-2025.md)). The folders with the assembled inputs (`inputs_*`) can go, their hash list is
+`input_files_base_and_off.txt`. Never commit anything below the `cache/` of a run. The checkouts are git worktrees of the shared
+repositories: remove them with `git worktree remove`, not by deleting the folder.

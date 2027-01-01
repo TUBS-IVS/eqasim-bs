@@ -64,11 +64,15 @@ for every new input or overlay. Keep the report and the original manifest togeth
 
 ### Population and housing
 
-The annual household model uses only residents of private households. The default assigns
+The annual household model uses only residents of private households, as the runs at the census
+date do ([ADR-0312](../decisions/ADR-0312-population-of-private-households-behind-a-switch.md)).
+With `braunschweig.population.popsim.private_households_only` off, a census-date run assigns
 all census residents to households. For example, the regional 2025 study places about
 1,114,378 of 1,133,421 residents in the private grid. The other 19,043 remain in the
 balance. A comparison with the default combines year, population definition and grid
-version. To isolate time effects, use the same grid version and household definition
+version if the census-date run is from before ADR-0312; since then the definition is the same
+([what still differs](../codebase/notes/comparing-the-census-date-with-2025.md)).
+To isolate time effects, use the same grid version and household definition
 in both runs. The source remains a national draft with modelled geography and
 external preprocessing. Only the exact regional bundle has a separate eqasim
 receipt. Preparing a new trial cannot grant it this clearance.

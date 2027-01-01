@@ -35,7 +35,8 @@ status:
     2027-01-01. limits.csv was written from runs a and a2 and its checksum logged at 02:12; run b was measured from 02:14. The rules
     were fixed before the start (preregistration.yml, checksum in queue.txt; its execution field predates the results). VERDICT:
     15 of the 16 rules hold and rule 2 is missed, so by the fixed rule the switch stays off and the person responsible for the
-    project decides. No second run.
+    project decides. No second run. DECISION of that person on 2027-01-01, after the verdict: the missed rule is accepted and the
+    switch is on by default for the census date (ADR-0312). The verdict stays as judged.
 environment: >-
   run server (Linux, 64 cores, 94 GB), conda eqasim (Python 3.10). Its brotli packages differ from the snapshot of the commit (five
   conda packages missing, two pip versions differ); the gate ran with --allow-environment-mismatch and the queue logged the
@@ -193,6 +194,24 @@ validation:
     109,332; from 75: 52,811, 53,189, 49,668. Home outside the own cell: 8,318, 8,328, 3,174 households and 12,370, 12,362, 5,079
     persons.
   artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/reported_region.csv
+- metric: Large households against the census (reported, not judged; measured after the verdict)
+  reference: >-
+    Households by size (census table 5000H-2001) and persons by size of their household (1000A-3082), published totals of the 113
+    municipalities added up. Not independent: the cell targets of the household sizes come from the same census
+  result: >-
+    LIMITATION. Five persons and more: the census has 23,063 households, run a 23,963 (+900), run a2 23,967, run b 22,365 (-698), so
+    their number is closer to the census in run b, also summed over the counties (900 and 740). The persons in them are farther away:
+    census 128,500, run a 127,715 (-785), run a2 127,738, run b 119,339 (-9,161); summed over the counties 1,697 and 9,161. Six
+    persons and more: both are farther away in run b. Households 7,755 in the census, 7,900 (+145) in run a, 7,514 (-241) in run b;
+    persons 52,793, 47,400 (-5,393) and 45,084 (-7,709).
+  notes: >-
+    Reading of these sums, tested by no run of its own. A household of six and more holds 6.81 persons on average in the census and
+    exactly six in the model, because the travel survey codes six and more as six (ADR-0191): even the right number of them would
+    hold 6,263 persons too few. Run a has 870 more households of five and more than its own targets ask for (23,093), which
+    hid a part of this gap. Run b meets its targets within 24 households (22,342), but these lie 721 below the census, because the
+    alignment moves households to smaller sizes until they need no more than the private residents. Two municipalities show "-" for
+    six and more, which can stand for one or two households.
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/household_sizes_by_county.csv
 - metric: Donors (reported, not judged)
   reference: Run a and a2
   result: >-
@@ -216,6 +235,8 @@ artifacts:
 - docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/donors_a.csv
 - docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/donors_a2.csv
 - docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/donors_b.csv
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/household_sizes.py
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/household_sizes_by_county.csv
 - docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/input_files_base_and_off.txt
 - docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/judge.py
 - docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/lead_checks.txt
@@ -256,7 +277,7 @@ notes: >-
   so a smaller deviation does not prove closeness to the truth.
 source: >-
   setup_run.sh, targets.sh and run_three_arms.sh on the run server; measure_run.py, limits.py and judge.py; after the verdict
-  persons_total.py and reported_region.py. compare_inputs.py made compare_off_on.txt before the runs. The checksums of the scripts
+  persons_total.py, reported_region.py and household_sizes.py. compare_inputs.py made compare_off_on.txt before the runs. The checksums of the scripts
   fixed before the start are in scripts_sha256.txt (of the files with LF line endings). queue.txt is queue.log with a marker for the
   secret scan on the three lines with package versions. Only aggregate outputs are included.
 issues:

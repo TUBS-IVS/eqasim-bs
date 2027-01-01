@@ -92,9 +92,9 @@ notes: 'Source repository: https://github.com/TUBS-IVS/cleancensus. THE Populati
   85f823ea7c5d5dd985a0ec9189b3ed14fcefa750cfa44a126cc950bc010b6b39), and before that 100m_de_prepared and
   1km_de_binned (import of 2026-06-14, 100 m sha256 begins 31857326c85d); they stay in place under their names.
   A new build gets a new file name. RESIDENTS OUTSIDE PRIVATE HOUSEHOLDS: the 100 m column Pers_ausserhalb_HH_100m-Gitter
-  is read by braunschweig.data.census.estimation (county rates of an annual input, ADR-0307) and, only with the setting
-  braunschweig.population.popsim.private_households_only on (ADR-0312, off by default), by the PopulationSim stage, the
-  home placement and the control validation.'
+  is read by braunschweig.data.census.estimation (county rates of an annual input, ADR-0307) and, with the setting
+  braunschweig.population.popsim.private_households_only on (ADR-0312, the production value), by the PopulationSim stage,
+  the home placement and the control validation.'
 distribution:
   route: generate
   account: "A user account of the census database of the statistical offices (ergebnisse.zensus2022.de). The cleancensus README says that the export of table 1000A-2027 needs a log-in; whether the account is free was not checked. Other municipality-level tables of the same database were exported without an account on 2026-12-25 (records zensus2022_age_sex_size and zensus2022_households_size), so try the export without an account first; whether table 1000A-2027 works that way was not tried. All other inputs of the build are anonymous. The steps here create no account."
