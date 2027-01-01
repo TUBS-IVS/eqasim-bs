@@ -8,7 +8,8 @@ configuration:
   overlays:
   - configs/overlays/srv_location_reuse_5pct.yml
   notes: felix ~/wt-srv262 @ c25cd46, branch feature/srv-location-types-262; leg A 54/54 stages
-    85 min, leg B = flag OFF on a cp -al cache copy, 12 stages 46 min, 0 errors each
+    85 min, leg B = flag OFF on a cp -al cache copy, 12 stages 46 min, 0 errors each.
+    Overlay removed on 2027-01-01 (docs/codebase/notes/finished-experiments.md).
 sampling:
   rate: 5% (~56k persons; popsim skipped via popsim_work_escort_reuse batches)
   scope: ZGB-8
@@ -31,6 +32,10 @@ validation:
   result: leisure landuse points 0 -> 31.9%; other typed buildings 0 -> 75.5%; purpose mix byte-identical
     (0.0000pp); realized medians ~unchanged (leisure 3.87 -> 3.96 km; top_n inertness, pre-existing)
   artifact: ~/run_archives/wt-srv262/srv262_deepdive_results.json (felix)
+- metric: bounded excursion legs that sample a distance beyond the farthest candidate (leg A)
+  reference: none, diagnostic of the stage log
+  result: 37 of 1,281 legs (2.9%) end at the edge of the region; placed as a visit 34 of 314 (10.8%)
+  notes: Added on 2027-01-01 from srv262_deepdive.md in the same archive.
 features:
   note: 'SrV location types #262 A/B: category draw, landuse candidates, errand buildings, per-category
     boundary clip'

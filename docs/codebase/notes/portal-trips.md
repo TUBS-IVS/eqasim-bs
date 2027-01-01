@@ -194,7 +194,7 @@ Readers of the pipeline trips file and what each takes:
 | `population_validation/population_source._read_dir` (feeds `participation_fit`, `trip_coherence`, the universe participation fit and `run_population_validation`) | pre-portal when present | diary against survey |
 | `analysis/run_mid_validation` (`_read_pipeline_trips`: `n_trips`, `trips_per_person`, the trip plot; `_activity_purpose_counts`: `03_activity_purposes.png`, `n_activities`) | pre-portal when present and current | diary against MiD |
 | `scripts/measure_trip_coherence.py` | pre-portal when present | diary against MiD |
-| `analysis/dashboard/run_metrics.metrics_eqasim` (`*_trips.csv` glob), `scripts/compare_25pct_vs_baseline.py` | `trips.csv` | realised plan, named by file; the new file does not match the `*_trips.csv` glob |
+| `analysis/dashboard/run_metrics.metrics_eqasim` (`*_trips.csv` glob) | `trips.csv` | realised plan, named by file; the new file does not match the `*_trips.csv` glob |
 | `scripts/validate_bs_10pct` | `trips.csv` | joins by `(person_id, trip_index)` with MATSim output and the trips geopackage, which index the post-portal table |
 
 Activities in `run_mid_validation`: the activities file (`<prefix>activities.gpkg`) is the
@@ -244,8 +244,8 @@ could not be checked):
   source would otherwise miss the far commuters; it keeps reading `*commutes.gpkg` when the pre-portal file is
   absent or stale.
 
-Other readers of `commutes.gpkg` are one-off scripts with hard-coded paths (`scripts/analyze_calibration.py`, the
-figure scripts under `braunschweig/analysis/presentation/figs/`); they keep reading it and describe the post-portal day.
+Other readers of `commutes.gpkg` are the figure scripts with hard-coded paths under
+`braunschweig/analysis/presentation/figs/`; they keep reading it and describe the post-portal day.
 
 ## Reading the stage's log and report (tag `[portal_trips]`)
 
