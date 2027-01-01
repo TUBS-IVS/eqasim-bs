@@ -41,6 +41,9 @@ KEY_STUCK_AGENTS = "analysis_stuck_agents"
 # Share of stuck residents (fraction, 0-1) above which the stuck analysis warns; default single-sourced from
 # stuck_agents.STUCK_WARN_SHARE (ADR-0146).
 KEY_STUCK_WARN_SHARE = "analysis_stuck_warn_share"
+# Share of the drivers of shared household cars with a failed drive (fraction, 0-1) above which the same analysis warns;
+# default single-sourced from stuck_agents.CAR_WARN_SHARE (ADR-0311).
+KEY_HOUSEHOLD_CAR_WARN_SHARE = "analysis_household_car_warn_share"
 KEY_WORK_DIR = "braunschweig.population.popsim.work_dir"
 KEY_METHOD = "braunschweig.population.method"
 # True -> the building_type target is validated on the household basis, False -> dwellings
@@ -262,8 +265,9 @@ def configure(context):
     )
     context.config(KEY_MINOR_EMP_MAX_RATE, DEFAULT_MINOR_EMPLOYMENT_MAX_RATE)
     context.config(KEY_MINOR_EMP_RAISE, False)
-    from braunschweig.analysis.stuck_agents import STUCK_WARN_SHARE
+    from braunschweig.analysis.stuck_agents import CAR_WARN_SHARE, STUCK_WARN_SHARE
     context.config(KEY_STUCK_WARN_SHARE, STUCK_WARN_SHARE)
+    context.config(KEY_HOUSEHOLD_CAR_WARN_SHARE, CAR_WARN_SHARE)
     if not context.config(KEY_ENABLED):
         return
     context.stage("synthesis.output")
@@ -521,7 +525,8 @@ def execute(context):
     def _stuck():
         from braunschweig.analysis import stuck_agents as _stuck_module
         _stuck_module.write_stuck_outputs(Path(sim_cache), output_path / "analysis" / "stuck",
-                                          warn_share=float(context.config(KEY_STUCK_WARN_SHARE)))
+                                          warn_share=float(context.config(KEY_STUCK_WARN_SHARE)),
+                                          car_warn_share=float(context.config(KEY_HOUSEHOLD_CAR_WARN_SHARE)))
     _run(summary, "stuck_agents",
          context.config(KEY_STUCK_AGENTS), bool(sim_cache), sim_missing_reason, _stuck)
 

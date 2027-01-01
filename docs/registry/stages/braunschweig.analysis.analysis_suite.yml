@@ -16,7 +16,11 @@ description: 'Post-run analysis driver: dashboard, MiD validation, population va
   output_events.xml.gz (so the events are streamed once per run) and is otherwise computed; a failing stuck
   analysis is recorded there as available false with its reason. The sub-analysis warns when more than the
   configurable share analysis_stuck_warn_share (default 0.01 = stuck_agents.STUCK_WARN_SHARE, an ASSUMPTION,
-  ADR-0146) of the residents is stuck; it has no reference value. The stage''s validate() token hashes the
+  ADR-0146) of the residents is stuck; it has no reference value. In a run with shared household cars
+  the same pass over the events counts the drives and those that never got their car or never parked it (block
+  household_cars of stuck_summary.json, null without shared cars) and warns when more than the configurable
+  share analysis_household_car_warn_share of the drivers had such a drive (default 0.001 =
+  stuck_agents.CAR_WARN_SHARE, an ASSUMPTION, ADR-0311). The stage''s validate() token hashes the
   whole import closure of its sub-analyses (ADR-0147) and the VG250 archive.'
 lineage:
   type: braunschweig_new
@@ -38,6 +42,7 @@ inputs:
 - vg250_ew
 features:
 - freight_analysis_exclusion
+- household_vehicle_sharing
 - plan_feasibility_check
 decisions:
 - ADR-0031
@@ -45,3 +50,4 @@ decisions:
 - ADR-0146
 - ADR-0147
 - ADR-0177
+- ADR-0311

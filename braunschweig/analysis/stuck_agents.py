@@ -13,6 +13,10 @@ The simulation end that separates "stuck at the end" from "stuck during the day"
 
 Freight agents are a category of their own here (they are not dropped as in ``freight_filter``). Person ids
 are strings throughout because freight ids are not numeric.
+
+With shared household cars (ADR-0311) the same pass counts the drives that never got their car or never parked it, so that
+every run shows a failing hand-over. The exact check, which also tells the causes apart, reads far more events and runs
+only with the indicators (``braunschweig.indicators.vehicle_events``).
 """
 from __future__ import annotations
 
@@ -21,6 +25,7 @@ import json
 import logging
 import re
 import xml.etree.ElementTree as ET
+from collections import Counter
 from pathlib import Path
 
 import pandas as pd
@@ -43,6 +48,15 @@ INPUT_FILE_NAMES = ("output_events.xml.gz", "output_persons.csv.gz", "output_pla
 EVENT_COLUMNS = ["person", "time", "leg_mode", "link"]
 OUTPUT_COLUMNS = EVENT_COLUMNS + ["subpopulation", "frozen", "at_end"]
 _ATTRIBUTE = re.compile(r'(\w+)="([^"]*)"')
+#: Events of the shared household cars (Java ``HouseholdVehicleChain``): a driver gets the car, and at the end every drive
+#: that did not get it (``notRequested``, ``waitingForVehicle``, ``waitingForOrder``) or did not park it (``notParked``).
+HOUSEHOLD_CAR_TYPE = 'type="householdVehicle'
+CAR_TAKEN, DRIVE_UNRESOLVED = "householdVehicleReady", "householdVehicleUnresolved"
+#: The reason of a drive planned after the end of the simulation. It did not fail.
+AFTER_THE_END = "afterHorizon"
+#: ASSUMPTION (ADR-0311): WARN when more than this share of the drivers had a failed drive. The default of the exact check,
+#: ``vehicle_events.MAX_LOST_DRIVER_SHARE``.
+CAR_WARN_SHARE = 0.001
 
 
 def _open_text(path):
@@ -60,22 +74,57 @@ def _open_binary(path):
 
 
 def scan_stuck_events(events_path) -> pd.DataFrame:
-    """Stream an events file and return its ``stuckAndAbort`` events as ``person, time, leg_mode, link``.
+    """The stuck events of :func:`scan_events`."""
+    return scan_events(events_path)[0]
 
-    ``time`` is in seconds. ``leg_mode`` is ``none`` where MATSim wrote no ``legMode`` (agents still stuck at
-    the simulation end). Only lines containing the event type are parsed, so a multi-GB file stays cheap.
+
+def scan_events(events_path) -> tuple:
+    """Stream an events file: its ``stuckAndAbort`` events and the input of :func:`summarise_household_cars`.
+
+    The stuck events are a frame ``person, time, leg_mode, link``. ``time`` is in seconds. ``leg_mode`` is ``none`` where
+    MATSim wrote no ``legMode`` (agents still stuck at the simulation end). For the household cars: the number of drives
+    per person, and the unresolved drives as (person, reason). Only lines containing one of the event types are parsed, so
+    a multi-GB file stays cheap.
     """
-    rows = []
+    rows, drives, unresolved = [], Counter(), []
     with _open_text(events_path) as handle:
         for line in handle:
-            if STUCK_TYPE not in line:
-                continue
-            attributes = dict(_ATTRIBUTE.findall(line))
-            rows.append((attributes.get("person"), float(attributes.get("time", "nan")),
-                         attributes.get("legMode") or "none", attributes.get("link")))
+            if STUCK_TYPE in line:
+                attributes = dict(_ATTRIBUTE.findall(line))
+                rows.append((attributes.get("person"), float(attributes.get("time", "nan")),
+                             attributes.get("legMode") or "none", attributes.get("link")))
+            elif HOUSEHOLD_CAR_TYPE in line:
+                attributes = dict(_ATTRIBUTE.findall(line))
+                if attributes["type"] == CAR_TAKEN:
+                    drives[attributes["person"]] += 1
+                elif attributes["type"] == DRIVE_UNRESOLVED:
+                    unresolved.append((attributes["person"], attributes["reason"]))
     frame = pd.DataFrame(rows, columns=EVENT_COLUMNS)
     logger.info("%s %d stuckAndAbort events in %s", _LOG_TAG, len(frame), events_path)
-    return frame
+    return frame, (drives, unresolved)
+
+
+def summarise_household_cars(drives: Counter, unresolved: list, *, warn_share: float = CAR_WARN_SHARE) -> dict | None:
+    """The drives on shared household cars, and the drivers with a failed one; ``None`` for a run without shared cars.
+
+    ``drives`` and ``unresolved`` are those of :func:`scan_events`. A drive failed when it never got its car or never
+    parked it, also because MATSim gave up the driver before or on the way. ``warning`` is set (and logged at WARNING) when
+    the share of the drivers with a failed drive exceeds ``warn_share``.
+    """
+    if not drives and not unresolved:
+        return None
+    failed = {person for person, reason in unresolved if reason != AFTER_THE_END}
+    drivers = len(set(drives) | failed)
+    share = len(failed) / drivers if drivers else 0.0
+    reasons = dict(sorted(Counter(reason for _, reason in unresolved).items()))
+    summary = {"drives": sum(drives.values()), "drivers": drivers, "drivers_with_failed_drive": len(failed),
+               "share_with_failed_drive": share, "unresolved_drives_by_reason": reasons, "warn_share": float(warn_share),
+               "warning": share > warn_share}
+    log = logger.warning if summary["warning"] else logger.info
+    log("%s household cars: %d drives; %d of %d drivers (%.3f%%; warn above %.3f%%) had a drive that never got its car or "
+        "never parked it; unresolved drives by reason %s. braunschweig.indicators.compute checks every hand-over", _LOG_TAG,
+        summary["drives"], len(failed), drivers, 100.0 * share, 100.0 * warn_share, reasons)
+    return summary
 
 
 def frozen_persons(plans_path) -> set:
@@ -185,40 +234,43 @@ def simulation_end_seconds(sim_output) -> float:
 
 
 def _read_inputs(sim_output):
-    """Read the three simulation outputs; fail early with the missing path named."""
+    """The stuck events, the use of the household cars, the subpopulations and the frozen persons; a missing file fails."""
     sim_output = Path(sim_output)
     paths = {name: sim_output / name for name in INPUT_FILE_NAMES}
     for path in paths.values():
         if not path.is_file():
             raise FileNotFoundError(f"Stuck-agent analysis needs {path}; run the simulation to its final iteration first.")
-    return (scan_stuck_events(paths["output_events.xml.gz"]),
+    return (*scan_events(paths["output_events.xml.gz"]),
             person_subpopulations(paths["output_persons.csv.gz"]),
             frozen_persons(paths["output_plans.xml.gz"]))
 
 
-def stuck_summary(sim_output, *, simulation_end_s: float | None = None, warn_share: float = STUCK_WARN_SHARE) -> dict:
-    """Stuck-agent summary of a simulation output directory.
+def _analyse(sim_output, simulation_end_s, warn_share, car_warn_share) -> tuple:
+    """The categorised stuck events and the summary, with the block ``household_cars``, of a simulation output directory."""
+    events, household_cars, subpopulations, frozen = _read_inputs(sim_output)
+    if simulation_end_s is None:
+        simulation_end_s = simulation_end_seconds(sim_output)
+    summary = summarise_stuck(events, subpopulations, frozen, simulation_end_s=simulation_end_s, warn_share=warn_share)
+    summary["household_cars"] = summarise_household_cars(*household_cars, warn_share=car_warn_share)
+    return _categorised(events, subpopulations, frozen, simulation_end_s), summary
+
+
+def stuck_summary(sim_output, *, simulation_end_s: float | None = None, warn_share: float = STUCK_WARN_SHARE,
+                  car_warn_share: float = CAR_WARN_SHARE) -> dict:
+    """Stuck-agent summary of a simulation output directory, with the block ``household_cars``.
 
     ``simulation_end_s`` (seconds) defaults to the ``qsim.endTime`` of the run's output config
     (:func:`simulation_end_seconds`).
     """
-    events, subpopulations, frozen = _read_inputs(sim_output)
-    if simulation_end_s is None:
-        simulation_end_s = simulation_end_seconds(sim_output)
-    return summarise_stuck(events, subpopulations, frozen, simulation_end_s=simulation_end_s, warn_share=warn_share)
+    return _analyse(sim_output, simulation_end_s, warn_share, car_warn_share)[1]
 
 
 def write_stuck_outputs(sim_output, out_dir, *, simulation_end_s: float | None = None,
-                        warn_share: float = STUCK_WARN_SHARE) -> tuple:
+                        warn_share: float = STUCK_WARN_SHARE, car_warn_share: float = CAR_WARN_SHARE) -> tuple:
     """Write ``stuck_agents.csv`` (one row per stuck event) and ``stuck_summary.json`` into ``out_dir``."""
-    events, subpopulations, frozen = _read_inputs(sim_output)
-    if simulation_end_s is None:
-        simulation_end_s = simulation_end_seconds(sim_output)
-    summary = summarise_stuck(events, subpopulations, frozen, simulation_end_s=simulation_end_s,
-                              warn_share=warn_share)
+    table, summary = _analyse(sim_output, simulation_end_s, warn_share, car_warn_share)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    table = _categorised(events, subpopulations, frozen, simulation_end_s)
     csv_path, json_path = out_dir / "stuck_agents.csv", out_dir / "stuck_summary.json"
     table[OUTPUT_COLUMNS].to_csv(csv_path, sep=";", index=False)
     with open(json_path, "w", encoding="utf-8") as handle:

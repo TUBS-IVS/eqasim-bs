@@ -114,7 +114,7 @@ def test_a_fresh_precomputed_summary_is_reused_without_streaming_the_events(tmp_
     def _must_not_stream(*args, **kwargs):
         raise AssertionError("the events file must not be streamed again")
 
-    monkeypatch.setattr(stuck_agents, "scan_stuck_events", _must_not_stream)
+    monkeypatch.setattr(stuck_agents, "scan_events", _must_not_stream)
     with caplog.at_level("INFO", logger=run_metrics.logger.name):
         out = run_metrics.metrics_matsim(sim_output, stuck_summary_path=summary_path)
     assert out["stuck"]["n_stuck"] == 99

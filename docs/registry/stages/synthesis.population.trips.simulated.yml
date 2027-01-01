@@ -35,6 +35,14 @@ description: >-
   rebuilds the activities from this frame.
   Since ADR-0187 (#575) tours with a portal leg are checked too, all their pt legs at the realised places; a
   rail-gate tour that no shift serves lifts only its unconnected pt legs (rule and report keys in the ADR).
+  With household_vehicle_sharing_enabled (#846) the last step limits the drivers on tours whose modes stay fixed in
+  the simulation to persons who may drive and to the cars of their household, and keeps the car with its driver.
+  These are the tours over the border and the tours with more trips than the mode choice handles (the smaller of
+  braunschweig.initial_mode_choice.max_tour_length and braunschweig.mode_choice.max_tour_length).
+  The cars are given out at the times at which the population writer writes the days (day-end margin keys, ADR-0154).
+  Rule, report block household_cars and fallback log line:
+  braunschweig/synthesis/outside_tour_modes/household_cars.py. With the sharing on and this stage disabled the
+  limit does not run; configure warns.
 lineage:
   type: braunschweig_new
   upstream: null
@@ -48,6 +56,7 @@ lineage:
 code:
 - braunschweig/synthesis/outside_tour_modes/__init__.py
 - braunschweig/synthesis/outside_tour_modes/config_keys.py
+- braunschweig/synthesis/outside_tour_modes/household_cars.py
 - braunschweig/synthesis/outside_tour_modes/pt_connections.py
 - braunschweig/synthesis/outside_tour_modes/srv_table.py
 - braunschweig/synthesis/outside_tour_modes/tours.py
@@ -65,6 +74,7 @@ inputs:
 - srv2023_mode_by_distance_band
 features:
 - outside_tour_modes
+- household_vehicle_sharing
 decisions:
 - ADR-0145
 - ADR-0141
@@ -73,6 +83,7 @@ decisions:
 - ADR-0187
 - ADR-0196
 - ADR-0219
+- ADR-0311
 notes: >-
   Consumers: matsim.scenario.population (braunschweig/matsim/scenario/population.py, DAY_TRIPS_STAGE) and
   synthesis.output (braunschweig/synthesis/commute_day/output_day.py, DAY_TRIPS_STAGE, declared through the

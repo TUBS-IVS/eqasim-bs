@@ -1379,6 +1379,9 @@ settings:
   indicators_max_residents_without_home_share:
     default: 0.01
     reason: ASSUMPTION - persons without a subpopulation and without a home activity are left out and counted; above this share the stage raises, because they are then the in-commuters of an archive that did not label them (before ADR-0182; 4.5 % on prod100_cold_20261205 if unlabelled, 0 with labels). A test of a share - it finds neither a few unlabelled in-commuters nor those whose cut plan keeps a home (ADR-0221, decisions of 2026-12-23).
+  indicators_max_lost_driver_share:
+    default: 0.001
+    reason: ASSUMPTION - with shared household cars, the largest share of the resident drivers whom MATSim may give up with a car, or who may wait for such a car in vain; above it the stage raises (#846). The reason for the value is at MAX_LOST_DRIVER_SHARE in braunschweig/indicators/vehicle_events.py.
   indicators_eu_su1_mode_classes:
     default: {walk: walking, bicycle: cycling, car: individual_motorised, car_passenger: individual_motorised, pt: public_transport, outside: unknown_leaves_model, truck: other, other: other}
     reason: Model modes to the classes of EU indicator SU.1 (Implementing Regulation 2026/1554); trips of mode outside (cut plans, see MB03) have no known mode and form their own class (MB16).

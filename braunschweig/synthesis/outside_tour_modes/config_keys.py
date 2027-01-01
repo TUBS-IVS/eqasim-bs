@@ -39,6 +39,11 @@ DEFAULT_PT_SHIFT_STEP_S = 1800.0
 KEY_PT_NO_CONNECTION_WARN_SHARE = "braunschweig.outside_tour_modes.pt_no_connection_warn_share"
 DEFAULT_PT_NO_CONNECTION_WARN_SHARE = 0.05
 
+#: The switch of the household vehicle sharing (no prefix: shared with the MATSim writers). True also limits the
+#: drivers on tours with fixed modes to the cars of their household (#846).
+KEY_HOUSEHOLD_SHARING = "household_vehicle_sharing_enabled"
+DEFAULT_HOUSEHOLD_SHARING = False
+
 #: The alias the population writer and the synthesis output read (resolves to the stage in base_bs.yml).
 SIMULATED_TRIPS_ALIAS = "synthesis.population.trips.simulated"
 #: The activities of the simulated day (ADR-0159): the eqasim transform on the simulated trips, whose times the pt

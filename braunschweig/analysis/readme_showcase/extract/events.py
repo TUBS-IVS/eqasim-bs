@@ -107,9 +107,9 @@ def scan(buffer, size, row_of_link, inside, counts, time_s, link, vehicle, kind,
                             colon = q
                         q += 1
                     last = buffer[q - 1]
-                    if colon:  # "<person>:car", "<carrier>:truck"
+                    if colon:  # "<person>:car", "<person>:routing" (#846), "<carrier>:truck"
                         letter = buffer[colon + 1]
-                        group = 0 if letter == 99 else (1 if letter == 116 else 5)
+                        group = 0 if letter in (99, 114) else (1 if letter == 116 else 5)
                     else:  # "..._bus", "..._tram", "..._rail"
                         group = 2 if last == 115 else (3 if last == 109 else (4 if last == 108 else 5))
                     if event == 1:

@@ -72,6 +72,7 @@ from braunschweig.indicators import relations as _relations
 from braunschweig.indicators import structure as _structure
 from braunschweig.indicators import traffic as _traffic
 from braunschweig.indicators import traffic_events as _traffic_events
+from braunschweig.indicators import vehicle_events as _vehicle_events
 from braunschweig.indicators import walk_network as _walk_network
 from braunschweig.indicators import zones as _zones
 
@@ -107,6 +108,7 @@ DEFAULTS = {
     "indicators_low_emission_technologies": ["electricity", "plug-in hybrid petrol/electricity"],
     "indicators_max_unassigned_share": 0.01,
     "indicators_max_residents_without_home_share": 0.01,
+    "indicators_max_lost_driver_share": _vehicle_events.MAX_LOST_DRIVER_SHARE,
     "indicators_pt_detour_factor": 1.3,
     "indicators_jobs_radius_meters": 7500.0,
     "indicators_eu_su1_mode_classes": {
@@ -157,6 +159,9 @@ WALK_NETWORK_KEYS = (
     "indicators_pt_walk_network_max_snap_meters",
     "indicators_pt_walk_network_max_far_snap_share",
 )
+#: Read only for a run with shared household cars, and reported with its check (report block ``counts.c1``), so that the
+#: outputs of a run without them keep their content.
+LOST_DRIVER_KEY = "indicators_max_lost_driver_share"
 #: Without indicators_pt_walk_network_osm_path the walk network comes from <data_path>/<osm_network_path>,
 #: the OSM extract the pipeline builds the road network from; this is the default of that key in
 #: eqasim_common.data.osm.chunked (production sets it in configs/base_bs.yml).
@@ -209,7 +214,7 @@ def configure(context):
 
 def read_settings(context) -> dict:
     settings = {key[len("indicators_"):]: context.config(key) for key in DEFAULTS
-                if key not in SETTLEMENT_UNIT_KEYS and key not in WALK_NETWORK_KEYS}
+                if key not in SETTLEMENT_UNIT_KEYS and key not in WALK_NETWORK_KEYS and key != LOST_DRIVER_KEY}
     for key in ("pt_bus_access_meters", "pt_rail_access_meters", "proximity_threshold_meters",
                 "jobs_radius_meters", "pt_detour_factor"):
         if not isinstance(settings[key], (int, float)) or settings[key] <= 0:
@@ -597,7 +602,11 @@ def execute(context):
         _walk_network.check_far_snap_share(walk_report["access"], walk["max_far_snap_share"], walk["osm_path"])
         structure_metrics["transit_access_network"] = access
     fleet = _tables.read_vehicle_fleet(archive)
-    execution = _traffic.reconcile_c1_events(archive, fleet=fleet, allow_legacy=True)
+    lost_driver_limit = context.config(LOST_DRIVER_KEY)
+    if isinstance(lost_driver_limit, bool) or not isinstance(lost_driver_limit, (int, float)) or not 0.0 <= lost_driver_limit <= 1.0:
+        raise ValueError(f"{LOST_DRIVER_KEY} must lie in [0, 1], got {lost_driver_limit!r}")
+    execution = _traffic.reconcile_c1_events(archive, fleet=fleet, allow_legacy=True,
+                                             max_lost_driver_share=lost_driver_limit)
     if execution is None:
         fleet_metrics = _traffic.fleet_person_metrics(
             metrics["person"], metrics["person"].map(legs.loc[legs["mode"] == "car", "person"].value_counts()).fillna(0),
@@ -605,12 +614,13 @@ def execute(context):
             settings["low_emission_technologies"])
     else:
         expected = legs.loc[legs["mode"] == "car", "person"].value_counts()
-        observed = execution.legs["person"].value_counts()
+        # The legs table leaves out a drive that MATSim gave up in traffic.
+        observed = execution.legs.loc[execution.legs["exit_s"].notna(), "person"].value_counts()
         resident_ids = persons.loc[_groups.resident_mask(persons), "person"]
         difference = expected.sub(observed, fill_value=0).reindex(resident_ids, fill_value=0)
         if difference.ne(0).any():
             raise ValueError(f"C1 car legs minus traffic entries per resident: {difference[difference != 0].head()}")
-        counts["c1"] = execution.summary
+        counts["c1"] = dict(execution.summary, max_lost_driver_share=lost_driver_limit)
         fleet_metrics = _traffic.realized_fleet_person_metrics(
             metrics["person"], execution, settings["low_emission_technologies"])
 
