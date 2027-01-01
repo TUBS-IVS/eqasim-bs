@@ -34,6 +34,8 @@ def annual_bundle(tmp_path, monkeypatch):
     cfg["data_path"] = str(repo / "eqasim-data/data")
     for name in release["prepared_sha256"]:
         release["prepared_sha256"][name] = hashlib.sha256(name.encode()).hexdigest()
+    monkeypatch.setattr(annual, "EMPLOYMENT_TABLE",
+                        release["prepared_sha256"]["kreis_controls/kreis_erwerbsstatus.parquet"])
     tag = annual.bundle_id(release)
     assert original != tag
     for key in (annual.RELEASE, annual.KEY_CELLS_100M, annual.KEY_CELLS_1KM, KEY_KREIS_CONTROLS, KEY_WORK_DIR):
@@ -44,6 +46,33 @@ def annual_bundle(tmp_path, monkeypatch):
     for name in release["prepared_sha256"]:
         (home / name).write_bytes(name.encode())
     return doc, release, home
+
+
+@pytest.mark.parametrize("key, value", [
+    ("building_type_control", "own_dwelling"),
+    ("seed_resolve_vocational_degree", False),
+    ("seed_resolve_vocational_degree", 1),
+    ("lone_parent_further_adult_share", 0.0),
+    ("lone_parent_further_adult_share", "0.27"),
+])
+def test_annual_profile_preserves_mid_definitions(annual_bundle, key, value):
+    doc, release, _ = annual_bundle
+    with pytest.raises(ValueError, match=key):
+        annual.check_production(doc["config"] | {"braunschweig.population.popsim." + key: value}, release)
+
+
+def test_release_requires_reviewed_employment_factors_and_corresponding_output(annual_bundle):
+    doc, release, _ = annual_bundle
+    for wrong in (None, "0" * 64):
+        edited = dict(release, employment_change_sha256=wrong)
+        if wrong is None:
+            del edited["employment_change_sha256"]
+        with pytest.raises(ValueError, match="employment change"):
+            annual.check_production(doc["config"], edited)
+    edited = dict(release, prepared_sha256=release["prepared_sha256"] | {
+        "kreis_controls/kreis_erwerbsstatus.parquet": "0" * 64})
+    with pytest.raises(ValueError, match="employment change"):
+        annual.check_production(doc["config"], edited)
 
 
 def test_production_receipt_rejects_mixed_inputs(annual_bundle):
@@ -573,6 +602,61 @@ def test_employment_is_projected_by_published_class_and_keeps_the_student_deduct
     levels = tables["kreis_erwerbsstatus.parquet"].iloc[0]
     assert levels.ERWERBSTAT_KURZ_STP__11 == pytest.approx(sum(row["net_target"] for row in employed))
     assert levels.ERWERBSTAT_KURZ_STP__11_M == pytest.approx(25 + 9.5)
+
+
+def test_rate_change_uses_expected_employment_and_the_open_oldest_band():
+    from braunschweig.data.census.employment_change import factors
+    # 80 + 20 expected, of whom 10 are aged 80. The oldest class must not grow with SV employment.
+    ages = pd.DataFrame({f"{s}_AGE_{a}": 0. for s in "MF" for a in range(101)}, index=["03101"])
+    for sex in "MF":
+        for age in [15, 20, 25, 30, 50, 60, 65, 80]:
+            ages[f"{sex}_AGE_{age}"] = 100.
+    future = ages.copy()
+    future["M_AGE_80"] = 300.
+    records = pd.DataFrame([("03101", sex, age, old, new) for sex in "MF"
+                            for age, old, new in [(15, 20, 10), (20, 15, 25), (25, 15, 15),
+                                                  (30, 40, 42), (50, 35, 35), (60, 80, 88), (65, 10, 40)]],
+                           columns=["county", "sex", "age", "base", "target"])
+    scale, details = factors(records, ages, future)
+    assert scale.loc[("03101", "M", "60plus")] == pytest.approx(1.08)
+    assert scale.loc[("03101", "F", "60plus")] == pytest.approx(98 / 90)
+    assert scale.loc[("03101", "M", "16_29")] == pytest.approx(1.)
+    assert scale.loc[("03101", "F", "40_49")] == pytest.approx(1.05)
+    assert all(r["factor"] == 1 for r in details if r["age"] == 65)
+    for bad in [records.iloc[1:], pd.concat([records, records.iloc[:1]]), records.assign(base=0),
+                records.assign(target=float("nan")), records.assign(target=2000)]:
+        with pytest.raises(ValueError):
+            factors(bad, ages, future)
+    with pytest.raises(ValueError):
+        factors(records, ages.assign(M_AGE_60=0.), future)
+
+
+def test_rate_change_precedes_student_adjustment(tmp_path):
+    options = county_inputs(tmp_path, "CRS3035RES1000mN3238000E4355000")
+    options.update({annual.KEY_STUDENT_EMPLOYMENT_CONCEPT: True, annual.KEY_EMPLOYMENT_GRID: "on"})
+    data = tmp_path / "braunschweig/popsim"
+    with (data / "student_level_table.csv").open("w", encoding="utf-8") as stream:
+        stream.write("# omega=0.5\n")
+        pd.DataFrame([("03101", sex, age, 1., .5) for sex in ("female", "male")
+                      for age in ("18_19", "20_24", "25_29", "30plus")],
+                     columns=["code", "sex", "age_group", "students_persons",
+                              "students_counted_employed_persons"]).to_csv(stream, index=False)
+    grid = pd.read_parquet(data / "population.parquet")
+    records = [(sex, age, 1., .9 if sex == "M" and age < 30 else 1.)
+               for sex in "MF" for age in (15, 20, 25, 30, 50, 60, 65)]
+    for sex in "MF":
+        # Add residents in the two otherwise empty age groups of the test grid.
+        grid[f"{sex}_AGE_20"] = grid[f"{sex}_AGE_60"] = 2.
+        grid["POP_TOTAL_100m_adj"] += 4.
+    grid.to_parquet(data / "population.parquet")
+    frame = pd.DataFrame(records, columns=["sex", "age", "base", "target"]).assign(county="03101")
+    tables, _, audit = annual.county_targets(options, grid, raw_annual(grid), 2025,
+                                             grid[annual.TWO_PERSON], employment_change=frame)
+    young = audit_row(audit, "employed", "M", 16)
+    assert young["target"] == pytest.approx(9.)
+    assert young["net_target"] == pytest.approx(7.5)
+    assert audit_row(audit, "employed", "F", 16)["target"] == pytest.approx(8.)
+    assert tables["kreis_erwerbsstatus.parquet"].ERWERBSTAT_KURZ_STP__11.iloc[0] == pytest.approx(49.)
 
 
 def test_missing_required_home_signal_still_stops_the_import(tmp_path):

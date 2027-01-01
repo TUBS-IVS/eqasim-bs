@@ -15,6 +15,7 @@ import pyarrow.parquet as pq
 import yaml
 
 from braunschweig import config_compose
+from braunschweig.data.census import employment_change as change
 from braunschweig.population.config import KEY_CELLS_100M, KEY_CELLS_1KM, KEY_METHOD
 from braunschweig.popsim import cells as grid_cells, control_spec, mid
 from braunschweig.popsim import employment_grid, minor_child_targets as children, school_age, student_level
@@ -24,6 +25,7 @@ from braunschweig.popsim.ownership_grid import RS7_CLASSES
 from braunschweig.popsim.stage.config_keys import (
     KEY_FAMILY_CONTROLS, KEY_INCOME_BALANCE, KEY_KREISE, KEY_OWNERSHIP_GRID, KEY_WORK_DIR,
     KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS, KEY_PRIVATE_HOUSEHOLDS_ONLY,
+    KEY_BUILDING_TYPE_CONTROL, KEY_SEED_RESOLVE_VOCATIONAL_DEGREE, KEY_LONE_PARENT_FURTHER_ADULT_SHARE,
     EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX, KEY_EMPLOYMENT_GRID, KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE,
     KEY_KREIS_CONTROLS, KEY_STUDENT_EMPLOYMENT_CONCEPT,
 )
@@ -39,7 +41,11 @@ TWO_PERSON = "2_Personen_Groesse_des_privaten_Haushalts_100m-Gitter"
 FILES = ("cells_100m", "cells_1km", "control_keys", "household_controls", "with_minors_soft")
 RELEASE = "braunschweig.population.popsim.regional_release"
 # Canonical JSON digest of the independently issued CleanCensus receipt.
-BS2025_RECEIPT = "73d5065f1146a91363ff7a891c6539a77a7ab5be4e20e751343a73c84398f8ab"
+BS2025_RECEIPT = "7a911a7d9e578525fb62c3b653e7a5d981c9d83cc8a6bf74fc1e7536e9a81c04"
+# The rate evidence and the prepared table are an eqasim input pair, separate
+# from the CleanCensus receipt. Renaming a package cannot approve another pair.
+EMPLOYMENT_CHANGE = "38485fbe902aed6615707cfa04d22374d7d40b3addec0ad785e33e64325fc8ac"
+EMPLOYMENT_TABLE = "6f0a0df0d69d6ac2daf86d5fdd9dc7b3a8b094c51589da1e9d5c8705dd32c819"
 #: Census-date residents outside private households per cell, after ``clean_col_name``.
 OUTSIDE = "Pers_ausserhalb_HH_100m_Gitter"
 #: Largest rounding difference in persons between a cell's private and all residents.
@@ -63,7 +69,11 @@ def bundle_id(release):
 
 def check_production(options, release):
     """Verify the reviewed private grid, families and county controls before cache reuse."""
-    receipt = {k: v for k, v in release.items() if k not in ("prepared_sha256", "student_table_sha256")}
+    if (release.get("employment_change_sha256") != EMPLOYMENT_CHANGE
+            or release.get("prepared_sha256", {}).get("kreis_controls/kreis_erwerbsstatus.parquet") != EMPLOYMENT_TABLE):
+        raise ValueError("Unexpected employment change evidence or county table")
+    receipt = {k: v for k, v in release.items()
+               if k not in ("prepared_sha256", "student_table_sha256", "employment_change_sha256")}
     encoded = json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode()
     if hashlib.sha256(encoded).hexdigest() != BS2025_RECEIPT:
         raise ValueError("Unexpected CleanCensus regional receipt")
@@ -74,6 +84,8 @@ def check_production(options, release):
         KEY_EMPLOYMENT_GRID: "on", KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE: EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX,
         KEY_STUDENT_EMPLOYMENT_CONCEPT: True, KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS: False,
         KEY_PRIVATE_HOUSEHOLDS_ONLY: False,  # the grid holds private residents only (ADR-0312)
+        KEY_BUILDING_TYPE_CONTROL: "surroundings", KEY_SEED_RESOLVE_VOCATIONAL_DEGREE: True,
+        KEY_LONE_PARENT_FURTHER_ADULT_SHARE: 0.27,
         "cache_share_enabled": False, "cache_share_export": False,
     }
     for key, expected in required.items():
@@ -350,11 +362,12 @@ def class_ages(label):
     return int(low), int(high or LAST_AGE)
 
 
-def county_targets(options, households, cells, year, baseline):
-    """Apply 2022 rates of private households to annual private residents before the student adjustment.
+def county_targets(options, households, cells, year, baseline, *, employment_change=None):
+    """Project census rates onto private residents before the student adjustment.
 
-    ``households`` is the private grid of the raw annual frame ``cells``. ASSUMPTION: the rate of a
-    county, sex and age class stays constant from the census date to the target year (ADR-0307).
+    The comparison holds the rates constant (ADR-0307). For the annual package,
+    only employment changes. ASSUMPTION: the relative trend in insured employment
+    also applies to the wider employed population within a county, sex and age group.
     """
     codes = options[KEY_KREISE]
     age_cols = [f"{sex}_AGE_{age}" for sex in "MF" for age in range(LAST_AGE + 1)]
@@ -369,6 +382,12 @@ def county_targets(options, households, cells, year, baseline):
     education_private, education_estimate = private_census_ages(
         education_old[age_cols], education_old[OUTSIDE], education_profile, "education")
     audit, limited = [], []
+    trend = None
+    if employment_change is not None:
+        if year != 2025:
+            raise ValueError("Employment change applies to the 2025 estimate only")
+        residents = cells[age_cols].groupby(cells[ARS].str[:5]).sum().loc[codes]
+        trend, details = change.factors(employment_change, old[age_cols], residents)
 
     def transfer(label, counts, low, high, sexes="MF", *, remainder=False, projected=None, rows=audit):
         """Check and project the ``counts`` of one age range. ``projected`` holds targets of finer classes."""
@@ -442,10 +461,17 @@ def county_targets(options, households, cells, year, baseline):
             parts = {c: [] for c in classes}
             projected = pd.concat([transfer("employed", counts[[c]], *class_ages(c), sex, rows=parts[c])
                                    for c in classes], axis=1)
+            if trend is not None:
+                # The SV and census age classes differ. Only the grid bands can be aligned.
+                scale = trend.xs((sex, band), level=(1, 2)).reindex(codes)
+                unadjusted = projected.sum(axis=1)
+                projected = projected.mul(scale, axis=0)
             transfer("employed", counts, low, high, sex, projected=projected)
             targets[band] = projected.sum(axis=1)
             # The student adjustment is looked up per grid group. Classes stay details of the group row.
             for i, row in enumerate(audit[-len(codes):]):
+                if trend is not None:
+                    row.update(fixed_rate_target=float(unadjusted.iloc[i]), change_factor=float(scale.iloc[i]))
                 row["published_classes"] = [
                     {"age_class": c, **{key: value for key, value in parts[c][i].items()
                                         if key not in ("kreis", "control", "sex")}} for c in classes]
@@ -524,14 +550,19 @@ def county_targets(options, households, cells, year, baseline):
                  geography="Employment by cell ARS. School and vocational by dominant 1 km county in each grid.",
                  counts_limited_to_residents=limited,
                  reassigned_2022=moved_old, reassigned_annual=moved_new,
-                 annual="Private households only. The default assigns all residents to households.",
+                 annual="Private households only. The annual input already excludes non-private residents.",
                  comparison="Changes can reflect grid version, population definition and year.",
                  school="Both sexes pooled in 2000S-2038. High and other completed are disjoint.",
                  inputs_sha256={str(file): digest(file) for file in inputs})
+    if trend is not None:
+        basis.update(employment_change=details,
+                     employment="Published class targets at fixed rates, then the 2022-25 SV change by grid "
+                                "band before student correction. The 65+ component retains its base rate.")
     return tables, basis, audit
 
 
-def prepare(source: Path, output: Path, year: int, config: dict, reference: Path) -> dict:
+def prepare(source: Path, output: Path, year: int, config: dict, reference: Path, *,
+            employment_sources: Path | None = None) -> dict:
     """Materialize an isolated run config without editing the project defaults."""
     if output.exists():
         raise FileExistsError(output)
@@ -563,8 +594,14 @@ def prepare(source: Path, output: Path, year: int, config: dict, reference: Path
         raise ValueError("Invalid annual 1 km coverage")
     squares = read_columns_by_clean_name(options[KEY_CELLS_1KM], children.SQUARE_COLUMNS)
     families, report = family_grid(squares, units, data["with_minors_soft"])
+    records = None if employment_sources is None else change.read_counts(employment_sources, options[KEY_KREISE])
     tables, population_basis, rates = county_targets(
-        options, households, cells, year, cells["reference_2022_" + TWO_PERSON])
+        options, households, cells, year, cells["reference_2022_" + TWO_PERSON], employment_change=records)
+    if records is not None:
+        population_basis["employment_sources"] = change.SOURCES
+        evidence = json.dumps(population_basis["employment_change"], sort_keys=True,
+                              separators=(",", ":"), allow_nan=False).encode()
+        report["employment_change_sha256"] = hashlib.sha256(evidence).hexdigest()
     report.update(population_basis=population_basis, county_rates=rates,
                   family_reference=str(options[KEY_CELLS_1KM]),
                   family_reference_sha256=digest(Path(options[KEY_CELLS_1KM])),
@@ -623,10 +660,12 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--base", type=Path, default=Path("configs/base_bs.yml"))
     parser.add_argument("--overlay", type=Path, required=True)
+    parser.add_argument("--employment-sources", type=Path, help="Directory with the two June 13111-06-02-4 tables")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     run = config_compose.compose(args.base, args.overlay)
-    print(json.dumps(prepare(args.source, args.output, args.year, run, args.reference), indent=2))
+    print(json.dumps(prepare(args.source, args.output, args.year, run, args.reference,
+                             employment_sources=args.employment_sources), indent=2))
 
 
 if __name__ == "__main__":

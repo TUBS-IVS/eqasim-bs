@@ -35,6 +35,28 @@ def test_outside_column_is_the_one_of_the_census_estimation():
     assert ph.OUTSIDE_COLUMN == estimation.OUTSIDE
 
 
+def test_census_and_annual_profiles_remove_non_private_residents_once():
+    from pathlib import Path
+    from braunschweig.popsim.stage import _keep_private_households
+
+    root = Path(__file__).resolve().parents[1] / "configs"
+    def enabled(overlay):
+        cfg = estimation.config_compose.compose(root / "base_bs.yml", root / "overlays" / overlay)
+        return cfg["config"][estimation.KEY_PRIVATE_HOUSEHOLDS_ONLY]
+
+    floor = frame([(ARS_A, 100, 8, [92, 0, 0, 0, 0, 0])])
+    assert enabled("test_100pct.yml") is True
+    census, _ = ph.to_private_households(floor, size_cols=SIZE_COLS)
+    assert census[ph.RESIDENTS_COLUMN].item() == 92
+    private = {f"private_{sex}_AGE_{age}": [92. if sex == "F" and age == 40 else 0.]
+               for sex in "MF" for age in range(101)}
+    annual = estimation.private_grid(pd.DataFrame({estimation.CELL: ["cell0"], "private_estimate": [92.],
+                                                  "outside_estimate": [8.], "POP_TOTAL_100m_adj": [100.], **private}))
+    cells, _ = _keep_private_households(None, annual, "annual", enabled=enabled("bs_2025.yml"))
+    assert cells[ph.RESIDENTS_COLUMN].item() == 92
+    assert ph.OUTSIDE_COLUMN not in cells
+
+
 def test_residents_outside_households_leave_every_resident_column_in_proportion():
     cells = pd.DataFrame(
         {

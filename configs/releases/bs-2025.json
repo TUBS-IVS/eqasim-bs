@@ -1,10 +1,11 @@
 {
   "scope": "eqasim-bs/2025",
-  "source_manifest_sha256": "3d55c823739ab61b94fb4b1801b02562af16515da83bd302bb18dafbe01576a1",
+  "source_manifest_sha256": "4cd20546ac51bb55007e3b408b7708e9d90d9df13b760d4452e26fc749ab1c24",
   "decisions_sha256": "d995288e391eac548a083192d69cd4fa1770f3a4f6229ad28debf71fc9f67fe9",
   "geography": "modelled",
   "national_release": false,
-  "conflict_status": "not_recorded",
+  "conflict_status": "clear",
+  "district_goal": "census_share_times_register_share_ratio_2024_to_2022_plus_existing_new_housing_allocation",
   "reference_2022_sha256": "90c3ce69763f7e92be5a7dc3faa37a7f6db13646ab96a5ccb16f2bbc1d37e5a6",
   "baseline_version": "cleancensus_2022",
   "household_anchor": "anchored-change",
@@ -15,21 +16,24 @@
   ],
   "imputed_profile": {
     "cell_id": "CRS3035RES100mN3280500E4346800",
-    "persons": 3.140366410377845
+    "persons": 3.1403708033564426
   },
-  "controls": 44977,
-  "family_warnings": 2953,
+  "controls": 44976,
+  "family_warnings": 2954,
   "evidence_sha256": {
-    "audit/summary.json": "1306df3eff0c97dc2ff70600e7124b15771d4d576d969e110df6b593d63feff3",
-    "enumeration.csv": "aa9d34c5e15c21e7b7bf4a4805fc3f33a7d006cd960349a8de73d78415862ded",
-    "scores.csv": "96690c45884fe0c8332269454f17f9c3749c31fcba21c53f76f330c0896b9179"
+    "audit/summary.json": "793f950dc7d641094a8e45d688c572cd83865d2eb0b752f4973d1bbac04a9dfc",
+    "enumeration.csv": "80c99721e75a65042fab68208ff1f2317a4cbf967175f372fa802cb4ad396a11",
+    "scores.csv": "1bd2fd138c50ab7e9ee922184dcc1988eb12fca912aa214202e8a6ff769b7fb8",
+    "goals.csv": "5f203c385a3f7ed33a95a227d0322a26518a84f526e6e0250f9d7dfbe6e0ccd6",
+    "k7.csv": "3c97e267440afa563d52287339461c1d7918aec13922cdafa3bc9f7acae2511c"
   },
   "student_table_sha256": "8ba668f327684334f729b4a0be715b3f8af7ca46b4ba1e50341fe96330a595a6",
+  "employment_change_sha256": "38485fbe902aed6615707cfa04d22374d7d40b3addec0ad785e33e64325fc8ac",
   "prepared_sha256": {
-    "families_1km.parquet": "10f38ec4b9da05923edacddc577d37a8ba0205017522d8ef9f852fe476685d82",
-    "kreis_controls/kreis_berufl_abschluss.parquet": "274af30fc93ec4bcc6c39220f98d93c57c0f5be1185f98b41d270e921286ea74",
-    "kreis_controls/kreis_erwerbsstatus.parquet": "582501ef5b2e6c1b695124c6f1683f96ac1a0eeb64b8c2174619b5a804afc4aa",
-    "kreis_controls/kreis_schulabschluss.parquet": "f335cb6fe60d9dfcf8caf75b0464cb238b8a1f746d010fa07673963924f923c9",
-    "private_100m.parquet": "7217b4f61dad91eff9ada0520b9248d60e68f70809842b5a543a0b2cf1241cc4"
+    "families_1km.parquet": "0fd592a0d3808a4d34fce3098cbf573f2e194c9f7dbc7a0a2708690b69e36ad9",
+    "kreis_controls/kreis_berufl_abschluss.parquet": "4640a209acfd520712ec71a3d8b7ccbc1a9ae7d78aef36389cce62ba996a2fc9",
+    "kreis_controls/kreis_erwerbsstatus.parquet": "6f0a0df0d69d6ac2daf86d5fdd9dc7b3a8b094c51589da1e9d5c8705dd32c819",
+    "kreis_controls/kreis_schulabschluss.parquet": "ff2ee1e5a47c0f94995d04f773e1ae0ffd61ba0d5f22ed5483aff46ebc20dcdd",
+    "private_100m.parquet": "64d243604d870c464860454f41ec2c356b91619ea9f33bd1c6bec28f14d9c98f"
   }
 }
