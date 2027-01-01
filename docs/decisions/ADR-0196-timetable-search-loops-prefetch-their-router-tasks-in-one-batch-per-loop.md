@@ -7,6 +7,11 @@
   branches and the open pull requests.
 - **Issue:** none; repository audit follow-up 2026-11, package H, items F (in-commuters), G (outside
   tours) and H (portal pt stays).
+- **Amended 2027-01-01 (issue #846), decision 2:** a call in which no task gets a route leaves files of zero
+  bytes, because the CSV writer of the Java tool puts the header in front of the first row. `route_batch` could
+  not read them and stopped with `EmptyDataError`, also where decision 2 tolerates such a call. Found by a 1 %
+  run in which one pt stay was left in the search for an earlier return. `route_batch` now reads a file of zero
+  bytes as a table without rows; the strict check is unchanged.
 
 ## Context
 

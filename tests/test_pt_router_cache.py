@@ -1,9 +1,11 @@
 """Prefetch cache in front of the batch pt router (ADR-0196, audit package H)."""
+import functools
 import logging
 
 import pandas as pd
 import pytest
 
+from braunschweig.data.transit import connections
 from braunschweig.data.transit.connections import TASK_COLUMNS
 from braunschweig.data.transit.router_cache import PrefetchRouter, task_keys
 from tests.pt_router_fake import FakeRouter
@@ -69,3 +71,32 @@ def test_no_route_at_all_is_strict_over_the_whole_request_outside_a_block_only()
     cached.prefetch(_tasks("w", 1, offset=0.0))                 # departure 0: a route
     cached.prefetch(pd.concat([_tasks("w", 1, offset=0.0), _tasks("n", 3, offset=40.0)], ignore_index=True))
     assert fake.kwargs[-1] == {"allow_no_route_at_all": True}
+
+
+def test_a_later_batch_without_any_route_keeps_the_earlier_answers(monkeypatch, tmp_path):
+    """The last person of a search may have no route at any departure asked for. The Java tool then leaves files of
+    zero bytes; the search goes on with "no connection" and the answers of the earlier batches stay as they are."""
+    def java(_context, _command, arguments):
+        args = dict(zip(arguments[::2], arguments[1::2]))
+        trips, legs = FakeRouter(answer=lambda key: None if key[4] >= 7200.0 else ("pt", 1, ["s1", "s2"]))(
+            pd.read_csv(args["--input-path"]), allow_no_route_at_all=True)
+        for frame, path in ((trips, args["--output-trips-path"]), (legs, args["--output-legs-path"])):
+            with open(path, "w", encoding="utf-8", newline="") as handle:
+                handle.write(frame.to_csv(index=False) if len(frame) else "")
+
+    monkeypatch.setattr(connections.eqasim, "run", java)
+    router = PrefetchRouter(functools.partial(connections.route_batch, None, config_path="c", threads=1,
+                                              work_dir=str(tmp_path)), label="test")
+
+    def connected(tasks):
+        trips, legs = router(tasks)
+        return connections.connection_mask(trips, legs, inside_stop_ids={"s1", "s2"}, walk_max_m=5000.0,
+                                           task_ids=tasks["identifier"], latest_arrival_s=104400.0).tolist()
+
+    first = _tasks("a", 2)                                       # departures 0 and 3600: both have a route
+    later = _tasks("z", 2, offset=7200.0)                        # no route at any departure
+    assert connected(first) == [True, True]
+    with router.prefetched(later, allow_no_route_at_all=True):
+        assert connected(later) == [False, False]
+    assert connected(first) == [True, True]
+    assert router.calls == 2
