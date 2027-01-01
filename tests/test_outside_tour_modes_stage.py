@@ -379,23 +379,6 @@ def test_the_pt_check_lifts_only_the_unserved_leg_of_a_rail_gate_tour_and_counts
     assert pt_connection["n_legs_lifted"] == 1
 
 
-def test_only_the_first_probe_of_the_pt_check_treats_a_batch_without_any_route_as_a_broken_run():
-    # PR #505 review: the first probe covers every checked pt leg, so no route at all there means a broken router;
-    # the narrowed per-offset batches that follow may legitimately find no route for their one or two tours.
-    calls = []
-
-    def router(tasks, allow_no_route_at_all=False):
-        calls.append(allow_no_route_at_all)
-        return "trips", "legs"
-
-    probe = stage._probe_from(router, lambda trips, legs, tasks: pd.Series(dtype=bool))
-    tasks = pd.DataFrame({"identifier": ["0"]})
-    probe(tasks)
-    probe(tasks)
-    probe(tasks)
-    assert calls == [False, True, True]
-
-
 def test_execute_with_the_pt_check_on_wires_the_production_probe(tmp_path, monkeypatch):
     # PR #505 review: the production probe (_pt_check) -- router config and work dir, the bound of the simulated day
     # minus the day-end margin, the connection rule over ALL schedule stops, and the strict first call -- runs here

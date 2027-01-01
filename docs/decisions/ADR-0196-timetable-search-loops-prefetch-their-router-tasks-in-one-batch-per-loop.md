@@ -7,13 +7,20 @@
   branches and the open pull requests.
 - **Issue:** none; repository audit follow-up 2026-11, package H, items F (in-commuters), G (outside
   tours) and H (portal pt stays).
-- **Amended 2027-01-01 (issue #846), decision 2:** a call in which no task gets a route leaves files of zero
-  bytes, because the CSV writer of the Java tool puts the header in front of the first row. `route_batch` could
-  not read them and stopped with `EmptyDataError`, also where decision 2 tolerates such a call. Found by a 1 %
-  run in which one pt stay was left in the search for an earlier return. `route_batch` now reads a file of zero
-  bytes as a table without rows. The strict check is unchanged: the search goes on only when at least one task of
-  the batch, the cached ones included, has a route. In that run the way out had one. A last stay with a route in
-  neither direction still stops the run as broken, which a small sample can meet.
+- **Amended 2027-01-01 (issue #846):** a call in which no task gets a route leaves files of zero bytes, because the
+  CSV writer of the Java tool puts the header in front of the first row. `route_batch` could not read them and
+  stopped with `EmptyDataError`. It now reads a file of zero bytes as a table without rows. Found by a 1 % run in
+  which one pt stay was left in the search for an earlier return.
+- **Amended 2027-01-01 (owner), replaces decision 2:** the strict check judges the calls of a stage only until one of
+  them has found a route, which shows that the router works. That is the first call that routes anything, normally the
+  one with everybody at the planned times (for the portal stays their ways out). The later calls ask for those who are
+  left: the ways back of the portal stays whose way out is connected, the superset of a search loop and its rounds,
+  the station re-draw and the rounds of the pt re-balancing. In a small sample this can be one person. No route at all
+  is then a normal outcome, logged at WARNING, and the person goes on in the chain of the stage (car, lift or kept).
+  Before, such a call stopped the run as broken. `PrefetchRouter` holds the rule for all four stages. A run that went
+  through before is not changed. One stop is left on purpose: when no portal stay has a served stop at its planned
+  time, the search over later departures is the first call. If it finds no route, nothing has shown that the router
+  works.
 
 ## Context
 
@@ -57,7 +64,7 @@
    the portal stage's `choose_pt_gates` is split into the candidate plan (`_gate_plan`,
    `pt_gate_router_tasks`) and the router decision so the portal superset can be listed without
    routing.
-2. **Strict check on the superset** (owner decision). `route_batch` treats a call in which no task
+2. **Strict check on the superset** (owner decision; replaced on 2027-01-01, see above). `route_batch` treats a call in which no task
    gets a route as a broken run. With the prefetch this check applies to the prefetched superset
    (and to every call that still reaches the router as a whole request), not to the narrowed rounds
    answered from it: a narrowed round with no route at all is then a normal outcome, as the outside
@@ -89,11 +96,11 @@
   Whether the saved starts outweigh that is the ASSUMPTION above; the next production run's
   `[pt-router cache]` lines and stage durations measure it.
 - Exception to byte-identity: a run in which a narrowed round found no route at all used to abort
-  with "the run is broken" and now continues (decision 2). Conversely, the strictly routed superset
-  of the in-commuters and the portal walks also holds tasks a walk would filter out against its
-  neighbours' current times: a run in which no superset task has a route and the walk would have
-  asked none of them now stops as broken, where it ran on before (not seen; it needs a router
-  without any route for every shifted task of a stage).
+  with "the run is broken" and now continues (decision 2). Conversely (since 2027-01-01 only while no
+  earlier call has found a route), the strictly routed superset of the in-commuters and the portal
+  walks also holds tasks a walk would filter out against its neighbours' current times: a run in which
+  no superset task has a route and the walk would have asked none of them now stops as broken, where it
+  ran on before (not seen; it needs a router without any route for every shifted task of a stage).
 - The portal stage's guard that no routed leg uses a stop outside the cut timetable still checks
   the legs each round reads; the prefetched batch is not checked as a whole.
 - A fallback (a task outside the superset) changes no answer, it only costs a router start: it is
