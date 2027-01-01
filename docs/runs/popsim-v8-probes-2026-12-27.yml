@@ -80,6 +80,8 @@ validation:
   notes: >-
     Rejected. Better controls did not carry over to the population. The cells with a broken sum are in h3_inputs.csv
     (column mismatch), those of R2-fix in the record popsim-joint-rounding-v8-inputs-2026-12-27 of the local branch.
+    The column hh of that table is the sum of the six size counts. In the v8 rows it differs from the household target,
+    which is the same in all arms.
 - metric: Origin of the 57 households above the controls
   reference: Household counts of the controls (totals in popsim-household-margins-v8)
   result: >-
