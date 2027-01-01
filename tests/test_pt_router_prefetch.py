@@ -7,6 +7,8 @@ answer the decision code read must have been asked of the router (no answer is i
 """
 from __future__ import annotations
 
+import functools
+
 import numpy as np
 import pandas as pd
 
@@ -216,7 +218,7 @@ def test_a_return_shift_freed_by_the_next_stays_outbound_shift_is_in_the_portal_
 
     def run(prefetch: bool):
         fake = FakeRouter(STOPS, answer=answer)
-        router = PrefetchRouter(fake, label="test") if prefetch else fake
+        router = PrefetchRouter(fake, label="test") if prefetch else functools.partial(fake, allow_no_route_at_all=True)
 
         def tasks(positions, out_s, ret_s):
             return pd.DataFrame({"identifier": [str(i) for i in range(len(positions))], "origin_x": positions,
@@ -225,7 +227,7 @@ def test_a_return_shift_freed_by_the_next_stays_outbound_shift_is_in_the_portal_
 
         def probe(positions, out_s, ret_s):
             frame = tasks(positions, out_s, ret_s)
-            trips_rows, legs = router(frame, allow_no_route_at_all=True)
+            trips_rows, legs = router(frame)
             ok = connections.connection_mask(trips_rows, legs, inside_stop_ids=set(STOPS), walk_max_m=5000.0,
                                              task_ids=frame["identifier"])
             return pd.DataFrame({"gate_id": ["g" if v else None for v in ok], "x": 1.0, "y": 2.0,
@@ -234,8 +236,7 @@ def test_a_return_shift_freed_by_the_next_stays_outbound_shift_is_in_the_portal_
 
         out = nc.resolve_no_connection(
             stays, trips, _modes(2), availability, _gates([None, None]), probe, fallback_gates=_fallback(2),
-            prefetch=(lambda p, o, r: router.prefetched(tasks(p, o, r), allow_no_route_at_all=True))
-            if prefetch else None, **KW)
+            prefetch=(lambda p, o, r: router.prefetched(tasks(p, o, r))) if prefetch else None, **KW)
         return out, fake, router
 
     direct, direct_fake, _ = run(prefetch=False)
