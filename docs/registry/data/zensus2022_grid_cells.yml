@@ -85,12 +85,14 @@ notes: 'Source repository: https://github.com/TUBS-IVS/cleancensus. THE Populati
   6372e55, profile config_denoise.toml on the finished v8 grids, upstream names of that commit
   zensus2022_grid_{100m,1km}_de_v12_midctrl_dn.parquet (later commits write cleancensus_2022_{100m,1km}.parquet
   themselves, with the profile config_cleancensus_2022.toml), 3,148,482 rows and 579 columns at 100 m, 212,758 rows and 343
-  columns at 1 km; checksums: version_used below. PREVIOUS FILES: {100m,1km}_de_v8_denoised (ADR-0298; CleanCensus
+  columns at 1 km; checksums: version_used below. Commit 160bac4 of 2027-01-01, whose code holds only this version, gave the same bytes
+  for both files from the same v8 grids. PREVIOUS FILES: {100m,1km}_de_v8_denoised (ADR-0298; CleanCensus
   commit 7541e8e, sha256 100 m b8136e6130fc22eaed1bc3ccb992728a6d6303a21ce1d8fbae11f5cf29d9d111, 1 km the same bytes as
   the current file), {100m,1km}_de_v6_denoised (since 2026-12-24, ADR-0293; CleanCensus commit 617d907, sha256 100 m
   fe63d8fce46009705c5ab307e3f20b640049acbdd55848b8fd4da6e403db4866, 1 km
   85f823ea7c5d5dd985a0ec9189b3ed14fcefa750cfa44a126cc950bc010b6b39), and before that 100m_de_prepared and
-  1km_de_binned (import of 2026-06-14, 100 m sha256 begins 31857326c85d); they stay in place under their names.
+  1km_de_binned (import of 2026-06-14, 100 m sha256 begins 31857326c85d). They stay in place under their names, except
+  the v6 files, which were deleted from the run server on 2027-01-01.
   A new build gets a new file name. RESIDENTS OUTSIDE PRIVATE HOUSEHOLDS: the 100 m column Pers_ausserhalb_HH_100m-Gitter
   is read by braunschweig.data.census.estimation (county rates of an annual input, ADR-0307) and, with the setting
   braunschweig.population.popsim.private_households_only on (ADR-0312, the production value), by the PopulationSim stage,
@@ -105,7 +107,7 @@ distribution:
   - action: "Run bash tools/download_raw_data.sh (anonymous, about 0.6 GB: census archives of Destatis, municipal boundaries, RegioStaR), then python tools/verify_raw_data.py. The first stage also downloads the 480 grid tables from the z22data repository by itself."
   - action: "Export the table 1000A-2027 by hand: open it in the census database (log in only if the export is not offered without an account, see the field account), choose Anpassen, set the regional level to Gemeinden and download the CSV. The default export is by state and does not work. Save it in the cleancensus folder as data/raw/genesis/1000A-2027_bevoelkerung_alter_geschlecht_gemeinden.csv."
     page: "https://ergebnisse.zensus2022.de/datenbank/online/table/1000A-2027"
-  - action: "The build has two runs. First run uv run cleancensus --config config_v8.toml, which writes the reference with the version tag v8_midctrl_dn (add --dry-run to see the plan). Then run uv run cleancensus --config config_denoise.toml in the same folder, which writes the version tag v12_midctrl_dn. The files appear in data/outputs/ of the cleancensus folder as zensus2022_grid_100m_de_v12_midctrl_dn.parquet and zensus2022_grid_1km_de_v12_midctrl_dn.parquet. The recorded build read the v8 files of commit 7541e8e as its reference. These are the names of the recorded commit. On the main branch the profiles are called config_base_grids.toml and config_cleancensus_2022.toml, and the second run writes the names of the next step itself."
+  - action: "The build has two runs. First run uv run cleancensus --config config_v8.toml, which writes the reference with the version tag v8_midctrl_dn (add --dry-run to see the plan). Then run uv run cleancensus --config config_denoise.toml in the same folder, which writes the version tag v12_midctrl_dn. The files appear in data/outputs/ of the cleancensus folder as zensus2022_grid_100m_de_v12_midctrl_dn.parquet and zensus2022_grid_1km_de_v12_midctrl_dn.parquet. The recorded build read the v8 files of commit 7541e8e as its reference. These are the names of the recorded commit. On the main branch the profiles are called config_base_grids.toml and config_cleancensus_2022.toml, and the second run writes the names of the next step itself. Commit 160bac4 gave the recorded bytes in the second run, from the v8 files of commit 7541e8e."
   - action: "Copy the two files into the cells folder and rename them: the 100 m file to cleancensus_2022_100m.parquet and the 1 km file to cleancensus_2022_1km.parquet. The pipeline reads these names. Compare size and checksum with the recorded version."
     save_as: "eqasim-data/data/braunschweig/popsim/cells"
   version_used:
