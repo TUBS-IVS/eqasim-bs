@@ -111,6 +111,8 @@ def configure(context):
     if context.config(_config_keys.KEY_HOUSEHOLD_SHARING, _config_keys.DEFAULT_HOUSEHOLD_SHARING):
         from braunschweig.matsim.simulation import mode_choice_reach  # noqa: PLC0415
         mode_choice_reach.configure(context)
+        context.config(_day_end_margin.KEY_ENABLED, _day_end_margin.DEFAULT_ENABLED)
+        context.config(_day_end_margin.KEY_LAST_ARRIVAL_MARGIN_S, _day_end_margin.DEFAULT_LAST_ARRIVAL_MARGIN_S)
     contiguous = context.config(_config_keys.KEY_CONTIGUOUS_ACTIVE, _config_keys.DEFAULT_CONTIGUOUS_ACTIVE)
     if not isinstance(contiguous, bool):
         raise ValueError(f"{_config_keys.KEY_CONTIGUOUS_ACTIVE} must be a boolean")
@@ -166,6 +168,24 @@ def _probe_from(router, mask):
     return probe
 
 
+def _day_end_bound_s(context) -> tuple:
+    """The latest last arrival of a day (s), and whether the population writer moves a day that ends later (ADR-0154)."""
+    from braunschweig.popsim import plan_validation  # noqa: PLC0415
+
+    bound_s = float(plan_validation.MAX_PLAN_TIME_SECONDS)
+    if not context.config(_day_end_margin.KEY_ENABLED):
+        return bound_s, False
+    return bound_s - _day_end_margin.check_margin(context.config(_day_end_margin.KEY_LAST_ARRIVAL_MARGIN_S), bound_s), True
+
+
+def _at_written_times(trips: pd.DataFrame, bound_s: float) -> pd.DataFrame:
+    """``trips`` at the times the population writer gives them: a day that ends after ``bound_s`` moves earlier as a whole."""
+    days = trips.groupby("person_id", sort=False)
+    move_s, _late, _unresolved = _day_end_margin.late_day_shift_s(
+        days["departure_time"].transform("min"), days["arrival_time"].transform("max"), target_s=bound_s)
+    return trips.assign(departure_time=trips["departure_time"] - move_s, arrival_time=trips["arrival_time"] - move_s)
+
+
 def _pt_check(context) -> _pt_connections.PtCheck:
     """The timetable check of ADR-0159: the batch pt router on the pre-cut network and schedule, its connection rule
     over ALL stops of the schedule (the destination of an outside tour lies outside the cut extent), the walk limit
@@ -174,7 +194,6 @@ def _pt_check(context) -> _pt_connections.PtCheck:
     from braunschweig.data.transit import connections  # noqa: PLC0415
     from braunschweig.data.transit.schedule import read_schedule  # noqa: PLC0415
     from braunschweig.matsim.simulation import plan_check  # noqa: PLC0415
-    from braunschweig.popsim import plan_validation  # noqa: PLC0415
 
     supply = context.stage(SUPPLY_STAGE)
     supply_dir = context.path(SUPPLY_STAGE)
@@ -200,14 +219,12 @@ def _pt_check(context) -> _pt_connections.PtCheck:
                                            latest_arrival_s=latest_arrival_s, label="outside tour pt check")
 
     probe = _probe_from(router, mask)
-    bound_s = float(plan_validation.MAX_PLAN_TIME_SECONDS)
-    if context.config(_day_end_margin.KEY_ENABLED):
-        bound_s -= _day_end_margin.check_margin(context.config(_day_end_margin.KEY_LAST_ARRIVAL_MARGIN_S), bound_s)
+    bound_s, day_end_shift = _day_end_bound_s(context)
     return _pt_connections.PtCheck(
         probe=probe, shift_window_s=float(context.config(_config_keys.KEY_PT_SHIFT_WINDOW_S)),
         shift_step_s=float(context.config(_config_keys.KEY_PT_SHIFT_STEP_S)), bound_s=bound_s,
         warn_share=float(context.config(_config_keys.KEY_PT_NO_CONNECTION_WARN_SHARE)),
-        day_end_shift=bool(context.config(_day_end_margin.KEY_ENABLED)),
+        day_end_shift=day_end_shift,
         # the superset follows the first call, so it may hold no route at all like the narrowed rounds (PR #505)
         prefetch=functools.partial(router.prefetched, allow_no_route_at_all=True))
 
@@ -229,7 +246,8 @@ def remode_outside_tours(*, trips: pd.DataFrame, locations, persons: pd.DataFram
                          min_share: float, warn_share: float, seed: int, municipalities_crs=None,
                          last_resort: str = _pt_connections.LAST_RESORT_KEEP,
                          pt_check: _pt_connections.PtCheck | None = None,
-                         shared_cars_max_tour_length: int | None = None, municipality_polygon=None) -> tuple:
+                         shared_cars_max_tour_length: int | None = None, municipality_polygon=None,
+                         written_day_end_s: float | None = None) -> tuple:
     """The re-moded trips frame and the report (pure apart from the ``pt_check`` probe; see the module docstring).
 
     The returned frame keeps the input's row order, index and columns; only ``mode`` values of re-moded tours
@@ -243,7 +261,9 @@ def remode_outside_tours(*, trips: pd.DataFrame, locations, persons: pd.DataFram
     ``shared_cars_max_tour_length`` limits the drivers over the border, and those on tours with more trips than this, to
     the cars of their household after all other steps (``household_cars`` module; it needs ``household_id``,
     ``number_of_cars`` and ``age`` in ``persons``) and adds the report block ``household_cars``. It then needs
-    ``municipality_polygon``, the municipalities without the buffer of ``polygon``.
+    ``municipality_polygon``, the municipalities without the buffer of ``polygon``. ``written_day_end_s`` (s): the
+    population writer moves a day that ends later so that it ends then, and the cars are given out at these times;
+    ``None``: it moves no day.
     """
     if last_resort not in _pt_connections.LAST_RESORTS:
         raise ValueError(f"{_LOG_TAG} invalid last_resort {last_resort!r}; allowed: {list(_pt_connections.LAST_RESORTS)}")
@@ -286,6 +306,8 @@ def remode_outside_tours(*, trips: pd.DataFrame, locations, persons: pd.DataFram
     remoded, n_remoded, n_swept = _rule.apply_tour_modes(ordered, tour_ids, substitutes, implausible)
     donor_modes = ordered["mode"].astype(str)
     unknown_donor = outside & ~donor_modes.isin(_srv_table_module.MODES).to_numpy()
+    # The timetable check below can make a lift of a pt leg at a rail gate. The gate stays a station.
+    rail_gate_leg = portal_leg & remoded["mode"].eq(_rule.RAIL_GATE_MODE).to_numpy()
     pt_report = None
     if pt_check is not None:
         # After the re-moding, so a drawn pt substitute is checked too; tours with a portal leg are checked as well
@@ -305,7 +327,8 @@ def remode_outside_tours(*, trips: pd.DataFrame, locations, persons: pd.DataFram
         # After the pt check (it may switch a tour to car and move times), before the post-condition on the final modes.
         drivers = _household_cars.driver_table(persons, availability)
         modes, household_report = _household_cars.limit_fixed_drivers(
-            remoded, tour_ids, outside, drivers, endpoints, _tours.origin_outside(endpoints, polygon), dest_outside, portal_leg,
+            remoded if written_day_end_s is None else _at_written_times(remoded, written_day_end_s),
+            tour_ids, outside, drivers, endpoints, _tours.origin_outside(endpoints, polygon), dest_outside, rail_gate_leg,
             _tours.outside_tour_flags(ordered, tour_ids, _tours.destination_outside(endpoints, municipality_polygon)),
             shared_cars_max_tour_length)
         remoded = remoded.assign(mode=modes)
@@ -467,14 +490,18 @@ def execute(context):
     table = _load_table(os.path.join(context.config("data_path"), *SRV_SUBDIR))
     if context.config(_config_keys.KEY_CONTIGUOUS_ACTIVE):
         table = table.contiguous_active_modes(float(context.config(KEY_MIN_SHARE)))
+    household_cars = {}
+    if context.config(_config_keys.KEY_HOUSEHOLD_SHARING):
+        bound_s, moved = _day_end_bound_s(context)
+        household_cars = {"shared_cars_max_tour_length": _max_tour_length(context),
+                          "municipality_polygon": build_cordon_polygon(municipalities, 0.0),
+                          "written_day_end_s": bound_s if moved else None}
     out, report = remode_outside_tours(
         trips=trips, locations=locations, persons=context.stage(PERSONS_STAGE), polygon=polygon, table=table,
         min_share=float(context.config(KEY_MIN_SHARE)), warn_share=float(context.config(KEY_WARN_SHARE)),
         seed=int(context.config("random_seed")), municipalities_crs=municipalities.crs,
         last_resort=context.config(_config_keys.KEY_LAST_RESORT),
-        pt_check=_pt_check(context) if context.config(_config_keys.KEY_PT_CHECK_ENABLED) else None,
-        shared_cars_max_tour_length=_max_tour_length(context) if context.config(_config_keys.KEY_HOUSEHOLD_SHARING)
-        else None, municipality_polygon=build_cordon_polygon(municipalities, 0.0))
+        pt_check=_pt_check(context) if context.config(_config_keys.KEY_PT_CHECK_ENABLED) else None, **household_cars)
     report_path = os.path.join(context.path(), REPORT_FILE_NAME)
     with open(report_path, "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, default=_json_default)

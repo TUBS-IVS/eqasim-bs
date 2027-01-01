@@ -14,15 +14,17 @@ the tour again, so the rules do no harm, and the tour takes no car from the othe
 
 A fixed car tour is such a tour with a trip of mode ``car`` that touches the area; what happens entirely beyond the
 border is not simulated, and all places there count as one. The car is away from the first departure of the tour to its
-last arrival (seconds); a tour that does not start at home begins at minus infinity and one that does not end at home
-never ends, because the day is cut there.
+last arrival (seconds, at the times the population writer gives the day, which moves one that ends too late, ADR-0154); a
+tour that does not start at home begins at minus infinity and one that does not end at home never ends, because the day is
+cut there.
 
 1. Every fixed car tour of a person who may not drive becomes a lift and occupies no car.
 2. The car goes along when it is needed elsewhere. The diary days mix modes, and with the places of the model a driver
    may walk from the car to one place and drive on from there. The car is at home at the start of a tour from home, then
    where the last drive ended, and at home again at the end of a tour that ends there; for the tours it chooses the mode
    choice requires the same (``VehicleTourConstraint``). Where this does not hold, the trips since the last drive
-   become ``car``. If one of them is a ``pt`` trip at a portal gate (a rail gate, ADR-0141), the tour becomes a lift.
+   become ``car``, except a walk that ends where it started. If one of them is a trip at a rail gate (ADR-0141), the
+   tour becomes a lift, also when the timetable check has made a lift of this trip.
 3. The tours of a household are taken in the order of (start, ``person_id``): a tour keeps the car while fewer accepted
    tours than ``number_of_cars`` overlap it (touching times do not overlap), otherwise it becomes a lift.
 
@@ -38,7 +40,6 @@ import numpy as np
 import pandas as pd
 
 from braunschweig.synthesis.outside_tour_modes.config_keys import HOME_PURPOSE
-from braunschweig.synthesis.outside_tour_modes.rule import RAIL_GATE_MODE
 
 #: Mirrors ``HouseholdCoordinator.eligible``, which accepts as a driver only a person with a licence, car availability
 #: some or all and at least this age.
@@ -100,7 +101,8 @@ def _trips_without_the_car(car: np.ndarray, origins: list, destinations: list, f
         if origin == destination == _BEYOND:
             continue
         if not car[number]:
-            without_car.append(number)
+            if origin != destination:
+                without_car.append(number)
             continue
         if place not in (None, origin):
             to_drive += without_car
@@ -112,22 +114,23 @@ def _trips_without_the_car(car: np.ndarray, origins: list, destinations: list, f
 
 def limit_fixed_drivers(trips: pd.DataFrame, tour_ids: np.ndarray, outside: np.ndarray, persons: pd.DataFrame,
                         endpoints: pd.DataFrame, origin_outside: np.ndarray, dest_outside: np.ndarray,
-                        portal_leg: np.ndarray, near_border: np.ndarray, max_tour_length: int
+                        rail_gate_leg: np.ndarray, near_border: np.ndarray, max_tour_length: int
                         ) -> tuple[pd.Series, dict]:
     """The new modes of ``trips`` (same index) and the report; see the module docstring for the rules.
 
     ``trips`` must be in the order of (``person_id``, ``trip_index``), and in the order of its rows: ``tour_ids``
     (home-based tour within the person), ``outside`` (leg of a tour over the border), ``endpoints`` (coordinates of
     ``tours.leg_endpoints``), ``origin_outside`` and ``dest_outside`` (origin or destination beyond the border),
-    ``portal_leg`` (leg at a portal gate) and ``near_border`` (leg of a tour with a place outside the municipalities).
-    ``persons`` needs ``person_id``, ``household_id``, ``number_of_cars`` (of the household) and the boolean ``may_drive``. ``max_tour_length`` is the number of trips up to which the mode choice changes a tour in the area.
+    ``rail_gate_leg`` (leg at a rail gate, whatever its mode is now) and ``near_border`` (leg of a tour with a place outside
+    the municipalities). ``persons`` needs ``person_id``, ``household_id``, ``number_of_cars`` (of the household) and the
+    boolean ``may_drive``. ``max_tour_length`` is the number of trips up to which the mode choice changes a tour in the area.
     """
     _require_columns(trips, _TRIP_COLUMNS, "trips")
     _validate_persons(persons)
-    if any(len(values) != len(trips) for values in (tour_ids, outside, endpoints, origin_outside, dest_outside, portal_leg,
-                                                    near_border)):
+    if any(len(values) != len(trips) for values in (tour_ids, outside, endpoints, origin_outside, dest_outside,
+                                                    rail_gate_leg, near_border)):
         raise ValueError("[outside_tour_modes] household cars: tour_ids, outside, endpoints, origin_outside, dest_outside, "
-                         "portal_leg and near_border must have one entry per trip")
+                         "rail_gate_leg and near_border must have one entry per trip")
     unknown = ~trips["person_id"].isin(persons["person_id"]).to_numpy()
     if unknown.any():
         raise ValueError(f"[outside_tour_modes] household cars: {trips.loc[unknown, 'person_id'].nunique()} persons "
@@ -164,7 +167,7 @@ def limit_fixed_drivers(trips: pd.DataFrame, tour_ids: np.ndarray, outside: np.n
     needs_car = fixed[first]
 
     xy = endpoints[["ox", "oy", "dx", "dy"]].to_numpy(dtype=float)
-    pt_at_gate = np.asarray(portal_leg, dtype=bool) & trips["mode"].eq(RAIL_GATE_MODE).to_numpy()
+    rail_gate_leg = np.asarray(rail_gate_leg, dtype=bool)
     mixed = may_drive & (np.bincount(code, weights=~car[legs], minlength=len(first)) > 0)
     to_drive, at_rail_gate = {}, np.zeros(len(first), dtype=bool)
     for number in np.flatnonzero(mixed):
@@ -172,7 +175,7 @@ def limit_fixed_drivers(trips: pd.DataFrame, tour_ids: np.ndarray, outside: np.n
         origins = [_BEYOND if origin_outside[row] else (xy[row, 0], xy[row, 1]) for row in rows]
         destinations = [_BEYOND if dest_outside[row] else (xy[row, 2], xy[row, 3]) for row in rows]
         driven = rows[_trips_without_the_car(car[rows], origins, destinations, from_home[number], to_home[number])]
-        if pt_at_gate[driven].any():
+        if rail_gate_leg[driven].any():
             at_rail_gate[number] = True
         elif len(driven):
             to_drive[number] = driven

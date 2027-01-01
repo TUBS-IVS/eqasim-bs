@@ -33,7 +33,7 @@ def day(inside=(), **tours):
     to_work = trips["following_purpose"].eq("work").to_numpy()
     return dict(trips=trips, tour_ids=np.zeros(len(trips), dtype=int), outside=outside,
                 endpoints=pd.DataFrame({"ox": 50.0 * ~to_work, "oy": 0.0, "dx": 50.0 * to_work, "dy": 0.0}, index=index),
-                origin_outside=outside & ~to_work, dest_outside=outside & to_work, portal_leg=np.zeros(len(trips), dtype=bool),
+                origin_outside=outside & ~to_work, dest_outside=outside & to_work, rail_gate_leg=np.zeros(len(trips), dtype=bool),
                 near_border=np.zeros(len(trips), dtype=bool), max_tour_length=11)
 
 
@@ -105,8 +105,9 @@ PLACES = {"home": 0.0, "shop": 1.0, "cafe": 2.0, "work": 3.0, "gate": 9.0, "city
 PURPOSES = {"home": "home", "gate": "outside"}
 
 
-def tour(text, person="a", start_s=21600.0, inside=False, near=False):
-    """One tour of a person as the keywords of ``limit_fixed_drivers``, from places and modes in turn."""
+def tour(text, person="a", start_s=21600.0, inside=False, near=False, rail_gate_modes=("pt",)):
+    """One tour of a person as the keywords of ``limit_fixed_drivers``, from places and modes in turn. A trip at ``gate``
+    with one of ``rail_gate_modes`` is one at a rail gate."""
     words = text.split()
     places, modes = words[::2], words[1::2]
     legs = pd.DataFrame({"person_id": person, "mode": modes, "origin": places[:-1], "destination": places[1:]})
@@ -121,7 +122,8 @@ def tour(text, person="a", start_s=21600.0, inside=False, near=False):
                                         "dx": legs["destination"].map(PLACES), "dy": 0.0}),
                 origin_outside=legs["origin"].isin(["city", "town"]).to_numpy(),
                 dest_outside=legs["destination"].isin(["city", "town"]).to_numpy(),
-                portal_leg=(legs["origin"].eq("gate") | legs["destination"].eq("gate")).to_numpy(),
+                rail_gate_leg=((legs["origin"].eq("gate") | legs["destination"].eq("gate"))
+                               & legs["mode"].isin(rail_gate_modes)).to_numpy(),
                 max_tour_length=11)
 
 
@@ -141,6 +143,8 @@ def together(*tours):
     ("home car city car cafe car_passenger home", "car car car"),
     # Two different gates of the area's border.
     ("home car gate walk shop car home", "car car car"),
+    # A walk that ends where it started needs no car.
+    ("home walk shop walk shop car city car home", "car walk car car"),
 ])
 def test_the_car_goes_along_when_it_is_needed_elsewhere(planned, modes):
     result, report = limit_fixed_drivers(**tour(planned), persons=household(cars=1))
@@ -191,11 +195,12 @@ def test_a_tour_near_the_border_may_be_cut_by_its_route_so_its_day_must_work_too
     assert report["tours_lifted_not_allowed_to_drive"] == 1
 
 
-def test_no_car_drives_to_a_rail_gate_so_the_tour_becomes_a_lift_and_leaves_the_car_to_others():
-    rail = tour("home car shop pt gate pt cafe car home")
+@pytest.mark.parametrize("at_the_gate", ["pt", "car_passenger"])  # a lift where the timetable check found no train
+def test_no_car_drives_to_a_rail_gate_so_the_tour_becomes_a_lift_and_leaves_the_car_to_others(at_the_gate):
+    rail = tour(f"home car shop {at_the_gate} gate {at_the_gate} cafe car home", rail_gate_modes=(at_the_gate,))
     later = tour("home car city car home", person="b", start_s=25200.0)
     result, report = limit_fixed_drivers(**together(rail, later), persons=household(cars=1))
-    assert result.tolist() == ["car_passenger", "pt", "pt", "car_passenger", "car", "car"]
+    assert result.tolist() == ["car_passenger", at_the_gate, at_the_gate, "car_passenger", "car", "car"]
     assert report["tours_lifted_car_at_rail_gate"] == report["tours_lifted"] == 1
     assert report["tours_driven_throughout"] == 0
 

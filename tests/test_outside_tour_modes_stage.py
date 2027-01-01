@@ -11,6 +11,7 @@ import pytest
 from shapely.geometry import Point, box
 
 from braunschweig.calibration import srv_mode_by_distance_band as M
+from braunschweig.matsim.scenario import day_end_margin
 from braunschweig.matsim.simulation import mode_choice_reach
 from braunschweig.synthesis.outside_tour_modes import config_keys as keys
 from braunschweig.synthesis.outside_tour_modes import stage
@@ -694,13 +695,12 @@ def test_no_portal_tour_is_left_unchanged_in_the_plain_fixture(caplog):
     assert report["portal_tours_left_unchanged_by_reason"] == {"mixed_gate_class": 0, "no_candidate_in_gate_class": 0}
 
 
-def _commuting_household():
-    """Three members of one household with one car drive to a workplace beyond the municipalities (no gate);
-    person 1 leaves first but is 17, person 3 leaves last."""
+def _commuting_household(hours):
+    """Three members of one household with one car drive to a workplace beyond the municipalities (no gate). ``hours``:
+    when each leaves home and work, a trip takes half an hour. Person 1 is 17."""
     persons = pd.DataFrame({"person_id": [1, 2, 3], "household_id": [10, 10, 10], "number_of_cars": [1, 1, 1],
                             "age": [17, 45, 44], "has_license": True, "car_availability": "some",
                             "bicycle_availability": "all", "car_passenger_availability": "some"})
-    hours = {1: (6, 16), 2: (7, 17), 3: (8, 18)}
     trips = pd.DataFrame([
         {"person_id": person, "trip_index": index, "preceding_purpose": origin, "following_purpose": destination,
          "mode": "car", "departure_time": departure * 3600.0, "arrival_time": departure * 3600.0 + 1800.0}
@@ -749,9 +749,24 @@ def test_a_tour_between_the_municipalities_and_the_border_counts_as_near_it(tmp_
     assert out.groupby("person_id")["mode"].agg(set).to_dict() == {1: {"car_passenger"}, 2: {"car"}, 3: {"car"}}
 
 
-def _execute_with_shared_cars(sharing, tmp_path, monkeypatch, caplog, area=None, initial=11, loop=11):
+@pytest.mark.parametrize("moved", [False, True])
+def test_the_cars_are_given_out_at_the_times_at_which_the_days_are_written(moved, tmp_path, monkeypatch, caplog):
+    # Person 2 is back at 18:30, person 3 leaves at 19:00 and is back at 29:45. The population writer moves that day
+    # 45 minutes earlier, so that it ends an hour before the simulation does.
+    _, out, _, _ = _execute_with_shared_cars(True, tmp_path, monkeypatch, caplog, move_late_days=moved,
+                                             hours={1: (6, 16), 2: (7, 18), 3: (19, 29.25)})
+    assert out.groupby("person_id")["mode"].agg(set).to_dict() == {
+        1: {"car_passenger"}, 2: {"car"}, 3: {"car_passenger" if moved else "car"}}
+    assert out["arrival_time"].max() == 29.75 * 3600.0  # moving the day stays the task of the writer
+
+
+COMMUTING_HOURS = {1: (6, 16), 2: (7, 17), 3: (8, 18)}
+
+
+def _execute_with_shared_cars(sharing, tmp_path, monkeypatch, caplog, area=None, initial=11, loop=11,
+                              hours=COMMUTING_HOURS, move_late_days=True):
     """Run the stage on the commuting household: (trips, result, report, log lines on household cars)."""
-    trips, locations, persons, municipalities = _commuting_household()
+    trips, locations, persons, municipalities = _commuting_household(hours)
     if area is not None:
         municipalities = gpd.GeoDataFrame(geometry=[area], crs=CRS)
     stages = {keys.FINAL_TRIPS_STAGE: trips, keys.LOCATIONS_STAGE: locations, keys.PERSONS_STAGE: persons,
@@ -762,7 +777,8 @@ def _execute_with_shared_cars(sharing, tmp_path, monkeypatch, caplog, area=None,
     if sharing:  # declared, and therefore readable, only then
         values |= {mode_choice_reach.KEY_INITIAL_ISOLATE: True, mode_choice_reach.KEY_LOOP_ISOLATE: False,
                    mode_choice_reach.KEY_INITIAL_MAX_TOUR_LENGTH: initial,
-                   mode_choice_reach.KEY_LOOP_MAX_TOUR_LENGTH: loop}
+                   mode_choice_reach.KEY_LOOP_MAX_TOUR_LENGTH: loop,
+                   day_end_margin.KEY_ENABLED: move_late_days, day_end_margin.KEY_LAST_ARRIVAL_MARGIN_S: 3600.0}
 
     class _Context:
         def config(self, key):
@@ -783,7 +799,7 @@ def _execute_with_shared_cars(sharing, tmp_path, monkeypatch, caplog, area=None,
 
 @pytest.mark.parametrize("column, value", [("age", np.nan), ("age", None), ("household_id", None)])
 def test_remode_outside_tours_with_household_cars_refuses_incomplete_persons(column, value):
-    trips, locations, persons, municipalities = _commuting_household()
+    trips, locations, persons, municipalities = _commuting_household(COMMUTING_HOURS)
     persons = persons.astype({column: object})
     persons.loc[0, column] = value
     with pytest.raises(ValueError, match=column):
@@ -794,14 +810,15 @@ def test_remode_outside_tours_with_household_cars_refuses_incomplete_persons(col
 
 
 @pytest.mark.parametrize("sharing", [False, True])
-def test_configure_reads_the_tour_length_of_the_mode_choice_only_when_cars_are_shared(sharing):
+def test_configure_reads_the_tour_length_and_the_end_of_the_day_only_when_cars_are_shared(sharing):
     from synpp.pipeline import ConfigurationContext
 
     context = ConfigurationContext({keys.KEY_ENABLED: True, keys.KEY_HOUSEHOLD_SHARING: sharing, "random_seed": 1,
                                     "data_path": "data", "cordon_enabled": True, keys.KEY_PT_CHECK_ENABLED: False})
     stage.configure(context)
-    lengths = {mode_choice_reach.KEY_INITIAL_MAX_TOUR_LENGTH, mode_choice_reach.KEY_LOOP_MAX_TOUR_LENGTH}
-    assert lengths & set(context.required_config) == (lengths if sharing else set())
+    read = {mode_choice_reach.KEY_INITIAL_MAX_TOUR_LENGTH, mode_choice_reach.KEY_LOOP_MAX_TOUR_LENGTH,
+            day_end_margin.KEY_ENABLED, day_end_margin.KEY_LAST_ARRIVAL_MARGIN_S}
+    assert read & set(context.required_config) == (read if sharing else set())
 
 
 def test_configure_warns_when_cars_are_shared_but_the_outside_tour_layer_is_off(caplog):
