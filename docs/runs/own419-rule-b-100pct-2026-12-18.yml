@@ -18,6 +18,7 @@ configuration:
     braunschweig.population.popsim.own_work_weekday_loss_split true. At run time production had the
     switch off. After this run and the apprentice run the owner switched it on in production on
     2026-12-18 (ADR-0272; the Feature Registry participation_universe_controls owns the production state).
+    Overlay removed on 2027-01-01 (docs/codebase/notes/finished-experiments.md).
 sampling:
   rate: 1.0
   scope: Entire resident population of the eight ZGB districts, excluding incoming workers.
