@@ -23,7 +23,7 @@ Restricted datasets are never committed or redistributed.
 | [bisko_wtw_factors_2024](../registry/data/bisko_wtw_factors_2024.yml) | reference_table | committed | `data/braunschweig/climate/bisko_wtw_factors_2024.csv` | -/-/- | no |
 | [blended_kreis_targets](../registry/data/blended_kreis_targets.yml) | control, calibration_target | derived | `data/braunschweig/targets/target2026_*.csv` | o/-/r | no |
 | [bosserhof_mappings](../registry/data/bosserhof_mappings.yml) | reference_table | committed | `data/braunschweig/buildings/bosserhof_class_to_{purpose,location_category}.csv` | o/-/r | no |
-| [bs_2025_private_households](../registry/data/bs_2025_private_households.yml) | control | derived (`braunschweig/data/census/estimation.py`) | `data/annual/bs-2025-8354ed9ae5e3/` | o/-/o | YES |
+| [bs_2025_private_households](../registry/data/bs_2025_private_households.yml) | control | derived (`braunschweig/data/census/estimation.py`) | `data/annual/bs-2025-9b502313fc9a/` | o/-/o | YES |
 | [building_activity_potentials](../registry/data/building_activity_potentials.yml) | derived_input | derived | `data/braunschweig/buildings/building_activity_potentials.parquet` | o/-/- | no |
 | [building_potential_corrections_2025](../registry/data/building_potential_corrections_2025.yml) | derived_input, spatial_input | committed (`scripts/prepare_building_potentials_2025.py`) | `data/braunschweig/buildings/corrections_2025/` | o/-/- | no |
 | [building_potentials_2025c](../registry/data/building_potentials_2025c.yml) | derived_input, spatial_input | derived (`scripts/prepare_building_potentials_2025.py`) | `data/braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg` | r/-/r | YES |

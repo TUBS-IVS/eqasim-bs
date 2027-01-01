@@ -673,15 +673,15 @@ Steps:
 
 Steps:
 
-1. Only for configs/overlays/bs_2025.yml; the census configurations do not read it. Request bs_2025_private_households, bundle 8354ed9ae5e3, from TUBS-IVS. State your institution, purpose and publication plans without posting personal contact details. Availability is subject to rights clearance. Page: <https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml>.
-2. Keep the two grids and the three files under kreis_controls together without re-encoding. Place: `eqasim-data/data/annual/bs-2025-8354ed9ae5e3`.
+1. Only for configs/overlays/bs_2025.yml; the census configurations do not read it. Request bs_2025_private_households, bundle 9b502313fc9a, from TUBS-IVS. State your institution, purpose and publication plans without posting personal contact details. Availability is subject to rights clearance. Page: <https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml>.
+2. Keep the two grids and the three files under kreis_controls together without re-encoding. Place: `eqasim-data/data/annual/bs-2025-9b502313fc9a`.
 
-- **Version used:** Private households on 31 December 2025, reviewed bundle 8354ed9ae5e3
-  - `eqasim-data/data/annual/bs-2025-8354ed9ae5e3/families_1km.parquet`, 138.8 KiB, SHA-256 `a4c46e3c47f32c21c2d93cb130dec0ae32f6fd2bf921adf86e8171c41130cbc2`
-  - `eqasim-data/data/annual/bs-2025-8354ed9ae5e3/kreis_controls/kreis_berufl_abschluss.parquet`, 7.7 KiB, SHA-256 `ce556dd7ce32307acf119b684eca6780d3becd078c03914fe08bc822545c2466`
-  - `eqasim-data/data/annual/bs-2025-8354ed9ae5e3/kreis_controls/kreis_erwerbsstatus.parquet`, 13.3 KiB, SHA-256 `90f9d9a74b412173dc40beecac8aac05599c6fe4b51a16777d6e53124eb9f62b`
-  - `eqasim-data/data/annual/bs-2025-8354ed9ae5e3/kreis_controls/kreis_schulabschluss.parquet`, 12.9 KiB, SHA-256 `84dd41d600f9c3a62bef70449475e98625c94d94ae76bef65dbb2201b88b63cf`
-  - `eqasim-data/data/annual/bs-2025-8354ed9ae5e3/private_100m.parquet`, 166.7 MiB, SHA-256 `b9e9997c50c879d04d9bbd4331ba5afd453b1161600ea117a5fc93ab98379b92`
+- **Version used:** Private households on 31 December 2025, CleanCensus 2022 bundle 9b502313fc9a
+  - `eqasim-data/data/annual/bs-2025-9b502313fc9a/families_1km.parquet`, 126.8 KiB, SHA-256 `b33e623b0335158911cbc9955732ac2b30db33800129a4c101666fb45d89f7c2`
+  - `eqasim-data/data/annual/bs-2025-9b502313fc9a/kreis_controls/kreis_berufl_abschluss.parquet`, 7.7 KiB, SHA-256 `e2263db7c47b23a480cf62dc7f9718aa291624c2472746d6dda98f4c071b6c2c`
+  - `eqasim-data/data/annual/bs-2025-9b502313fc9a/kreis_controls/kreis_erwerbsstatus.parquet`, 13.3 KiB, SHA-256 `22cf42b59d6305a1f343053016853ddde452a983c4af00a83d5404d715a3bb1d`
+  - `eqasim-data/data/annual/bs-2025-9b502313fc9a/kreis_controls/kreis_schulabschluss.parquet`, 12.9 KiB, SHA-256 `40d294cb821459e788bff185f550e8b52ac335896c8364213d5b641859ef52ed`
+  - `eqasim-data/data/annual/bs-2025-9b502313fc9a/private_100m.parquet`, 162.4 MiB, SHA-256 `5637cd6233f1c5bfeb537fceea9f1d343860f58ff1f575918526e06808d93963`
 
 [Record](../registry/data/bs_2025_private_households.yml)
 
