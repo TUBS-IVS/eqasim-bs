@@ -36,8 +36,8 @@ The private grid excludes about 19,010 residents outside private households.
 A comparison against the census also changes year, reference grid and rates.
 In the original experiment, switching the rate denominator and age split
 raised employment targets from 527,162 to 535,755 before student adjustment.
-Since [ADR-0314](ADR-0314-the-population-of-2025-is-production-for-the-model-year-2025.md), employment follows the change of
-insured employees since 2022, the degrees keep the rates of the census. Neither can validate commuting in 2025.
+Since [ADR-0314](ADR-0314-the-population-of-2025-is-production-for-the-model-year-2025.md), the employment rate follows the change of
+insured employees per resident since 2022, the degrees keep the rates of the census. Neither can validate commuting in 2025.
 
 The digest of the review record identifies the input directory, batch work
 directory and cache. Changing the digest changes the declared stage input

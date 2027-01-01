@@ -40,7 +40,7 @@ def test_the_archive_gives_the_recorded_verdict(archive):
 
 @pytest.mark.parametrize("damage, complaint", [
     ("limit", "limits changed"), ("rules", "not the rules"), ("reviewed cells", "not the reviewed cells"), ("series", "not complete"),
-    ("number", "not complete")])
+    ("number", "not complete"), ("count", "rule 3 are not complete"), ("counts", "rule 3 are not complete")])
 def test_damaged_evidence_gives_no_verdict(archive, damage, complaint):
     if damage == "limit":
         _change(archive / "limits.json", lambda d: d.update(rule_6=9.0))
@@ -51,6 +51,11 @@ def test_damaged_evidence_gives_no_verdict(archive, damage, complaint):
             stream.write("another,cell\n")
     elif damage == "series":
         _change(archive / "metrics-2025.json", lambda d: d["county_wape"]["03157"].pop("student_work_leg"))
+    elif damage == "count":
+        _change(archive / "metrics-2025.json", lambda d: d["households_in_another_municipality"].pop("home_points_more_than_100_m_outside"))
+    elif damage == "counts":
+        for year in (2022, 2025):
+            _change(archive / f"metrics-{year}.json", lambda d: d.update(persons_lost_or_doubled={}))
     else:
         _change(archive / "metrics-2025.json", lambda d: d["county_wape"]["03157"].update(student_work_leg=float("nan")))
     found = _judge(archive)

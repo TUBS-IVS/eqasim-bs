@@ -141,5 +141,5 @@ decisions:
 - ADR-0314
 source: >-
   Measured on the run server with measure.py and judge.py of the artifact folder. judge.py was extended afterwards: it also reads the
-  archived log and stops at other rules, other reviewed cells or missing county errors. tests/test_popsim_2025_verdict.py derives the
+  archived log and stops at other rules, other reviewed cells, missing counts of rule 3 or missing county errors. tests/test_popsim_2025_verdict.py derives the
   same verdict with it.

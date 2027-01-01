@@ -1,7 +1,7 @@
 """The verdict: eight rules, each with the limit that was written before the run started.   python judge.py ROOT
 
 ROOT is the folder of the run or its archive, where the log is called progress.txt. Extended after the run: the check of the
-rules, of the reviewed cells and of the county series. tests/test_popsim_2025_verdict.py replays the verdict from the archive.
+rules, of the reviewed cells, of the counts of rule 3 and of the county series. tests/test_popsim_2025_verdict.py replays the verdict from the archive.
 """
 import hashlib
 import json
@@ -19,6 +19,9 @@ if sha("rules.yml") != limits["rules_sha256"]:
     sys.exit("these are not the rules of the limits")
 if f"reviewed_cells_sha256: {sha('reviewed_cells.csv')}" not in (root / "rules.yml").read_text(encoding="utf-8"):
     sys.exit("these are not the reviewed cells of the rules")
+for group, number in (("households_lost_or_doubled", 5), ("persons_lost_or_doubled", 4), ("households_in_another_municipality", 3)):
+    if not old[group].keys() == new[group].keys() or len(new[group]) != number:
+        sys.exit("the counts of rule 3 are not complete")
 series = [{(county, family): value for county, group in m["county_wape"].items() for family, value in group.items()} for m in (old, new)]
 if not series[0].keys() == series[1].keys() or len(series[0]) != 8 * 19 or not all(math.isfinite(v) for s in series for v in s.values()):
     sys.exit("the county errors of rule 6 are not complete")

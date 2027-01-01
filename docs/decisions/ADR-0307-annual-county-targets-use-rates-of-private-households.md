@@ -1,6 +1,6 @@
 # ADR-0307 · 2026-12-30 · Annual county targets use census rates of private households and published age classes
 
-- **Status:** proposed (2026-12-30), takes effect with the merge of the change. Not validated. The census-date configurations do not use this method. For the 2025 package, [ADR-0314](ADR-0314-the-population-of-2025-is-production-for-the-model-year-2025.md), decision 4, replaces the constant employment rate below 65 (decision 1) by the change of insured employees.
+- **Status:** proposed (2026-12-30), takes effect with the merge of the change. Not validated. The census-date configurations do not use this method. For the 2025 package, [ADR-0314](ADR-0314-the-population-of-2025-is-production-for-the-model-year-2025.md), decision 4, scales the employment rate (decision 1) by the relative change of insured employees per resident.
 - **Related:** ADR-0137 (published employment classes and the class 15-19), ADR-0211 (student deduction). Procedure: [DATA_LAYOUT.md, "Optional annual estimates"](../population/DATA_LAYOUT.md#optional-annual-estimates). Code: `braunschweig.data.census.estimation`. Measurement: run record [annual-county-rates-2026-12-30](../runs/annual-county-rates-2026-12-30.yml).
 
 ## Context
