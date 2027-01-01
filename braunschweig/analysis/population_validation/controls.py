@@ -920,7 +920,8 @@ def build_registry(data_path: str) -> list[Control]:
     # age_group / sex are FIT CHECKS: popsim_mid steers 22 age x sex controls per 100 m cell from the
     # Zensus 2022 grid, and the DESTATIS 12411-0018 Kreis table describes the same Zensus-based
     # population, so agreement here is mostly convergence to the steered margins, not an
-    # independent cross-check.
+    # independent cross-check. The table counts ALL residents: a run with private_households_only on
+    # (production, ADR-0312) has no residents of homes, so the oldest group falls short by construction.
     reg.append(banded_person_control(
         "age_group", "census", "kreis", "age",
         bounds=AGE_GROUP_BOUNDS, target=age_group_target, independence="fit_check"))

@@ -1,0 +1,419 @@
+{
+ "a": {
+  "census_filtered_report": {
+   "zgb_cell_filter": {
+    "cells_dropped": 3104884,
+    "cells_kept": 43598,
+    "cells_seen": 3148482,
+    "kreise_in_scope": 8
+   },
+   "private_households": {
+    "enabled": false,
+    "report": null
+   },
+   "household_swap": {
+    "groups": 2054,
+    "groups_with_a_single_cell": 359,
+    "households": 558148,
+    "missing_target_values": 0,
+    "missing_target_values_by_column": {},
+    "moved": 266566,
+    "objective_after": 843960.0154889306,
+    "objective_after_by_group": {
+     "age": 304809.06995987875,
+     "building": 86502.80755078793,
+     "employed": 113249.74350707038,
+     "persons": 69826.67891131497,
+     "size": 215323.89538945808,
+     "tenure": 54247.82017042057
+    },
+    "objective_before": 1236611.5262713074,
+    "objective_before_by_group": {
+     "age": 495442.26368323836,
+     "building": 38717.777421832085,
+     "employed": 173872.72541881385,
+     "persons": 122995.6444456679,
+     "size": 335777.0687483621,
+     "tenure": 69806.04655339321
+    },
+    "target_values": 1897104
+   },
+   "vocational_degree_targets": {
+    "factor_by_kreis": {
+     "03101": 1.0226353730072006,
+     "03102": 1.0219563877669613,
+     "03103": 1.017830038695742,
+     "03151": 1.013977516954587,
+     "03153": 1.0303552308405552,
+     "03154": 1.0228088166962759,
+     "03157": 1.0198395559734648,
+     "03158": 1.025827747345879
+    }
+   },
+   "vocational_degree_resolution": {
+    "drawn": 31053,
+    "drawn_by_raw_code": {
+     "206": 28169,
+     "402": 0,
+     "9": 2884
+    },
+    "drawn_per_tier": {
+     "age_band": 0,
+     "age_band+bildung1+activity": 31053,
+     "all": 0
+    },
+    "persons_from_15": 417802,
+    "persons_total": 485709,
+    "recoded_other_degree": 8933,
+    "reported": 377816
+   },
+   "household_less_cells": {
+    "enabled": true,
+    "max_persons": 20.0,
+    "totals": {
+     "donor_cells": 5,
+     "donor_cells_published_zero": 0,
+     "donor_cells_rounded_to_zero": 5,
+     "large_cell_persons": 7534.437373088468,
+     "large_cells": 92,
+     "max_parent_sum_change": 0,
+     "parents_without_households": 1,
+     "persons_in_parents_without_households": 3.0,
+     "persons_moved": 11.934814821302805,
+     "stuck_cells": 1
+    }
+   }
+  },
+  "home_cell_report": {
+   "btype_default_rate": 0.0,
+   "dwelling_weight": 607023.7009548999,
+   "geb_counts_zero_rate": 0.0009029863047077119,
+   "in_cell_rate": 0.9970706694281803,
+   "n_btype_defaulted": 0,
+   "n_geb_counts_zero_hh": 504,
+   "n_geb_types_incomplete_hh": 0,
+   "n_geb_types_missing_hh": 0,
+   "n_households": 558148,
+   "n_mfh_other_municipality": 0,
+   "n_neighbour_cell_placed": 1453,
+   "n_overcapacity": 0,
+   "n_recovered_mfh": 156,
+   "n_signal_missing_hh": 0,
+   "n_slot_reapportioned_hh": 514901,
+   "n_whg_counts_zero_hh": 257,
+   "n_zero_building_cells": 1635,
+   "reapportioned_weight": 6818.411295527172,
+   "recovered_mfh_weight": 953.5059681753149,
+   "residuals": {
+    "cell_only_share": 0.6661654135338346,
+    "cell_only_warn_share": 0.7,
+    "error_100m_after": 67306.15659863518,
+    "error_100m_before": 81392.91544728988,
+    "error_1km_after": 20340.331452184997,
+    "error_1km_before": 27136.521151934317,
+    "households": 5302,
+    "long_move_m": 10000.0,
+    "long_moves": 0,
+    "max_move_m": 9081.188717619965,
+    "median_move_m": 647.060451456204,
+    "persons": 7315,
+    "private_households_only": false,
+    "sites": {
+     "care": 1375,
+     "cell": 4873,
+     "housing": 1067,
+     "unlinked": 458
+    },
+    "targets": 93
+   },
+   "signal_missing_rate": 0.0,
+   "slot_reapportioned_rate": 0.9225169668260031,
+   "type_match_rate": 0.9870052387538789,
+   "whg_counts_zero_rate": 0.0004604513498211944
+  }
+ },
+ "a2": {
+  "census_filtered_report": {
+   "zgb_cell_filter": {
+    "cells_dropped": 3104884,
+    "cells_kept": 43598,
+    "cells_seen": 3148482,
+    "kreise_in_scope": 8
+   },
+   "private_households": {
+    "enabled": false,
+    "report": null
+   },
+   "household_swap": {
+    "groups": 2054,
+    "groups_with_a_single_cell": 359,
+    "households": 558148,
+    "missing_target_values": 0,
+    "missing_target_values_by_column": {},
+    "moved": 267536,
+    "objective_after": 847240.020458132,
+    "objective_after_by_group": {
+     "age": 306711.0503658994,
+     "building": 88351.88439381123,
+     "employed": 112671.26274836966,
+     "persons": 69791.52409197345,
+     "size": 215085.71239199655,
+     "tenure": 54628.586466081644
+    },
+    "objective_before": 1245004.3178327952,
+    "objective_before_by_group": {
+     "age": 498163.6927455062,
+     "building": 38230.89500319958,
+     "employed": 175766.85469321723,
+     "persons": 124327.60706975493,
+     "size": 339001.3266640179,
+     "tenure": 69513.94165709935
+    },
+    "target_values": 1897104
+   },
+   "vocational_degree_targets": {
+    "factor_by_kreis": {
+     "03101": 1.0226353730072006,
+     "03102": 1.0219563877669613,
+     "03103": 1.017830038695742,
+     "03151": 1.013977516954587,
+     "03153": 1.0303552308405552,
+     "03154": 1.0228088166962759,
+     "03157": 1.0198395559734648,
+     "03158": 1.025827747345879
+    }
+   },
+   "vocational_degree_resolution": {
+    "drawn": 31018,
+    "drawn_by_raw_code": {
+     "206": 28160,
+     "402": 0,
+     "9": 2858
+    },
+    "drawn_per_tier": {
+     "age_band": 0,
+     "age_band+bildung1+activity": 31018,
+     "all": 0
+    },
+    "persons_from_15": 417605,
+    "persons_total": 485709,
+    "recoded_other_degree": 8971,
+    "reported": 377616
+   },
+   "household_less_cells": {
+    "enabled": true,
+    "max_persons": 20.0,
+    "totals": {
+     "donor_cells": 5,
+     "donor_cells_published_zero": 0,
+     "donor_cells_rounded_to_zero": 5,
+     "large_cell_persons": 7534.437373088468,
+     "large_cells": 92,
+     "max_parent_sum_change": 0,
+     "parents_without_households": 1,
+     "persons_in_parents_without_households": 3.0,
+     "persons_moved": 11.934814821302805,
+     "stuck_cells": 1
+    }
+   }
+  },
+  "home_cell_report": {
+   "btype_default_rate": 0.0,
+   "dwelling_weight": 607023.7009548999,
+   "geb_counts_zero_rate": 0.0009029863047077119,
+   "in_cell_rate": 0.9970706694281803,
+   "n_btype_defaulted": 0,
+   "n_geb_counts_zero_hh": 504,
+   "n_geb_types_incomplete_hh": 0,
+   "n_geb_types_missing_hh": 0,
+   "n_households": 558148,
+   "n_mfh_other_municipality": 0,
+   "n_neighbour_cell_placed": 1453,
+   "n_overcapacity": 0,
+   "n_recovered_mfh": 156,
+   "n_signal_missing_hh": 0,
+   "n_slot_reapportioned_hh": 514901,
+   "n_whg_counts_zero_hh": 257,
+   "n_zero_building_cells": 1635,
+   "reapportioned_weight": 6818.411295527172,
+   "recovered_mfh_weight": 953.5059681753149,
+   "residuals": {
+    "cell_only_share": 0.6668939187346605,
+    "cell_only_warn_share": 0.7,
+    "error_100m_after": 67257.082876847,
+    "error_100m_before": 81371.28127488466,
+    "error_1km_after": 20338.18868406713,
+    "error_1km_before": 27107.692424142904,
+    "households": 5316,
+    "long_move_m": 10000.0,
+    "long_moves": 0,
+    "max_move_m": 9095.813968906537,
+    "median_move_m": 639.7589468333292,
+    "persons": 7334,
+    "private_households_only": false,
+    "sites": {
+     "care": 1378,
+     "cell": 4891,
+     "housing": 1065,
+     "unlinked": 456
+    },
+    "targets": 93
+   },
+   "signal_missing_rate": 0.0,
+   "slot_reapportioned_rate": 0.9225169668260031,
+   "type_match_rate": 0.9870052387538789,
+   "whg_counts_zero_rate": 0.0004604513498211944
+  }
+ },
+ "b": {
+  "census_filtered_report": {
+   "zgb_cell_filter": {
+    "cells_dropped": 3104884,
+    "cells_kept": 43598,
+    "cells_seen": 3148482,
+    "kreise_in_scope": 8
+   },
+   "private_households": {
+    "enabled": true,
+    "report": {
+     "cells": 43598,
+     "cells_changed": 424,
+     "cells_limited": 0,
+     "household_sizes": {
+      "aligned": 120,
+      "households": 558157.0735339645,
+      "households_moved": 4155.5830620814195,
+      "households_not_aligned": 0.0,
+      "municipalities": 120,
+      "not_aligned": [],
+      "persons_needed_after": 1111395.4055504517,
+      "persons_needed_before": 1119303.2281879787
+     },
+     "persons_limited": 0.0,
+     "private_residents": 1111423.9708854456,
+     "residents": 1130938.8429210456,
+     "residents_outside_households": 19514.8720356003
+    }
+   },
+   "household_swap": {
+    "groups": 2054,
+    "groups_with_a_single_cell": 359,
+    "households": 558148,
+    "missing_target_values": 0,
+    "missing_target_values_by_column": {},
+    "moved": 263919,
+    "objective_after": 797360.3550960604,
+    "objective_after_by_group": {
+     "age": 285245.79669833777,
+     "building": 87414.77564251423,
+     "employed": 108294.62671230233,
+     "persons": 56991.926118930685,
+     "size": 205031.663296953,
+     "tenure": 54381.56662702246
+    },
+    "objective_before": 1186431.881578093,
+    "objective_before_by_group": {
+     "age": 471709.0138862166,
+     "building": 38462.876636624336,
+     "employed": 169248.12447488643,
+     "persons": 110562.53382067126,
+     "size": 327312.1890067309,
+     "tenure": 69137.1437529636
+    },
+    "target_values": 1897104
+   },
+   "vocational_degree_targets": {
+    "factor_by_kreis": {
+     "03101": 1.0033675327422094,
+     "03102": 1.0062302844101978,
+     "03103": 1.0018393188537065,
+     "03151": 0.9993464788088182,
+     "03153": 1.0048651123845536,
+     "03154": 1.0012800694449984,
+     "03157": 1.002930097846499,
+     "03158": 1.0029892722540625
+    }
+   },
+   "vocational_degree_resolution": {
+    "drawn": 31053,
+    "drawn_by_raw_code": {
+     "206": 28169,
+     "402": 0,
+     "9": 2884
+    },
+    "drawn_per_tier": {
+     "age_band": 0,
+     "age_band+bildung1+activity": 31053,
+     "all": 0
+    },
+    "persons_from_15": 417802,
+    "persons_total": 485709,
+    "recoded_other_degree": 8933,
+    "reported": 377816
+   },
+   "household_less_cells": {
+    "enabled": true,
+    "max_persons": 20.0,
+    "totals": {
+     "donor_cells": 77,
+     "donor_cells_published_zero": 72,
+     "donor_cells_rounded_to_zero": 5,
+     "large_cell_persons": 0.0,
+     "large_cells": 0,
+     "max_parent_sum_change": 0,
+     "parents_without_households": 3,
+     "persons_in_parents_without_households": 3.716039244762491,
+     "persons_moved": 36.78411059751705,
+     "stuck_cells": 3
+    }
+   }
+  },
+  "home_cell_report": {
+   "btype_default_rate": 0.0,
+   "dwelling_weight": 607023.7009548999,
+   "geb_counts_zero_rate": 0.0009029863047077119,
+   "in_cell_rate": 0.9970706694281803,
+   "n_btype_defaulted": 0,
+   "n_geb_counts_zero_hh": 504,
+   "n_geb_types_incomplete_hh": 0,
+   "n_geb_types_missing_hh": 0,
+   "n_households": 558148,
+   "n_mfh_other_municipality": 0,
+   "n_neighbour_cell_placed": 1453,
+   "n_overcapacity": 0,
+   "n_recovered_mfh": 156,
+   "n_signal_missing_hh": 0,
+   "n_slot_reapportioned_hh": 514901,
+   "n_whg_counts_zero_hh": 257,
+   "n_zero_building_cells": 1635,
+   "reapportioned_weight": 6818.411295527172,
+   "recovered_mfh_weight": 953.5059681753149,
+   "residuals": {
+    "cell_only_share": 1.0,
+    "cell_only_warn_share": 0.7,
+    "error_100m_after": 60980.16440285841,
+    "error_100m_before": 60986.662875113194,
+    "error_1km_after": 13657.354307773665,
+    "error_1km_before": 13664.75105043131,
+    "households": 4,
+    "long_move_m": 10000.0,
+    "long_moves": 0,
+    "max_move_m": 5392.2201496002435,
+    "median_move_m": 5388.853041337899,
+    "persons": 4,
+    "private_households_only": true,
+    "sites": {
+     "care": 0,
+     "cell": 4,
+     "housing": 0,
+     "unlinked": 0
+    },
+    "targets": 3
+   },
+   "signal_missing_rate": 0.0,
+   "slot_reapportioned_rate": 0.9225169668260031,
+   "type_match_rate": 0.9870052387538789,
+   "whg_counts_zero_rate": 0.0004604513498211944
+  }
+ }
+}

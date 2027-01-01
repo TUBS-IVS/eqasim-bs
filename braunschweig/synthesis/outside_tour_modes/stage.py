@@ -150,24 +150,6 @@ def configure(context):
         context.stage(GTFS_STAGE)
 
 
-def _probe_from(router, mask):
-    """The probe of the timetable check: ``mask(*router(tasks), tasks)``.
-
-    Only the FIRST call, which covers every checked pt leg, treats a batch in which no task gets a route as a
-    broken router (``route_batch`` raises). The later calls probe the narrowed per-offset batches, often one or two
-    tours, where no route at all is a normal outcome: those tasks count as not connected and the chain goes on to
-    car, lift or keep (PR #505 review).
-    """
-    calls = {"n": 0}
-
-    def probe(tasks):
-        trips, legs = router(tasks, allow_no_route_at_all=calls["n"] > 0)
-        calls["n"] += 1
-        return mask(trips, legs, tasks)
-
-    return probe
-
-
 def _day_end_bound_s(context) -> tuple:
     """The latest last arrival of a day (s), and whether the population writer moves a day that ends later (ADR-0154)."""
     from braunschweig.popsim import plan_validation  # noqa: PLC0415
@@ -213,20 +195,18 @@ def _pt_check(context) -> _pt_connections.PtCheck:
 
     latest_arrival_s = connections.latest_arrival_s(context)  # ADR-0185, #573; None when the check is off
 
-    def mask(trips, legs, tasks):
+    def probe(tasks):
+        trips, legs = router(tasks)
         return connections.connection_mask(trips, legs, inside_stop_ids=all_stop_ids, walk_max_m=walk_max_m,
                                            task_ids=tasks["identifier"].astype(str),
                                            latest_arrival_s=latest_arrival_s, label="outside tour pt check")
 
-    probe = _probe_from(router, mask)
     bound_s, day_end_shift = _day_end_bound_s(context)
     return _pt_connections.PtCheck(
         probe=probe, shift_window_s=float(context.config(_config_keys.KEY_PT_SHIFT_WINDOW_S)),
         shift_step_s=float(context.config(_config_keys.KEY_PT_SHIFT_STEP_S)), bound_s=bound_s,
         warn_share=float(context.config(_config_keys.KEY_PT_NO_CONNECTION_WARN_SHARE)),
-        day_end_shift=day_end_shift,
-        # the superset follows the first call, so it may hold no route at all like the narrowed rounds (PR #505)
-        prefetch=functools.partial(router.prefetched, allow_no_route_at_all=True))
+        day_end_shift=day_end_shift, prefetch=router.prefetched)
 
 
 def _load_table(srv_dir) -> ModeShareTable:

@@ -11,7 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import metrics, diagnostics
-from .config import MID_BASELINE, REPORT_NOTE, SAMPLING_RATE, THRESHOLDS, ZGB8
+from .config import MID_BASELINE, PRIVATE_RESIDENTS, REPORT_NOTE, SAMPLING_RATE, THRESHOLDS, ZGB8
 from .style import deviation_class
 
 LOG = logging.getLogger(__name__)
@@ -162,6 +162,12 @@ def _df_to_html(df: pd.DataFrame, dev_cols: dict[str, str] | None = None,
     return "".join(out)
 
 
+def _population_card(total) -> str:
+    """The expanded total with the same reference as the regression guard."""
+    return _kpi_card("Population (×10)", f"{int(total['synth_expanded']):,}", diagnostics.population_deviation_pct(total),
+                     "population_ratio_pct")
+
+
 def _note_html() -> str:
     """The sentence on the references of this run, or nothing (config.REPORT_NOTE)."""
     return f'<p class="note">{REPORT_NOTE}</p>' if REPORT_NOTE else ""
@@ -200,10 +206,7 @@ def build_report(plots: dict[str, str], out_dir: Path,
 
     # ----- KPI cards
     kpis = []
-    kpis.append(_kpi_card("Population (×10)",
-                          f"{int(pop_total['synth_expanded']):,}".replace(",", ","),
-                          float(pop_total["deviation_pct"]),
-                          "population_ratio_pct"))
+    kpis.append(_population_card(pop_total))
     kpis.append(_kpi_card("Trips per person",
                           f"{summary['trips_per_person']:.2f}",
                           (summary["trips_per_person"] / MID_BASELINE["trips_per_person"] - 1) * 100,
@@ -413,7 +416,7 @@ def build_report(plots: dict[str, str], out_dir: Path,
     guard = diagnostics.regression_guard_status(json_payload, od_stats)
 
     def _guard_row(r):
-        cls = "ok" if r["status"] == "ok" else "bad"
+        cls = {"ok": "ok", "fail": "bad"}.get(r["status"], "")
         if r["kpi"] == "od_top200_r2":
             val = f"{r['value']:.3f}"
             tol = f"≥ {r['tolerance']:.2f}"
@@ -592,6 +595,8 @@ def write_json_summary(out_dir: Path, escort_passive_education: bool = False) ->
     payload = _build_json_payload(escort_passive_education=escort_passive_education)
     if REPORT_NOTE:
         payload["note"] = REPORT_NOTE
+    if PRIVATE_RESIDENTS is not None:
+        payload["private_residents"] = PRIVATE_RESIDENTS  # reference of the total in the card and in the guard
     payload["regression_guard"] = diagnostics.regression_guard_status(
         payload, payload["od_fit"]
     ).to_dict(orient="records")

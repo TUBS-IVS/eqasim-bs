@@ -458,6 +458,10 @@ config:
   # not met (ADR-0204).
   braunschweig.population.popsim.move_persons_of_household_less_cells: true
   braunschweig.population.popsim.household_less_cell_max_persons: 20.0
+  # Targets from the residents of private households only (issue #938; meaning: popsim/stage/config_keys.py). ON by owner
+  # decision with one pre-registered rule not met (ADR-0312). Needs a cell file with ALL residents and the column of
+  # the persons outside; an overlay whose grid already holds private residents only sets false (bs_2025.yml).
+  braunschweig.population.popsim.private_households_only: true
   # Swap whole households between the 100 m cells of a 1 km square after PopulationSim, so that the cells fit
   # their targets better (meaning: popsim/stage/config_keys.py; rule: ADR-0282). ON by ADR-0293;
   # false = output unchanged. Refused with the open donor source and with zensus_family5 controls.

@@ -14,6 +14,7 @@ import pytest
 
 from braunschweig.synthesis import incommuter_pt_connections as P
 from braunschweig.synthesis.incommuters import build_incommuter_frames
+from tests.pt_router_fake import FakeRouter
 from tests.test_incommuter_assembly import _inputs
 
 H = 3600.0
@@ -325,6 +326,57 @@ def test_an_in_ring_pt_in_commuter_is_never_station_redrawn():
     assert home.geometry.x.between(606000.0, 608000.0).all() and home.geometry.y.between(5841000.0, 5843000.0).all()
 
 
+class _PtCheckContext:
+    """What ``incommuters._pt_check`` reads, for the employees and the students."""
+
+    def __init__(self, tmp_path, **values):
+        self.tmp_path = tmp_path
+        self.values = {"matsim_threads": 1, "processes": 1, P.KEY_SHIFT_WINDOW_S: 0.0, P.KEY_SHIFT_STEP_S: 1800.0,
+                       P.KEY_WARN_SHARE: 0.05, P.KEY_STATION_CANDIDATES: 1,
+                       "braunschweig.transit_connections.latest_arrival_check": True,
+                       "braunschweig.day_end_margin.enabled": True,
+                       "braunschweig.day_end_margin.last_arrival_margin_s": 3600.0, **values}
+
+    def config(self, key):
+        return self.values[key]
+
+    def stage(self, name):
+        return {"schedule_path": "s", "network_path": "n", "vehicles_path": "v"}
+
+    def path(self, name=None):
+        return str(self.tmp_path)
+
+
+def test_the_search_goes_on_when_the_last_in_commuters_have_no_route_at_all(tmp_path, monkeypatch):
+    # After the first call the shifts, the other stations and the rounds of the re-balancing ask for the few days that are
+    # left. Without any route these drive instead; before, they stopped the run as broken.
+    from braunschweig.data.transit import connections, schedule as schedule_module
+    from braunschweig.synthesis import incommuters
+
+    monkeypatch.setattr(schedule_module, "read_schedule", lambda path: type("Schedule", (), {"stops": {"s1": None}})())
+    fake = FakeRouter(["s1"], answer=lambda key: ("pt", 1, ["s1", "s1"]) if 10.0 in (key[0], key[2]) else None)
+    monkeypatch.setattr(connections, "route_batch", lambda context, tasks, *, config_path, threads, work_dir, **kwargs:
+                        fake(tasks, **kwargs))
+
+    def resolve(check, home_x, stations=None):
+        n = len(home_x)
+        dh, aw, dw, ah = _days([(7.0, 8.0, 16.0, 17.0)] * n)
+        return list(P.resolve_pt_days(
+            person_ids=np.arange(n), is_pt=np.ones(n, bool), home_xy=np.column_stack([home_x, home_x]),
+            work_xy=np.full((n, 2), 1000.0), depart_home_s=dh, arrive_work_s=aw, depart_work_s=dw, arrive_home_s=ah,
+            probe=check.probe, prefetch=check.prefetch, shift_window_s=check.shift_window_s,
+            shift_step_s=check.shift_step_s, bound_s=check.bound_s, station_candidates=stations).actions)
+
+    context = _PtCheckContext(tmp_path, **{P.KEY_SHIFT_WINDOW_S: 7200.0})
+    check = incommuters._pt_check(context)
+    other_station = {1: [P.StationCandidate("s2", 30.0, 30.0, 6.5 * H)]}
+    assert resolve(check, [10.0, 20.0], other_station) == [P.ACTION_CONNECTION_FOUND, P.ACTION_TO_CAR]
+    assert fake.batches == [4, 16, 2]                            # planned times, eight shifts of day 1, its other station
+    assert resolve(check, [40.0]) == [P.ACTION_TO_CAR]           # a round of the re-balancing with one new day
+    with pytest.raises(ValueError, match="no trips row at all"):  # no route for anybody at the planned times: broken
+        resolve(incommuters._pt_check(context), [20.0])
+
+
 def test_pt_check_passes_the_latest_arrival_bound_and_its_label_to_the_connection_rule(tmp_path, monkeypatch):
     # ADR-0185, #573: _pt_check (employees and students) hands the day-end limit and its label to connection_mask;
     # with the switch off it passes no bound.
@@ -337,26 +389,8 @@ def test_pt_check_passes_the_latest_arrival_bound_and_its_label_to_the_connectio
                         lambda *args, **kwargs: (pd.DataFrame({"identifier": []}), pd.DataFrame({"identifier": []})))
     seen = []
     monkeypatch.setattr(connections, "connection_mask", lambda trips, legs, **kwargs: seen.append(kwargs))
-    pc = incommuters._pt_connections
-
-    class _Context:
-        def __init__(self, **values):
-            self.values = {"matsim_threads": 1, "processes": 1, pc.KEY_SHIFT_WINDOW_S: 0.0,
-                           pc.KEY_SHIFT_STEP_S: 1800.0, pc.KEY_WARN_SHARE: 0.05,
-                           pc.KEY_STATION_CANDIDATES: 1, "braunschweig.transit_connections.latest_arrival_check": True,
-                           "braunschweig.day_end_margin.enabled": True, "braunschweig.day_end_margin.last_arrival_margin_s": 3600.0, **values}
-
-        def config(self, key):
-            return self.values[key]
-
-        def stage(self, name):
-            return {"schedule_path": "s", "network_path": "n", "vehicles_path": "v"}
-
-        def path(self, name=None):
-            return str(tmp_path)
-
     tasks = pd.DataFrame([("t0", 0.0, 0.0, 1.0, 1.0, 3600.0)], columns=connections.TASK_COLUMNS)
-    incommuters._pt_check(_Context()).probe(tasks)
-    incommuters._pt_check(_Context(**{connections.KEY_LATEST_ARRIVAL_CHECK: False})).probe(tasks)
+    incommuters._pt_check(_PtCheckContext(tmp_path)).probe(tasks)
+    incommuters._pt_check(_PtCheckContext(tmp_path, **{connections.KEY_LATEST_ARRIVAL_CHECK: False})).probe(tasks)
     assert [(k["latest_arrival_s"], k["label"]) for k in seen] == [(29 * H, "incommuter pt check"),
                                                                    (None, "incommuter pt check")]

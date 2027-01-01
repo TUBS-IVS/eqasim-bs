@@ -19,6 +19,7 @@ production:
   flags:
   - braunschweig.population.method
   - braunschweig.population.popsim.building_type_control
+  - braunschweig.population.popsim.private_households_only
 introduced:
   issue: null
   pr: null
@@ -31,9 +32,12 @@ code_paths:
 - braunschweig/popsim/building_type_targets.py
 - braunschweig/popsim/own_building_type.py
 - braunschweig/popsim/attributes.py
+- braunschweig/popsim/private_households.py
 evidence:
   tests:
   - tests/test_census_estimation.py
+  - tests/test_popsim_private_households.py
+  - tests/test_popsim_run_spread.py
   - tests/test_population_selector.py
   - tests/test_popsim_open_config.py
   - tests/test_popsim_open_entd.py
@@ -64,6 +68,7 @@ validation:
   - popsim-household-margins-v8
   - popsim-bs4-v8-2026-12-28
   - popsim-control-definitions-100pct-2026-12-31
+  - popsim-private-households-100pct-2027-01-01
   metric: 'control-fit vs committed controls (category shares): census-scale families mean ~0.25pp,
     KREIS/SrV families mean ~1.1pp, car/bike ~3.6-4.7pp urban-concentrated'
   note: Control fit against committed control tables; NOT a behavioural validation.
@@ -79,7 +84,7 @@ notes: |
   private household grids and projected county controls (ADR-0305) selected by
   braunschweig.population.popsim.regional_release. That input is interim
   (ADR-0305, "Interim basis"). Its one synthesis run is bs-2025-popsim-100pct-2026-12-30. The three
-  scale overlays retain their common census-date population definition.
+  scale overlays use the census date. Both years count residents of private households only (ADR-0312).
   With enforce_household_margins enabled, the fork preserves each selected row's
   multiplicity within the parent square. The stage checks the household count of
   every 100 m cell before and after the swap. See ADR-0301 and popsim-bs4-v8-2026-12-28
@@ -102,3 +107,7 @@ notes: |
   surroundings of a cell, and the own building of a household is drawn after PopulationSim),
   seed_resolve_vocational_degree (feature tier3_kreis_controls) and lone_parent_further_adult_share (feature
   minor_child_family_controls). Meaning and valid values: braunschweig/popsim/stage/config_keys.py.
+  Private households only (issue #938, ADR-0312): the setting braunschweig.population.popsim.private_households_only is
+  on in production for the census date and off in configs/overlays/bs_2025.yml, whose grid holds private residents
+  already. It changes the residents and household sizes of the cells, and the home placement and the control validation
+  read it too. Run record: popsim-private-households-100pct-2027-01-01.
