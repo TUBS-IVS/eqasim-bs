@@ -428,7 +428,8 @@ class VehiclesWriter(XmlWriter):
         self._write_line('</vehicleType>')
 
 
-    def add_vehicle(self, vehicle_id, type_id, attributes = {}):
+    def add_vehicle(self, vehicle_id, type_id, attributes = {}, attribute_types = {}):
+        """``attribute_types``: the Java class of an attribute by its name; java.lang.String without an entry."""
         self._require_scope(self.VEHICLES_SCOPE)
 
         if len(attributes) > 0:
@@ -437,7 +438,8 @@ class VehiclesWriter(XmlWriter):
             self._write_line('<attributes>')
             self.indent += 1
             for key, item in attributes.items():
-                self._write_line('<attribute name="%s" class="java.lang.String">%s</attribute>' % (escape(str(key)), escape(str(item))))
+                self._write_line('<attribute name="%s" class="%s">%s</attribute>' % (
+                    escape(str(key)), attribute_types.get(key, "java.lang.String"), escape(str(item))))
             self.indent -= 1
             self._write_line('</attributes>')
             self.indent -= 1

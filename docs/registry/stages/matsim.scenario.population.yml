@@ -83,6 +83,7 @@ features:
 - einpendler_injection
 - student_incommuters
 - secondary_loop_zero_displacement
+- driving_cost_per_car
 decisions:
 - ADR-0241
 - ADR-0207
@@ -97,6 +98,7 @@ decisions:
 - ADR-0142
 - ADR-0145
 - ADR-0182
+- ADR-0313
 notes: >-
   PORTAL GATE MARKER (ADR-0141, issue #442, feature record portal_trips): the vendored writer
   matsim/scenario/population.py sets the Boolean (java.lang.Boolean) activity attribute portalGate=true on
@@ -125,3 +127,7 @@ notes: >-
   the person attribute vehicles names for the mode car only the car where it is true; a missing value (in-commuters)
   counts as true. The writer logs how many cars it leaves out and raises for an owner without a main car. Every
   vehicle stays in the vehicles file. Without the column every owned car is listed, as before.
+  COST PER KILOMETRE (issue #930, ADR-0313, feature record driving_cost_per_car): with
+  driving_cost_per_car_enabled the writer puts the person attribute drivingCostPerKm (java.lang.Double, EUR per km) on
+  every person, computed on the merged vehicles before the reduction to one car per owner; rule: module
+  braunschweig.costs.attach. With the switch off the plans are unchanged.

@@ -33,7 +33,12 @@ GERMAN_VEHICLE_ATTRIBUTES = [
     "hsn", "tsn", "holder_type", "holder_source_level",
     "home_parking_type", "home_charging_access", "main_charging_location",
     "peak_power_kw", "peak_power_source", "engine_power_basis",
+    # Cost of a car kilometre, EUR per km (Braunschweig, issue #930); present only with driving_cost_per_car_enabled.
+    "driving_cost_eur_per_km",
 ]
+
+#: The attributes that are not written as java.lang.String (eqasim-java-bs reads the cost as a number).
+VEHICLE_ATTRIBUTE_TYPES = {"driving_cost_eur_per_km": "java.lang.Double"}
 
 
 def execute(context):
@@ -111,7 +116,8 @@ def write_vehicles(output_path, df_vehicle_types, df_vehicles, context):
                     writer.add_vehicle(
                         vehicle["vehicle_id"],
                         vehicle["type_id"],
-                        attributes = _vehicle_attributes(vehicle, present_german_columns)
+                        attributes = _vehicle_attributes(vehicle, present_german_columns),
+                        attribute_types = VEHICLE_ATTRIBUTE_TYPES
                     )
                     progress.update()
 

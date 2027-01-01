@@ -35,6 +35,7 @@ def test_final_schedule_departures_are_logged_with_vrb_fares_off(tmp_path, monke
                     prepare.plan_check.KEY_ENABLED: False, prepare.initial_mode_choice.KEY_ENABLED: False,
                     prepare.frozen_pt_walk_lift.KEY_ENABLED: False,
                     "household_vehicle_sharing_enabled": False,
+                    "driving_cost_per_car_enabled": False,
                     prepare.loop_mode_rule.KEY_ENABLED: False, **prepare_reach_defaults()}[key]
 
     monkeypatch.setattr(prepare.delegate, "execute", lambda context: "config.xml")

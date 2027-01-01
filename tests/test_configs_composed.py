@@ -37,6 +37,7 @@ FEATURE_FLAGS_ON = [
     "fleet_gemeinde_bev_composition_tilt",
     "fleet_holder_enabled",
     "household_vehicle_sharing_enabled",  # code default False: ON only through base_bs.yml (ADR-0311)
+    "driving_cost_per_car_enabled",  # code default False: ON only through base_bs.yml (ADR-0313)
     "fleet_area_age_enabled",
     "fleet_variant_age_power_enabled",
     "fleet_model_age_matching_enabled",

@@ -1,0 +1,38 @@
+{
+ "off": {
+  "cars_used": 5003,
+  "delayed_requests": 22,
+  "drivers_lost_in_traffic": 0,
+  "drivers_per_car": {
+   "0": 2021,
+   "1": 4784,
+   "2": 217,
+   "3": 2
+  },
+  "entries_from_outside": 455,
+  "lost_driver_share": 0.0,
+  "resident_drives": 17485,
+  "resource_wait_s": 30032.0,
+  "stock": 7024,
+  "unresolved_households": 0,
+  "unused_cars": 2021
+ },
+ "on": {
+  "cars_used": 5013,
+  "delayed_requests": 25,
+  "drivers_lost_in_traffic": 0,
+  "drivers_per_car": {
+   "0": 2011,
+   "1": 4793,
+   "2": 218,
+   "3": 2
+  },
+  "entries_from_outside": 455,
+  "lost_driver_share": 0.0,
+  "resident_drives": 17565,
+  "resource_wait_s": 36680.0,
+  "stock": 7024,
+  "unresolved_households": 0,
+  "unused_cars": 2011
+ }
+}
