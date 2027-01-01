@@ -39,6 +39,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "matsim.writers",
     "matsim.scenario.population",
     "braunschweig.costs.driving_costs",
+    "braunschweig.costs.switch",
     "braunschweig.data.kba.fleet_tables",
     "braunschweig.synthesis.vehicles.residential_parking",
     "braunschweig.synthesis.vehicles.age_income",

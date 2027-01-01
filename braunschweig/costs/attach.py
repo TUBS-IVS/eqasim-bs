@@ -35,13 +35,11 @@ import pandas as pd
 import matsim.scenario.population as base
 from braunschweig import synpp_tokens
 from braunschweig.costs import driving_costs
+from braunschweig.costs.switch import KEY_ENABLED, declare_switch
 
 LOG = logging.getLogger(__name__)
 _TAG = "[driving_costs]"
 
-#: The switch of the costs per car. Off (the code default): no attribute, and the two writer stages read nothing else.
-KEY_ENABLED = "driving_cost_per_car_enabled"
-DEFAULT_ENABLED = False
 #: What the cost holds, one of ``driving_costs.COST_PARTS``.
 KEY_PARTS = "driving_cost_parts"
 DEFAULT_PARTS = "energy_upkeep"
@@ -59,10 +57,7 @@ _SOURCES = ("own_car", "household_mean", "residents_mean")
 
 def configure_driving_costs(context) -> None:
     """Declare and validate the keys of the costs per car; the further keys only when the switch is on."""
-    enabled = context.config(KEY_ENABLED, DEFAULT_ENABLED)
-    if not isinstance(enabled, bool):
-        raise ValueError(f"{_TAG} {KEY_ENABLED} must be a boolean, got {enabled!r}")
-    if not enabled:
+    if not declare_switch(context):
         return
     parts = context.config(KEY_PARTS, DEFAULT_PARTS)
     if parts not in driving_costs.COST_PARTS:

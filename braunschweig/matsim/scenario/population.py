@@ -108,6 +108,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "data.hts.hts",
     # The costs per car (issue #930): what braunschweig.costs.attach runs.
     "braunschweig.costs.driving_costs",
+    "braunschweig.costs.switch",
     "braunschweig.data.kba.fleet_tables",
     "braunschweig.synthesis.vehicles.residential_parking",
     "braunschweig.synthesis.vehicles.age_income",
