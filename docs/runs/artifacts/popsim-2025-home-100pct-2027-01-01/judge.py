@@ -1,14 +1,27 @@
-"""The verdict: eight rules, each with the limit that was written before the run started.   python judge.py ROOT"""
+"""The verdict: eight rules, each with the limit that was written before the run started.   python judge.py ROOT
+
+ROOT is the folder of the run or its archive, where the log is called progress.txt. Extended after the run: the check of the
+rules, of the reviewed cells and of the county series. tests/test_popsim_2025_verdict.py replays the verdict from the archive.
+"""
 import hashlib
 import json
+import math
 import sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
-raw = (root / "limits.json").read_bytes()
-if f"sha256 limits.json {hashlib.sha256(raw).hexdigest()}" not in (root / "progress.log").read_text():
+sha = lambda name: hashlib.sha256((root / name).read_bytes()).hexdigest()
+log = next(path for path in (root / "progress.log", root / "progress.txt") if path.is_file()).read_text(encoding="utf-8")
+if f"sha256 limits.json {sha('limits.json')}" not in log:
     sys.exit("the limits changed after the start")
-limits, old, new = json.loads(raw), *(json.loads((root / f"metrics-{y}.json").read_text()) for y in (2022, 2025))
+limits, old, new = (json.loads((root / f"{name}.json").read_text(encoding="utf-8")) for name in ("limits", "metrics-2022", "metrics-2025"))
+if sha("rules.yml") != limits["rules_sha256"]:
+    sys.exit("these are not the rules of the limits")
+if f"reviewed_cells_sha256: {sha('reviewed_cells.csv')}" not in (root / "rules.yml").read_text(encoding="utf-8"):
+    sys.exit("these are not the reviewed cells of the rules")
+series = [{(county, family): value for county, group in m["county_wape"].items() for family, value in group.items()} for m in (old, new)]
+if not series[0].keys() == series[1].keys() or len(series[0]) != 8 * 19 or not all(math.isfinite(v) for s in series for v in s.values()):
+    sys.exit("the county errors of rule 6 are not complete")
 rows = []
 rule = lambda n, text, value, limit, good: rows.append((n, text, value, limit, bool(good)))
 flat = lambda d: sum(v if not isinstance(v, dict) else flat(v) for v in d.values())
@@ -23,7 +36,7 @@ swap = new["swap_square_zones_changed"] + new["swap_county_zones_changed"]
 rule(4, "squares and counties whose sums the household swap changed", swap, limits["rule_4"], swap <= limits["rule_4"])
 for name, limit in limits["rule_5"].items():
     rule(5, f"error per cell, {name} (2022: {old['cell_wape'][name]:.3f} %)", f"{new['cell_wape'][name]:.3f} %", f"{limit:.3f} %", new["cell_wape"][name] <= limit)
-worst = max(((new["county_wape"][k][f] - old["county_wape"][k][f], k, f) for k in new["county_wape"] for f in new["county_wape"][k]), key=lambda t: t[0])
+worst = max(((value - series[0][key], *key) for key, value in series[1].items()), key=lambda t: t[0])
 rule(6, f"largest increase of a county error ({worst[1]}, {worst[2]})", f"{worst[0]:+.3f} points", f"{limits['rule_6']} points", worst[0] <= limits["rule_6"])
 for name, key, text in (("without_building", "without_building", "households without a building"), ("neighbouring_cell", "neighbour", "households in a neighbouring cell")):
     share = new[key] / new["households"]

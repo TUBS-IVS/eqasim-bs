@@ -24,6 +24,9 @@ docs/assets/readme/facts.json text eol=lf
 # Hashed by the stage token and by the tests: LF keeps the bytes of one commit equal on Windows and Linux.
 environments/populationsim/configs/* text eol=lf
 
+# The verdict of this control run is replayed from its archive, whose files are bound by SHA-256: LF on every platform.
+docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/** text eol=lf
+
 # The tables of the model handbook are written by its generator (ADR-0294): LF on every platform, no diff in
 # git, GitHub or the automatic review. The records <name>.yml beside them are written by hand and stay visible.
 docs/handbook/data/** text eol=lf
