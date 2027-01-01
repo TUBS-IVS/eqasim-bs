@@ -1,0 +1,11 @@
+national v10 against its regional cut: 43598 cells in the same order, 248 columns, columns that differ: 0
+candidate against v10: columns that differ: 6
+   1_Person_Groesse_des_privaten_Haushalts_100m_Gitter: 16160 cells, change of the sum +0.000000
+   2_Personen_Groesse_des_privaten_Haushalts_100m_Gitter: 28290 cells, change of the sum -0.000000
+   3_Personen_Groesse_des_privaten_Haushalts_100m_Gitter: 17704 cells, change of the sum -0.000000
+   4_Personen_Groesse_des_privaten_Haushalts_100m_Gitter: 21800 cells, change of the sum +0.000000
+   5_Personen_Groesse_des_privaten_Haushalts_100m_Gitter: 17603 cells, change of the sum -0.000000
+   6_Personen_und_mehr_Groesse_des_privaten_Haushalts_100m_Gitter: 15210 cells, change of the sum +0.000000
+size targets of candidate against its cell file: 43598 of 43660 cells are modelled, largest difference 0.000e+00
+size targets of v10 against its cell file: 43598 of 43660 cells are modelled, largest difference 0.000e+00
+columns of the size block in the export: ['Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m_Gitter_adj', '1_Person_Groesse_des_privaten_Haushalts_100m_Gitter', '2_Personen_Groesse_des_privaten_Haushalts_100m_Gitter', '3_Personen_Groesse_des_privaten_Haushalts_100m_Gitter', '4_Personen_Groesse_des_privaten_Haushalts_100m_Gitter', '5_Personen_Groesse_des_privaten_Haushalts_100m_Gitter', '6_Personen_und_mehr_Groesse_des_privaten_Haushalts_100m_Gitter']
