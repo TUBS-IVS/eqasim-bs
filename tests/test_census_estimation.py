@@ -708,6 +708,26 @@ def test_family_split_never_asks_a_two_person_household_for_two_adults_and_a_chi
     np.testing.assert_array_equal(high, [1.,0.])
 
 
+def test_family_split_is_bounded_per_square_not_per_cell():
+    """The family targets hold per square kilometer. Bounds per cell turned couples with children into lone parents."""
+    squares = pd.DataFrame({name: [0.] for name in children.SQUARE_COLUMNS})
+    squares[annual.PARENT] = ["A"]
+    couple, lone = children.COUPLE_SOURCES[0], children.LONE_PARENT_SOURCES[0]
+    squares[couple], squares[lone] = 2., 1.
+    # First cell: two families, but no household above two persons. Second cell: one family, three households of three.
+    units = pd.DataFrame(dict(parent="A", households=[4., 3.], hh_2=[3., 0.], hh_3=[0., 3.], hh_4=0., hh_5=0., hh_6plus=0.,
+                              size_6plus_members=0., private_estimate=[7., 9.], adults=[5., 8.]))
+    soft = pd.DataFrame(dict(with_minors_by_size=[2., 1.]))
+    result, report = annual.family_grid(squares, units, soft)
+    assert result[[couple, lone]].iloc[0].tolist() == [2., 1.]
+    assert report["bounded_squares"] == 0
+    # A single household of three in the whole square has room for one couple only.
+    units.loc[1, ["households", "hh_3", "private_estimate", "adults"]] = [1., 1., 3., 2.]
+    result, report = annual.family_grid(squares, units, soft)
+    assert result[[couple, lone]].iloc[0].tolist() == [1., 2.]
+    assert report["bounded_squares"] == 1
+
+
 def test_partial_family_fallback_is_distinct_from_an_empty_square():
     squares = pd.DataFrame({name: [0., 0.] for name in children.SQUARE_COLUMNS})
     squares[annual.PARENT] = ["A", "B"]

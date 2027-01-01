@@ -218,13 +218,19 @@ def multi_bounds(controls, target):
 
 
 def family_grid(squares, controls, minors):
-    """Keep annual child-household totals, with the original split as a soft prior."""
+    """Keep annual child-household totals, with the original split as a soft prior.
+
+    The split is bounded by the households of the whole square, because PopulationSim receives the
+    family targets per square. Bounds per cell would turn couples into lone parents wherever the
+    fractional estimates place a family and the larger households of its square in different cells.
+    """
     if not controls.index.is_unique or not minors.index.equals(controls.index):
         raise ValueError("Misaligned child-household controls")
     table = squares.rename(columns=clean_col_name).set_index(PARENT, verify_integrity=True)
-    lower, upper = multi_bounds(controls, minors.with_minors_by_size)
-    by_square = controls.assign(target=minors.with_minors_by_size, lower=lower, upper=upper).groupby("parent")
-    total = by_square[["households", "target", "lower", "upper"]].sum()
+    summed = ["households", "hh_2", "hh_3", "hh_4", "hh_5", "hh_6plus", "size_6plus_members",
+              "private_estimate", "adults"]
+    total = controls.assign(target=minors.with_minors_by_size).groupby("parent")[[*summed, "target"]].sum()
+    total["lower"], total["upper"] = multi_bounds(total, total.target)
     if (not np.isfinite(minors.with_minors_by_size).all()
             or (minors.with_minors_by_size < -1e-7).any()
             or (minors.with_minors_by_size > controls.households + 1e-7).any()):
