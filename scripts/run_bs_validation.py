@@ -203,9 +203,9 @@ def main() -> int:
     html_path = report.build_report(plot_files, out_dir)
     LOG.info("HTML written: %s", html_path)
 
-    log.info("Writing JSON summary ...")
+    LOG.info("Writing JSON summary ...")
     json_path = report.write_json_summary(out_dir)
-    log.info("JSON written: %s", json_path)
+    LOG.info("JSON written: %s", json_path)
 
     print()
     print(f"  Open: {html_path}")

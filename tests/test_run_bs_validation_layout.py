@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -102,6 +104,40 @@ def test_an_incomplete_cache_leaves_the_population_unknown(tmp_path, caplog, dam
     (tmp_path / damage).unlink()
     assert population_basis(100, "auto", tmp_path) == (REPORT_NOTES["unknown"], None)
     assert reason in caplog.text
+
+
+WHOLE_RUN = """
+import sys
+from pathlib import Path
+import pandas as pd
+from scripts import run_bs_validation as run
+
+folder, set_folders = Path(sys.argv[1]), run._patch_config
+run.rate_layout = lambda *args: (folder, folder, "run_")
+
+def set_folders_then_replace_the_slow_parts(rate, layout):
+    out = set_folders(rate, layout)
+    from scripts.validate_bs_10pct import bootstrap, plots, report
+    plots.render_all = lambda out_dir: {}
+    report.build_report = lambda plot_files, out_dir: out_dir / "report.html"
+    report._build_json_payload = lambda **kwargs: {"od_fit": None}
+    report.diagnostics.regression_guard_status = lambda *args: pd.DataFrame()
+    bootstrap.run = dict
+    return out
+
+run._patch_config = set_folders_then_replace_the_slow_parts
+sys.argv = ["run_bs_validation", "--rate", "100"]
+raise SystemExit(run.main())
+"""
+
+
+def test_a_whole_run_ends_with_the_summary(tmp_path):
+    """From the command line to report.json, in a process of its own, because the report modules keep the first folders."""
+    _write_cache(tmp_path, PRIVATE, [ALL_RESIDENTS])
+    done = subprocess.run([sys.executable, "-c", WHOLE_RUN, str(tmp_path)], cwd=REPO, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    summary = json.loads((tmp_path / "validation" / "report.json").read_text(encoding="utf-8"))
+    assert summary["private_residents"] == 1000.0 and "private households" in summary["note"]
 
 
 @pytest.mark.parametrize("note, private_residents, persons, status, value", [
