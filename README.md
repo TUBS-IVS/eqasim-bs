@@ -55,10 +55,10 @@ detail which parts are data.
 For the **2025 model** use [bs_2025.yml](configs/overlays/bs_2025.yml) with the
 [five regional input tables](docs/population/DATA_LAYOUT.md#optional-annual-estimates).
 This full-sample configuration represents private households on 31 December 2025.
-It uses CleanCensus 2022 and the change in household membership by age from 2022 to 2025.
-The [input check](docs/runs/bs-2025-cleancensus-2022.yml) covers the prepared tables.
-The earlier synthesis run used different inputs.
-Do not report its population as the 2025 result.
+It uses CleanCensus 2022, the residents of every building on two dated maps and the change in household membership by age from 2022 to 2025.
+It is the production version for the model year 2025 ([decision](docs/decisions/ADR-0314-the-population-of-2025-is-production-for-the-model-year-2025.md)).
+Its population up to the home passed the eight rules of the [control run](docs/runs/popsim-2025-home-100pct-2027-01-01.yml).
+Trips, cars and traffic of 2025 have not been run yet.
 The 1%, 25% and 100% scale overlays all use the census date.
 
 <p align="center">
@@ -88,22 +88,34 @@ owners and buildings, are listed in the [description of cleancensus](https://git
 The run has 1.13 million residents, since it also placed the residents of care homes, dormitories and other shared accommodation in
 private households. Today, the population contains the residents of private households only ([decision and limits](docs/decisions/ADR-0312-population-of-private-households-behind-a-switch.md)).
 
-### Optional annual census inputs
+### The year 2025
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/annual-growth-phone.svg">
+    <img src="docs/assets/readme/annual-growth.svg" width="100%" alt="Residents of the synthetic population per cell of 100 m in the south of Braunschweig as columns. 19 cells grow by 15 or more residents from the census date to the end of 2025, together by 1,255. In the whole region the synthetic population has 1,111,423 residents at the census date and 1,114,203 at the end of 2025.">
+  </picture>
+</p>
+
+The [2025 model](configs/overlays/bs_2025.yml) represents the private households on 31 December 2025. Its cells come from the
+[annual CleanCensus estimate](https://github.com/TUBS-IVS/cleancensus/blob/main/docs/regional-estimates.md): the population of every
+municipality is official, and a network that learned on the census of Germany decides with two dated maps where people live in new
+houses. People move and others of their age take their place, so student quarters keep their students. PopulationSim then builds the households in the same way as for the census date. The columns show the residents of both synthetic
+populations at their homes in a section of 4 km x 4 km.
 
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/annual-phone.svg">
-    <img src="docs/assets/readme/annual.svg" width="100%" alt="Of 1,133,421 residents in the 2025 estimate for Greater Braunschweig, 1,114,381 live in private households and 19,040 outside them. The household model receives about 560,147 weighted households.">
+    <img src="docs/assets/readme/annual.svg" width="100%" alt="Of 1,133,421 residents in the 2025 estimate for Greater Braunschweig, 1,114,411 live in private households and 19,010 outside them. The household model receives about 560,167 weighted households.">
   </picture>
 </p>
 
-The [annual CleanCensus estimate](https://github.com/TUBS-IVS/cleancensus/blob/main/docs/regional-estimates.md) supplies a separate
-input for the MiD workflow. In the regional input,
-1,114,381 of 1,133,421 residents live in private households, with about 560,147 weighted households.
+In the regional input, 1,114,411 of 1,133,421 residents live in private households, with about 560,167 weighted households.
 Only these residents enter the household targets. The importer
 keeps the remaining residents in the population balance, checks the regional geography and writes
 a run configuration with its own inputs, cache, working directory and output. It projects 2022 rates onto the private
-population, accounts for changes in insured employment and applies the student correction once.
+population, accounts for changes in insured employment and applies the student correction once. It stops if the targets of a cell or
+a square contradict each other.
 The household and education controls use census proportions and dated population totals.
 The runs at the census date count private households only, too. What still differs between the two years
 is described in the [note on the comparison](docs/codebase/notes/comparing-the-census-date-with-2025.md).

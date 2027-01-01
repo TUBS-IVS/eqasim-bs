@@ -14,8 +14,8 @@ overlays `test_1pct.yml`, `test_25pct.yml` and `test_100pct.yml` keep the
 census date and read CleanCensus 2022 (ADR-0308). The 2025 configuration covers all
 113 municipalities.
 Its [regional input](../runs/bs-2025-cleancensus-2022.yml) starts from CleanCensus 2022.
-The earlier population synthesis used a different grid.
-Do not report its population as the 2025 result. Recompute the stages with the new bundle.
+The [control run](../runs/popsim-2025-home-100pct-2027-01-01.yml) covers the population up to the home (ADR-0314). Trips, cars and traffic
+of 2025 have not been run with this bundle. Results of earlier bundles do not apply to it.
 
 1. Request the [five prepared files](../registry/data/bs_2025_private_households.yml)
    via the [data request form](https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml).

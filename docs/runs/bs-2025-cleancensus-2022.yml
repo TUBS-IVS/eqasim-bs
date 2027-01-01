@@ -1,8 +1,8 @@
 id: bs-2025-cleancensus-2022
 date: '2027-01-01'
 repository:
-  commit: c1c285b2f7c91b72c801f61e302c751b08f8e8f0
-  branch: feature/bs-2025-cleancensus-2022
+  commit: 65b7c5e4fa28ca56bebaa74a525524040f83517e
+  branch: feature/bs-2025-production
   notes: The optional profile binds the prepared files to the household and employment checks.
 configuration:
   base: configs/base_bs.yml
@@ -30,7 +30,7 @@ configuration:
     kreis_berufl_abschluss.parquet SHA-256 775f68f7036354fd4b69d3c05fca1fb3469ce1d290af3ad98e14f5ae109a1357
 sampling:
   rate: 1.0
-  scope: Eight counties, 113 municipalities and 45,358 regional 100 m squares.
+  scope: Eight counties, 113 municipalities and 44,176 regional 100 m squares.
   notes: Private-household weights before integerisation.
 pipeline:
   targets:
@@ -40,30 +40,35 @@ classification:
 - wiring_proof
 status:
   execution: completed
-  notes: Only the regional inputs were built. No population synthesis or transport simulation was run with this bundle.
+  notes: This record covers the regional inputs. The population up to the home is in popsim-2025-home-100pct-2027-01-01. No transport simulation was run with this bundle.
 source: CleanCensus 2022 regional estimates for 2025, independent control enumeration and previously used municipal registers.
 environment: Windows, eqasim Python 3.10.10 for the handover and Python 3.13 for the estimation.
 validation:
 - metric: Rebuilt annual county targets
   reference: Age-specific census rates and relative changes in insured employment before student correction.
   result: >-
-    The constant-rate projection gives 535757.552 employed. Adjusting the grouped rates gives 546130.086,
-    or 530828.805 after the student correction. The assignment of squares to counties limits one vocational
-    control in Gifhorn by 91.70. These are model inputs.
+    The constant-rate projection gives 535784.277 employed. Adjusting the grouped rates gives 546158.437,
+    or 530857.156 after the student correction. The assignment of squares to counties limits one vocational
+    control in Gifhorn by 92.41. These are model inputs.
 - metric: District change and level
   reference: Municipal totals fixed, each comparable district counted once.
   result: >-
-    The mean absolute change error was 34.507 residents in 170 districts. The final level error was
-    73.550 residents across 189 districts. The household trend shifted 103.48 residents after fitting,
-    measured by half the sum of absolute differences. Strict cell invariance failed.
+    The mean absolute change error was 34.487 residents in 170 districts. The final level error was
+    74.816 residents across 189 districts. The household trend shifted 108.03 residents after fitting,
+    measured by half the sum of absolute differences, at most 2.58 in a cell. Strict cell invariance fails by design,
+    because every household needs a dwelling and the district fit holds the household sizes of a municipality.
+    The owner accepted this exception on 2026-12-31.
 - metric: One-person household share
   reference: 115 previously used districts in Braunschweig and Wolfsburg.
   result: >-
-    The mean absolute difference was 3.700 percentage points at year end and 1.389 points for the
+    The mean absolute difference was 3.665 percentage points at year end and 1.411 points for the
     change since 2022. These are checks on the estimated grid before synthesis.
 - metric: Household feasibility
   reference: Enumeration of admissible age and household size compositions.
-  result: All 44976 controls passed at absolute tolerance 0.000001. There were 2954 soft family warnings.
+  result: All 43883 controls passed at absolute tolerance 0.000001. There were 2919 soft family warnings.
+- metric: Lone parents among families with minors
+  reference: Census of 2022, 21.7 percent
+  result: 22.0 percent. Families are limited per square kilometer, which binds in 312 of 2,440 squares.
 features:
   note: Verification of the prepared inputs for popsim_method, before the synthesis stage.
 artifacts:
@@ -72,3 +77,4 @@ artifacts:
 decisions:
 - ADR-0305
 - ADR-0308
+- ADR-0314

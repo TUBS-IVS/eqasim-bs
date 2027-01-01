@@ -1,0 +1,43 @@
+{
+  "tag": "9b502313fc9a",
+  "reference_run": "/home/felix/runs/popsim_private_households_20270101/b",
+  "rounding": {
+    "2022": {
+      "household_size": 8.730864419481497,
+      "age": 15.4303666733956,
+      "persons": 5.075866337913924,
+      "tenure": 3.711252025534052,
+      "employed": 15.809018740760953
+    },
+    "2025": {
+      "household_size": 9.253941729953654,
+      "age": 16.00023108615452,
+      "persons": 5.332699033780506,
+      "tenure": 3.8136136658039237,
+      "employed": 16.34784379497613
+    }
+  },
+  "rule_1": {
+    "solved_fraction": 1.0,
+    "integerization_fallbacks": 0
+  },
+  "rule_2": {
+    "maximum_relative_population_error": 0.001
+  },
+  "rule_3": 0,
+  "rule_4": 0,
+  "rule_5": {
+    "household_size": 13.38052656073763,
+    "age": 19.822361955205604,
+    "persons": 5.644879845366706,
+    "tenure": 5.218126379583519,
+    "employed": 15.937366741272028
+  },
+  "rule_6": 0.2,
+  "rule_7": {
+    "without_building": 0.0005,
+    "neighbouring_cell": 0.004
+  },
+  "rule_8": 5.0,
+  "rules_sha256": "e59d66f34d8ecafe13fa1e9acf7e617ac2bf7b484092534b74e63912a9559647"
+}

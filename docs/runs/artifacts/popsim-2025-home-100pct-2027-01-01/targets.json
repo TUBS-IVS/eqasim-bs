@@ -1,0 +1,22 @@
+{
+  "2022": {
+    "batches": 60,
+    "cells": 43598,
+    "households": 558148,
+    "persons": 1111423.971,
+    "cells_owner_plus_renter_off": 10054,
+    "owners_without_any_household": 1,
+    "percent": 23.06,
+    "largest": 1
+  },
+  "2025": {
+    "batches": 61,
+    "cells": 44176,
+    "households": 560128,
+    "persons": 1114410.818,
+    "cells_owner_plus_renter_off": 10973,
+    "owners_without_any_household": 5,
+    "percent": 24.84,
+    "largest": 1
+  }
+}

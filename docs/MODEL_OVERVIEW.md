@@ -46,6 +46,7 @@ configured, extended, overridden, or new.
    ownership). The separate full-sample `bs_2025.yml` replaces both census grids
    and the three county tables with the [2025 private household input](population/DATA_LAYOUT.md#optional-annual-estimates),
    derived from [CleanCensus 2022](decisions/ADR-0305-regional-private-household-input-for-2025.md#census-basis).
+   It is the production version for the model year 2025 ([ADR-0314](decisions/ADR-0314-the-population-of-2025-is-production-for-the-model-year-2025.md)).
    All three scale overlays retain the census date. Every synthetic person carries a real German donor's attributes
    **and travel-day chain**. The population holds the residents of private households;
    residents of care homes, dormitories and other shared accommodation are left out

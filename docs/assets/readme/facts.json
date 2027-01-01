@@ -1,4 +1,38 @@
 {
+ "annual": {
+  "figures": {
+   "annual": {
+    "residents": 1133421,
+    "private_estimate": 1114411,
+    "outside_estimate": 19010,
+    "households": 560167
+   },
+   "annual-growth": {
+    "residents_2022": 1111423,
+    "residents_2025": 1114203,
+    "cells_that_gain": 19,
+    "residents_gained": 1255
+   }
+  },
+  "sources": [
+   {
+    "file": "braunschweig.synthesis.locations.home_cell__f07558d6d5e485d49cd7d17d0f2cbdaf.p",
+    "bytes": 21427162
+   },
+   {
+    "file": "synthesis.population.sampled__674f22e1d2031fffde9129aaf8d0d1a5.p",
+    "bytes": 657524525
+   },
+   {
+    "file": "braunschweig.synthesis.locations.home_cell__c3594e048814b4d219aba327dd75829a.p",
+    "bytes": 21503857
+   },
+   {
+    "file": "synthesis.population.sampled__0211bc8ee6f6fd0df90e4b11c95d5609.p",
+    "bytes": 659179553
+   }
+  ]
+ },
  "film": {
   "link_movements": 24587943,
   "share_at_an_assumed_speed": 0.012,

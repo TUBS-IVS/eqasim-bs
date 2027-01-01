@@ -1,0 +1,111 @@
+{
+  "passed": true,
+  "tag": "9b502313fc9a",
+  "rows": [
+    [
+      1,
+      "areas solved",
+      "61 of 61",
+      "all",
+      true
+    ],
+    [
+      1,
+      "areas with a substitute solution",
+      0,
+      0,
+      true
+    ],
+    [
+      2,
+      "cells with another number of households",
+      0,
+      0,
+      true
+    ],
+    [
+      2,
+      "residents against the target",
+      "-0.019 %",
+      "0.1 %",
+      true
+    ],
+    [
+      3,
+      "households or persons lost, doubled or in another municipality",
+      0,
+      0,
+      true
+    ],
+    [
+      4,
+      "squares and counties whose sums the household swap changed",
+      0,
+      0,
+      true
+    ],
+    [
+      5,
+      "error per cell, household_size (2022: 12.245 %)",
+      "12.194 %",
+      "13.381 %",
+      true
+    ],
+    [
+      5,
+      "error per cell, age (2022: 18.336 %)",
+      "17.029 %",
+      "19.822 %",
+      true
+    ],
+    [
+      5,
+      "error per cell, persons (2022: 5.131 %)",
+      "3.339 %",
+      "5.645 %",
+      true
+    ],
+    [
+      5,
+      "error per cell, tenure (2022: 4.872 %)",
+      "4.984 %",
+      "5.218 %",
+      true
+    ],
+    [
+      5,
+      "error per cell, employed (2022: 14.665 %)",
+      "14.320 %",
+      "15.937 %",
+      true
+    ],
+    [
+      6,
+      "largest increase of a county error (03157, student_work_leg)",
+      "+0.149 points",
+      "0.2 points",
+      true
+    ],
+    [
+      7,
+      "households without a building",
+      "149 = 0.027 %",
+      "0.05 %",
+      true
+    ],
+    [
+      7,
+      "households in a neighbouring cell",
+      "1583 = 0.283 %",
+      "0.40 %",
+      true
+    ],
+    [
+      8,
+      "share of one-person households in 115 districts",
+      "3.622 points",
+      "5.0 points",
+      true
+    ]
+  ]
+}

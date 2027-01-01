@@ -1,0 +1,64 @@
+{
+ "unit": "percentage points, mean absolute difference of the age shares",
+ "districts": 69,
+ "age_groups": [
+  0,
+  6,
+  10,
+  18,
+  25,
+  35,
+  45,
+  55,
+  65,
+  75
+ ],
+ "all_groups": {
+  "census_date_2022": 0.968,
+  "first_run_grown_older_only": 1.061,
+  "this_run": 0.782
+ },
+ "from_18_to_24": {
+  "census_date_2022": 1.042,
+  "first_run_grown_older_only": 1.459,
+  "this_run": 0.862
+ },
+ "share_18_to_24": {
+  "Altes Hochschulviertel": {
+   "census_date_2022": 18.8,
+   "first_run_grown_older_only": 15.2,
+   "this_run": 18.6,
+   "register_2025": 19.2
+  },
+  "Hagen": {
+   "census_date_2022": 16.9,
+   "first_run_grown_older_only": 13.3,
+   "this_run": 16.6,
+   "register_2025": 16.1
+  },
+  "Kralenriede": {
+   "census_date_2022": 11.2,
+   "first_run_grown_older_only": 10.8,
+   "this_run": 11.7,
+   "register_2025": 14.0
+  },
+  "Nordbahnhof": {
+   "census_date_2022": 17.0,
+   "first_run_grown_older_only": 12.8,
+   "this_run": 13.8,
+   "register_2025": 13.5
+  },
+  "Neues Hochschulviertel": {
+   "census_date_2022": 13.4,
+   "first_run_grown_older_only": 11.7,
+   "this_run": 12.9,
+   "register_2025": 12.7
+  },
+  "Petritor-Nord": {
+   "census_date_2022": 12.5,
+   "first_run_grown_older_only": 11.0,
+   "this_run": 11.7,
+   "register_2025": 12.0
+  }
+ }
+}

@@ -3,6 +3,7 @@
 ## Status
 
 Active for the separate 2025 configuration. The three census scale configurations remain unchanged.
+The package was replaced and became production for the model year 2025 with [ADR-0314](ADR-0314-the-population-of-2025-is-production-for-the-model-year-2025.md).
 
 ## Context
 
@@ -52,8 +53,11 @@ Census runs retain normal sharing. Select `test_100pct.yml` to repeat them.
 The [rebuilt input](../runs/bs-2025-cleancensus-2022.yml) uses the same national grids as
 the census runs. Membership probabilities first reproduce municipal census household totals.
 Only the relative change in national survey shares within age groups is then applied.
-This reduces the district household errors. Population errors increased slightly.
-Keep this year opt-in and test population synthesis again before reporting model outcomes.
+Fitting to the census households reduces the district household errors. Population errors increased slightly.
+The trend itself is no proven gain: the change of the one-person share is off by 1.41 points with it and by 1.38 at
+constant rates (115 districts). It stays because it is small and can be explained. Residents, ages and dwellings of a cell then
+differ slightly from a calculation without the trend (108 residents in total). The owner accepted this exception on 2026-12-31.
+The population up to the home was tested on 2027-01-01 (ADR-0314). Model outcomes beyond it still need a run.
 
 ## Evidence
 
