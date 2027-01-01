@@ -28,7 +28,8 @@ the next invocation then re-runs the chain once.
 
 A run with network change events or turn lanes: ``view/`` carries the speeds of the run
 (``braunschweig.emissions.run_speeds``) and the stage streams the events once. ``speed_period_links`` maps the
-twin links of the view to the links of the run; a reader of per-link results has to apply it.
+twin links of the view to the links of the run; a reader of per-link results has to apply it. The counts
+under ``road_types`` in the report include the twin links, ``view.links`` does not.
 
 Returns ``{"view_path", "report_path", "archive", "archive_sample_size", "lookups", "settings",
 "tables", "speed_period_links"}``; both paths are relative to the stage directory. ``archive_sample_size`` is the rate

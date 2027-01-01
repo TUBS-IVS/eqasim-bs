@@ -1,0 +1,85 @@
+id: emissions-network-changes-1pct-2027-01-01
+date: '2027-01-01'
+repository:
+  commit: 8c930f731
+  branch: fix/emissions-network-files
+  notes: 'The first chain run (StopAndGoFraction) ran on the working tree that became this commit; the two
+    counter-checks ran on the commit. Run jar of the archive: i846_1pct_run.jar, sha256
+    521e363dc5bf50a9f9dadb7585fd7b863cb384c5a242dd9edf2f4c1b0c373450, MATSim 2026.0-2026w12. No Java was written
+    or built. MATSim source read in the sources jar of release 2026.0 and on matsim-libs main; the lines that
+    decide (file name patterns, travel time, comparison with Link.getFreespeed()) checked with javap in the
+    2026.0-2026w12 jars.'
+configuration:
+  notes: 'No pipeline config: emission_chain.py runs the four stages with the settings of chain_wiring_driver.py
+    (run manifest emissions-wiring-1pct-2026-11-26), among them the two changes the sample tables need: their
+    refusal switched off and every link on the road type URB/Local/50. The view is used exactly as the stage
+    writes it. Tables: the four MATSim SAMPLE tables sample_41_EFA_*.'
+sampling:
+  rate: 1% (the archive was simulated at sampling_rate 0.01)
+  scope: 'Archive output_bs_1pct_allfeat_popsim/matsim_output: a test run with shared household cars, costs per
+    car, OSM speed changes and turn lanes. Not a production run.'
+  notes: 'Every count is a sample count, never expanded.'
+pipeline:
+  targets:
+  - braunschweig.emissions.summary
+  notes: 'The stages braunschweig.data.hbefa, braunschweig.emissions.inputs, .events and .summary, executed by the
+    driver, not by synpp.'
+classification:
+- wiring_proof
+status:
+  execution: completed
+  notes: 'A wiring proof, nothing else. The sample tables hold deliberately altered values, so EVERY emission
+    number the chain wrote is meaningless; none is quoted.'
+environment: 'workstation (Windows 11), conda eqasim (Python 3.10), JDK 25.0.4, java_memory 8G, on a copy of the
+  archive files'
+validation:
+- metric: causes of the aborts, measured on the events before the fix
+  reference: 'none -- comparison of every drive with the free speed of its link, without pipeline code'
+  result: '418 links have speed changes, none is ever faster than in the network file; 118 links have turn
+    lanes. 2,471 drives (249.39 of 265,450.69 sample vehicle-km, 0.09 %) began while the free speed was lowered: the
+    tool would have compared them with the free speed of the day. 9 drives exceed the free speed by more than the
+    tool tolerates, against the network and against the speeds of the run alike; all 9 are vehicles that park on a
+    link with turn lanes, and they are all arrivals on such links.'
+  artifact: 'docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/measure_speeds.py,
+    docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/measure_speeds.json'
+  notes: 'Vehicle-km is the full link length per drive (model output).'
+- metric: the four stages to the end, StopAndGoFraction
+  reference: 'none -- expected behaviour: no abort, the counts of the measurement above'
+  result: 'Completed. The inputs stage counted the same 2,471 drives in speed periods and the same 9 arrivals, and no
+    other drive above the free speed; the tool capped 9 speeds. 286 of 418 twin links were driven on and added back to
+    their links. No vehicle unknown, no driving type without emissions.'
+  artifact: 'docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/emission_chain.py,
+    docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/chain_stop_and_go_fraction.json'
+  notes: 'Reading and rewriting the events took 26 s (1,819,288 link entries). EXTRAPOLATION, not measured: about
+    45 minutes on a 100 % archive.'
+- metric: links with another result when the twin links are left out
+  reference: 'the same chain with the free speeds of the day only (without_twins.py)'
+  result: '259 of 110,590 links differ; every one of them was driven on in a speed period (286 links were). Elsewhere
+    the change alters nothing.'
+  artifact: 'docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/without_twins.py,
+    docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/chain_without_twins.json,
+    docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/compare.py,
+    docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/compare.json'
+  notes: 'It also shows that the tool does not use the change events it loads: they were loaded in both runs. How
+    much the emissions differ is not stated: that needs real tables.'
+features:
+- post_run_emissions
+artifacts:
+- docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/emission_chain.py
+- docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/chain_stop_and_go_fraction.json
+- docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/measure_speeds.py
+- docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/measure_speeds.json
+- docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/without_twins.py
+- docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/chain_without_twins.json
+- docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/compare.py
+- docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/compare.json
+issues: []
+decisions:
+- ADR-0209
+notes: 'Computation method AverageSpeed: not run to the end. The pre-check stopped it before the Java run, because the
+  sample tables hold no free-flow speed for trucks on URB/Local/50 (ADR-0209 B8); view and events were written with the
+  same counts. Not tested either: real HBEFA tables, the real road types (the sample tables hold one), a 100 % archive, the optional
+  stage braunschweig.emissions.vehicle_link_events and the immission stages on such a run.'
+source: 'python emission_chain.py CODE OUTPUT_FOLDER RUN_JAR SAMPLE_TABLES WORK_FOLDER JAVA [METHOD]; python
+  without_twins.py emission_chain.py <the same arguments>; python compare.py WORK_FOLDER WORK_FOLDER_WITHOUT_TWINS;
+  python measure_speeds.py MATSIM_OUTPUT.'

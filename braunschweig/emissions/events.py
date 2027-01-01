@@ -16,6 +16,9 @@ What the tool does, measured on the pinned jar (wiring test of 2026-11-26, issue
   written by the Python port of ``OsmHbefaMapping``. Before the tool runs the stage checks that
   the jar holds the ``OsmHbefaMapping`` the port was proven equal to
   (``braunschweig.emissions.road_type_proof``) and refuses any other jar;
+* for a run that changed free speeds the tool's per-link files name the twin links of the view
+  (``braunschweig.emissions.run_speeds``); the result names ``emissions_per_link_of_the_run.csv``, where
+  they are added to the links of the run. ``emissions_per_link_per_m.csv`` stays as the tool wrote it;
 * the raster cannot be switched off, only coarsened. With the tool's own default of 100 m an
   8 GB heap ran out on a 1 % archive, 1000 m finished; the grid size is therefore a config key
   whose default is the size that is proven to run. The heap is ``java_memory``.

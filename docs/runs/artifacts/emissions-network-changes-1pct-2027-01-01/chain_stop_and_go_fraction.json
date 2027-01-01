@@ -1,0 +1,40 @@
+{
+ "computation_method": "StopAndGoFraction",
+ "events_in_the_view": "copied with the speed periods of the run",
+ "lookups": {
+  "aborting_types": 0,
+  "emitting_types": 81,
+  "excluded_types": 7,
+  "fallback_type_share": 1.0,
+  "fallback_types": 79,
+  "primary_types": 0,
+  "types_expecting_detailed": 79
+ },
+ "run_speeds": {
+  "arrivals_on_lane_links": 9,
+  "capped_arrivals_on_lane_links": 9,
+  "link_entries": 1819288,
+  "link_entries_in_speed_periods": 2471,
+  "links_with_speed_changes": 418,
+  "links_with_turn_lanes": 118,
+  "meters_in_speed_periods": 249386.43832776631,
+  "other_speeds_above_free_speed": 0,
+  "twin_links": 418
+ },
+ "seconds": {
+  "braunschweig.data.hbefa": 0.1,
+  "braunschweig.emissions.events": 170.0,
+  "braunschweig.emissions.inputs": 50.0,
+  "braunschweig.emissions.summary": 22.5
+ },
+ "twin_links_folded": 286,
+ "types_driving_without_emissions": 0,
+ "unknown_vehicle_link_entries": 0,
+ "vehicle_km_sample": {
+  "average_table_by_choice": 29733.52427148951,
+  "excluded": 0.0,
+  "fallback": 235717.16850155944,
+  "primary": 0.0,
+  "unknown": 0.0
+ }
+}
