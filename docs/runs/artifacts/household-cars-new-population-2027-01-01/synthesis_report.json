@@ -1,0 +1,149 @@
+{
+  "enabled": true,
+  "min_share": 0.01,
+  "warn_share": 0.5,
+  "n_persons": 9538,
+  "n_legs": 34759,
+  "n_tours": 13899,
+  "n_outside_tours": 549,
+  "n_outside_tours_by_group": {
+    "all": 373,
+    "work": 105,
+    "other": 66,
+    "education": 5
+  },
+  "n_outside_tours_remoded": 30,
+  "share_outside_tours_remoded": 0.0546448087431694,
+  "substitution_matrix": {
+    "car,walk->car_passenger": 3,
+    "car,walk->car": 5,
+    "walk->car_passenger": 3,
+    "bicycle,car->car": 1,
+    "bicycle,walk->car": 2,
+    "bicycle->car": 7,
+    "bicycle,walk->car_passenger": 1,
+    "car_passenger,walk->car": 1,
+    "car,car_passenger,walk->car": 1,
+    "walk->pt": 3,
+    "walk->car": 2,
+    "car_passenger,walk->car_passenger": 1
+  },
+  "n_legs_remoded": 76,
+  "n_legs_swept": 44,
+  "n_portal_legs_as_all_group": 723,
+  "n_draws_restricted_by_availability": 6,
+  "n_removed_by_availability_by_mode": {
+    "bicycle": 1,
+    "car": 5,
+    "car_passenger": 1
+  },
+  "n_outside_legs": 1415,
+  "n_draws_relaxed_to_longest_leg": 0,
+  "share_draws_relaxed_to_longest_leg": 0.0,
+  "n_outside_legs_implausible_after": 0,
+  "portal_leg_column_present": true,
+  "n_portal_tours_remoded": 18,
+  "n_portal_tours_class_restricted": 18,
+  "n_portal_tours_left_unchanged": 0,
+  "n_portal_tours_lifted": 0,
+  "last_resort": "car_passenger",
+  "pt_connection": {
+    "n_tours_checked": 114,
+    "n_legs_probed": 212,
+    "n_persons_day_end_shifted": 1,
+    "n_legs_lifted": 1,
+    "n_portal_legs_lifted": 1,
+    "by_portal_class": {
+      "none": {
+        "n_tours_checked": 24,
+        "n_legs_probed": 52,
+        "n_legs_lifted": 0,
+        "n_portal_legs_lifted": 0,
+        "actions": {
+          "connection_found": 17,
+          "tour_shifted": 4,
+          "tour_to_car": 2,
+          "tour_to_car_passenger": 1,
+          "tour_to_car_passenger_lift": 0,
+          "pt_legs_to_car_passenger_lift": 0,
+          "kept_no_connection": 0
+        }
+      },
+      "road": {
+        "n_tours_checked": 5,
+        "n_legs_probed": 5,
+        "n_legs_lifted": 0,
+        "n_portal_legs_lifted": 0,
+        "actions": {
+          "connection_found": 2,
+          "tour_shifted": 1,
+          "tour_to_car": 1,
+          "tour_to_car_passenger": 1,
+          "tour_to_car_passenger_lift": 0,
+          "pt_legs_to_car_passenger_lift": 0,
+          "kept_no_connection": 0
+        }
+      },
+      "rail": {
+        "n_tours_checked": 85,
+        "n_legs_probed": 155,
+        "n_legs_lifted": 1,
+        "n_portal_legs_lifted": 1,
+        "actions": {
+          "connection_found": 81,
+          "tour_shifted": 3,
+          "tour_to_car": 0,
+          "tour_to_car_passenger": 0,
+          "tour_to_car_passenger_lift": 0,
+          "pt_legs_to_car_passenger_lift": 1,
+          "kept_no_connection": 0
+        }
+      }
+    },
+    "actions": {
+      "connection_found": 100,
+      "tour_shifted": 8,
+      "tour_to_car": 3,
+      "tour_to_car_passenger": 2,
+      "tour_to_car_passenger_lift": 0,
+      "pt_legs_to_car_passenger_lift": 1,
+      "kept_no_connection": 0
+    },
+    "shift_abs_s_median": 3600.0,
+    "shift_window_s": 7200.0,
+    "shift_step_s": 1800.0,
+    "bound_s": 104400.0,
+    "last_resort": "car_passenger"
+  },
+  "portal_tours_left_unchanged_by_reason": {
+    "mixed_gate_class": 0,
+    "no_candidate_in_gate_class": 0
+  },
+  "share_portal_tours_left_unchanged": 0.0,
+  "n_unknown_donor_mode": 0,
+  "unknown_donor_modes": {},
+  "cells_used": {
+    "all/45_plus": 14,
+    "other/30_45": 5,
+    "work/30_45": 3,
+    "other/20_30": 3,
+    "other/10_15": 2,
+    "education/30_plus": 2,
+    "work/5_10": 1
+  },
+  "n_persons_with_morning_return": 52,
+  "household_cars": {
+    "fixed_car_tours": 375,
+    "long_car_tours": 2,
+    "near_border_car_tours": 101,
+    "tours_lifted": 19,
+    "persons_lifted": 19,
+    "households_lifted": 19,
+    "households_without_car": 0,
+    "tours_lifted_not_allowed_to_drive": 15,
+    "persons_lifted_not_allowed_to_drive": 15,
+    "tours_lifted_car_at_rail_gate": 3,
+    "tours_driven_throughout": 49,
+    "legs_driven_throughout": 75
+  }
+}

@@ -1,7 +1,7 @@
 # ADR-0311 · 2026-12-31 · Household cars are shared in production
 
 - **Status:** proposed, takes effect with the merge of the change and of its Java counterpart. It does not validate the mode shares.
-- **Related:** ADR-0241 (real resident vehicles in the household; this record completes its open points), ADR-0141 (portal gates), ADR-0145 and ADR-0159 (modes of tours over the border), ADR-0206 (which trips the mode choice can change). Issue #846. Code: `braunschweig/synthesis/outside_tour_modes/household_cars.py`, `braunschweig/matsim/simulation/household_vehicles.py`, `braunschweig/indicators/vehicle_events.py`, and `HouseholdCoordinator`, `HouseholdSchedule`, `CarLocation`, `HouseholdVehicleChain` and `HouseholdVehicleDepartures` in eqasim-java-bs. Measurement: run record [household-cars-shared-2026-12-31](../runs/household-cars-shared-2026-12-31.yml).
+- **Related:** ADR-0241 (real resident vehicles in the household; this record completes its open points), ADR-0141 (portal gates), ADR-0145 and ADR-0159 (modes of tours over the border), ADR-0206 (which trips the mode choice can change). Issue #846. Code: `braunschweig/synthesis/outside_tour_modes/household_cars.py`, `braunschweig/matsim/simulation/household_vehicles.py`, `braunschweig/indicators/vehicle_events.py`, and `HouseholdCoordinator`, `HouseholdSchedule`, `CarLocation`, `HouseholdVehicleChain` and `HouseholdVehicleDepartures` in eqasim-java-bs. Measurement: run record [household-cars-shared-2026-12-31](../runs/household-cars-shared-2026-12-31.yml). The final code on a new population: [household-cars-new-population-2027-01-01](../runs/household-cars-new-population-2027-01-01.yml).
 
 ## Context
 
@@ -61,4 +61,4 @@ Without sharing, a resident without an own car who chooses the car drives a rout
 ## Evidence
 
 - `tests/test_outside_tour_household_cars.py`, `tests/test_outside_tour_modes_stage.py`, `tests/test_indicators.py`, `tests/test_household_car_use.py`, and `HouseholdScheduleTest`, `HouseholdCoordinatorTest` and `HouseholdVehicleQSimModuleTest` in eqasim-java-bs.
-- The run record: the six checks fixed before the run.
+- The run records: the six checks fixed before the run, and the final code on a new population.

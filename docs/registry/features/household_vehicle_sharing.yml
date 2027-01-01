@@ -80,9 +80,10 @@ validation:
   state: unvalidated
   runs:
   - household-cars-shared-2026-12-31
+  - household-cars-new-population-2027-01-01
   metric: null
   note: |
-    The run shows that the sharing works in the whole region at 1 %. The mode shares with shared cars are not compared
+    The runs show that the sharing works in the whole region at 1 %. The mode shares with shared cars are not compared
     with observed data, and no run with the full population exists yet.
 assessment:
   status: pending

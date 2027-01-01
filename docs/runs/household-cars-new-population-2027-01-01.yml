@@ -1,0 +1,106 @@
+id: household-cars-new-population-2027-01-01
+date: '2027-01-01'
+repository:
+  commit: 47c435ad9fcc151d0121173186954c2fc9e72bf9
+  branch: feature/i846-household-cars-region
+  notes: >-
+    The branch of pull request 941 after its review. It contains origin/main of 2026-12-31 with the pull requests 935 (cars
+    exchanged to fit their use) and 936. Java: eqasim-java-bs 311f1a747 (pull request 71). Later commits of the branch change
+    only records.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Sharing is on by the default of the base configuration, its limits are the default ones. Set for the run: sampling_rate
+    0.01, matsim_last_iteration 20, output_prefix i846_1pct_, max_cells 750, num_workers 3, cache sharing off.
+sampling:
+  rate: 1% (sampling_rate 0.01)
+  scope: ZGB-8, full region, cordon on, freight on
+  notes: >-
+    A population computed for this run: 11,467 residents in 5,685 households. Every count is a count of the sample,
+    kilometers are those of the one simulated day.
+pipeline:
+  targets:
+  - synthesis.output
+  - matsim.output
+  notes: >-
+    Two starts. The first one (eqasim-bs 73f9bff86, eqasim-java-bs 40c869ff9) computed the population and stopped in
+    braunschweig.synthesis.portal_trips.stage, see the first entry of validation. The second one took over the stored
+    results, PopulationSim included, and computed every stage from there with the commits named above.
+classification:
+- wiring_proof
+- smoke
+status:
+  execution: completed
+  notes: >-
+    The run shows that the code to be merged works with a new population. It has no counterpart without shared cars; that
+    comparison is in the run household-cars-shared-2026-12-31. Not a validation: no observed reference is compared, and
+    20 iterations of a 1 % sample say nothing about the calibrated state.
+environment: 'server (Linux), conda environment of the repository (Python 3.10.10), JDK 25.0.3, 56 threads, other jobs on the machine'
+validation:
+- metric: search for a rail connection when nobody is left who has one
+  reference: the first start, which stopped there
+  result: >-
+    Passed after a correction. One outside stay by public transport was left in the search for an earlier return, and the
+    router found no route for any of its 3 requests. The Java tool then leaves files of zero bytes, which
+    braunschweig.data.transit.connections.route_batch could not read. This error is older than the sharing and independent of it
+    (ADR-0196). Now the search goes on, and the tour becomes a lift, as intended for a stay without a connection.
+  artifact: docs/runs/artifacts/household-cars-new-population-2027-01-01/log_extracts.txt
+- metric: households that have more cars away than they own
+  reference: 'check 3 of household-cars-shared-2026-12-31: 0 with and 643 of 3,973 without shared cars'
+  result: Passed, 0 of 3,910 households with a car trip.
+  artifact: docs/runs/artifacts/household-cars-new-population-2027-01-01/car_use.json
+- metric: households with a driver that are left without a lawful use of their cars
+  reference: 'limit of 0.1 % (household_vehicle_max_unresolved_share)'
+  result: >-
+    Passed, 0 in all 22 passes (3,910 to 3,924 households with a driver). The pass before iteration 0 took 2.9 seconds, those of
+    the iterations at most 2.3. In the recorded run, with the Java code before it was made faster, the first one took 33.8 and
+    the longest one of an iteration 35.2 seconds.
+  artifact: docs/runs/artifacts/household-cars-new-population-2027-01-01/log_extracts.txt
+- metric: reconcile_c1_events accepts the last iteration, and the analysis suite counts the drives without a car
+  reference: 'none; internal consistency of the events with the cars of the households'
+  result: >-
+    Passed, 17,485 drives of 5,219 residents on 5,003 of 7,024 household cars. Every drive got its car and parked it. No case
+    follows from a person whom MATSim gave up, so none of the limits for such cases is used. 450 drives start where the
+    driver came back into the area, on another link than the one of the exit. 22 drivers had to wait for the car, between
+    less than a minute and 67 minutes, 23 minutes on average (26 drivers and 14 minutes in the recorded run, also up to 67).
+  artifact: docs/runs/artifacts/household-cars-new-population-2027-01-01/event_check.json
+- metric: what the corrections from the review of pull request 941 change in the diary trips
+  reference: the rules before the review (73f9bff86) on the stored inputs of this run
+  result: >-
+    7 of 34,759 trips on the days of 6 persons. All 7 are walks that start and end at the same place. They stay walks, where
+    the earlier rules made them car trips. Repeated with the code of the run, the stage gives exactly the stored result.
+  artifact: docs/runs/artifacts/household-cars-new-population-2027-01-01/log_extracts.txt
+- metric: cars for tours with fixed modes
+  reference: none
+  result: >-
+    457 of 476 car tours over or near the border, or too long for the mode choice, keep the car. 19 become a lift: 15 of
+    persons who may not drive, 3 because the car would be needed at a rail gate, 1 without a free car. On 49 tours the
+    driver takes the car along on 75 more trips.
+  artifact: docs/runs/artifacts/household-cars-new-population-2027-01-01/synthesis_report.json
+- metric: 'without a limit: mode shares and kilometers'
+  reference: 'the run with shared cars of household-cars-shared-2026-12-31, which has another population and no exchanged cars'
+  result: >-
+    Share of the residents' trips, recorded run and this run: car 47.8 and 48.1 %, car passenger 14.5 and 14.0 %, bicycle 11.2
+    and 10.7 %, public transport 6.3 and 6.4 %, walk 17.8 and 18.3 %, outside 2.4 and 2.5 %. Car kilometers of the residents:
+    210,226 and 211,835, none on routing cars. Kilometers per car and day: cars of up to 4 years 31.6 and 34.5, of 20 years and
+    more 29.1 and 20.7; diesel 30.9 and 33.6, petrol 29.2 and 27.1. New cars are now driven more than old ones, as the exchange
+    of pull request 935 intends, also when the household shares its cars.
+  artifact: docs/runs/artifacts/household-cars-new-population-2027-01-01/car_use.json
+features:
+- household_vehicle_sharing
+- outside_tour_modes
+- portal_trips
+artifacts:
+- docs/runs/artifacts/household-cars-new-population-2027-01-01/car_use.json
+- docs/runs/artifacts/household-cars-new-population-2027-01-01/compare_rules.py
+- docs/runs/artifacts/household-cars-new-population-2027-01-01/event_check.json
+- docs/runs/artifacts/household-cars-new-population-2027-01-01/log_extracts.txt
+- docs/runs/artifacts/household-cars-new-population-2027-01-01/synthesis_report.json
+decisions:
+- ADR-0196
+- ADR-0311
+source: >-
+  python -m braunschweig.analysis.household_car_use --archive <output> --prefix i846_1pct_ --out car_use.json;
+  braunschweig.indicators.vehicle_events.reconcile_c1_events and braunschweig.analysis.stuck_agents.stuck_summary on the
+  matsim_output of the run; python compare_rules.py <code> <run> <work folder>, once with the code of the run and once with that
+  of 73f9bff86. log_extracts.txt holds the lines of the logs.

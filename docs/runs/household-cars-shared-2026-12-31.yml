@@ -39,7 +39,8 @@ status:
   notes: >-
     The six checks were fixed in the design before the first run, and no limit was moved. The first run with shared cars
     stopped at the limit of check 4 with 297 of 3,991 households (7.4 %) unresolved. Its causes were errors, which were
-    corrected; a second full run left 3 (0.08 %), the third one, recorded here, 0. Not a validation: no observed reference
+    corrected; a second full run left 3 (0.08 %), the third one, recorded here, 0. The code after the review ran with a new
+    population in household-cars-new-population-2027-01-01. Not a validation: no observed reference
     is compared, and 20 iterations of a 1 % sample say nothing about the calibrated state.
 environment: 'server (Linux), conda environment of the repository (Python 3.10.10), JDK 25.0.3, 56 threads, other jobs on the machine'
 validation:
