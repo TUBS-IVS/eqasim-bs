@@ -410,8 +410,40 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
 - **C5. Stage name `braunschweig.emissions.vehicle_link_events` (implementing session):**
   `braunschweig.emissions.events` is taken by the MATSim tool. Reverse by renaming the module and its record.
 
+## Amendment 2027-01-01: speeds and turn lanes of the run
+
+Since OSM road enrichment (feature record `osm_road_enrichment`) a run has free speeds that change during the day and
+links with turn lanes. The chain stopped on every such run. Causes, each read in the MATSim source and checked in the
+pinned jar, measurements in run manifest `emissions-network-changes-1pct-2027-01-01`. All decisions below were set by the
+implementing session; the owner's requirement was that emissions use the speeds of the run.
+
+- **E1. Causes.** (a) The archived config names the run's INPUT files for change events and lanes; the view did not hold
+  them, and MATSim loads a named lanes file even when lanes are switched off. (b) `AirPollutionAnalysis` overrides the
+  network path with the first file, in directory order, whose name holds `_network` or `.network`
+  (`ApplicationUtils.matchInput`); a change file named `<prefix>_network_changes.xml.gz` was read as the network. The
+  simulation does not search by name, so it loads the same file without error. (c) The contrib divides the full link length
+  by the time between two events. On a link with turn lanes a parking vehicle leaves the traffic at the end of the link's
+  first lane, so the quotient exceeds the free speed and the tool aborts. The changed speeds did not cause that
+  abort: in the measured run all of them lower the free speed.
+- **E2. Every other speed of a link becomes a twin link in the view.** The contrib reads `Link.getFreespeed()` without a
+  time, also with the change events loaded, so a car at 30 km/h in a 30 km/h period would silently count as held up by
+  traffic. The twin has the free speed and the road type of the period; a drive belongs to it when the vehicle entered the
+  link in the period, because the simulation fixes the travel time at the entry. Results are added back to the link of the
+  run. Consequence: for a run with speed changes the view holds a copy of the events instead of a link.
+- **E3. A vehicle that parks on a link with turn lanes is priced at free flow on the whole link.** ASSUMPTION; it is what
+  the tool's own cap computes. The stage compares every drive with its free speed before the Java run, switches the cap on
+  for these arrivals only, and stops on any other excess unless `emissions_handle_high_average_speeds` accepts it. This
+  narrows D9: false still refuses every unexplained excess, and now before the Java run instead of inside the events.
+
+Rejected: switching speed changes and lanes off in the view (wrong speeds, no message); only adding the two files (the
+tool then runs and ignores the changed speeds); `handleHighAverageSpeeds` for all drives (would hide events that do not
+belong to the network); a contrib with time-dependent speeds (Java, rebuilds the pipeline jar, see "Rejected
+alternatives"; upstream is the place for it, A7(b)).
+
 ## Evidence
 
+- Run manifest `docs/runs/emissions-network-changes-1pct-2027-01-01.yml` (the chain on a run with speed changes, turn lanes
+  and shared cars).
 - Run manifest `docs/runs/emissions-road-type-parity-2026-11-26.yml` (port against the contrib's
   `OsmHbefaMapping` link by link; links on a pt2matsim class default).
 - Run manifest `docs/runs/emissions-osm-maxspeed-2026-11-27.yml` (OSM `maxspeed` tag of the way behind each

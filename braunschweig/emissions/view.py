@@ -14,7 +14,11 @@ writes a separate *view* folder:
   function (the road-type method is decided elsewhere);
 * ``output_config.xml``: archive config with the ``emissions`` module added and
   ``households.inputFile`` nulled (the tool loads the scenario from the config);
-* ``output_events``: linked, not copied (events are GBs);
+* ``output_events``: linked, not copied (events are GBs), unless the run changed free speeds (next point);
+* a run with network change events or turn lanes: the two files its config names are linked under names the
+  tool cannot mistake for another input (:data:`SPEED_CHANGES_NAME`, :data:`LANES_NAME`), every link with
+  another free speed during the run gets a twin link with that speed, and the events are copied with the
+  drives of such a period on the twin (:mod:`braunschweig.emissions.run_speeds`);
 * ``output_transitSchedule``: linked, or rewritten when a coordinate system is configured.
 
 Coordinate system: a run that never configured one carries MATSim's placeholder ``Atlantis`` in
@@ -43,6 +47,8 @@ from pathlib import Path
 from typing import Callable, Iterator, Mapping
 from xml.sax.saxutils import escape, unescape
 
+from braunschweig.emissions import run_speeds as _run_speeds
+from braunschweig.emissions import vehicle_km as _vehicle_km
 from braunschweig.emissions.vehicle_types import TypeResolution, resolve_vehicle_type
 
 logger = logging.getLogger("braunschweig.emissions.view")
@@ -52,6 +58,17 @@ TABLE_KEYS = ("cold_average", "warm_average", "cold_detailed", "warm_detailed")
 
 #: Link attribute the contrib reads the HBEFA road type from.
 ROAD_TYPE_ATTRIBUTE = "hbefa_road_type"
+
+#: Names in the view of the run's network change events and lane definitions. ``AirPollutionAnalysis`` looks
+#: its inputs up by name and takes the FIRST file, in directory order, that holds ``_network``, ``.network``,
+#: ``_events`` and so on (``ApplicationUtils.matchInput``): with ``<prefix>_network_changes.xml.gz`` in the
+#: folder it read that file as the network, with ``output_change_events.xml.gz`` it may take it for the events.
+SPEED_CHANGES_NAME = "linkSpeedChanges.xml.gz"
+LANES_NAME = "laneDefinitions.xml.gz"
+_ARCHIVED_SPEED_CHANGES = "output_change_events.xml.gz"
+_ARCHIVED_LANES = "output_lanes.xml.gz"
+#: Link attribute of a legal speed limit; it belongs to the link's own free speed, not to a twin's.
+_ALLOWED_SPEED_ATTRIBUTE = "allowed_speed"
 
 _TABLE_PARAMETERS = {
     "cold_average": "averageFleetColdEmissionFactorsFile",
@@ -128,6 +145,10 @@ class ViewReport:
     #: Per file the coordinate system label found in the archive (``<none>`` when it has none);
     #: empty when no coordinate system is configured and the labels are left as they are.
     coordinate_system_labels: dict[str, str] = field(default_factory=dict)
+    #: ``{twin link id: link id of the run}``; empty for a run without other speeds.
+    speed_period_links: dict[str, str] = field(default_factory=dict)
+    #: Counts of the drives compared with the free speed; ``None`` for a run without speed changes and lanes.
+    run_speeds: dict | None = None
 
 
 def build_emissions_view(
@@ -154,6 +175,11 @@ def build_emissions_view(
     ):
         if not (archive / name).is_file():
             raise FileNotFoundError(f"archive {archive} lacks {name}; cannot build an emissions view")
+    changes_used, lanes_used = _network_extras(archive / "output_config.xml")
+    for used, name in ((changes_used, _ARCHIVED_SPEED_CHANGES), (lanes_used, _ARCHIVED_LANES)):
+        if used and not (archive / name).is_file():
+            raise FileNotFoundError(f"the run of archive {archive} used {name}, but the archive lacks it; cannot "
+                                    "build an emissions view with the speeds of the run")
     view_dir.mkdir(parents=True, exist_ok=False)
     report = ViewReport()
     try:
@@ -163,13 +189,28 @@ def build_emissions_view(
         report.transit_vehicle_types = _rewrite_vehicle_types(
             archive / "output_transitVehicles.xml.gz", view_dir / "output_transitVehicles.xml.gz"
         )
+        speeds = None
+        if changes_used or lanes_used:
+            speeds = _run_speeds.RunSpeeds(
+                _run_speeds.read_speed_changes(archive / _ARCHIVED_SPEED_CHANGES) if changes_used else {},
+                _run_speeds.read_lane_links(archive / _ARCHIVED_LANES) if lanes_used else frozenset())
+            for used, name, view_name in ((changes_used, _ARCHIVED_SPEED_CHANGES, SPEED_CHANGES_NAME),
+                                          (lanes_used, _ARCHIVED_LANES, LANES_NAME)):
+                if used:
+                    _link_or_copy(archive / name, view_dir, view_name)
         target_crs = settings.coordinate_system
         labels = report.coordinate_system_labels
         report.links, report.road_types_replaced, network_label = _rewrite_network(
-            archive / "output_network.xml.gz", view_dir / "output_network.xml.gz", road_type_of_link, target_crs
+            archive / "output_network.xml.gz", view_dir / "output_network.xml.gz", road_type_of_link, target_crs,
+            speeds
         )
-        config_label = _rewrite_config(archive / "output_config.xml", view_dir / "output_config.xml", settings)
-        report.events_link_mode = _link_or_copy(archive / "output_events.xml.gz", view_dir)
+        cap_speeds = settings.handle_high_average_speeds
+        if speeds is None:
+            report.events_link_mode = _link_or_copy(archive / "output_events.xml.gz", view_dir)
+        else:
+            cap_speeds = _write_events(archive / "output_events.xml.gz", view_dir, speeds, settings, report) or cap_speeds
+        config_label = _rewrite_config(
+            archive / "output_config.xml", view_dir / "output_config.xml", settings, cap_speeds, changes_used, lanes_used)
         if target_crs:
             labels["output_network.xml.gz"] = network_label
             labels["output_transitSchedule.xml.gz"] = _rewrite_schedule(
@@ -204,6 +245,77 @@ def build_emissions_view(
             report.road_types_replaced, report.links, ROAD_TYPE_ATTRIBUTE,
         )
     return report
+
+
+def _module(text: str, name: str) -> re.Match | None:
+    """The block of a config module as MATSim writes it."""
+    return re.search(rf'<module name="{name}"\s*>.*?</module>', text, re.DOTALL)
+
+
+def _module_parameter(text: str, module: str, parameter: str) -> str | None:
+    """The value of a parameter in the config module, ``None`` when it is absent or ``null``."""
+    block = _module(text, module)
+    found = re.search(rf'<param name="{parameter}" value="([^"]*)"', block.group(0)) if block else None
+    return found.group(1) if found and found.group(1) not in ("", "null") else None
+
+
+def _network_extras(config: Path) -> tuple[bool, bool]:
+    """Whether the run used network change events and turn lanes, from its ``output_config.xml``."""
+    text = config.read_text(encoding="utf-8")
+    return (_module_parameter(text, "network", "timeVariantNetwork") == "true"
+            and _module_parameter(text, "network", "inputChangeEventsFile") is not None,
+            _module_parameter(text, "qsim", "useLanes") == "true"
+            and _module_parameter(text, "network", "laneDefinitionsFile") is not None)
+
+
+def _write_events(source: Path, view_dir: Path, speeds: _run_speeds.RunSpeeds, settings: EmissionsViewSettings,
+                  report: ViewReport) -> bool:
+    """Put the events with the speeds of the run into the view; return whether the tool has to cap a speed.
+
+    Every drive is compared with its free speed before the Java run. The tool stops on the first average speed
+    above it; that is expected only for a vehicle that parks on a link with turn lanes, so those alone switch
+    the tool's cap on. Any other case raises, unless ``handle_high_average_speeds`` accepts it.
+    """
+    if speeds.twins:
+        drives = _run_speeds.move_drives(source, view_dir / source.name, speeds)
+        report.events_link_mode = "copied with the speed periods of the run"
+    else:
+        drives = _run_speeds.move_drives(source, None, speeds)
+        report.events_link_mode = _link_or_copy(source, view_dir)
+    parked, other = drives.parked_too_fast, drives.other_too_fast
+    if parked or other:
+        # The tool prices no driving of an excluded type, whatever its speed.
+        excluded = {r.type_id.encode("utf-8") for r in report.vehicle_types + report.transit_vehicle_types if r.excluded}
+        types = _vehicle_km.read_vehicle_types(view_dir)
+        parked, other = ({vehicle: found for vehicle, found in cases.items() if types.get(vehicle) not in excluded}
+                         for cases in (parked, other))
+    capped = sum(count for count, _ in parked.values())
+    unexplained = sum(count for count, _ in other.values())
+    report.speed_period_links = dict(speeds.twins)
+    report.run_speeds = {
+        "links_with_speed_changes": len(speeds.changes),
+        "twin_links": len(speeds.twins),
+        "links_with_turn_lanes": len(speeds.lane_links),
+        "link_entries": drives.link_entries,
+        "link_entries_in_speed_periods": drives.link_entries_in_speed_periods,
+        "meters_in_speed_periods": drives.meters_in_speed_periods,
+        "arrivals_on_lane_links": drives.arrivals_on_lane_links,
+        "capped_arrivals_on_lane_links": capped,
+        "other_speeds_above_free_speed": unexplained,
+    }
+    logger.info(
+        "[emissions.view] speeds of the run: %d of %d link entries in a period with another free speed (%d twin links); "
+        "%d of %d arrivals on links with turn lanes end before the end of the link and are priced at free flow",
+        drives.link_entries_in_speed_periods, drives.link_entries, len(speeds.twins), capped,
+        drives.arrivals_on_lane_links)
+    if unexplained:
+        examples = [example for _, example in list(other.values())[:5]]
+        message = (f"{unexplained} drives have an average speed above the free speed of their link that no turn lane "
+                   f"explains, e.g. {examples}; events, network and speed changes do not belong together")
+        if not settings.handle_high_average_speeds:
+            raise ValueError(message)
+        logger.warning("[emissions.view] %s; accepted by the configuration, the tool caps them", message)
+    return capped > 0
 
 
 def _validate_settings(settings: EmissionsViewSettings) -> None:
@@ -337,6 +449,17 @@ def _rewrite_link(block: list[str], road_type: str) -> list[str]:
     return [head, "\t\t\t<attributes>\n", attribute, "\t\t\t</attributes>\n"] + body
 
 
+def _twin_link(block: list[str], twin_id: str, speed: float, road_type_of_link: Callable[[LinkRecord], str]) -> list[str]:
+    """The link once more under ``twin_id`` with the free speed ``speed`` and the road type that belongs to it."""
+    head = re.sub(r'(<link id=")[^"]*(")', lambda m: m.group(1) + twin_id + m.group(2), block[0], count=1)
+    head = re.sub(r'( freespeed=")[^"]*(")', lambda m: m.group(1) + repr(speed) + m.group(2), head, count=1)
+    twin = [head, *(line for line in block[1:] if f'name="{_ALLOWED_SPEED_ATTRIBUTE}"' not in line)]
+    record = _link_record(twin)
+    if (record.link_id, record.freespeed_meters_per_second) != (twin_id, speed):
+        raise ValueError(f"cannot write a twin of link {block[0].strip()!r}")
+    return _rewrite_link(twin, road_type_of_link(record))
+
+
 def _relabel_coordinate_system(line: str, target_crs: str, file_name: str) -> tuple[str, str | None]:
     """Return ``(line, label found)``; a line that carries the placeholder label gets ``target_crs``.
 
@@ -374,12 +497,14 @@ def _rewrite_schedule(source: Path, target: Path, target_crs: str) -> str:
 
 
 def _rewrite_network(
-    source: Path, target: Path, road_type_of_link: Callable[[LinkRecord], str], target_crs: str | None = None
+    source: Path, target: Path, road_type_of_link: Callable[[LinkRecord], str], target_crs: str | None = None,
+    speeds: _run_speeds.RunSpeeds | None = None
 ) -> tuple[int, int, str]:
     """Tag every link; return ``(links, links whose archive road type was replaced, CRS label found)``.
 
     With ``target_crs`` the network's own coordinate system label is set to it
-    (:func:`_relabel_coordinate_system`); without, the label stays as it is.
+    (:func:`_relabel_coordinate_system`); without, the label stays as it is. With ``speeds`` each link is
+    registered there and followed by its twin links, which are not counted in the two numbers returned.
     """
     links = 0
     replaced = 0
@@ -401,9 +526,14 @@ def _rewrite_network(
                     replaced += 1
                 if not road_type:
                     raise ValueError(f"road type function returned an empty value for link {lines[0].strip()!r}")
-                lines = _rewrite_link(lines, road_type)
+                twins = speeds.add_link(record.link_id, record.length_meters, record.freespeed_meters_per_second) \
+                    if speeds is not None else ()
+                lines = sum((_twin_link(lines, twin, speed, road_type_of_link) for twin, speed in twins),
+                            _rewrite_link(lines, road_type))
                 links += 1
             writer.writelines(lines)
+    if speeds is not None:
+        speeds.check_links()
     if links == 0:
         raise ValueError(f"{source} holds no links")
     return links, replaced, found
@@ -421,8 +551,22 @@ def _replace_exactly_once(text: str, pattern: str, replacement: str, what: str) 
     return text
 
 
-def _rewrite_config(source: Path, target: Path, settings: EmissionsViewSettings) -> str:
-    """Write the view's config; return the coordinate system the archive config names."""
+def _name_network_file(text: str, parameter: str, name: str) -> str:
+    """Set a file of the config module ``network``."""
+    block = _module(text, "network")
+    changed = _replace_exactly_once(block.group(0), rf'(<param name="{parameter}" value=")[^"]*(")',
+                                    lambda m: m.group(1) + name + m.group(2), f"network parameter {parameter}")
+    return text[:block.start()] + changed + text[block.end():]
+
+
+def _rewrite_config(source: Path, target: Path, settings: EmissionsViewSettings, cap_speeds: bool,
+                    changes_used: bool, lanes_used: bool) -> str:
+    """Write the view's config; return the coordinate system the archive config names.
+
+    The config of a run names the INPUT files of the run, which are not in the archive. Change events and lanes
+    get the names they have in the view. Lanes that are named but were switched off are set to ``null``: MATSim
+    loads the file whenever it is named.
+    """
     text = source.read_text(encoding="utf-8")
     config_crs = re.search(_CONFIG_CRS, text)
     config_label = unescape(config_crs.group(2)) if config_crs else NO_COORDINATE_SYSTEM_LABEL
@@ -448,6 +592,12 @@ def _rewrite_config(source: Path, target: Path, settings: EmissionsViewSettings)
             lambda m: m.group(1) + _attribute_value(settings.coordinate_system) + m.group(3),
             "global coordinate system",
         )
+    if changes_used:
+        text = _name_network_file(text, "inputChangeEventsFile", SPEED_CHANGES_NAME)
+    if lanes_used:
+        text = _name_network_file(text, "laneDefinitionsFile", LANES_NAME)
+    elif _module_parameter(text, "network", "laneDefinitionsFile") is not None:
+        text = _name_network_file(text, "laneDefinitionsFile", "null")
     params = [(_TABLE_PARAMETERS[key], str(settings.tables[key])) for key in TABLE_KEYS]
     params += [
         ("detailedVsAverageLookupBehavior", settings.lookup_behavior),
@@ -455,7 +605,7 @@ def _rewrite_config(source: Path, target: Path, settings: EmissionsViewSettings)
         ("emissionsComputationMethod", settings.computation_method),
         ("hbefaVehicleDescriptionSource", settings.vehicle_description_source),
         ("nonScenarioVehicles", settings.non_scenario_vehicles),
-        ("handleHighAverageSpeeds", "true" if settings.handle_high_average_speeds else "false"),
+        ("handleHighAverageSpeeds", "true" if cap_speeds else "false"),
     ]
     module = '\t<module name="emissions" >\n'
     module += "".join(
@@ -467,9 +617,9 @@ def _rewrite_config(source: Path, target: Path, settings: EmissionsViewSettings)
     return config_label
 
 
-def _link_or_copy(source: Path, view_dir: Path) -> str:
-    """Symlink ``source`` into the view; copy and warn where symlinks are not permitted."""
-    destination = view_dir / source.name
+def _link_or_copy(source: Path, view_dir: Path, name: str | None = None) -> str:
+    """Symlink ``source`` into the view (as ``name``); copy and warn where symlinks are not permitted."""
+    destination = view_dir / (name or source.name)
     try:
         os.symlink(source.resolve(), destination)
         return "symlinked"

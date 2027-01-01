@@ -13,7 +13,9 @@ description: >-
   class, arguments, sample size, grid size, runtime, output sizes). Raises when the tool finishes without
   one of the four files it names in its result: emissions_total.csv and emissions_per_vehicle_type.csv
   (read by braunschweig.emissions.summary), emissions_per_link.csv (files["per_link"], read by the
-  indicators lane) and emissions_per_network_mode.csv (read by no stage yet; required as a sign that the
+  indicators lane; for a run with changed free speeds files["per_link"] names
+  emissions_per_link_of_the_run.csv, where the twin links of the view are added to their links, ADR-0209 E2)
+  and emissions_per_network_mode.csv (read by no stage yet; required as a sign that the
   tool ran to its end).
 lineage:
   type: braunschweig_new
@@ -23,6 +25,7 @@ lineage:
     is in ADR-0209.
 code:
 - braunschweig/emissions/events.py
+- braunschweig/emissions/run_speeds.py
 pipelines:
   popsim_mid: not_used
   popsim_open: not_used

@@ -11,6 +11,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import zipfile
 from pathlib import Path
 
@@ -26,7 +27,7 @@ from braunschweig.emissions import vehicle_km
 from braunschweig.emissions import vehicle_link_events as vehicle_link_events_stage
 from braunschweig.indicators import archive_tables, traffic
 from matsim.runtime import eqasim
-from tests.emissions_archive import write_archive, write_handover
+from tests.emissions_archive import write_archive, write_handover, write_road_changes
 from tests.emissions_tables import write_tables
 
 STAGE_NAMES = {
@@ -253,6 +254,108 @@ def test_the_chain_builds_the_view_runs_the_tool_and_summarises(tmp_path, fake_t
     assert by_type[0] == "vehicle_type,vehicle_group,hbefa_category,vehicle_class,vehicle_km_sample,vehicle_km_scaled"
     assert "heavy_truck,average_table_by_choice,HEAVY_GOODS_VEHICLE,heavy_truck,1.0,10.0" in by_type
     assert "Bus,excluded,NON_HBEFA_VEHICLE,,0.0,0.0" in by_type
+
+
+def _matched_by_the_tool(name, folder):
+    """The files ``ApplicationUtils.matchInput(name, folder)`` may return (its last pattern, pinned jar).
+
+    Java takes the FIRST hit in directory order, so more than one hit is a defect.
+    """
+    pattern = re.compile(r".+[a-zA-Z0-9_.\-]*(_|\.)" + name + ".+")
+    return [path.name for path in folder.iterdir() if pattern.fullmatch(path.name)]
+
+
+def test_a_run_with_speed_changes_and_turn_lanes_is_priced_with_the_speeds_of_the_run(tmp_path, fake_tool, monkeypatch):
+    """Regression for the three aborts on today's network (run manifest emissions-network-changes-1pct-2027-01-01).
+
+    Defects caught: the config of the view names files the view lacks; a file name the tool takes for the
+    network or the events; a car driving 30 km/h in a 30 km/h period measured against the free speed of the
+    day (MATSim's tool reads ``Link.getFreespeed()`` without a time); the abort on a car that parks on a link
+    with turn lanes; results on link ids the run does not know.
+    """
+    pipeline = _Pipeline(tmp_path)
+    write_road_changes(pipeline.archive)
+    before = {p.name: p.read_bytes() for p in pipeline.archive.iterdir()}
+    driven_in_the_run = vehicle_km.vehicle_km_by_type(pipeline.archive)
+    pipeline.run(hbefa_stage)
+    inputs = pipeline.run(inputs_stage)
+    view = pipeline.root / STAGE_NAMES[inputs_stage] / inputs["view_path"]
+
+    # Every file the config names is in the view, and no name can be mistaken for another input.
+    config = (view / "output_config.xml").read_text(encoding="utf-8")
+    for parameter, archived in (("inputChangeEventsFile", "output_change_events.xml.gz"),
+                                ("laneDefinitionsFile", "output_lanes.xml.gz")):
+        named = re.search(f'name="{parameter}" value="([^"]+)"', config).group(1)
+        assert (view / named).read_bytes() == before[archived]
+    assert 'name="timeVariantNetwork" value="true"' in config and 'name="useLanes" value="true"' in config
+    for name in ("network", "events", "vehicles", "transitVehicles", "transitSchedule"):
+        assert _matched_by_the_tool(name, view) == [f"output_{name}.xml.gz"]
+
+    # The link gets a twin with the lowered speed; only the drive that ENTERED in the period moves to it.
+    (twin, run_link), = inputs["speed_period_links"].items()
+    assert run_link == "1"
+    with gzip.open(view / "output_network.xml.gz", "rt", encoding="utf-8") as handle:
+        network = handle.read()
+    speeds = dict(re.findall(r'<link id="([^"]+)".* freespeed="([^"]+)"', network))
+    assert {link: float(speed) for link, speed in speeds.items()} == {
+        "1": 13.9, twin: pytest.approx(30.0 / 3.6), "2": 8.33, "3": 20.0}
+    assert network.count('name="hbefa_road_type"') == 4
+    with gzip.open(view / "output_events.xml.gz", "rt", encoding="utf-8") as handle:
+        moved = handle.read().splitlines()
+    with gzip.open(pipeline.archive / "output_events.xml.gz", "rt", encoding="utf-8") as handle:
+        original = handle.read().splitlines()
+    changed = [(old, new) for old, new in zip(original, moved) if old != new]
+    assert len(original) == len(moved) and [float(re.search('time="([^"]+)"', old)[1]) for old, _ in changed] == [
+        79200.0, 79320.0]
+    assert all(new == old.replace('link="1" vehicle="v_default"', f'link="{twin}" vehicle="v_default"')
+               for old, new in changed)
+    assert vehicle_km.vehicle_km_by_type(view) == driven_in_the_run
+    assert {p.name: p.read_bytes() for p in pipeline.archive.iterdir()} == before
+
+    # The one average speed above the free speed is the parking car; the tool may cap it.
+    assert 'name="handleHighAverageSpeeds" value="true"' in config
+    speeds_report = pipeline.report(inputs_stage, inputs["report_path"])["run_speeds"]
+    assert speeds_report["link_entries"] == 4
+    assert speeds_report["link_entries_in_speed_periods"] == 1
+    assert speeds_report["meters_in_speed_periods"] == 1000.0
+    assert speeds_report["capped_arrivals_on_lane_links"] == 1
+    assert speeds_report["other_speeds_above_free_speed"] == 0
+
+    # The tool answers on the links of the view; the result is on the links of the run.
+    tool = eqasim.run
+
+    def tool_with_twin(context, command, arguments):
+        tool(context, command, arguments)
+        (Path(context.path()) / "emissions_per_link.csv").write_text(
+            f"linkId,CO,NOx\n{twin},8000.0,7000.5\n1,1000.0,400.0001\n2,7000.0,5600.0\n", encoding="utf-8")
+
+    monkeypatch.setattr(eqasim, "run", tool_with_twin)
+    events = pipeline.run(events_stage)
+    per_link = (pipeline.root / STAGE_NAMES[events_stage] / events["files"]["per_link"]).read_text(encoding="utf-8")
+    rows = {row.split(",")[0]: [float(value) for value in row.split(",")[1:]] for row in per_link.splitlines()[1:]}
+    assert rows == {"1": [9000.0, 7400.5001], "2": [7000.0, 5600.0]}
+
+
+@pytest.mark.parametrize("drive, message", [
+    # 1000 m in 60 s are 60 km/h: possible in the day, not in the 30 km/h period.
+    ((80000.0, "1", "v_petrol", 80060.0, False), "above the free speed"),
+    # Driving THROUGH a link with turn lanes too fast is no parking artefact.
+    ((100.0, "2", "v_petrol", 110.0, False), "above the free speed"),
+])
+def test_an_unexplained_speed_above_the_free_speed_stops_before_the_tool(tmp_path, drive, message):
+    pipeline = _Pipeline(tmp_path)
+    write_road_changes(pipeline.archive, drives=[drive])
+    pipeline.run(hbefa_stage)
+    with pytest.raises(ValueError, match=message):
+        pipeline.run(inputs_stage)
+
+
+def test_a_relative_speed_change_is_refused(tmp_path):
+    pipeline = _Pipeline(tmp_path)
+    write_road_changes(pipeline.archive, change_type="scaleFactor")
+    pipeline.run(hbefa_stage)
+    with pytest.raises(ValueError, match="scaleFactor"):
+        pipeline.run(inputs_stage)
 
 
 def test_the_cordon_cold_starts_are_taken_out_of_every_tool_file(tmp_path, fake_tool):

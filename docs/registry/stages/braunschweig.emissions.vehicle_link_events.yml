@@ -43,4 +43,5 @@ notes: >-
   on the 1 % archive: run manifest emissions-events-tool-wiring-1pct-2026-11-27); the pre-check of
   braunschweig.emissions.inputs does not cover the tool's unclassified ramps. Only the contrib's
   OsmHbefaMapping is pinned; the eqasim tool classes are recorded (sha256) in the report, not pinned
-  (ADR-0209 C3). Size on a 100 % archive and with HBEFA 5.1 tables not measured.
+  (ADR-0209 C3). For a run with changed free speeds the events name the twin links of the view; a reader maps
+  them with speed_period_links of braunschweig.emissions.inputs (ADR-0209 E2). Size on a 100 % archive and with HBEFA 5.1 tables not measured.
