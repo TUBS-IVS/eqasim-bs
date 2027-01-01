@@ -11,7 +11,9 @@
   bytes, because the CSV writer of the Java tool puts the header in front of the first row. `route_batch` could
   not read them and stopped with `EmptyDataError`, also where decision 2 tolerates such a call. Found by a 1 %
   run in which one pt stay was left in the search for an earlier return. `route_batch` now reads a file of zero
-  bytes as a table without rows; the strict check is unchanged.
+  bytes as a table without rows. The strict check is unchanged: the search goes on only when at least one task of
+  the batch, the cached ones included, has a route. In that run the way out had one. A last stay with a route in
+  neither direction still stops the run as broken, which a small sample can meet.
 
 ## Context
 

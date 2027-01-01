@@ -74,8 +74,8 @@ def test_no_route_at_all_is_strict_over_the_whole_request_outside_a_block_only()
 
 
 def test_a_later_batch_without_any_route_keeps_the_earlier_answers(monkeypatch, tmp_path):
-    """The last person of a search may have no route at any departure asked for. The Java tool then leaves files of
-    zero bytes; the search goes on with "no connection" and the answers of the earlier batches stay as they are."""
+    """The last stay of a search may have no way back at any departure asked for. The Java tool then leaves files of zero
+    bytes; the search goes on with "no connection", because the way out has a route, and the earlier answers stay."""
     def java(_context, _command, arguments):
         args = dict(zip(arguments[::2], arguments[1::2]))
         trips, legs = FakeRouter(answer=lambda key: None if key[4] >= 7200.0 else ("pt", 1, ["s1", "s2"]))(
@@ -93,10 +93,12 @@ def test_a_later_batch_without_any_route_keeps_the_earlier_answers(monkeypatch, 
         return connections.connection_mask(trips, legs, inside_stop_ids={"s1", "s2"}, walk_max_m=5000.0,
                                            task_ids=tasks["identifier"], latest_arrival_s=104400.0).tolist()
 
-    first = _tasks("a", 2)                                       # departures 0 and 3600: both have a route
-    later = _tasks("z", 2, offset=7200.0)                        # no route at any departure
-    assert connected(first) == [True, True]
-    with router.prefetched(later, allow_no_route_at_all=True):
-        assert connected(later) == [False, False]
-    assert connected(first) == [True, True]
+    way_out = _tasks("a", 2)                                     # departures 0 and 3600: both have a route
+    way_back = _tasks("z", 2, offset=7200.0)                     # no route at any departure
+    assert connected(way_out) == [True, True]
+    with router.prefetched(pd.concat([way_out, way_back], ignore_index=True)):  # strict, as the portal stage asks
+        assert connected(way_back) == [False, False]
+    assert connected(way_out) == [True, True]
     assert router.calls == 2
+    with pytest.raises(ValueError, match="no trips row at all"):  # a batch without any route is a broken run
+        router.prefetch(_tasks("y", 2, offset=9000.0))

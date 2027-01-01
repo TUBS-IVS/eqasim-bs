@@ -43,7 +43,8 @@ validation:
     Passed after a correction. One outside stay by public transport was left in the search for an earlier return, and the
     router found no route for any of its 3 requests. The Java tool then leaves files of zero bytes, which
     braunschweig.data.transit.connections.route_batch could not read. This error is older than the sharing and independent of it
-    (ADR-0196). Now the search goes on, and the tour becomes a lift, as intended for a stay without a connection.
+    (ADR-0196). Now the search goes on, because the way out of this stay has a route, and the tour becomes a lift. A last
+    stay with a route in neither direction would still stop a run.
   artifact: docs/runs/artifacts/household-cars-new-population-2027-01-01/log_extracts.txt
 - metric: households that have more cars away than they own
   reference: 'check 3 of household-cars-shared-2026-12-31: 0 with and 643 of 3,973 without shared cars'
