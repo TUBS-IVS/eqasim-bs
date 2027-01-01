@@ -76,7 +76,8 @@ artifacts:
 issues: []
 decisions:
 - ADR-0209
-notes: 'Computation method AverageSpeed: not run to the end. The pre-check stopped it before the Java run, because the
+notes: 'Explains and resolves the stop of the emission stages recorded in run manifest driving-costs-2025-2027-01-01, on the
+  same archive. Computation method AverageSpeed: not run to the end. The pre-check stopped it before the Java run, because the
   sample tables hold no free-flow speed for trucks on URB/Local/50 (ADR-0209 B8); view and events were written with the
   same counts. Not tested either: real HBEFA tables, the real road types (the sample tables hold one), a 100 % archive, the optional
   stage braunschweig.emissions.vehicle_link_events and the immission stages on such a run.'
