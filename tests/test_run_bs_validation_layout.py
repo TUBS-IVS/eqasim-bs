@@ -41,16 +41,32 @@ def test_legacy_layout_refuses_a_rate_without_fixture():
         rate_layout(100, REPO, "legacy")
 
 
-@pytest.mark.parametrize("layout, noted", [("2025", True), ("auto", False)])
-def test_only_the_annual_report_says_that_its_references_describe_another_population(tmp_path, monkeypatch, layout, noted):
+@pytest.mark.parametrize("rate_pct, layout, noted", [
+    (100, "2025", True), (100, "auto", True), (25, "canonical", True), (10, "auto", False), (25, "legacy", False)])
+def test_a_report_says_when_its_references_count_other_people(tmp_path, monkeypatch, rate_pct, layout, noted):
+    """The references count all residents, the runs of the overlays residents of private households only (ADR-0312)."""
     from scripts import run_bs_validation
     from scripts.validate_bs_10pct import config
 
     for name in ("SAMPLING_RATE", "OUTPUT_DIR", "CACHE_DIR", "PREFIX", "REPORT_NOTE"):
         monkeypatch.setattr(config, name, getattr(config, name))  # restored after the test
     monkeypatch.setattr(run_bs_validation, "rate_layout", lambda *args: (tmp_path, tmp_path, "run_"))
-    run_bs_validation._patch_config(100, layout)
+    run_bs_validation._patch_config(rate_pct, layout)
     assert ("private households" in config.REPORT_NOTE) is noted
+
+
+@pytest.mark.parametrize("note, status", [("Another population.", "not comparable"), ("", "fail")])
+def test_the_total_is_not_judged_against_a_reference_that_counts_other_people(monkeypatch, note, status):
+    """Without the residents of homes the total misses the tolerance by construction; that is no error of the run."""
+    from scripts.validate_bs_10pct import config, diagnostics
+
+    monkeypatch.setattr(config, "REPORT_NOTE", note)
+    report_json = {"population": [{"ars5": "TOTAL", "deviation_pct": -2.14}], "mode_share": [],
+                   "trip_summary": {"trips_per_person": 3.1, "mean_distance_km": 12.6}}
+    guard = diagnostics.regression_guard_status(report_json, {"r2": 0.5}).set_index("kpi")
+    assert guard.loc["population_total_pct", "status"] == status
+    assert guard.loc["population_total_pct", "value"] == pytest.approx(2.14)
+    assert guard.loc["trips_per_person_pct", "status"] == "ok" and guard.loc["od_top200_r2", "status"] == "fail"
 
 
 @pytest.mark.parametrize("note", ["Another population.", ""])

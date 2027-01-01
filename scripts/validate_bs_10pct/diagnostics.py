@@ -168,9 +168,10 @@ KPI_TOLERANCES: dict[str, tuple[str, float]] = {
 def regression_guard_status(report_json: dict, od_stats: dict) -> pd.DataFrame:
     """Compare current run against the configured tolerances.
 
-    Returns a DataFrame with columns: kpi, value, tolerance, status (ok/fail).
+    Returns a DataFrame with columns: kpi, value, tolerance, status (ok/fail). The total population is
+    "not comparable" when the run counts other people than its reference (``config.REPORT_NOTE`` is set).
     """
-    from .config import MID_BASELINE
+    from .config import MID_BASELINE, REPORT_NOTE
     pop_total = next(r for r in report_json["population"] if r["ars5"] == "TOTAL")
     summary = report_json["trip_summary"]
 
@@ -210,4 +211,6 @@ def regression_guard_status(report_json: dict, od_stats: dict) -> pd.DataFrame:
         np.where(df["value"] >= df["tolerance"], "ok", "fail"),
         np.where(df["value"] <= df["tolerance"], "ok", "fail"),
     )
+    if REPORT_NOTE:
+        df.loc[df["kpi"] == "population_total_pct", "status"] = "not comparable"
     return df[["kpi", "description", "value", "tolerance", "status"]]

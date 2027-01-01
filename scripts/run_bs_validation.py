@@ -21,6 +21,8 @@ from pathlib import Path
 
 import yaml
 
+from braunschweig.config_compose import compose
+
 
 # The canonical overlays own their output paths and prefixes. The 10 % rate
 # has no overlay and keeps the original validation layout.
@@ -35,11 +37,24 @@ LEGACY_FIXTURES = {
     25: "config_local_braunschweig_25pct.yml",
 }
 LAYOUTS = ("auto", "canonical", "legacy", "2025")
-#: What a reader must know about the references of the report, per layout.
+#: What a reader must know about the references of the report, per kind of run.
 REPORT_NOTES = {
     "2025": "This run describes residents of private households on 31 December 2025. The population references of this "
             "report count all residents at the census date, so a deviation also holds the change of year and population.",
+    "census": "This run describes residents of private households. The population references of this report count all "
+              "residents, so the run has fewer persons, above all among the oldest (ADR-0312).",
 }
+
+
+def report_note(rate_pct: int, repo: Path, layout: str) -> str:
+    """The sentence of REPORT_NOTES for a run that counts other people than the references, else an empty text."""
+    if layout == "2025":
+        return REPORT_NOTES["2025"]
+    if layout == "legacy" or rate_pct not in CANONICAL_RATES:
+        return ""
+    configs = repo / "configs"
+    settings = compose(str(configs / "base_bs.yml"), str(configs / "overlays" / f"test_{rate_pct}pct.yml"))["config"]
+    return REPORT_NOTES["census"] if settings["braunschweig.population.popsim.private_households_only"] else ""
 
 
 def rate_layout(rate_pct: int, repo: Path, layout: str = "auto") -> tuple[Path, Path, str]:
@@ -88,7 +103,7 @@ def _patch_config(rate_pct: int, layout: str = "auto") -> Path:
     config.OUTPUT_DIR = out_dir
     config.CACHE_DIR = cache_dir
     config.PREFIX = prefix
-    config.REPORT_NOTE = REPORT_NOTES.get(layout, "")
+    config.REPORT_NOTE = report_note(rate_pct, config.REPO, layout)
     return out_dir
 
 

@@ -413,7 +413,7 @@ def build_report(plots: dict[str, str], out_dir: Path,
     guard = diagnostics.regression_guard_status(json_payload, od_stats)
 
     def _guard_row(r):
-        cls = "ok" if r["status"] == "ok" else "bad"
+        cls = {"ok": "ok", "fail": "bad"}.get(r["status"], "")
         if r["kpi"] == "od_top200_r2":
             val = f"{r['value']:.3f}"
             tol = f"≥ {r['tolerance']:.2f}"
