@@ -617,6 +617,36 @@ def test_missing_or_changed_annual_source_is_not_a_constant_rate_request(tmp_pat
         read_counts(tmp_path, [])
 
 
+def test_employment_sources_are_read_by_county_sex_and_age(tmp_path, monkeypatch):
+    """Two small files in the layout of the sources. Every count is different, so a swapped column or label shows."""
+    from braunschweig.data.census import employment_change as change
+
+    counties = [f"0310{k}" for k in range(1, 9)]
+    men = {(c, a, y): 1000 * i + 10 * j + y for i, c in enumerate(counties, 1) for j, a in enumerate(change.AGES) for y in (2, 5)}
+    women = {key: n + 7 for key, n in men.items()}
+    row = lambda c, a, y: (men[c, a, y] + women[c, a, y], men[c, a, y], women[c, a, y])
+    first, second = change.SOURCES
+    lines = ["kreis;alter;insgesamt;maennlich;weiblich"]
+    lines += [";".join(map(str, (c, label, *row(c, a, 2)))) for c in counties for a, label in zip(change.AGES, change.LABELS)]
+    (tmp_path / first).write_text("\n".join(lines), encoding="utf-8")
+    ages = ["unter 20 Jahre", "20 bis unter 25 Jahre", "25 bis unter 30 Jahre", "30 bis unter 50 Jahre", "50 bis unter 60 Jahre",
+            "60 bis unter 65 Jahre", "65 Jahre und mehr"]
+    lines = ["Sozialversicherungspflichtig Beschäftigte am Wohnort", "Stichtag;Kreis;Name;Alter;Insgesamt;männlich;weiblich"]
+    lines += [";".join(map(str, ("30.06.2025", c, "Göttingen", label, *row(c, a, 5)))) for c in counties for a, label in zip(change.AGES, ages)]
+    lines += ["30.06.2025;03101;Göttingen;Insgesamt;9;4;5", "30.06.2025;05000;Köln;unter 20 Jahre;9;4;5", "30.06.2024;03101;Göttingen;unter 20 Jahre;9;4;5"]
+    (tmp_path / second).write_bytes("\n".join(lines).encode("latin-1"))
+    monkeypatch.setattr(change, "SOURCES", {name: annual.digest(tmp_path / name) for name in (first, second)})
+    monkeypatch.setattr(change, "TOTALS", tuple(sum(men[k] + women[k] for k in men if k[2] == y) for y in (2, 5)))
+    found = change.read_counts(tmp_path, counties).set_index(["county", "sex", "age"])
+    assert len(found) == 8 * 2 * 7 and found.index.is_unique
+    for (county, age, year), n in men.items():
+        column = {2: "base", 5: "target"}[year]
+        assert found.at[(county, "M", age), column] == n and found.at[(county, "F", age), column] == n + 7
+    monkeypatch.setattr(change, "TOTALS", (1, 2))
+    with pytest.raises(ValueError, match="Incomplete 2022 or 2025"):
+        change.read_counts(tmp_path, counties)
+
+
 def test_rate_change_uses_expected_employment_and_the_open_oldest_band():
     from braunschweig.data.census.employment_change import factors
     # 80 + 20 expected, of whom 10 are aged 80. The oldest class must not grow with SV employment.

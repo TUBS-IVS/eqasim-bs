@@ -12,6 +12,8 @@ SOURCES = {
     "acht_kreise_2022-06-30.csv": "b74f8bb574fedd57d9a50f5d1800ac4e430de2fed8014fb53f149a04954443c1",
     "13111-06-02-4_2025-06-30.csv": "697882c95e39cab43138629f75114d8deaaaf88c90329029250cdc58cb3f60bf",
 }
+#: Insured employees living in the eight counties, 30 June 2022 and 30 June 2025, as in the two sources.
+TOTALS = (462635, 466176)
 # Same convention as ADR-0137: the published under-20 group starts at working age.
 AGES = (15, 20, 25, 30, 50, 60, 65)
 LABELS = ("unter 20", "20-24", "25-29", "30-49", "50-59", "60-64", "65+")
@@ -32,7 +34,7 @@ def read_counts(directory: Path, codes) -> pd.DataFrame:
         rows = [(r[1], names[r[3]], *map(int, r[4:7])) for r in csv.reader(stream, delimiter=";")
                 if len(r) >= 7 and r[0] == "30.06.2025" and r[1] in codes and r[3] in names]
     current = pd.DataFrame(rows, columns=original.columns)
-    if len(codes) != 8 or current.insgesamt.sum() != 466176 or original.insgesamt.sum() != 462635:
+    if len(codes) != 8 or (original.insgesamt.sum(), current.insgesamt.sum()) != TOTALS:
         raise ValueError("Incomplete 2022 or 2025 employment source")
     for frame in (original, current):
         if not (frame.maennlich + frame.weiblich).eq(frame.insgesamt).all():

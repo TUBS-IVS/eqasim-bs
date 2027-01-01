@@ -28,6 +28,7 @@ detail_doc: docs/features/household-synthesis.md
 code_paths:
 - braunschweig/data/census/estimation.py
 - braunschweig/data/census/employment_change.py
+- braunschweig/data/census/release.py
 - braunschweig/popsim/stage/
 - braunschweig/population/selector.py
 - braunschweig/popsim/building_type_targets.py

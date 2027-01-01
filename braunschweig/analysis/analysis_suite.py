@@ -133,6 +133,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.census.households_size_age",
     "braunschweig.data.census.households_type",
     "braunschweig.data.census.population",
+    # The popsim validation holds the targets of a 2025 run against the digests of its release (ADR-0314).
+    "braunschweig.data.census.release",
     "braunschweig.data.cordon.network",
     # Fleet evaluation uses the canonical catalogue fuel mapping and its imports.
     "braunschweig.data.kba.feasible_fuels",

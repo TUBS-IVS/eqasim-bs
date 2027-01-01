@@ -16,6 +16,7 @@ import yaml
 
 from braunschweig import config_compose
 from braunschweig.data.census import employment_change as change
+from braunschweig.data.census.release import bundle_id, digest
 from braunschweig.population.config import KEY_CELLS_100M, KEY_CELLS_1KM, KEY_METHOD
 from braunschweig.popsim import cells as grid_cells, control_spec, mid
 from braunschweig.popsim import employment_grid, minor_child_targets as children, school_age, student_level
@@ -44,8 +45,9 @@ SIZES = ["1_Person_Groesse_des_privaten_Haushalts_100m-Gitter", TWO_PERSON,
          "6_Personen_und_mehr_Groesse_des_privaten_Haushalts_100m-Gitter"]
 #: Persons or households by which a fractional cell may miss a rule before the import stops.
 CELL_TOLERANCE = 0.5
-#: Largest change of the share of lone parents among families with minors since the census. The
-#: official share moves by less than half a point in three years, a larger change is a defect.
+#: Largest change of the share of lone parents among families with minors since the census.
+#: ASSUMPTION: the true share moves by less than one point within four years. No official series was
+#: looked up. The first package missed it by 2.5 points through a defect, the released one differs by 0.3.
 LONE_PARENT_SHIFT = 0.01
 FILES = ("cells_100m", "cells_1km", "control_keys", "household_controls", "with_minors_soft")
 RELEASE = "braunschweig.population.popsim.regional_release"
@@ -68,12 +70,6 @@ logger = logging.getLogger(__name__)
 def read_release():
     path = Path(__file__).resolve().parents[3] / "configs/releases/bs-2025.json"
     return json.loads(path.read_bytes())
-
-
-def bundle_id(release):
-    """Bind the stage paths and batch work directory to all input digests."""
-    encoded = json.dumps(release, sort_keys=True, separators=(",", ":")).encode()
-    return hashlib.sha256(encoded).hexdigest()[:12]
 
 
 def check_production(options, release):
@@ -129,14 +125,6 @@ def check_production(options, release):
             raise FileNotFoundError(f"Missing {path}. See docs/population/DATA_LAYOUT.md#optional-annual-estimates")
         if digest(path) != release["prepared_sha256"][filename]:
             raise ValueError(f"Annual input checksum mismatch for {filename}")
-
-
-def digest(path: Path) -> str:
-    result = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            result.update(chunk)
-    return result.hexdigest()
 
 
 def verify(source: Path, year: int) -> dict:
