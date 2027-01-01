@@ -12,13 +12,15 @@
   stopped with `EmptyDataError`. It now reads a file of zero bytes as a table without rows. Found by a 1 % run in
   which one pt stay was left in the search for an earlier return.
 - **Amended 2027-01-01 (owner), replaces decision 2:** the strict check judges the calls of a stage only until one of
-  them has found a route, which shows that the router works. That is the first call, with everybody at the planned
-  times (for the portal stays their ways out). Every later call asks for those who are left: the ways back of the
-  portal stays whose way out is connected, the superset of a search loop and its rounds, the station re-draw and the
-  rounds of the pt re-balancing. In a small sample this can be one person. No route at all is then a normal outcome,
-  logged at WARNING, and the person goes on in the chain of the stage (car, lift or kept). Before, such a call stopped
-  the run as broken. `PrefetchRouter` holds the rule for all four stages. A run that went through before is not
-  changed.
+  them has found a route, which shows that the router works. That is the first call that routes anything, normally the
+  one with everybody at the planned times (for the portal stays their ways out). The later calls ask for those who are
+  left: the ways back of the portal stays whose way out is connected, the superset of a search loop and its rounds,
+  the station re-draw and the rounds of the pt re-balancing. In a small sample this can be one person. No route at all
+  is then a normal outcome, logged at WARNING, and the person goes on in the chain of the stage (car, lift or kept).
+  Before, such a call stopped the run as broken. `PrefetchRouter` holds the rule for all four stages. A run that went
+  through before is not changed. One stop is left on purpose: when no portal stay has a served stop at its planned
+  time, the search over later departures is the first call. If it finds no route, nothing has shown that the router
+  works.
 
 ## Context
 
@@ -94,11 +96,11 @@
   Whether the saved starts outweigh that is the ASSUMPTION above; the next production run's
   `[pt-router cache]` lines and stage durations measure it.
 - Exception to byte-identity: a run in which a narrowed round found no route at all used to abort
-  with "the run is broken" and now continues (decision 2). Conversely (until 2027-01-01), the strictly routed superset
-  of the in-commuters and the portal walks also holds tasks a walk would filter out against its
-  neighbours' current times: a run in which no superset task has a route and the walk would have
-  asked none of them now stops as broken, where it ran on before (not seen; it needs a router
-  without any route for every shifted task of a stage).
+  with "the run is broken" and now continues (decision 2). Conversely (since 2027-01-01 only while no
+  earlier call has found a route), the strictly routed superset of the in-commuters and the portal
+  walks also holds tasks a walk would filter out against its neighbours' current times: a run in which
+  no superset task has a route and the walk would have asked none of them now stops as broken, where it
+  ran on before (not seen; it needs a router without any route for every shifted task of a stage).
 - The portal stage's guard that no routed leg uses a stop outside the cut timetable still checks
   the legs each round reads; the prefetched batch is not checked as a whole.
 - A fallback (a task outside the superset) changes no answer, it only costs a router start: it is

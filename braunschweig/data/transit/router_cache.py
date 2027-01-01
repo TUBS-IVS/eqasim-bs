@@ -48,7 +48,7 @@ class PrefetchRouter:
     ``router`` is the real router (in the stages ``functools.partial(route_batch, ...)``). ``label`` names the stage in
     the log lines. ``calls`` counts the calls of the real router (= JVM starts in production).
 
-    A call in which no task gets a route is a broken run (the real router raises) until a call has found one. That is
+    A call in which no task gets a route is a broken run (the real router raises) until a call has found one, normally
     the first call of a stage, with everybody at the planned times. From then on the router is known to work
     (``works``), and the calls ask for those who are left without a connection, in a small sample perhaps one person:
     no route at all is then a normal outcome, which ``route_batch`` logs at WARNING (ADR-0196 decision 2).
