@@ -12,6 +12,10 @@ recorded run: coordinator.json
   repairs=641, extra DMC evaluations=4579, choiceHouseholds=688, evaluationSeconds=182.461, wallSeconds=183.120, threads=1, unresolved=20, driverHouseholds=3991
   repairs=641, extra DMC evaluations=4579, choiceHouseholds=688, evaluationSeconds=207.251, wallSeconds=36.567, threads=8, unresolved=20, driverHouseholds=3991
   repairs=641, extra DMC evaluations=4579, choiceHouseholds=688, evaluationSeconds=390.069, wallSeconds=35.880, threads=56, unresolved=20, driverHouseholds=3991
+  The first run had 297 unresolved households with the same population (section 1). Of the three Java commits in between only
+  9bd803325 (a car leaves the area with its driver and comes back where the driver does) changes the choice. 36ef9c754
+  counts the causes, 0bb88bd90 concerns the traffic simulation. A count on the plans before the choice had found the car
+  at the border in 293 of the 297.
 compare_threads.py (SHA-256 of the decompressed content, first 12 digits):
   output_plans.xml.gz  8219a77e904f for 1, 8 and 56 threads
   output_trips.csv.gz  4e12fafebccc for 1, 8 and 56 threads
@@ -32,6 +36,8 @@ compare_threads.py (SHA-256 of the decompressed content, first 12 digits):
 6. Events of the recorded run, last iteration
   householdVehicleOpen, parkedAway: 111; householdVehicleUnresolved, notRequested: 1; no other reason, so no drive after the end
   stuckAndAbort: 3, all in public transport
+  the count of the analysis suite (stuck_agents.scan_events) on the same events: 17,402 drives of 5,243 drivers, 1 of them
+  had a drive without a car (notRequested); on the run without shared cars it finds no household cars
   the run without shared cars gives up 2 persons, one of them the driver of the car above
 
 7. Steps after the simulation, on the output of the recorded run
@@ -43,6 +49,7 @@ compare_threads.py (SHA-256 of the decompressed content, first 12 digits):
   households with two or more such drivers: 3,077; of these one car goes from one driver to the other: 46
   minutes between the return and the next departure: under 15: 7, under 30: 13, under 60: 18, under 120: 30, under 240: 40
   car tours per resident and day: 1: 400,311, 2: 133,041, 3: 25,713, 4: 3,374, 5: 301, 6: 34
+  home_at_border.py: 0 of 758,737 car tours of residents have a way outside that starts or ends directly at home
 
 9. Memory in iteration 8 of the recorded run after a garbage collection: 4.8 GB in use, 56 day choices of the coordinator included
 
@@ -101,4 +108,7 @@ compare_threads.py (SHA-256 of the decompressed content, first 12 digits):
   Putting the drivers of the cars together before the traffic simulation: 0.6 to 0.8 s, then 0.1 s (profile).
   Trips and legs of iterations 0 and 1 are identical in both columns. The simulation with the code of section 10 was stopped
   in iteration 2. The machine ran other jobs, so the times vary by some 20 %.
-  One pass at full size, ten times these values: 23 and 3 minutes before iteration 0, 25 and 14 seconds per iteration.
+  At full size, ten times these values: 23 and 3 minutes before iteration 0. The day choices and the drivers of the cars
+  together: 25 and 14 seconds for iteration 2 (1.749 + 0.7 and 1.283 + 0.1 seconds, times ten), 34 seconds for iteration 1
+  with 40c869ff9 (4.990 - 1.7 + 0.1). Iteration 1 waits for one household with a long tour, whose time does not grow with
+  the population, so 34 seconds are an upper estimate.

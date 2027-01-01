@@ -108,5 +108,16 @@ removed. The same numbers are in `outside_tour_modes_report.json` in the stage's
 `portal_tours_left_unchanged_by_reason` (`mixed_gate_class`, `no_candidate_in_gate_class`),
 `share_portal_tours_left_unchanged`, `n_unknown_donor_mode` and `unknown_donor_modes`. A WARNING is logged for a
 positive `n_outside_legs_implausible_after`, for portal tours left unchanged, for donor modes unknown to the
-table and for an absent `portal_leg` column with outside activities present. A high share of re-moded tours means the table and the population disagree
+table and for an absent `portal_leg` column with outside activities present.
+
+With shared household cars (ADR-0311) the report has the block `household_cars`, and the log a line `[outside_tour_modes]
+household cars: car tours primary (car kept) N/M ...`: the car tours with fixed modes (`fixed_car_tours`, of these
+`long_car_tours` for their length) and those near the border (`near_border_car_tours`), the tours, persons and households
+with a lift (`tours_lifted`, `persons_lifted`, `households_lifted`, `households_without_car`), the reasons
+(`tours_lifted_not_allowed_to_drive`, `persons_lifted_not_allowed_to_drive`, `tours_lifted_car_at_rail_gate`, the others found
+no free car) and the trips on which the car went along (`tours_driven_throughout`, `legs_driven_throughout`). The line is a
+WARNING when the share of lifted tours exceeds `warn_share`. Then the persons table probably lacks licenses, car
+availability or cars.
+
+A high share of re-moded tours means the table and the population disagree
 structurally and is a finding to investigate, not a calibration to accept.

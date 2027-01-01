@@ -17,27 +17,27 @@ Without sharing, a resident without an own car who chooses the car drives a rout
 
 1. **The synthesis gives out the cars of tours with fixed modes**, where the modes of the tours over the border are set, and only with sharing on:
    - The tour of a person who may not drive becomes a lift. A person may drive with a licence, car availability and an age of at least 18, as in the coordinator.
-   - The car stays with its driver. It stands at home before a tour from home, then where the last drive ended, and is home again after a tour that ends there. The mode choice requires the same of every tour it chooses. Where a diary day breaks this with the places of the model, the trips since the last drive become car trips. If one of them is a pt trip at a rail gate, the tour becomes a lift.
-   - A household has at most as many drivers on such tours at one time as cars, in the order of departure, then `person_id`. Every further tour becomes a lift.
+   - The car stays with its driver. It stands at home before a tour from home, then where the last drive ended, and is home again after a tour that ends there. The mode choice requires the same of every tour it chooses. Where a diary day breaks this with the places of the model, the trips since the last drive become car trips. If one of them is a trip at a rail gate, the tour becomes a lift.
+   - A household has at most as many drivers on such tours at one time as cars, in the order of departure, then `person_id`. Every further tour becomes a lift. The times are those at which the population is written, so a day that ends too late counts as moved (ADR-0154).
    - The first two rules also hold for tours with a place between the municipalities and the border. Their route may leave the area, which is known only after the routing. Where it does not, the mode choice decides on the tour again. Such a tour takes no car from the others.
 2. **A car leaves the area with its driver and comes back where the driver does.** It goes along only if the way outside starts at the place where the car stands. What happens to it outside is not simulated.
 3. **The hand-over does not depend on the link.** The departure handler gives the car to the next driver as soon as it is parked at the pickup, and keeps the drivers who wait for one.
 4. **The households are coordinated on all threads.** The checks across households stay on one thread and run once, before the first pass. The result does not depend on the number of threads. The alternative days of a household share their routes and fares, the mode choice does not build combinations of modes that its vehicle rule rejects, and households with long tours come first. All of this only saves time (run record).
 5. **A counted remainder may stay unresolved.** The members of such a household keep their days and drive routing cars. The household carries the attribute `householdCarsUnresolved`. The run stops when their share of the resident households with a driver exceeds `household_vehicle_max_unresolved_share` (0.001). The message counts the causes.
-6. **The check of the events counts what follows from persons whom MATSim gave up:** their cars, the drivers who waited for one of these in vain, and drives given up in traffic. It refuses the run when they are more than `indicators_max_lost_driver_share` (0.001) of the resident drivers, and at once for every other hand-over that did not happen.
+6. **Failed hand-overs are counted in every run, and the exact check refuses them.** The analysis suite, which every run has, counts the drives that never got their car. It warns when they concern more than 0.1 % of the drivers (block `household_cars` of `stuck_summary.json`). The exact check of the events belongs to the indicators (`braunschweig.indicators.compute`), which have to be requested. It counts what follows from persons whom MATSim gave up: their cars, the drivers who waited for one of these in vain, and drives given up in traffic. It refuses the run when they are more than `indicators_max_lost_driver_share` (0.001) of the resident drivers, and at once for every other hand-over that did not happen.
 7. **Sharing is on in `configs/base_bs.yml`.** `household_driver_preference_enabled` stays off.
 
 ## Assumptions
 
 - **ASSUMPTION (lift):** a surplus driver on a fixed tour is driven by somebody else. The lift adds no car of its own to the traffic.
 - **ASSUMPTION (car stays with the driver):** the driver takes the car along instead of leaving it. The diary cannot say which, because the places are those of the model.
-- **ASSUMPTION (limits):** both limits of 0.1 % are bounds for errors, not measured shares of real households or drivers.
+- **ASSUMPTION (limits):** the limits of 0.1 % are bounds for errors, not measured shares of real households or drivers.
 
 ## Rejected
 
 1. **Allow every unresolved household.** It would hide an error of the synthesis.
 2. **Stop at the first one.** The known cases stopped every full run.
-3. **Raise the limit until the run passes.** The first measurement had 7.4 % unresolved households. Nearly all came from the car at the border (context 2), an error and no remainder.
+3. **Raise the limit until the run passes.** The first measurement had 7.4 % unresolved households, 297 in the 1 % run. Nearly all came from the car at the border (context 2), an error and no remainder: with this correction alone the same population has 20 (run record).
 4. **Make every day with a car elsewhere a lift.** It is simpler, but takes a driver off the road because of a short walk between two drives.
 5. **Move the car to its driver everywhere, as the simulation does without sharing.** Inside the area a car would then be at two places on one day.
 6. **Use the first two rules on every tour.** Nothing would be missed, but 5.7 % of the diary trips would change instead of 0.4 % (1 % run), although the mode choice decides on nearly all of these tours again.
@@ -48,7 +48,8 @@ Without sharing, a resident without an own car who chooses the car drives a rout
 - The car outside the area is not simulated, so another member of the household cannot use it there.
 - A tour that becomes a lift needs a driver, whom the model does not name.
 - A tour that is cut by its route far from the border is not prepared (3 of 12 in the 1 % run). If its day does not work out, the household stays unresolved and counts towards the limit.
-- Two fixed drivers who use one car back to back can come into conflict when congestion delays the first. In the last full run this could concern 46 of 384,960 households with a car trip (run record).
+- Two fixed drivers who use one car back to back can come into conflict when congestion delays the first. In the last full run this could concern 46 of 384,960 households with a car trip (run record). The same can happen when a day is moved once more after the routing (ADR-0160). These households count towards the limit, too.
+- A car is not followed on a way outside that starts or ends directly at home. The cut writes one when the home lies in the area but the whole route runs outside. No car tour of a resident in the last full run has one (run record).
 - The check of the events cannot see that a day was changed in the synthesis. The report of the stage counts these changes (block `household_cars`).
 
 ## Consequences

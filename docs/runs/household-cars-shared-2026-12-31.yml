@@ -6,8 +6,9 @@ repository:
   notes: >-
     Run with shared cars (arm "shared") and the scenario files of check 1: eqasim-bs ba78c4517 with eqasim-java-bs
     0bb88bd90 (branch feature/i846-household-cars-parallel). Run without (arm "not shared"): 1b8ea15c3 with 95afd78ca.
-    Reference of check 1: origin/main c85866ad0 with 344cbc8f0. The Java code to merge is 40c869ff9. It only adds tests and
-    the faster code of check 4 to 0bb88bd90 and gives the same results. The review changed household_cars.py once more after
+    Reference of check 1: origin/main c85866ad0 with 344cbc8f0. The faster Java code of check 4 is 40c869ff9. It adds
+    only this code and tests to 0bb88bd90 and gives the same results. Later commits of eqasim-java-bs pull request 71
+    change no behavior. The review changed household_cars.py once more after
     the run; on the 34,961 trips of the run the final code gives the same modes. The report on the car use and the check
     of the events were evaluated with the final code.
 configuration:
@@ -92,9 +93,11 @@ validation:
 - metric: 'check 4 with the faster code (eqasim-java-bs 40c869ff9)'
   reference: the same choices with the Java code of the recorded run (0bb88bd90)
   result: >-
-    About 3 minutes before iteration 0 and 15 seconds per iteration. This is ten times the wall time with a tenth of the
-    full population (the residents of this run copied ten times, 56 threads): 17.2 seconds for 44,361 day choices before
-    iteration 0, 139.1 with the old code, and 1.4 seconds in iteration 2. The calculation of the design gives 7 and 0.5
+    About 3 minutes before iteration 0 and 15 to 35 seconds per iteration. This is ten times the wall time with a tenth of
+    the full population (the residents of this run copied ten times, 56 threads): 17.2 seconds for 44,361 day choices
+    before iteration 0, 139.1 with the old code. The iterations with choices took 3.4 and 1.4 seconds, without 1.7 seconds
+    that occur once per run. The first one waits for one household with a long tour, so ten times its time is an upper
+    estimate. The calculation of the design gives 7 and 0.5
     minutes. The ordinary choice, which every run makes, also without shared cars, takes 100 instead of 165 seconds there.
     Five things changed. The mode choice no longer builds the combinations of modes that its vehicle rule rejects (of 66
     million for the 13,493 tours of this run, 1.5 million are left). The alternative days of a household share their routes
@@ -111,7 +114,8 @@ validation:
   reference: 'none; count on the archive prod100_cold_20261205 (full population, without shared cars)'
   result: >-
     46 households have two drivers on tours with fixed modes who need the same car one after the other (0.012 % of the
-    384,960 households with a car trip); congestion could bring them into conflict. In the 1 % run 12 car tours were cut by
+    384,960 households with a car trip); congestion could bring them into conflict. None of 758,737 car tours of residents
+    has a way outside that starts or ends directly at home, where the car is not followed. In the 1 % run 12 car tours were cut by
     their route only, 9 of them near the border and therefore prepared.
   artifact: docs/runs/artifacts/household-cars-shared-2026-12-31/log_extracts.txt
 - metric: 'check 5: the days do not depend on the number of threads'
@@ -158,6 +162,7 @@ artifacts:
 - docs/runs/artifacts/household-cars-shared-2026-12-31/enlarge_scenario.py
 - docs/runs/artifacts/household-cars-shared-2026-12-31/evaluate.py
 - docs/runs/artifacts/household-cars-shared-2026-12-31/event_check.json
+- docs/runs/artifacts/household-cars-shared-2026-12-31/home_at_border.py
 - docs/runs/artifacts/household-cars-shared-2026-12-31/log_extracts.txt
 - docs/runs/artifacts/household-cars-shared-2026-12-31/scenario_files.txt
 - docs/runs/artifacts/household-cars-shared-2026-12-31/synthesis_report.json

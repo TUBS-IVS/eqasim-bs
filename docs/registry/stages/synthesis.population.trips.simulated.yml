@@ -39,6 +39,7 @@ description: >-
   the simulation to persons who may drive and to the cars of their household, and keeps the car with its driver.
   These are the tours over the border and the tours with more trips than the mode choice handles (the smaller of
   braunschweig.initial_mode_choice.max_tour_length and braunschweig.mode_choice.max_tour_length).
+  The cars are given out at the times at which the population writer writes the days (day-end margin keys, ADR-0154).
   Rule, report block household_cars and fallback log line:
   braunschweig/synthesis/outside_tour_modes/household_cars.py. With the sharing on and this stage disabled the
   limit does not run; configure warns.
@@ -82,6 +83,7 @@ decisions:
 - ADR-0187
 - ADR-0196
 - ADR-0219
+- ADR-0311
 notes: >-
   Consumers: matsim.scenario.population (braunschweig/matsim/scenario/population.py, DAY_TRIPS_STAGE) and
   synthesis.output (braunschweig/synthesis/commute_day/output_day.py, DAY_TRIPS_STAGE, declared through the
