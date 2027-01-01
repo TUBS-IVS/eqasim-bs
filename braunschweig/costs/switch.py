@@ -8,7 +8,7 @@ KEY_ENABLED = "driving_cost_per_car_enabled"
 DEFAULT_ENABLED = False
 
 
-def declare_switch(context) -> bool:
+def configure_switch(context) -> bool:
     """Declare and validate :data:`KEY_ENABLED` in a stage's ``configure``; return its value."""
     enabled = context.config(KEY_ENABLED, DEFAULT_ENABLED)
     if not isinstance(enabled, bool):

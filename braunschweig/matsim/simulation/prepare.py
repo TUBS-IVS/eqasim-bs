@@ -354,7 +354,7 @@ def configure(context):
 
     # Cost of a car kilometre per car (#930), the switch of the writer stages: the shift of the car constant is declared
     # only when it is on and checked here so that a bad value fails before the pipeline runs.
-    if cost_switch.declare_switch(context):
+    if cost_switch.configure_switch(context):
         driving_costs.car_constant_shift_text(context.config(
             driving_costs.KEY_CAR_CONSTANT_SHIFT, driving_costs.DEFAULT_CAR_CONSTANT_SHIFT))
 

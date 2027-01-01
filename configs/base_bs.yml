@@ -1410,8 +1410,10 @@ config:
   # true: the plans carry the person attribute drivingCostPerKm and the vehicles file the attribute
   # driving_cost_eur_per_km, both in EUR per km at prices of 2025 (braunschweig.costs, table
   # costs/driving_costs_2025.csv, Data Registry driving_costs_2025). Needs the household fleet with
-  # fleet_model_enabled. false: neither file changes. Off until the owner decides to switch it on.
-  driving_cost_per_car_enabled: false
+  # fleet_model_enabled, and a jar with the module braunschweigDrivingCosts. false: neither file changes and every
+  # car kilometre costs 0.20 EUR, as before. On by the model owner's decision of 2027-01-01 (ADR-0313). The mode choice
+  # is not calibrated to these costs yet (issue 23).
+  driving_cost_per_car_enabled: true
   # What the cost holds: energy, energy_upkeep or energy_upkeep_depreciation. Without effect while the switch is off.
   driving_cost_parts: energy_upkeep
   # Factor above 0 on all energy prices, no unit, for price scenarios; 1.0 keeps the prices of 2025.

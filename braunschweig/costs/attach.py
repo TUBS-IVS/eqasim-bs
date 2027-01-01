@@ -35,7 +35,7 @@ import pandas as pd
 import matsim.scenario.population as base
 from braunschweig import synpp_tokens
 from braunschweig.costs import driving_costs
-from braunschweig.costs.switch import KEY_ENABLED, declare_switch
+from braunschweig.costs.switch import KEY_ENABLED, configure_switch
 
 LOG = logging.getLogger(__name__)
 _TAG = "[driving_costs]"
@@ -61,7 +61,7 @@ _SOURCES = ("own_car", "household_mean", "residents_mean")
 
 def configure_driving_costs(context) -> None:
     """Declare and validate the keys of the costs per car; the further keys only when the switch is on."""
-    if not declare_switch(context):
+    if not configure_switch(context):
         return
     parts = context.config(KEY_PARTS, DEFAULT_PARTS)
     if parts not in driving_costs.COST_PARTS:

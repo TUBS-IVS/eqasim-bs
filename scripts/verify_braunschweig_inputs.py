@@ -1294,7 +1294,6 @@ INPUTS: List[Input] = [
             "vehicles and population writers when driving_cost_per_car_enabled is true."
         ),
         matsim_only=True,
-        optional=True,
     ),
     # --- H: prepared census cell files and Kreis control tables (cleancensus), issue #686 --------------------
     # One entry per physical file. The columns are the ones production reads (column sources above); the files

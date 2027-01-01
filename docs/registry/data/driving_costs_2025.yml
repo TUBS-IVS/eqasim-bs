@@ -40,15 +40,15 @@ storage:
 verification:
   verifier_entry: D21
   notes: |
-    Listed as D21 (matsim_only, committed, optional) in scripts/verify_braunschweig_inputs.py. Read through
+    Listed as D21 (matsim_only, committed, required) in scripts/verify_braunschweig_inputs.py. Read through
     braunschweig.costs.attach by the MATSim vehicles and population writers only when driving_cost_per_car_enabled
     is true (feature record driving_cost_per_car, ADR-0313). braunschweig.costs.driving_costs.read_table refuses a missing
     column or key, a key that occurs twice and an impossible value; tests/test_driving_costs.py compares the cost per
     kind of car computed from the committed table with a hand calculation.
 requirements:
   synthesis: not_needed
-  matsim: optional
-  production: not_needed
+  matsim: required
+  production: required
 licensing:
   license: >-
     own compilation of single published figures (facts) with attribution to the publishers; no source document or

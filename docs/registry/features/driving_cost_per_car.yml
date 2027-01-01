@@ -19,12 +19,12 @@ stages:
 - matsim.scenario.vehicles
 - matsim.simulation.prepare
 pipelines:
-  popsim_mid: supported
+  popsim_mid: active
   popsim_open: not_used
   simple_ipf_open: not_used
-lifecycle: supported
+lifecycle: active
 production:
-  enabled: false
+  enabled: true
   flags:
   - driving_cost_per_car_enabled
 introduced:
