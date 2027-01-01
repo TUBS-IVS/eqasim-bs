@@ -29,7 +29,8 @@ compare_threads.py (SHA-256 of the decompressed content, first 12 digits):
   21 a driver waits at home for the car, 8 the first drive of a member starts at work or at a leisure place
 
 5. Tours of the diary (1 %), rules of household_cars.py
-  final code on the trips without sharing: 34,961 trips, 139 changed, the same modes as in the recorded run for every trip
+  code of eqasim-bs 9b080fb1d on the trips without sharing: 34,961 trips, 139 changed, the same modes as in the recorded
+  run for every trip
   the first two rules on every tour instead: 2,001 of 34,961 trips changed (5.7 %)
   car tours that the cut touches by their route only: 12, of these 9 with a place outside the municipalities
 
@@ -37,7 +38,7 @@ compare_threads.py (SHA-256 of the decompressed content, first 12 digits):
   householdVehicleOpen, parkedAway: 111; householdVehicleUnresolved, notRequested: 1; no other reason, so no drive after the end
   stuckAndAbort: 3, all in public transport
   the count of the analysis suite (stuck_agents.scan_events) on the same events: 17,402 drives of 5,243 drivers, 1 of them
-  had a drive without a car (notRequested); on the run without shared cars it finds no household cars
+  had a drive that never got its car (notRequested); on the run without shared cars it finds no household cars
   the run without shared cars gives up 2 persons, one of them the driver of the car above
 
 7. Steps after the simulation, on the output of the recorded run

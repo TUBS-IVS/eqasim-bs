@@ -8,9 +8,9 @@ repository:
     0bb88bd90 (branch feature/i846-household-cars-parallel). Run without (arm "not shared"): 1b8ea15c3 with 95afd78ca.
     Reference of check 1: origin/main c85866ad0 with 344cbc8f0. The faster Java code of check 4 is 40c869ff9. It adds
     only this code and tests to 0bb88bd90 and gives the same results. Later commits of eqasim-java-bs pull request 71
-    change no behavior. The review changed household_cars.py once more after
-    the run; on the 34,961 trips of the run the final code gives the same modes. The report on the car use and the check
-    of the events were evaluated with the final code.
+    change no behavior. The first review changed household_cars.py once more after
+    the run; on the 34,961 trips of the run that code (9b080fb1d) gives the same modes. Evaluated again with
+    the code after the review of pull request 941, the report on the car use and the check of the events are unchanged.
 configuration:
   base: configs/base_bs.yml
   notes: >-
