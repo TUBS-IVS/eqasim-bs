@@ -25,7 +25,7 @@ Compare with run b of the [record of the three runs](../../runs/popsim-private-h
 1. **Limits from chance.** Two equal runs already differ. Take the limits from the [spread between equal runs](spread-between-equal-runs.md), not from a guess, and write them down first. A difference above the spread has a cause, but is no error by itself: 2025 has other targets and more cells.
 2. **Persons of the region.** Compare with the private residents before rounding and report both. Every square kilometer is rounded on its own, so the rounded target is lower. A rule on the rounded target was missed for this reason (record, entry "Why rule 2 was missed").
 3. **Large households.** Compare their number and the persons in them. At the census date the two go in opposite directions (record, entry "Large households against the census").
-4. **Checks against all residents.** The general population validation and `scripts/run_bs_validation.py` compare with official tables of all residents. Both years have fewer persons there by construction, above all among the oldest. The report says so and does not judge the total.
+4. **Checks against all residents.** The general population validation and `scripts/run_bs_validation.py` compare with official tables of all residents. Both years have fewer persons there by construction, above all among the oldest. The report says so. It judges the total of a census-date run against the private residents of its own cells. For 2025 it does not judge the total.
 
 ## What the twin cannot show
 

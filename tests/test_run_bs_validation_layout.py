@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -41,31 +42,53 @@ def test_legacy_layout_refuses_a_rate_without_fixture():
         rate_layout(100, REPO, "legacy")
 
 
-@pytest.mark.parametrize("rate_pct, layout, noted", [
-    (100, "2025", True), (100, "auto", True), (25, "canonical", True), (10, "auto", False), (25, "legacy", False)])
-def test_a_report_says_when_its_references_count_other_people(tmp_path, monkeypatch, rate_pct, layout, noted):
-    """The references count all residents, the runs of the overlays residents of private households only (ADR-0312)."""
+PRIVATE = {"private_households": {"enabled": True, "report": {"private_residents": 1000.0}}}
+ALL_RESIDENTS = {"private_households": {"enabled": False, "report": None}}
+
+
+@pytest.mark.parametrize("rate_pct, layout, reports, note, private_residents", [
+    (100, "auto", [PRIVATE], "private households", 1000.0),
+    (25, "canonical", [ALL_RESIDENTS, PRIVATE], "private households", 1000.0),  # the newest report is the one of the run
+    (100, "auto", [PRIVATE, ALL_RESIDENTS], "", None),
+    (100, "auto", [{"zgb_cell_filter": {}}], "", None),  # a run from before ADR-0312 has no such section
+    (1, "auto", [], "unknown", None),
+    (100, "2025", [ALL_RESIDENTS], "31 December 2025", None),
+    (10, "auto", [], "", None), (25, "legacy", [], "", None)])
+def test_the_run_itself_says_whom_its_population_counts(
+        tmp_path, monkeypatch, rate_pct, layout, reports, note, private_residents):
+    """The references count all residents. An old run in the same folders must not get the note of today's settings."""
     from scripts import run_bs_validation
     from scripts.validate_bs_10pct import config
 
-    for name in ("SAMPLING_RATE", "OUTPUT_DIR", "CACHE_DIR", "PREFIX", "REPORT_NOTE"):
+    for name in ("SAMPLING_RATE", "OUTPUT_DIR", "CACHE_DIR", "PREFIX", "REPORT_NOTE", "PRIVATE_RESIDENTS"):
         monkeypatch.setattr(config, name, getattr(config, name))  # restored after the test
     monkeypatch.setattr(run_bs_validation, "rate_layout", lambda *args: (tmp_path, tmp_path, "run_"))
+    for age, report in enumerate(reversed(reports)):
+        path = tmp_path / f"braunschweig.popsim.stage__{age}.cache" / "census_filtered_report.json"
+        path.parent.mkdir()
+        path.write_text(json.dumps(report), encoding="utf-8")
+        os.utime(path, (1e9 - age, 1e9 - age))
     run_bs_validation._patch_config(rate_pct, layout)
-    assert ("private households" in config.REPORT_NOTE) is noted
+    assert note in config.REPORT_NOTE and bool(config.REPORT_NOTE) is bool(note)
+    assert config.PRIVATE_RESIDENTS == private_residents
 
 
-@pytest.mark.parametrize("note, status", [("Another population.", "not comparable"), ("", "fail")])
-def test_the_total_is_not_judged_against_a_reference_that_counts_other_people(monkeypatch, note, status):
-    """Without the residents of homes the total misses the tolerance by construction; that is no error of the run."""
+@pytest.mark.parametrize("note, private_residents, persons, status, value", [
+    ("", None, 978.6, "fail", 2.14),  # all residents, against the official table
+    ("Private households.", 980.0, 978.6, "ok", 0.14),
+    ("Private households.", 980.0, 862.4, "fail", 12.0),  # a real loss of persons
+    ("Another year.", None, 978.6, "not comparable", 2.14)])
+def test_the_total_is_judged_against_the_people_the_run_counts(monkeypatch, note, private_residents, persons, status, value):
+    """Without the residents of homes the total misses the official one by construction, which once hid every other loss."""
     from scripts.validate_bs_10pct import config, diagnostics
 
     monkeypatch.setattr(config, "REPORT_NOTE", note)
-    report_json = {"population": [{"ars5": "TOTAL", "deviation_pct": -2.14}], "mode_share": [],
-                   "trip_summary": {"trips_per_person": 3.1, "mean_distance_km": 12.6}}
+    monkeypatch.setattr(config, "PRIVATE_RESIDENTS", private_residents)
+    report_json = {"population": [{"ars5": "TOTAL", "deviation_pct": (persons / 1000 - 1) * 100, "synth_expanded": persons}],
+                   "mode_share": [], "trip_summary": {"trips_per_person": 3.1, "mean_distance_km": 12.6}}
     guard = diagnostics.regression_guard_status(report_json, {"r2": 0.5}).set_index("kpi")
     assert guard.loc["population_total_pct", "status"] == status
-    assert guard.loc["population_total_pct", "value"] == pytest.approx(2.14)
+    assert guard.loc["population_total_pct", "value"] == pytest.approx(value, abs=0.005)
     assert guard.loc["trips_per_person_pct", "status"] == "ok" and guard.loc["od_top200_r2", "status"] == "fail"
 
 

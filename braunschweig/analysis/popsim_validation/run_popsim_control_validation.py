@@ -14,7 +14,8 @@ The targets follow the production values of configs/base_bs.yml by default, incl
 definitions of #927 (ADR-0309); a run made with other values needs the matching options
 (analysis_suite passes the run's own values). A run made before these definitions became the
 default needs --building-type-target-basis households (or dwellings), --no-vocational-from-15 and
---lone-parent-further-adult-share 0.
+--lone-parent-further-adult-share 0. A run from before 2027-01-01 (ADR-0312) and the 2025 model need
+--no-private-households-only.
 
 Output files (in --analysis-out or <source>/analysis/popsim_validation/):
     controls_long.csv       -- per-(control, geo, category) deviations
@@ -111,7 +112,7 @@ def _parse_args(argv):
         "--private-households-only", action=argparse.BooleanOptionalAction, default=True,
         help="count the residents of private households only in the targets (default on, as in production, "
              "ADR-0312); pass --no-private-households-only for a run with braunschweig.population.popsim."
-             "private_households_only off, such as the 2025 model")
+             "private_households_only off: a run from before 2027-01-01 or the 2025 model")
     ap.add_argument(
         "--sampling-rate", type=_sampling_rate, default=1.0,
         help="the run's sampling_rate, above 0 and at most 1 (default 1.0, the full population); "

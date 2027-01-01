@@ -82,8 +82,8 @@ interpreted as validation.
 
 The simulation run shown here used an earlier version of the harmonized cells. The values corrected since then, such as those of
 owners and buildings, are listed in the [description of cleancensus](https://github.com/TUBS-IVS/cleancensus#corrected-values).
-The run also placed the residents of care homes, dormitories and other shared accommodation in private households. Today, the
-population contains the residents of private households only ([decision and limits](docs/decisions/ADR-0312-population-of-private-households-behind-a-switch.md)).
+The run has 1.13 million residents, since it also placed the residents of care homes, dormitories and other shared accommodation in
+private households. Today, the population contains the residents of private households only ([decision and limits](docs/decisions/ADR-0312-population-of-private-households-behind-a-switch.md)).
 
 ### Optional annual census inputs
 

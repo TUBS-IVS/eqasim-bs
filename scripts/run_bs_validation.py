@@ -15,13 +15,13 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
 from pathlib import Path
+from typing import Optional
 
 import yaml
-
-from braunschweig.config_compose import compose
 
 
 # The canonical overlays own their output paths and prefixes. The 10 % rate
@@ -42,19 +42,33 @@ REPORT_NOTES = {
     "2025": "This run describes residents of private households on 31 December 2025. The population references of this "
             "report count all residents at the census date, so a deviation also holds the change of year and population.",
     "census": "This run describes residents of private households. The population references of this report count all "
-              "residents, so the run has fewer persons, above all among the oldest (ADR-0312).",
+              "residents, so the run has fewer persons, above all among the oldest (ADR-0312). Its total is judged against the "
+              "residents of private households in its census cells.",
+    "unknown": "It is unknown whom this run counts, because its cache holds no report of the PopulationSim stage. The "
+               "population references of this report count all residents, a run since ADR-0312 only those of private households.",
 }
+#: Report of the PopulationSim stage in the cache of a run; its section private_households says whom the run counts.
+STAGE_REPORTS = "braunschweig.popsim.stage__*.cache/census_filtered_report.json"
 
 
-def report_note(rate_pct: int, repo: Path, layout: str) -> str:
-    """The sentence of REPORT_NOTES for a run that counts other people than the references, else an empty text."""
+def population_basis(rate_pct: int, layout: str, cache_dir: Path) -> tuple[str, Optional[float]]:
+    """(note, private residents) for ``config.REPORT_NOTE`` and ``config.PRIVATE_RESIDENTS``, read from the run itself.
+
+    The folders keep their names over the years, so the settings of this checkout can differ from those of the run.
+    A report without the section is from before ADR-0312: that run counts all residents, like the references.
+    """
     if layout == "2025":
-        return REPORT_NOTES["2025"]
+        return REPORT_NOTES["2025"], None
     if layout == "legacy" or rate_pct not in CANONICAL_RATES:
-        return ""
-    configs = repo / "configs"
-    settings = compose(str(configs / "base_bs.yml"), str(configs / "overlays" / f"test_{rate_pct}pct.yml"))["config"]
-    return REPORT_NOTES["census"] if settings["braunschweig.population.popsim.private_households_only"] else ""
+        return "", None
+    reports = sorted(cache_dir.glob(STAGE_REPORTS), key=lambda path: path.stat().st_mtime)
+    if not reports:
+        logging.getLogger("run_bs_validation").warning("no %s in %s: unknown whom the run counts", STAGE_REPORTS, cache_dir)
+        return REPORT_NOTES["unknown"], None
+    section = json.loads(reports[-1].read_text(encoding="utf-8")).get("private_households") or {}
+    if not section.get("enabled"):
+        return "", None
+    return REPORT_NOTES["census"], float(section["report"]["private_residents"])
 
 
 def rate_layout(rate_pct: int, repo: Path, layout: str = "auto") -> tuple[Path, Path, str]:
@@ -103,7 +117,7 @@ def _patch_config(rate_pct: int, layout: str = "auto") -> Path:
     config.OUTPUT_DIR = out_dir
     config.CACHE_DIR = cache_dir
     config.PREFIX = prefix
-    config.REPORT_NOTE = report_note(rate_pct, config.REPO, layout)
+    config.REPORT_NOTE, config.PRIVATE_RESIDENTS = population_basis(rate_pct, layout, cache_dir)
     return out_dir
 
 
