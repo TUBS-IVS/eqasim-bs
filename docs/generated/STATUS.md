@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 163 | stages: 157 | datasets: 197 | ADRs: 300 | run manifests: 276
+- Features: 163 | stages: 157 | datasets: 197 | ADRs: 301 | run manifests: 277
 
 ## Population synthesis
 
@@ -30,7 +30,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [Household controls by the under-18 definition (1 km census family table, seed class hh_minor_class)](../registry/features/minor_child_family_controls.yml) | active | ON | A/-/- | unvalidated (`popsim-ladder-inputs-b-2026-11-19`) | [#659](https://github.com/TUBS-IVS/eqasim-bs/issues/659) |
 | [1 km car/bike ownership shape controls (MiD-conditional, raked to the blended Kreis anchors)](../registry/features/ownership_grid_1km.yml) | active | ON | A/-/- | unvalidated (`smoke-ownership-grid-03101-2026-08-19`, `100pct-allfeat-i240-2026-08-20`, `popsim-input-consistency-2026-11-18`, `popsim-ladder-inputs-a-2026-11-18`) | [#240](https://github.com/TUBS-IVS/eqasim-bs/issues/240) |
 | [PopulationSim diagnostic data dictionary step (write_data_dictionary), switchable](../registry/features/popsim_data_dictionary.yml) | active | off | A/s/- | not_applicable (`popsim-data-dictionary-identity-2026-11-16`) |  |
-| [popsim_open / popsim_mid](../registry/features/popsim_method.yml) | active | ON | A/A/- | measured_vs_reference (`synth-100pct-2.2.0-2026-07-23`, `popsim-batch-diagnostics-prod100-20261031-2026-11-16`, `popsim-ladder-baseline-2026-11-16`, `popsim-ladder-arm1-2026-11-17`, `popsim-ladder-arm2-2026-11-17`, `popsim-ladder-arm3-2026-11-18`, `popsim-full-rerun-20261120`, `popsim-bs3-release-2026-11-25`, `popsim-household-margins-v8`, `popsim-bs4-v8-2026-12-28`, `popsim-control-definitions-100pct-2026-12-31`) |  |
+| [popsim_open / popsim_mid](../registry/features/popsim_method.yml) | active | ON | A/A/- | measured_vs_reference (`synth-100pct-2.2.0-2026-07-23`, `popsim-batch-diagnostics-prod100-20261031-2026-11-16`, `popsim-ladder-baseline-2026-11-16`, `popsim-ladder-arm1-2026-11-17`, `popsim-ladder-arm2-2026-11-17`, `popsim-ladder-arm3-2026-11-18`, `popsim-full-rerun-20261120`, `popsim-bs3-release-2026-11-25`, `popsim-household-margins-v8`, `popsim-bs4-v8-2026-12-28`, `popsim-control-definitions-100pct-2026-12-31`, `popsim-private-households-100pct-2027-01-01`) |  |
 | [Sex-aware couples (~1.1%)](../registry/features/sex_aware_couples.yml) | supported | off | -/-/A | unvalidated |  |
 
 ## Person & household attributes
@@ -127,7 +127,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
 | [ALKIS-typed home matching](../registry/features/alkis_home_matching.yml) | active | ON | A/A/- | unvalidated (`home-mfh-lod2-2026-12-21`, `home-building-table-2026-12-22`, `home-building-table-2026-12-23`) |  |
-| [Cell-accurate homes (100m)](../registry/features/cell_accurate_homes.yml) | active | ON | A/A/- | unvalidated (`home-residuals-2026-12-21`) |  |
+| [Cell-accurate homes (100m)](../registry/features/cell_accurate_homes.yml) | active | ON | A/A/- | unvalidated (`home-residuals-2026-12-21`, `popsim-private-households-100pct-2027-01-01`) |  |
 | [LoD2 height/volume typing](../registry/features/lod2_height_volume_typing.yml) | active | ON | A/A/A | unvalidated |  |
 
 ## Work locations
