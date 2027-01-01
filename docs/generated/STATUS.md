@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 163 | stages: 157 | datasets: 197 | ADRs: 301 | run manifests: 279
+- Features: 164 | stages: 157 | datasets: 198 | ADRs: 302 | run manifests: 280
 
 ## Population synthesis
 
@@ -217,6 +217,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 |---|---|---|---|---|---|
 | [Cap of the car free speed of the road network (#709)](../registry/features/car_free_speed_cap.yml) | active | ON | A/A/A | unvalidated | [#709](https://github.com/TUBS-IVS/eqasim-bs/issues/709) |
 | [Carless routing re-mode](../registry/features/carless_routing_remode.yml) | active | ON | A/A/s | unvalidated |  |
+| [Cost a car kilometre by the energy and upkeep of its car (#930)](../registry/features/driving_cost_per_car.yml) | active | ON | A/-/- | unvalidated (`driving-costs-2025-2027-01-01`) | [#930](https://github.com/TUBS-IVS/eqasim-bs/issues/930) |
 | [Initial mode choice before iteration 0 with free-flow travel times](../registry/features/initial_mode_choice.yml) | active | ON | A/A/A | unvalidated | [#542](https://github.com/TUBS-IVS/eqasim-bs/issues/542) |
 | [Large sites spread their car access over their parking lots or get one high-capacity link](../registry/features/large_facility_access_links.yml) | active | ON | A/A/A | unvalidated (`i465-large-facility-access-1pct-2026-10-23`) | [#465](https://github.com/TUBS-IVS/eqasim-bs/issues/465) |
 | [Same-facility leisure trips and trips into an out-and-back stroll may only be walk or bicycle in the mode choice (#679)](../registry/features/loop_trips_non_motorised.yml) | active | ON | A/A/A | unvalidated (`i679-stroll-loops-ab-1pct-2026-11-25`) | [#679](https://github.com/TUBS-IVS/eqasim-bs/issues/679) |

@@ -36,6 +36,7 @@ Restricted datasets are never committed or redistributed.
 | [copernicus_landuse_100m](../registry/data/copernicus_landuse_100m.yml) | derived_input | derived | `data/braunschweig/preprocessed/inspire_landuse.parquet` | -/-/- | no |
 | [destatis_population_kreis](../registry/data/destatis_population_kreis.yml) | control | manual_download | `data/braunschweig/12411-0018_de.csv` | r/-/r | no |
 | [detour_circuity_params](../registry/data/detour_circuity_params.yml) | calibration_target | committed | `data/braunschweig/calibration/detour_circuity_params.csv` | o/-/o | no |
+| [driving_costs_2025](../registry/data/driving_costs_2025.yml) | reference_table, assumption_basis | committed | `data/braunschweig/costs/driving_costs_2025.csv` | -/r/r | no |
 | [dwd_hourly_weather_00662](../registry/data/dwd_hourly_weather_00662.yml) | supply_input | manual_download | `data/braunschweig/dwd_00662` | -/-/- | no |
 | [education_role_mix](../registry/data/education_role_mix.yml) | reference_table | committed (`scripts/measure_education_role_mix.py`) | `data/braunschweig/calibration/education_role_mix_2026-12-07/role_mix_18_29_by_kreis.csv` | r/-/r | no |
 | [entd_2008](../registry/data/entd_2008.yml) | donor | manual_download | `data/entd_2008/{Q_individu,Q_tcm_individu,Q_menage,Q_tcm_menage_0,K_deploc}.csv` | r/-/- | no |

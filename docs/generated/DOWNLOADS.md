@@ -8,8 +8,8 @@ Pick the way you want to run the model and see which inputs it reads.
 
 | Way | Download | Apply | Request | Generate | Already in the repository |
 |---|---|---|---|---|---|
-| Production (MiD) (id `popsim_mid`) | 20 | 1 | 6 | 9 | 80 |
-| PopulationSim with open data (id `popsim_open`) | 20 | 1 | 3 | 9 | 65 |
+| Production (MiD) (id `popsim_mid`) | 20 | 1 | 6 | 9 | 81 |
+| PopulationSim with open data (id `popsim_open`) | 20 | 1 | 3 | 9 | 66 |
 | Simple IPF with open data (id `simple_ipf_open`) | 20 | 1 | 0 | 7 | 25 |
 
 The counts are for the full configuration of each way. The two open ways also need the tables that are built from the MiD package, so "open data" does not mean that no application is needed. With open data alone you can run the two small examples; they need no application and no request. The one of the simple IPF way is described in the [quick start](../../README.md#quick-start). The one of the PopulationSim way also needs the prepared census cells (section Generate) and the open 100 m population grid (section Download); its configuration is `configs/fixtures/config_smoke_popsim_open_mini.yml`.
@@ -907,6 +907,7 @@ These files are committed. Nothing has to be downloaded.
 | [Own shares of shift work and night work of three Salzgitter steel sites, from documented counts of persons in shift systems](../registry/data/shift_site_shift_shares.yml) | Production (MiD), PopulationSim with open data | NLWKN (Niedersaechsischer Landesbetrieb fuer Wasserwirtschaft, Kuesten- und Naturschutz), application document of Salzgitter Flachstahl ... | compiled from public sources |
 | [Niedersachsentarif and Deutschlandtarif second-class single fares by tariff distance (valid from 2025-12-14)](../registry/data/external_regional_rail_single_fares_2026.yml) | all three ways | Niedersachsentarif GmbH; Deutschlandtarifverbund GmbH | compiled from public sources |
 | [Coverage register of the ZGB parking cost zones (status of every municipality, excluded areas)](../registry/data/parking_coverage_register_2026.yml) | Production (MiD), PopulationSim with open data | Own compilation (issue #249); municipality universe from the pipeline's data.spatial.municipalities (VG250, BKG), names from the BA ... | compiled from public sources |
+| [Prices, consumption and upkeep of a car in 2025, the inputs of the cost of a car kilometre](../registry/data/driving_costs_2025.yml) | Production (MiD), PopulationSim with open data | Own compilation (issue #930) of published figures: BMWE price list (Pkw-EnVKV), BDEW, Cirrantic (reported by ecomento), Destatis, German ... | compiled from public sources |
 | [Off-street parking lots of the model region with estimated spaces, one point per lot (OSM, September 2026)](../registry/data/parking_lots_osm_2026.yml) | all three ways | Own derivation (issue #465, ADR-0169) from OpenStreetMap data: the pinned Geofabrik extract niedersachsen-260929.osm.pbf (SHA-256 ... | compiled from public sources |
 | [Parking tariffs of the ZGB parking cost zones, one sourced row per zone (September 2026)](../registry/data/parking_tariffs_2026.yml) | Production (MiD), PopulationSim with open data | Own transcription (issue #249) of public tariff publications: Stadt Braunschweig (ParkGO 2022 as amended 2025-11-04, BgA Entgeltordnung ... | compiled from public sources |
 | [Vehicle types and displacements looked up by hand](../registry/data/type_catalogue_supplement.yml) | all three ways | Public vehicle pages (mostly ADAC and the type classes of the insurers), checked against KBA SV 2.2.1 | compiled from public sources |
