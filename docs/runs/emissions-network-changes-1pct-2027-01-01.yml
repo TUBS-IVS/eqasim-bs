@@ -91,8 +91,9 @@ decisions:
 notes: 'Explains and resolves the stop of the emission stages recorded in run manifest driving-costs-2025-2027-01-01, on the
   same archive. Computation method AverageSpeed: not run to the end. The pre-check stopped it before the Java run, because the
   sample tables hold no free-flow speed for trucks on URB/Local/50 (ADR-0209 B8); view and events were written with the
-  same counts. Not tested either: real HBEFA tables, the real road types (the sample tables hold one), a 100 % archive, the optional
+  same counts. Not tested either: real HBEFA tables, the tool with the real road types (only the view was built with
+  them; the sample tables hold one), a 100 % archive, the optional
   stage braunschweig.emissions.vehicle_link_events and the immission stages on such a run.'
 source: 'python emission_chain.py CODE OUTPUT_FOLDER RUN_JAR SAMPLE_TABLES WORK_FOLDER JAVA [METHOD]; python
   without_twins.py emission_chain.py <the same arguments>; python compare.py WORK_FOLDER WORK_FOLDER_WITHOUT_TWINS;
-  python measure_speeds.py MATSIM_OUTPUT.'
+  python measure_speeds.py MATSIM_OUTPUT; python view_with_real_road_types.py CODE MATSIM_OUTPUT NEW_VIEW_FOLDER.'

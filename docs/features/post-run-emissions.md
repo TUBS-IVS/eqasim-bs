@@ -109,7 +109,7 @@ reports the same fallback weighted by vehicle-km.
 | `emissions_by_vehicle_group.csv` | `total_kg` per pollutant and vehicle group, `unit_total`, with the group's scaled vehicle-km |
 | `emissions_by_vehicle_class.csv` | `total_kg` per pollutant and vehicle class (`car`, `heavy_truck`, `unclassified`), `unit_total`, the class's own scaled vehicle-km, `gram_per_vehicle_km` over them, `unit_per_vehicle_km` (issue 837) |
 | `emissions_vehicle_km_by_type.csv` | whole-network vehicle-km per vehicle type (sample and scaled), with its group, HBEFA category and class (issue 837) |
-| `emissions_summary_report.json` | both tables, archive, sha256 and `Case` of each HBEFA table, settings, sample size, fallback share, excluded types |
+| `emissions_summary_report.json` | both tables, archive, sha256 and `Case` of each HBEFA table, settings, sample size, fallback share, excluded types; for a run with speed changes or turn lanes `run_speeds`: the counts of the speed comparison and the cap the tool used |
 | `emissions_per_link_cordon_corrected.csv`, `emissions_per_vehicle_type_cordon_corrected.csv` | the tool's per-link and per-vehicle-type files without the cordon cold starts (only with the correction on; the indicators read these) |
 | `cordon_cold_starts_report.json` | cordon departures by class, lookup levels, subtracted amount per pollutant and group with units, route and 24:00 counts, negative link values |
 

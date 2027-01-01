@@ -442,8 +442,9 @@ implementing session; the owner's requirement was that emissions use the speeds 
   the tool's own cap computes. For a run with speed changes or turn lanes the stage compares every drive with its free
   speed before the Java run and switches the cap on for these arrivals and for one more expected case: on a link with
   turn lanes the simulation reads the free speed again at every lane, so a drive across a rise of the free speed may be
-  faster than at its entry (capped up to the highest free speed between entry and exit). Any other excess stops the stage
-  unless `emissions_handle_high_average_speeds` accepts it. This narrows D9: false still refuses every unexplained
+  faster than at its entry. It is accepted up to the highest free speed between entry and exit; ASSUMPTION: priced at free
+  flow of the speed at the entry. The opposite case, a fall of the free speed during such a drive, gets a small
+  stop-and-go share and is not counted. Any other excess stops the stage unless `emissions_handle_high_average_speeds` accepts it. This narrows D9: false still refuses every unexplained
   excess. A run with neither is not read in advance; there the tool itself stops, as before. The reports name the cap the
   tool used (`run_speeds.tool_caps_high_average_speeds`) beside the configured setting.
 
