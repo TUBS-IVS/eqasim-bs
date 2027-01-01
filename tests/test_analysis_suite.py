@@ -564,5 +564,6 @@ def test_popsim_validation_receives_the_runs_private_households_switch(tmp_path,
         overrides[AS.KEY_PRIVATE_HOUSEHOLDS_ONLY] = True
     AS.execute(_execute_context(tmp_path, **overrides))
     assert seen == [private]
-    assert PV._parse_args(["--sim-cache", "x"]).private_households_only is False
-    assert PV._parse_args(["--sim-cache", "x", "--private-households-only"]).private_households_only is True
+    # By hand the validation scores a production run, so its default is the production value (ADR-0312).
+    assert PV._parse_args(["--sim-cache", "x"]).private_households_only is True
+    assert PV._parse_args(["--sim-cache", "x", "--no-private-households-only"]).private_households_only is False

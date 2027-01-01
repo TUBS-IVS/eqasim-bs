@@ -33,6 +33,8 @@ config:
   braunschweig.population.popsim.work_dir: eqasim-data/popsim_work_bs_2025_8354ed9ae5e3
   braunschweig.population.popsim.max_cells: 750
   braunschweig.population.popsim.num_workers: "auto"
+  # This grid already holds residents of private households only, so the rule of the census runs must not act again (ADR-0312).
+  braunschweig.population.popsim.private_households_only: false
   cache_share_enabled: false
   cache_share_export: false
   cache_share_recompute: []

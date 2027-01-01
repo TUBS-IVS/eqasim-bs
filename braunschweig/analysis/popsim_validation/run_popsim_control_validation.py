@@ -108,9 +108,10 @@ def _parse_args(argv):
              "'minor_child_1km', as in production); decides which family rows are scored as "
              "PopulationSim controls. Pass 'zensus_family5' for a run from before issue #659")
     ap.add_argument(
-        "--private-households-only", action=argparse.BooleanOptionalAction, default=False,
-        help="count the residents of private households only in the targets; pass it for a run with "
-             "braunschweig.population.popsim.private_households_only on (default off)")
+        "--private-households-only", action=argparse.BooleanOptionalAction, default=True,
+        help="count the residents of private households only in the targets (default on, as in production, "
+             "ADR-0312); pass --no-private-households-only for a run with braunschweig.population.popsim."
+             "private_households_only off, such as the 2025 model")
     ap.add_argument(
         "--sampling-rate", type=_sampling_rate, default=1.0,
         help="the run's sampling_rate, above 0 and at most 1 (default 1.0, the full population); "

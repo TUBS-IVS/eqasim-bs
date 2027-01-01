@@ -167,7 +167,7 @@ def production_popsim_flags() -> dict:
         ck.KEY_KREIS_BATCH_APPORTIONMENT: "universe",
         ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS: False,
         ck.KEY_SCHOOL_AGE: True,
-        ck.KEY_PRIVATE_HOUSEHOLDS_ONLY: False,
+        ck.KEY_PRIVATE_HOUSEHOLDS_ONLY: True,
         ck.KEY_PLACEMENT_INCOME: True,
         ck.KEY_INCOME_TILT: True,
         ck.KEY_PT_TICKET_KREIS_CONTROL: "on",
@@ -1770,12 +1770,27 @@ def pipeline_of(config: dict) -> str:
     return method
 
 
+def configured_cell_columns(config: dict) -> List[str]:
+    """``census_cell_columns`` with the run's own ``private_households_only``.
+
+    The 2025 grid holds residents of private households only and has no column of the persons outside them, which
+    the census runs need (ADR-0312).
+    """
+    add_repo_root_to_path()
+    from braunschweig.popsim.stage import config_keys as ck
+
+    key = ck.KEY_PRIVATE_HOUSEHOLDS_ONLY
+    return census_cell_columns({**production_popsim_flags(), key: config.get(key, ck.PRIVATE_HOUSEHOLDS_ONLY_DEFAULT)})
+
+
 def configured_input(inp: Input, config: dict) -> Input:
     """Use the same prepared tables as the run, retaining the catalog's column checks."""
     key = entry_key(inp)
     prefix = "braunschweig.population.popsim."
     if key in ("H1a", "H1b"):
         path = config.get(prefix + ("cells_100m_path" if key == "H1a" else "cells_1km_path"))
+        if key == "H1a":
+            inp = replace(inp, column_source=lambda: configured_cell_columns(config))
     elif key in ("H2a", "H2b", "H2c"):
         directory = config.get(prefix + "kreis_controls_dir")
         filename = os.path.basename(inp.rel_path)

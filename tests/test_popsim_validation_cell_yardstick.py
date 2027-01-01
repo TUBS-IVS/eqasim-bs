@@ -250,10 +250,8 @@ def test_validation_summary_contains_the_yardstick(tmp_path, monkeypatch, caplog
     monkeypatch.setattr(RV.CV, "evaluate_all", lambda *args: pd.DataFrame())
     monkeypatch.setattr(RV, "DATA_PATH", str(tmp_path))
     if cell_file_exists:
-        parquet = tmp_path / RV.C._PARQUET_SUBPATH
-        parquet.parent.mkdir(parents=True)
-        _cells(["CRS3035RES100mN3234000E4356000"], ["031010000000"], age=[30.5], size=[2.0],
-               pop=[2.0], hh=[1.0]).to_parquet(parquet)
+        # No switch is named below, so this also runs the production default: private households only (ADR-0312).
+        _write_private_households_cells(tmp_path / RV.C._PARQUET_SUBPATH)
 
     argv = ["--run-output-dir", str(tmp_path), "--analysis-out", str(tmp_path / "out")]
     if sampling_rate is not None:
