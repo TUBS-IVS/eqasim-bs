@@ -106,6 +106,14 @@ def test_the_report_reproduces_the_hand_computed_use_of_the_cars(tmp_path):
     assert result["mode_shares_by_drive"] == {"bev": {"car": 0.5, "walk": 0.5}, "petrol": {"car": 1.0, "walk": 0.0},
                                               "no_own_car": {"car": 1.0, "walk": 0.0}}
 
+    # Since the fleet names the driven car, its choice counts: here person 5 drives the diesel car.
+    table = pd.read_csv(archive / f"{PREFIX}vehicles.csv", sep=";")
+    table.assign(owner_main_car=table["vehicle_id"].ne("5:car:1")).to_csv(archive / f"{PREFIX}vehicles.csv", sep=";", index=False)
+    named = household_car_use.car_use(archive, PREFIX)
+    assert named["mode_shares_by_drive"]["diesel"] == {"car": 1.0, "walk": 0.0}
+    assert named["mode_shares_by_holder"]["company"] == {"car": 0.5, "walk": 0.5}
+    assert named["km_per_day_by_drive"] == result["km_per_day_by_drive"]
+
     _write_households(archive, marked=False)
     unmarked = household_car_use.car_use(archive, PREFIX)
     assert (unmarked["unresolved_households"], unmarked["households_over_stock"],

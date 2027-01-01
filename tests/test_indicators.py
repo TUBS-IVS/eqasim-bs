@@ -441,6 +441,10 @@ def test_c1_counts_the_car_of_a_driver_who_got_lost_on_the_way(tmp_path):
     summary = traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0).summary
     assert (summary["cars_of_lost_drivers"], summary["drivers_waiting_for_a_lost_one"],
             summary["drivers_lost_in_traffic"]) == (1, 1, 0)
+    # A had two more drives to do. Nobody waits for the car.
+    write_car_events(archive, [GOES_OUT], others=[_lost("A", "pt", 30), *[_unresolved("A", "notRequested")] * 2])
+    summary = traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0).summary
+    assert (summary["cars_of_lost_drivers"], summary["drivers_waiting_for_a_lost_one"]) == (1, 0)
 
 
 def test_c1_counts_a_driver_who_is_still_in_traffic_at_the_end(tmp_path):

@@ -132,7 +132,8 @@ def _follow_up(unresolved_uses, lost) -> tuple[dict, set]:
     cars, waiting = {}, set()
     for order, car, person, reason in unresolved_uses:
         if car in cars:
-            waiting.add(person)
+            if person != cars[car]:  # the lost driver may have had more drives to do
+                waiting.add(person)
         elif person in lost and reason in ("notRequested", "notParked"):
             cars[car] = person
         else:

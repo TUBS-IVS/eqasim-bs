@@ -48,6 +48,35 @@ def test_scan_stuck_events_keeps_only_stuck_events_with_their_attributes(tmp_pat
     assert events["time"].tolist() == [30000.0, 108000.0, 108000.0]
 
 
+def test_drives_without_a_household_car_are_counted_in_the_same_pass(tmp_path, caplog):
+    taken = '<event time="{0}" type="householdVehicleReady" person="{0}" vehicle="{0}:car:0" link="10" carLeg="0"  />\n'
+    without = '<event time="108000.0" type="householdVehicleUnresolved" person="{}" vehicle="1:car:0" reason="{}"  />\n'
+    sim_output = _sim_output(tmp_path)
+
+    def cars(*events):
+        with gzip.open(sim_output / "output_events.xml.gz", "wt", encoding="utf-8") as handle:
+            handle.write(EVENTS.replace("</events>", "".join(events) + "</events>"))
+        caplog.clear()
+        with caplog.at_level("INFO", logger=S.logger.name):
+            summary = S.stuck_summary(sim_output, simulation_end_s=30 * 3600.0)
+        assert summary["n_stuck"] == 3
+        return summary["household_cars"], [r.levelname for r in caplog.records if "household cars:" in r.getMessage()]
+
+    assert cars() == (None, [])  # no shared cars
+    drives = [taken.format(person) for person in range(1000)]
+    result, levels = cars(*drives, drives[0], without.format(5, "waitingForVehicle"), without.format(6, "afterHorizon"))
+    assert result == {"drives": 1001, "drivers": 1000, "drivers_without_car": 1, "share_without_car": 0.001, "warn_share": 0.001,
+                      "drives_without_car_by_reason": {"afterHorizon": 1, "waitingForVehicle": 1}, "warning": False}
+    assert levels == ["INFO"]
+    result, levels = cars(*drives, *[without.format(person, "waitingForOrder") for person in (5, 5, 7)])
+    assert (result["drivers_without_car"], result["warning"], levels) == (2, True, ["WARNING"])
+
+
+def test_the_limits_of_the_quick_and_of_the_exact_check_agree():
+    from braunschweig.indicators.vehicle_events import MAX_LOST_DRIVER_SHARE
+    assert S.CAR_WARN_SHARE == MAX_LOST_DRIVER_SHARE
+
+
 def test_frozen_persons_read_the_selected_plan_only(tmp_path):
     assert S.frozen_persons(_sim_output(tmp_path) / "output_plans.xml.gz") == {"1"}
 

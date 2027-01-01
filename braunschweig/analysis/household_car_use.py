@@ -30,6 +30,8 @@ PLAIN_CAR_TYPE = "default_car"
 ROUTING_SUFFIX = ":routing"
 #: Column of the vehicles table with the holder of a car (private, company or other).
 HOLDER_COLUMN = "holder_type"
+#: Column of the vehicles table that says whether a car is the one its owner drives (since ADR-0310).
+MAIN_CAR_COLUMN = "owner_main_car"
 #: Drive type of the kilometres on a routing car, which has none.
 ROUTING_CAR = "routing_car"
 #: Group of the persons who own no car.
@@ -65,7 +67,7 @@ def _read_cars(path: Path, household_of: pd.Series) -> tuple[pd.DataFrame, pd.Da
     missing = [column for column in required if column not in header]
     if missing:
         raise ValueError(f"{path} lacks the columns {missing}; the car use report needs them")
-    columns = required + [HOLDER_COLUMN] * (HOLDER_COLUMN in header)
+    columns = required + [column for column in (HOLDER_COLUMN, MAIN_CAR_COLUMN) if column in header]
     table = pd.read_csv(path, sep=";", usecols=columns, dtype={"owner_id": str, "vehicle_id": str})
     cars = table.loc[table["mode"] == "car"]
     if cars["vehicle_id"].isna().any() or cars["vehicle_id"].duplicated().any():
@@ -196,8 +198,9 @@ def car_use(archive: Path, prefix: str) -> dict:
       own cars of a class, divided by ALL own cars of residents of the class, used or not (``None`` for an age class
       without a car; routing cars are no cars of a household and have no such figure);
     * ``mode_shares`` of the residents' trips by ``main_mode``, and ``mode_shares_by_holder`` and
-      ``mode_shares_by_drive`` by the main car of the person: the first company car, else the first own car in the
-      order of the vehicles table, as in the fleet stage (``no_own_car`` for a person who owns none).
+      ``mode_shares_by_drive`` by the main car of the person (``no_own_car`` for a person who owns none): the one that
+      the fleet stage names in ``owner_main_car``. In an older table without this column it is the first company car, else
+      the first own car in the order of the table.
 
     The two figures by holder are ``None`` for a vehicles table without ``holder_type``. A missing file, an unknown
     car of a resident or an incomplete own car raises ``ValueError``.
@@ -237,8 +240,10 @@ def car_use(archive: Path, prefix: str) -> dict:
 
     modes = sorted(trips["main_mode"].unique())
     holder = HOLDER_COLUMN in own
-    # The rule of the fleet stage (cars.household._owner_main_car): the first company car, else the first car.
-    ranked = own.sort_values(HOLDER_COLUMN, key=lambda column: column.ne("company"), kind="stable") if holder else own
+    if MAIN_CAR_COLUMN in own:
+        ranked = own.sort_values(MAIN_CAR_COLUMN, ascending=False, kind="stable")
+    else:  # the rule of the fleet stage before it named the car (cars.household._owner_main_car)
+        ranked = own.sort_values(HOLDER_COLUMN, key=lambda column: column.ne("company"), kind="stable") if holder else own
     main_car = ranked.drop_duplicates("owner_id").set_index("owner_id")
     return {
         "drivers": int(drivers),
