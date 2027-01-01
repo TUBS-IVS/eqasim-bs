@@ -15,7 +15,7 @@ from braunschweig.data.census import estimation as annual
 from braunschweig.popsim import mid, minor_child_targets as children, school_age, stage
 from braunschweig.popsim import zensus_employment_age as employment
 from braunschweig.popsim.stage.config_keys import (
-    KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE, KEY_KREIS_CONTROLS, KEY_STUDENT_EMPLOYMENT_CONCEPT,
+    KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE, KEY_KREIS_CONTROLS, KEY_PRIVATE_HOUSEHOLDS_ONLY, KEY_STUDENT_EMPLOYMENT_CONCEPT,
     KEY_WORK_DIR,
 )
 from braunschweig.synthesis.locations import home_residuals
@@ -50,7 +50,7 @@ def test_production_receipt_rejects_mixed_inputs(annual_bundle):
     doc, release, home = annual_bundle
     cfg = doc["config"]
     annual.check_production(cfg, release)
-    for key, value in [(annual.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS, True), (KEY_WORK_DIR, "old"),
+    for key, value in [(annual.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS, True), (KEY_PRIVATE_HOUSEHOLDS_ONLY, True), (KEY_WORK_DIR, "old"),
                        ("cache_share_export", True)]:
         with pytest.raises(ValueError, match=key):
             annual.check_production(cfg | {key: value}, release)
@@ -254,7 +254,8 @@ def test_private_grid_keeps_private_teen_bands_and_does_not_change_default_run(t
     base = {"config": {**county_inputs(tmp_path, parent),
                        annual.KEY_METHOD: "popsim_mid", annual.KEY_KREISE: ["03101"],
                        "sampling_rate": 1., "braunschweig.home_residuals": True,
-                       annual.KEY_FAMILY_CONTROLS: "minor_child_1km", KEY_WORK_DIR: "original"}}
+                       annual.KEY_FAMILY_CONTROLS: "minor_child_1km", KEY_WORK_DIR: "original",
+                       KEY_PRIVATE_HOUSEHOLDS_ONLY: True}}  # as in every census-date run (ADR-0312)
     output = tmp_path / "annual"
     reference = tmp_path / "census.parquet"
     columns = set(annual.HOME_SIGNAL_COLUMNS)
@@ -279,6 +280,8 @@ def test_private_grid_keeps_private_teen_bands_and_does_not_change_default_run(t
     assert report["population_basis"]["two_person_absolute_difference_common_cells"] == 2.
     config = yaml.safe_load((output / "run.yml").read_text())["config"]
     assert not config["cache_share_enabled"] and config[KEY_WORK_DIR] != "original"
+    # The prepared grid holds private residents only; with the census value the run would stop at it.
+    assert config[KEY_PRIVATE_HOUSEHOLDS_ONLY] is False
     home = home_residuals.read_grid(config[annual.KEY_CELLS_100M], [town])
     assert home.loc[ids[0], "dwellings"] == 4 and pd.isna(home.loc[ids[1], "dwellings"])
     cells = mid.load_control_cells(config[annual.KEY_CELLS_100M], ["M_AGE_15_17_agg"] + [
