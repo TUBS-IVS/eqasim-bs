@@ -88,6 +88,9 @@ def test_plausible_walk_boundary_is_inclusive():
 TRIPS_HEADER = ("identifier,is_only_walk,access_distance_km,egress_distance_km,transfer_distance_km,"
                 "total_walk_distance_km")
 LEGS_HEADER = "identifier,leg_index,access_stop_id,egress_stop_id"
+#: What the Java tool leaves for a table without rows: a file of zero bytes. Its CSV writer puts the header in front
+#: of the first row, so there is none without a row.
+NO_ROWS = ""
 
 
 def _fake_run(trips_csv, legs_csv):
@@ -182,7 +185,7 @@ def test_route_batch_warns_when_most_tasks_have_no_trips_row(monkeypatch, tmp_pa
 
 
 def test_route_batch_raises_when_all_tasks_have_no_trips_row(monkeypatch, tmp_path):
-    monkeypatch.setattr(connections.eqasim, "run", _fake_run(TRIPS_HEADER + "\n", LEGS_HEADER + "\n"))
+    monkeypatch.setattr(connections.eqasim, "run", _fake_run(NO_ROWS, NO_ROWS))
     with pytest.raises(ValueError, match="missing 1"):
         connections.route_batch(None, _tasks(), config_path="c", threads=1, work_dir=str(tmp_path))
 
@@ -190,11 +193,24 @@ def test_route_batch_raises_when_all_tasks_have_no_trips_row(monkeypatch, tmp_pa
 def test_route_batch_can_return_a_narrowed_batch_without_any_route(monkeypatch, tmp_path):
     # PR #505 review: a follow-up batch of one or two tasks with no route at all is a router outcome, not a broken run;
     # the caller allows it explicitly and the tasks count as not connected (reason no_route).
-    monkeypatch.setattr(connections.eqasim, "run", _fake_run(TRIPS_HEADER + "\n", LEGS_HEADER + "\n"))
+    monkeypatch.setattr(connections.eqasim, "run", _fake_run(NO_ROWS, NO_ROWS))
     trips, legs = connections.route_batch(None, _tasks(), config_path="c", threads=1, work_dir=str(tmp_path),
                                           allow_no_route_at_all=True)
-    mask = connections.connection_mask(trips, legs, inside_stop_ids=set(), walk_max_m=5000.0, task_ids=["t1"])
-    assert mask.to_dict() == {"t1": False}
+    for latest_arrival_s in (None, LATEST_ARRIVAL_S):  # the stages ask with the bound of the day's last arrival
+        mask = connections.connection_mask(trips, legs, inside_stop_ids=set(), walk_max_m=5000.0, task_ids=["t1"],
+                                           latest_arrival_s=latest_arrival_s)
+        assert mask.to_dict() == {"t1": False}
+
+
+def test_route_batch_reads_a_batch_in_which_nobody_rides(monkeypatch, tmp_path):
+    # Walk legs write no legs row, so a batch of short walks has trips rows and an empty legs file.
+    monkeypatch.setattr(connections.eqasim, "run", _fake_run(
+        TRIPS_HEADER + ",egress_travel_time_min\nt1,1,0.3,0,0,0.3,0\n", NO_ROWS))
+    trips, legs = connections.route_batch(None, _tasks(), config_path="c", threads=1, work_dir=str(tmp_path))
+    assert legs.empty
+    mask = connections.connection_mask(trips, legs, inside_stop_ids=set(), walk_max_m=5000.0, task_ids=["t1"],
+                                       latest_arrival_s=LATEST_ARRIVAL_S)
+    assert mask.to_dict() == {"t1": True}
 
 
 def test_route_batch_rejects_legs_without_stop_id_columns(monkeypatch, tmp_path):

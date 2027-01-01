@@ -229,12 +229,9 @@ validation:
     block, a "java_memory 100G -> 86G" clamp line, AND a
     "braunschweig.population.popsim.num_workers 3 -> 2" clamp line (the pinned
     num_workers: 3 in this overlay does not fit the measured 86.28 GB budget at 30
-    GB/worker; the same clamp applies to test_1pct.yml, test_25pct.yml,
-    test_100pct.yml, test_matsim.yml, escort_reuse_5pct.yml and
-    srv_location_reuse_5pct.yml, all seven pinned at 3, and
-    smoke_kreis_control_fit.yml, pinned at 4, clamps to 2 as well -- see ADR-0126
-    Consequences for the full list and the ~33-50% parallelism drop this
-    represents), the run proceeding, and the resources block landing in
+    GB/worker; when ADR-0126 was written the same clamp applied to every overlay
+    that pinned 3 or 4 workers -- see its Consequences for the list and the
+    ~33-50% parallelism drop this represents), the run proceeding, and the resources block landing in
     run_provenance_<stamp>.json, as the outstanding evidence before this feature can
     be called production-proven; it has not been executed as of this record.
     SINCE ISSUE #656 (2026-11-19) the PopulationSim clamp line above is no longer what

@@ -241,6 +241,20 @@ def test_c1_driver_share_uses_actual_drivers_and_all_their_cars(tmp_path):
     report = json.loads((stage / compute_stage.REPORT_FILE_NAME).read_text())
     assert report["counts"]["c1"]["resident_meters_by_type"] == {"car_petrol": 1500, "car_bev": 1000}
     assert report["counts"]["c1"]["drivers_using_multiple_cars"] == 1
+    # The limit is reported with the check it belongs to, so the report of a run without shared cars does not change.
+    assert report["counts"]["c1"]["max_lost_driver_share"] == 0.001
+    assert "max_lost_driver_share" not in report["settings"]
+    # p1 is still in traffic with p2's car at the end. The legs table has no such drive, and the stage goes on.
+    legs = pd.read_csv(archive / "output_legs.csv.gz", sep=";")
+    last = legs.index[legs["person"].eq("p1") & legs["mode"].eq("car")][-1]
+    legs.drop(index=last).to_csv(archive / "output_legs.csv.gz", sep=";", index=False)
+    write_car_events(archive, [
+        ("p1", "p2:car:0", 10, "2", ["1"], 20), ("p2", "p1:car:0", 45, "1", ["2"], 50), ("p2", "p1:car:0", 55, "2", [], 56),
+        ("p1", "p2:car:0", 90, "1", ["2"], None),
+    ], others=[(108000, "stuckAndAbort", "2", 'person="p1" legMode="car"')])
+    with pytest.raises(ValueError, match="1 of 2 resident drivers"):
+        compute_stage.execute(_Context(tmp_path, values, stages))
+    compute_stage.execute(_Context(tmp_path, dict(values, indicators_max_lost_driver_share=1.0), stages))
 
 
 @pytest.mark.parametrize("second,reason", [
@@ -354,6 +368,202 @@ def test_c1_counts_idle_stock_without_inventing_a_driver(tmp_path):
     assert execution.summary["unused_cars"] == 1
     assert execution.summary["eligible_non_drivers"] == 2
     assert execution.summary["default_car_distance_share"] is None
+    assert execution.summary["unresolved_households"] == 0
+
+
+def test_c1_lets_a_car_come_back_from_outside_where_its_driver_does(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    # A leaves the area on link 2, comes back in on link 1 and drives on, then B takes the car.
+    out, back, later = (("A", "v_petrol", 10, "1", ["2"], 20), ("A", "v_petrol", 60, "1", ["2"], 70),
+                        ("B", "v_petrol", 80, "2", ["1"], 90))
+    write_car_events(archive, [out, back, later], beyond=[("A", 25, "2", "1", 55)])
+    execution = traffic.reconcile_c1_events(archive)
+    assert execution.summary["entries_from_outside"] == execution.summary["entries_from_outside_elsewhere"] == 1
+    # The engine ran outside, so the time until the car is back is no standstill.
+    assert execution.legs["standstill_s"].isna().tolist() == [True, True, False]
+    # Back in on the link of the exit: nothing that a car parked there could not do.
+    write_car_events(archive, [out, ("A", "v_petrol", 60, "2", ["1"], 70)], beyond=[("A", 25, "2", "2", 55)])
+    summary = traffic.reconcile_c1_events(archive).summary
+    assert (summary["entries_from_outside"], summary["entries_from_outside_elsewhere"]) == (1, 0)
+    # A way outside that did not start at the car, one of another person and none at all leave the car where it was.
+    for beyond in ([("A", 25, "1", "1", 55)], [("B", 25, "2", "1", 55)], []):
+        write_car_events(archive, [out, back], beyond=beyond)
+        with pytest.raises(ValueError, match="last exit by A on link 2"):
+            traffic.reconcile_c1_events(archive)
+    # A parks at work and leaves the area on foot from a border point on the same link. The car stays at work.
+    write_car_events(archive, [out, back], beyond=[("A", 25, "2", "1", 55, "border_point")])
+    with pytest.raises(ValueError, match="last exit by A on link 2"):
+        traffic.reconcile_c1_events(archive)
+    write_car_events(archive, [out, ("A", "v_petrol", 60, "2", ["1"], 70)], beyond=[("A", 25, "2", "1", 55, "border_point")])
+    assert traffic.reconcile_c1_events(archive).summary["entries_from_outside"] == 0
+    # While the car is outside with A, B finds it neither where it left nor where A came in.
+    for link, entered in (("2", ["1"]), ("1", ["2"])):
+        write_car_events(archive, [out, ("B", "v_petrol", 60, link, entered, 70)], beyond=[("A", 25, "2", "1", 55)])
+        with pytest.raises(ValueError, match="last exit by A"):
+            traffic.reconcile_c1_events(archive)
+
+
+def test_c1_follows_the_car_and_not_another_member_who_travels_outside(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    # B drives out and home. A takes the car over the border from link 2 and comes back in on link 1 at 60.
+    before = [("B", "v_petrol", 1, "1", ["2"], 3), ("B", "v_petrol", 4, "2", ["1"], 6), ("A", "v_petrol", 10, "1", ["2"], 20)]
+    back = ("A", "v_petrol", 80, "1", ["2"], 90)
+    # Meanwhile B, who had the car last before A, leaves the area by another mode, or comes back.
+    for b in (("B", 65, "1", "2", 70), ("B", 30, "1", "2", 65)):
+        write_car_events(archive, [*before, back], beyond=[("A", 25, "2", "1", 60), b])
+        assert traffic.reconcile_c1_events(archive).summary["entries_from_outside_elsewhere"] == 1
+    # A car that is home stays there for the others, also when its last driver leaves the area right from home.
+    write_car_events(archive, [*before[:2], ("A", "v_petrol", 80, "1", ["2"], 90)], beyond=[("B", 30, "1", "2", 65)])
+    assert traffic.reconcile_c1_events(archive).summary["entries_from_outside"] == 0
+
+
+def _lost(person, mode, time=108000):
+    return time, "stuckAndAbort", "2", f'person="{person}" legMode="{mode}"'
+
+
+def _unresolved(person, reason):
+    return 108000, "householdVehicleUnresolved", "2", f'vehicle="v_petrol" person="{person}" reason="{reason}"'
+
+
+def _asks_for_the_car(person, time=50):
+    return time, "departure", "1", f'person="{person}" legMode="car"'
+
+
+GOES_OUT = ("A", "v_petrol", 10, "1", ["2"], 20)
+
+
+def test_c1_counts_the_car_of_a_driver_who_got_lost_on_the_way(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    # A parks, takes the bus and never gets off it. B waits for the car in vain, and MATSim reports B as stuck, too.
+    write_car_events(archive, [GOES_OUT], others=[
+        _lost("A", "pt", 30), _asks_for_the_car("B"), _unresolved("A", "notRequested"), _lost("B", "car"),
+        _unresolved("B", "waitingForOrder")])
+    summary = traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0).summary
+    assert (summary["cars_of_lost_drivers"], summary["drivers_waiting_for_a_lost_one"],
+            summary["drivers_lost_in_traffic"]) == (1, 1, 0)
+    # A had two more drives to do. Nobody waits for the car.
+    write_car_events(archive, [GOES_OUT], others=[_lost("A", "pt", 30), *[_unresolved("A", "notRequested")] * 2])
+    summary = traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0).summary
+    assert (summary["cars_of_lost_drivers"], summary["drivers_waiting_for_a_lost_one"]) == (1, 0)
+
+
+def test_c1_counts_a_driver_who_is_still_in_traffic_at_the_end(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    back = ("A", "v_petrol", 60, "2", ["1"], None)
+    write_car_events(archive, [GOES_OUT, back], others=[
+        _asks_for_the_car("B", 70), _unresolved("A", "notParked"), _unresolved("B", "waitingForVehicle"),
+        _lost("B", "car"), _lost("A", "car")])
+    execution = traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0)
+    summary = execution.summary
+    assert (summary["cars_of_lost_drivers"], summary["drivers_waiting_for_a_lost_one"],
+            summary["drivers_lost_in_traffic"]) == (1, 1, 1)
+    assert execution.legs["exit_s"].isna().tolist() == [False, True]
+    # The last drive of a car that nobody else needs is reported as open, not as unresolved.
+    write_car_events(archive, [GOES_OUT, back], others=[
+        (108000, "householdVehicleOpen", "2", 'vehicle="v_petrol" person="A" reason="finalMovementInProgress"'),
+        _lost("A", "car")])
+    summary = traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0).summary
+    assert (summary["cars_of_lost_drivers"], summary["drivers_lost_in_traffic"], summary["open_reservations"]) == (0, 1, 1)
+
+
+@pytest.mark.parametrize("limit,passes", [(0.5, True), (0.49, False), (0.001, False)])
+def test_c1_refuses_a_run_in_which_too_many_drivers_got_lost(tmp_path, limit, passes):
+    archive = write_archive(tmp_path, handover=True)
+    # B drives and comes back, A drives and gets lost on the bus: one of two drivers.
+    write_car_events(archive, [("B", "v_petrol", 1, "1", ["2"], 3), ("B", "v_petrol", 4, "2", ["1"], 6), GOES_OUT],
+                     others=[_lost("A", "pt", 30), _unresolved("A", "notRequested")])
+    if passes:
+        assert traffic.reconcile_c1_events(archive, max_lost_driver_share=limit).summary["lost_driver_share"] == 0.5
+    else:
+        with pytest.raises(ValueError, match=r"1 of 2 resident drivers \(50.000 %\)"):
+            traffic.reconcile_c1_events(archive, max_lost_driver_share=limit)
+
+
+def test_c1_counts_a_driver_who_has_the_car_but_did_not_enter_the_traffic_before_the_end(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    ready = (107999, "householdVehicleReady", "2",
+             'vehicle="v_petrol" person="A" requestTime="107999" resourceWait="0.0"')
+    asks = (107999, "departure", "2", 'person="A" legMode="car"')
+    end = [_unresolved("A", "notParked"), _lost("A", "car")]
+    write_car_events(archive, [GOES_OUT], others=[asks, ready, *end])
+    execution = traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0)
+    assert (execution.summary["drivers_lost_in_traffic"], len(execution.legs)) == (1, 1)
+    # Without the hand-over nobody knows why the driver never left.
+    write_car_events(archive, [GOES_OUT], others=[asks, *end])
+    with pytest.raises(ValueError, match="unfinished departure"):
+        traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0)
+
+
+def test_c1_counts_a_drive_after_the_end_of_the_simulation_as_open(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    write_car_events(archive, [GOES_OUT], others=[_unresolved("A", "afterHorizon")])
+    summary = traffic.reconcile_c1_events(archive).summary
+    assert (summary["open_reservations"], summary["cars_of_lost_drivers"]) == (1, 0)
+
+
+@pytest.mark.parametrize("others,reason", [
+    # Nobody got lost: the hand-over itself failed.
+    ([_unresolved("A", "notRequested")], "unresolved household vehicle v_petrol for A: notRequested"),
+    # B is stuck only because the hand-over failed; the driver before B is fine.
+    ([_asks_for_the_car("B"), _unresolved("B", "waitingForVehicle"), _lost("B", "car")],
+     "unresolved household vehicle v_petrol for B: waitingForVehicle"),
+    # A lost driver of another car explains nothing.
+    ([_lost("A", "pt", 30), _asks_for_the_car("B"), _unresolved("B", "waitingForVehicle"), _lost("B", "car")],
+     "for B: waitingForVehicle"),
+    # Stuck at a departure without any word about the car.
+    ([_asks_for_the_car("B"), _lost("B", "car")], "unfinished departure"),
+])
+def test_c1_still_refuses_a_failed_handover(tmp_path, others, reason):
+    archive = write_archive(tmp_path, handover=True)
+    write_car_events(archive, [GOES_OUT], others=others)
+    with pytest.raises(ValueError, match=reason):
+        traffic.reconcile_c1_events(archive)
+
+
+def _rewrite(path, old, new):
+    with gzip.open(path, "rt") as source:
+        original = source.read()
+    assert old in original
+    with gzip.open(path, "wt") as target:
+        target.write(original.replace(old, new, 1))
+
+
+def test_c1_accepts_routing_cars_and_unlicensed_drivers_only_in_a_marked_household(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    households, events = archive / "output_households.xml.gz", archive / "output_events.xml.gz"
+    _rewrite(archive / "output_persons.csv.gz", "B;17;35;yes", "B;17;35;no")
+    _rewrite(archive / "output_vehicles.xml.gz", "\n</vehicleDefinitions>",
+             '<vehicle id="A:car" type="default_car"/><vehicle id="B:routing" type="default_car"/>\n'
+             "</vehicleDefinitions>")
+    drives = [("A", "A:car", 10, "1", ["2"], 20), ("B", "B:routing", 15, "1", ["2"], 25)]
+    write_car_events(archive, drives)
+    with pytest.raises(ValueError, match="default_car"):
+        traffic.reconcile_c1_events(archive)
+    count = '<attribute name="householdVehicleCountV1" class="java.lang.Integer">1</attribute>'
+    mark = '<attribute name="householdCarsUnresolved" class="java.lang.Boolean">true</attribute>'
+    _rewrite(households, count, count + mark)
+    summary = traffic.reconcile_c1_events(archive).summary
+    assert summary["unresolved_households"] == 1
+    # The routing cars are no household stock, and B, who may not drive, is not taken off the eligible persons.
+    assert (summary["cars_used"], summary["unused_cars"], summary["eligible_non_drivers"]) == (0, 1, 0)
+    assert summary["resident_meters_by_type"] == {"default_car": 1000}
+    # Its day does not work out, so a routing car may start where it was not left. It is still in one place at a time.
+    write_car_events(archive, [drives[0], ("A", "A:car", 30, "1", ["2"], 40)])
+    assert traffic.reconcile_c1_events(archive).summary["unresolved_households"] == 1
+    write_car_events(archive, [drives[0], ("A", "A:car", 19, "1", ["2"], 40)])
+    with pytest.raises(ValueError, match="overlap"):
+        traffic.reconcile_c1_events(archive)
+    # A marked household drives no household car, and nobody drives the routing car of another person.
+    for second, reason in ((("B", "v_petrol", 15, "1", ["2"], 25), "unresolved household"),
+                           (("B", "A:car", 30, "2", ["1"], 40), "unresolved household")):
+        write_car_events(archive, [drives[0], second])
+        with pytest.raises(ValueError, match=reason):
+            traffic.reconcile_c1_events(archive)
+    write_car_events(archive, [])
+    _rewrite(households, '<members><personId refId="X"/></members>',
+             f'<members><personId refId="X"/></members><attributes>{mark}</attributes>')
+    with pytest.raises(ValueError, match="without household cars inventory"):
+        traffic.reconcile_c1_events(archive)
 
 
 def test_income_quintiles_keep_households_together_and_never_rank_an_unknown_income():

@@ -1,0 +1,21 @@
+31.12. 10:49:09 queue starts, load 15.84 16.85 19.86, 74 GB free, 18 GB of disk free
+31.12. 10:49:09 sha256 preregistration.yml 6858eb6c3527b0bbd23ec121fb54751cd750e2340cd74721c365558909a16505
+31.12. 10:49:09 sha256 evaluate_arms.py 5be1d82f13ef0e448c27cfe50f6594e9ca03fd9cb0e27b536be5929918de0e2f
+31.12. 10:49:09 sha256 small_cells_population.py a43a02a69ff2f7310967a88b77279c59ac174bf3737de63c10ee1492c0158c31
+31.12. 10:49:09 sha256 make_off_arm.py 5d06f18c414c4ba552b2ce3853bdfa06e886125199495ee00703c540acac0489
+31.12. 10:49:09 sha256 compare_cell_files.py 940665bfb3c5c5217c923fa174bd11a95e6433170e4863654c91c230ea744444
+31.12. 10:49:09 sha256 districts_large_households.py 7f93589c302e8506dd9e955c3e7e937f70a0a3448e4d169745f9a748f9283a8c
+31.12. 10:49:09 sha256 export_exact_targets.py 0874fe45c8c6f8c4c341f80004e0483ea46decd5cbbeaa4a9812e2a26d6d9f12
+31.12. 10:49:09 sha256 judge.py 0211ab3eb79fd32fb3167bcba583d68d047f501ab2f8c6020f8e3bbb9b28a7a2
+31.12. 10:49:09 sha256 compare_batch_inputs.py 8c77723fa43f5df578060af153f48204d6fd27b2739758cb0c9b416d408b1c9c
+31.12. 10:49:09 sha256 build_candidate.py 3e91bb8f4b572bc6287e5e647c29de4a3d9d467af9754e4826e5e266649e21e8
+31.12. 10:49:09 sha256 setup_run.sh 13a4cc22648855ca641dd074f279ed03a8027de2253d3b4247d61b6da8823259
+31.12. 10:49:09 sha256 targets.sh 5a7da54143cf5bad90ffd2fed40951db736d1aa75a403473d9a145b74e55f08a
+31.12. 10:49:09 sha256 run_tol.sh 1d606538d9693e8f29493f2a1d45ef8fcc6edb0b6c71aacc50f6bba26ab4f026
+31.12. 10:49:10 sha256 cells/region_100m_tol.parquet 48c67008a4ff0a8334c7f745fd2b7c13aa05cd3b9018111fc537cd5e3fb20fae
+31.12. 10:49:11 sha256 exact_targets_tol_on.parquet 09979d6cc9d1485bccbf98cc218e71c90cde07e76f9978079e19b5d2f031606b
+31.12. 10:49:49 launch tol_on, attempt 1, 79 GB free, budget 52G, 19 GB of disk free
+31.12. 11:02:59 batch inputs compared with the v10 run of 2026-12-30 (exit 0, 0 of 60 batches solved at that time), see eval/batch_inputs.txt
+31.12. 12:14:15 tol_on done, evaluation starts
+31.12. 12:16:06 compare done
+31.12. 12:19:08 all done

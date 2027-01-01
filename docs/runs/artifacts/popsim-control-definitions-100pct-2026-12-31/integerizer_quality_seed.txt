@@ -1,0 +1,21 @@
+# Households counted per 100 m control and summed absolute error, all 60 batches: _before = with the MiD answers before the
+# completion of tenure and building type (as integerizer_quality did until #927), without suffix = with the seed of the batch
+== arm today
+                                               realised_before  abs_error_before  realised  target  abs_error
+control
+EigentuemerHH_Tenure_100m_Gitter_ZENSUS100m             267271             19978    268070  268153      19437
+MieterHH_Tenure_100m_Gitter_ZENSUS100m                  275461             26588    290078  289957      15597
+building_type_ein_zweifamilienhaus_ZENSUS100m           246494             25704    259165  259000      15909
+building_type_mehrfamilienhaus_ZENSUS100m               257260             27430    272651  272808      14557
+building_type_sonstiges_ZENSUS100m                       24718              7729     26332   26321       6749
+error in percent of the target before/after: 9.62 6.47
+== arm new
+                                                             realised_before  abs_error_before  realised  target  abs_error
+control
+EigentuemerHH_Tenure_surroundings_one_two_family_ZENSUS100m           217808             22202    230676  230708      11956
+EigentuemerHH_Tenure_surroundings_other_ZENSUS100m                     33313              7432     37446   37445       3913
+MieterHH_Tenure_surroundings_one_two_family_ZENSUS100m                100949             23771    119412  119342       7098
+MieterHH_Tenure_surroundings_other_ZENSUS100m                         156790             17869    170614  170615       5083
+building_type_surroundings_one_two_family_ZENSUS100m                  331824             22964    350088  350050       4964
+building_type_surroundings_other_ZENSUS100m                           197626             15074    208060  208098       4964
+error in percent of the target before/after: 9.79 3.4

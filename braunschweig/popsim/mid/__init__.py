@@ -69,7 +69,8 @@ below. Submodules extracted:
     kreis_controls Tier-3 KREIS control tables (imported cleancensus kreis_*
                    parquets) and per-batch Kreis apportionment
                    (``merge_kreis_control_tables``, ``load_kreis_control_table``,
-                   ``resolved_kreis_per_cell``)
+                   ``resolved_kreis_per_cell``,
+                   ``scale_columns_to_persons``)
     participation  Participation-control seed derivation from the realised
                    weekday plan (``derive_trip_class_seed``,
                    ``compute_has_purpose_trip``, ``compute_has_work_trip``,
@@ -169,6 +170,7 @@ from .kreis_controls import (  # noqa: F401  (re-exports)
     load_kreis_control_table,
     merge_kreis_control_tables,
     resolved_kreis_per_cell,
+    scale_columns_to_persons,
 )
 
 from . import participation

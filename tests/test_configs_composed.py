@@ -17,7 +17,7 @@ BASE = REPO_ROOT / "configs" / "base_bs.yml"
 OVERLAYS = REPO_ROOT / "configs" / "overlays"
 
 ALL_OVERLAYS = ["test.yml", "test_matsim.yml", "test_1pct.yml", "test_25pct.yml",
-                "test_100pct.yml", "escort_reuse_5pct.yml", "test_household_sharing.yml"]
+                "test_100pct.yml", "test_household_sharing.yml"]
 SCALE_OVERLAYS = ["test_1pct.yml", "test_25pct.yml", "test_100pct.yml"]
 
 # Every feature flag the base must switch ON for every scale (drift guard).
@@ -36,6 +36,8 @@ FEATURE_FLAGS_ON = [
     "fleet_ev_income_tilt", "fleet_euro6_substage", "fleet_wohnmobile_age_tilt",
     "fleet_gemeinde_bev_composition_tilt",
     "fleet_holder_enabled",
+    "household_vehicle_sharing_enabled",  # code default False: ON only through base_bs.yml (ADR-0311)
+    "driving_cost_per_car_enabled",  # code default False: ON only through base_bs.yml (ADR-0313)
     "fleet_area_age_enabled",
     "fleet_variant_age_power_enabled",
     "fleet_model_age_matching_enabled",
@@ -61,6 +63,7 @@ FEATURE_FLAGS_ON = [
     "fleet_holder_first_enabled",
     "fleet_site_marques_enabled",
     "fleet_holder_first_incommuters_enabled",
+    "fleet_car_matching_enabled",
     "fleet_district_parking_enabled",
     "fleet_socket_location_unknown_enabled",
     # Zone-based parking costs replace the legacy 8 km ring (ADR-0139, issue #436);
@@ -69,6 +72,8 @@ FEATURE_FLAGS_ON = [
     "braunschweig.home_density_weighting",
     "braunschweig.population.popsim.income_spatial_tilt",
     "braunschweig.population.popsim.income_kreis_control",
+    # Code default False: ON only through base_bs.yml, and only for the census date (ADR-0312).
+    "braunschweig.population.popsim.private_households_only",
     "escort_purpose", "escort_household_link", "escort_distance_by_type",
     "escort_passive_education",
     "secondary_srv_location_types",
@@ -127,6 +132,10 @@ def test_all_feature_flags_on_everywhere(overlay):
     assert cfg["braunschweig.population.method"] == "popsim_mid"
     assert cfg["braunschweig.population.popsim.control_tiers"] == "tier0,tier1,tier2,tier3"
     assert cfg["braunschweig.population.popsim.employment_grid"] == "on"
+    # the control definitions of ADR-0309 (#927)
+    assert cfg["braunschweig.population.popsim.building_type_control"] == "surroundings"
+    assert cfg["braunschweig.population.popsim.seed_resolve_vocational_degree"] is True
+    assert cfg["braunschweig.population.popsim.lone_parent_further_adult_share"] == 0.27
     assert cfg["vehicles_method"] == "household"
     # Grid mode since issue #277: the sub-communal 5 km EV tilt input
     # (kba_ev_grid.csv, 714 cells) is committed, so the Gemeinde-only legacy mode is
@@ -182,7 +191,21 @@ def test_the_2025_overlay_differs_from_the_census_run_only_in_its_input():
     assert {key for key in census.keys() | annual.keys() if census.get(key) != annual.get(key)} == {
         "analysis_working_directory", "output_path", "output_prefix", "cache_share_enabled", "cache_share_export",
         *(popsim + key for key in ("cells_100m_path", "cells_1km_path", "kreis_controls_dir", "regional_release",
-                                   "work_dir"))}
+                                   "work_dir", "private_households_only"))}
+
+
+@pytest.mark.parametrize("path", sorted(OVERLAYS.glob("*.yml")), ids=lambda path: path.name)
+def test_only_an_overlay_with_its_own_private_households_grid_switches_the_rule_off(path):
+    """Every run counts residents of private households only (ADR-0312). The 2025 grid holds no others, so the
+    rule must not act a second time there: its overlay says so itself and does not rely on the base."""
+    import yaml
+    key = "braunschweig.population.popsim.private_households_only"
+    own = yaml.safe_load(path.read_text(encoding="utf-8"))["config"]
+    if "braunschweig.population.popsim.regional_release" in own:
+        assert own[key] is False
+    else:
+        assert key not in own
+        assert _cfg(path.name)["config"][key] is True
 
 
 def test_scale_knobs_per_overlay():
@@ -216,14 +239,12 @@ def test_test_matsim_overlay_runs_matsim_with_zero_iterations():
     assert doc["config"]["matsim_last_iteration"] == 0
 
 
-def test_household_sharing_runs_the_one_percent_pipeline_in_isolation():
+def test_household_sharing_check_runs_the_one_percent_pipeline_in_isolation():
     standard = _cfg("test_1pct.yml")
     sharing = _cfg("test_household_sharing.yml")
     cfg = sharing["config"]
     assert sharing["run"] == standard["run"]
     assert cfg["sampling_rate"] == standard["config"]["sampling_rate"]
-    assert cfg["household_vehicle_sharing_enabled"] is True
-    assert standard["config"]["household_vehicle_sharing_enabled"] is False
     assert cfg["matsim_last_iteration"] == 2
     assert cfg["output_path"] != standard["config"]["output_path"]
     assert cfg["analysis_working_directory"] == sharing["working_directory"]

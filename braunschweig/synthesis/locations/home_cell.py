@@ -66,6 +66,7 @@ from shapely.geometry import Point, box as _shapely_box
 from braunschweig import synpp_tokens
 from braunschweig.popsim import cells as _cells
 from braunschweig.popsim import prepared_cells as _prepared_cells
+from braunschweig.popsim import private_households as _private_households
 from braunschweig.popsim.cells import parse_inspire_id as _parse_inspire_id
 from braunschweig.popsim.prepared_cells import clean_col_name, load_prepared_cells
 from braunschweig.synthesis.locations import building_typing as bt
@@ -96,6 +97,14 @@ _DEFAULT_HOME_BATCH_COORDINATES = True
 KEY_CELLS_100M = "braunschweig.population.popsim.cells_100m_path"
 KEY_MOVE_PERSONS = "braunschweig.population.popsim.move_persons_of_household_less_cells"
 KEY_RESIDUAL_THRESHOLD = "braunschweig.population.popsim.household_less_cell_max_persons"
+# What ``building_type_3class`` describes (issue #927); key and default are owned by
+# braunschweig.popsim.stage.config_keys, a test keeps the copies here equal.
+KEY_BUILDING_TYPE_CONTROL = "braunschweig.population.popsim.building_type_control"
+_DEFAULT_BUILDING_TYPE_CONTROL = "own_dwelling"
+# Residents of private households only (issue #938); owned like the key above, the name is shared with the
+# error texts of home_residuals.
+KEY_PRIVATE_HOUSEHOLDS_ONLY = home_residuals.KEY_PRIVATE_HOUSEHOLDS_ONLY
+_DEFAULT_PRIVATE_HOUSEHOLDS_ONLY = False
 
 # MiD ``building_type_3class`` label -> the matcher's 3-class building type.
 _BTYPE_MAP = {
@@ -515,7 +524,7 @@ class TypedHomeReport:
         Households the matcher had to over-occupy an existing building for (more
         households than typed dwelling slots in the cell).
     n_btype_defaulted:
-        Households whose ``building_type_3class`` was NaN or an unmapped value
+        Households whose building type (``type_col``) was NaN or an unmapped value
         (not one of ``_BTYPE_MAP``'s keys) and therefore defaulted to the
         single-family (``efh_zfh``) preference -- see :data:`BTYPE_DEFAULT_WARN_RATE`.
     btype_default_rate:
@@ -601,9 +610,30 @@ def _batch_home_points_for_cells(
     return dict(zip(unique_pairs, points_in_buildings_crs))
 
 
+def household_type_column(frame: pd.DataFrame, building_type_control: Optional[str] = None) -> str:
+    """The column with the building type the placement aims at.
+
+    The own building drawn after PopulationSim when ``frame`` carries it (``building_type_3class`` then describes
+    the settlement surroundings, issue #927), else ``building_type_3class``.
+
+    ``building_type_control`` is the run's config key :data:`KEY_BUILDING_TYPE_CONTROL`; None when the caller
+    does not know the run. Raises ``ValueError`` for "surroundings" without the own-building column, where
+    ``building_type_3class`` would silently place or measure homes by the settlement block.
+    """
+    if cbs.OWN_BUILDING_TYPE_COLUMN in frame.columns:
+        return cbs.OWN_BUILDING_TYPE_COLUMN
+    if building_type_control == "surroundings":
+        raise ValueError(
+            f"[home_cell] {KEY_BUILDING_TYPE_CONTROL} is 'surroundings' but the households have no column "
+            f"'{cbs.OWN_BUILDING_TYPE_COLUMN}': 'building_type_3class' is the settlement block in such a run, "
+            "not the own building. Re-run the PopulationSim stage that draws it.")
+    return "building_type_3class"
+
+
 def full_households_per_cell_type(
     full_households: pd.DataFrame,
     *,
+    type_col: str = "building_type_3class",
     cell_col: str = "ZENSUS100m",
     household_id_col: str = "household_id",
     weight_col: str = "weight",
@@ -612,14 +642,14 @@ def full_households_per_cell_type(
 
     ``full_households`` is the population BEFORE ``synthesis.population.sampled`` thins
     it (the ``data.census.filtered`` producer): one or more rows per household with its
-    cell, ``building_type_3class`` and, when present, the household ``weight`` the
+    cell, ``type_col`` (:func:`household_type_column`) and, when present, the household ``weight`` the
     sampling stage multiplies by (absent -> 1 each). The type mapping and its default
     are the ones ``assign_homes_typed`` applies to the sampled households.
 
     Returns ``{cell_id: {btype: expected household count}}`` (floats: weighted sums).
     """
     hh = full_households.drop_duplicates(household_id_col)
-    btype = hh["building_type_3class"].map(_BTYPE_MAP).fillna("efh_zfh")
+    btype = hh[type_col].map(_BTYPE_MAP).fillna("efh_zfh")
     weight = hh[weight_col].astype(float) if weight_col in hh.columns else 1.0
     counts = (
         pd.DataFrame({"cell": hh[cell_col].astype(str), "btype": btype, "w": weight})
@@ -723,6 +753,7 @@ def assign_homes_typed(
     cell_col: str = "ZENSUS100m",
     commune_col: str = "commune_id",
     household_id_col: str = "household_id",
+    type_col: str = "building_type_3class",
     batch_coordinates: bool = True,
     sampling_rate: float = 1.0,
     full_households_by_cell_type: Optional[dict] = None,
@@ -747,8 +778,10 @@ def assign_homes_typed(
     ----------
     households:
         One row per household with ``household_id_col``, ``commune_col``,
-        ``cell_col`` (100 m INSPIRE id), ``building_type_3class`` (MiD label) and
+        ``cell_col`` (100 m INSPIRE id), ``type_col`` (MiD label) and
         ``household_size``.
+    type_col:
+        Column with the building type the household is placed by (:func:`household_type_column`).
     buildings:
         Building GeoDataFrame from ``braunschweig.data.buildings`` (``building_id``,
         ``area_m2``, geometry in EPSG:25832). The per-building 100 m cell id is
@@ -968,9 +1001,9 @@ def assign_homes_typed(
     matcher = hm.match_cell_arrays if batch_coordinates else hm.match_cell
 
     hh = households.copy()
-    _btype_mapped = hh["building_type_3class"].map(_BTYPE_MAP)
+    _btype_mapped = hh[type_col].map(_BTYPE_MAP)
     # Instrumentation only (CLAUDE.md "no silent fallbacks"): count households whose
-    # building_type_3class did NOT resolve to a known 3-class label and therefore
+    # building type (``type_col``) did NOT resolve to a known 3-class label and therefore
     # fall back to the efh_zfh default below. The default itself is unchanged.
     n_btype_defaulted = int(_btype_mapped.isna().sum())
     hh["btype"] = _btype_mapped.fillna("efh_zfh")
@@ -1252,7 +1285,7 @@ def assign_homes_typed(
 
 
 #: Helper modules whose sources feed this stage's cache token (see :func:`validate`).
-_HELPER_MODULES = (bt, cbs, hm, _cells, _prepared_cells, home_residuals)
+_HELPER_MODULES = (bt, cbs, hm, _cells, _prepared_cells, home_residuals, _private_households)
 
 
 def validate(context):
@@ -1311,6 +1344,8 @@ def configure(context):
     context.config(KEY_CELL_ONLY_WARN_SHARE, 0.7)
     move_persons = context.config(KEY_MOVE_PERSONS, False)
     context.config(KEY_RESIDUAL_THRESHOLD, 20.0)
+    context.config(KEY_BUILDING_TYPE_CONTROL, _DEFAULT_BUILDING_TYPE_CONTROL)
+    context.config(KEY_PRIVATE_HOUSEHOLDS_ONLY, _DEFAULT_PRIVATE_HOUSEHOLDS_ONLY)
     recover = context.config(KEY_RECOVER_MFH, True)
     correct = not _residual_skip_reasons(residuals, mode, sampling_rate, move_persons)
     if correct or (mode == "typed" and recover):
@@ -1361,8 +1396,9 @@ def execute(context):
 
     # Typed path: type- and size-matched placement against ALKIS footprints,
     # calibrated by the prepared 100 m cell signals.
-    typed_cols = ["household_id", "ZENSUS100m", "commune_id",
-                  "building_type_3class", "household_size"]
+    type_col = household_type_column(df_sampled, context.config(KEY_BUILDING_TYPE_CONTROL))
+    logger.info("[home_typed] Households are placed by the building type in '%s'.", type_col)
+    typed_cols = ["household_id", "ZENSUS100m", "commune_id", type_col, "household_size"]
     missing = [c for c in typed_cols if c not in df_sampled.columns]
     if missing:
         raise ValueError(
@@ -1381,7 +1417,8 @@ def execute(context):
     if sampling_rate < 1.0:
         # The population before sampling gives each cell's full household-type mix.
         df_full = context.stage("data.census.filtered")
-        needed = ["household_id", "ZENSUS100m", "building_type_3class"]
+        # The same column as the sample: the own building is drawn once, for the full population (#927).
+        needed = ["household_id", "ZENSUS100m", type_col]
         missing_full = [c for c in needed if c not in df_full.columns]
         if missing_full:
             raise ValueError(
@@ -1389,12 +1426,13 @@ def execute(context):
                 "the slot thinning at sampling_rate < 1."
             )
         keep = needed + (["weight"] if "weight" in df_full.columns else [])
-        full_by_cell_type = full_households_per_cell_type(df_full[keep])
+        full_by_cell_type = full_households_per_cell_type(df_full[keep], type_col=type_col)
     candidates = mfh_candidates(context, buildings)
     correct = not skip_reasons
     planning_points = {} if correct and candidates else None
     result, report = assign_homes_typed(
         households, buildings, cells, random_seed=context.config("random_seed"),
+        type_col=type_col,
         batch_coordinates=batch_coordinates,
         sampling_rate=sampling_rate,
         full_households_by_cell_type=full_by_cell_type,
@@ -1406,7 +1444,10 @@ def execute(context):
     # Keep the solver's control cells intact. Correct the final home points only.
     if correct:
         zones = context.stage("eqasim_common.data.spatial.iris")
-        grid = home_residuals.read_grid(cells_path, zones["commune_id"].unique())
+        private_only = bool(context.config(KEY_PRIVATE_HOUSEHOLDS_ONLY))
+        residual_report["private_households_only"] = private_only
+        grid = home_residuals.read_grid(cells_path, zones["commune_id"].unique(),
+                                        private_households_only=private_only, report=residual_report)
         result = home_residuals.relocate(
             result, df_sampled, buildings, grid, zones=zones,
             planning_points=planning_points,
@@ -1416,7 +1457,8 @@ def execute(context):
             random_seed=context.config("random_seed"),
             report=residual_report, long_move_m=float(context.config(KEY_LONG_MOVE_M)),
             cell_only_warn_share=float(context.config(KEY_CELL_ONLY_WARN_SHARE)),
-            threshold=context.config(KEY_RESIDUAL_THRESHOLD))
+            threshold=context.config(KEY_RESIDUAL_THRESHOLD),
+            few_targets_expected=private_only)
     # Top level: the first assignment. "residuals": the moves after it, or why there are none.
     (Path(context.path()) / "home_cell_report.json").write_text(
         json.dumps({**asdict(report), "residuals": residual_report}, indent=2, sort_keys=True), encoding="utf-8")

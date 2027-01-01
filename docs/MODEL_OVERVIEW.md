@@ -47,7 +47,10 @@ configured, extended, overridden, or new.
    and the three county tables with the [2025 private household input](population/DATA_LAYOUT.md#optional-annual-estimates),
    derived from [CleanCensus 2022](decisions/ADR-0305-regional-private-household-input-for-2025.md#census-basis).
    All three scale overlays retain the census date. Every synthetic person carries a real German donor's attributes
-   **and travel-day chain**. `popsim_open` is the open-data twin (ENTD seed);
+   **and travel-day chain**. The population holds the residents of private households;
+   residents of care homes, dormitories and other shared accommodation are left out
+   ([ADR-0312](decisions/ADR-0312-population-of-private-households-behind-a-switch.md)).
+   `popsim_open` is the open-data twin (ENTD seed);
    `simple_ipf_open` is the legacy in-house IPF.
 2. **Attributes** — under `popsim_mid` most person/household attributes are
    donor-carried; income geography comes from signature-preserving donor

@@ -85,13 +85,21 @@ notes: 'Source repository: https://github.com/TUBS-IVS/cleancensus. THE Populati
   6372e55, profile config_denoise.toml on the finished v8 grids, upstream names of that commit
   zensus2022_grid_{100m,1km}_de_v12_midctrl_dn.parquet (later commits write cleancensus_2022_{100m,1km}.parquet
   themselves, with the profile config_cleancensus_2022.toml), 3,148,482 rows and 579 columns at 100 m, 212,758 rows and 343
-  columns at 1 km; checksums: version_used below. PREVIOUS FILES: {100m,1km}_de_v8_denoised (ADR-0298; CleanCensus
+  columns at 1 km; checksums: version_used below. Commit 160bac4 of 2027-01-01, whose code holds only this version, gave the
+  same bytes for both files from the same v8 grids (CleanCensus pull request 35). Conditions of that comparison: the solved
+  blocks of the household step came from a first start at commit ee4c348, which has the same solver code and input, and the
+  build stopped in its final report, after both files were written. PREVIOUS FILES: {100m,1km}_de_v8_denoised (ADR-0298; CleanCensus
   commit 7541e8e, sha256 100 m b8136e6130fc22eaed1bc3ccb992728a6d6303a21ce1d8fbae11f5cf29d9d111, 1 km the same bytes as
   the current file), {100m,1km}_de_v6_denoised (since 2026-12-24, ADR-0293; CleanCensus commit 617d907, sha256 100 m
   fe63d8fce46009705c5ab307e3f20b640049acbdd55848b8fd4da6e403db4866, 1 km
   85f823ea7c5d5dd985a0ec9189b3ed14fcefa750cfa44a126cc950bc010b6b39), and before that 100m_de_prepared and
-  1km_de_binned (import of 2026-06-14, 100 m sha256 begins 31857326c85d); they stay in place under their names.
-  A new build gets a new file name.'
+  1km_de_binned (import of 2026-06-14, 100 m sha256 begins 31857326c85d). They stay in place under their names, except
+  the v6 files, which were deleted from the run server on 2027-01-01. There the v8 files are read-only hard links of the
+  v8 grids of the build and of the current 1 km file, so nothing may write into them.
+  A new build gets a new file name. RESIDENTS OUTSIDE PRIVATE HOUSEHOLDS: the 100 m column Pers_ausserhalb_HH_100m-Gitter
+  is read by braunschweig.data.census.estimation (county rates of an annual input, ADR-0307) and, with the setting
+  braunschweig.population.popsim.private_households_only on (ADR-0312, the production value), by the PopulationSim stage,
+  the home placement and the control validation.'
 distribution:
   route: generate
   account: "A user account of the census database of the statistical offices (ergebnisse.zensus2022.de). The cleancensus README says that the export of table 1000A-2027 needs a log-in; whether the account is free was not checked. Other municipality-level tables of the same database were exported without an account on 2026-12-25 (records zensus2022_age_sex_size and zensus2022_households_size), so try the export without an account first; whether table 1000A-2027 works that way was not tried. All other inputs of the build are anonymous. The steps here create no account."

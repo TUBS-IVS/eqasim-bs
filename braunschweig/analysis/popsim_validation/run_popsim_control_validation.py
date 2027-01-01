@@ -10,9 +10,12 @@ Usage (PowerShell, conda env eqasim):
         --run-output-dir eqasim-data/output_popsim_25pct `
         --label popsim_25pct --sampling-rate 0.25
 
-The tenure and building-type targets follow the production values of configs/base_bs.yml by
-default; a run made with other values needs the matching --building-type-target-basis and
---[no-]tenure-owner-limited-to-dwellings options (analysis_suite passes the run's own values).
+The targets follow the production values of configs/base_bs.yml by default, including the control
+definitions of #927 (ADR-0309); a run made with other values needs the matching options
+(analysis_suite passes the run's own values). A run made before these definitions became the
+default needs --building-type-target-basis households (or dwellings), --no-vocational-from-15 and
+--lone-parent-further-adult-share 0. A run from before 2027-01-01 (ADR-0312) and the 2025 model need
+--no-private-households-only.
 
 Output files (in --analysis-out or <source>/analysis/popsim_validation/):
     controls_long.csv       -- per-(control, geo, category) deviations
@@ -74,9 +77,19 @@ def _parse_args(argv):
     ap.add_argument("--kreis-controls-dir", type=Path)
     ap.add_argument(
         "--building-type-target-basis", choices=C.BUILDING_TYPE_TARGET_BASES,
-        default="households",
-        help="basis of the building_type target; pass 'dwellings' for a run with "
-             "braunschweig.population.popsim.building_type_targets_to_households off")
+        default="surroundings",
+        help="basis of the building_type target (default 'surroundings', as in production, ADR-0309); "
+             "pass 'households' for a run with braunschweig.population.popsim.building_type_control "
+             "'own_dwelling', or 'dwellings' if that run also had ...building_type_targets_to_households off")
+    ap.add_argument(
+        "--vocational-from-15", action=argparse.BooleanOptionalAction, default=True,
+        help="count the vocational degrees of persons from 15 only (default on, as in production); pass "
+             "--no-vocational-from-15 for a run with braunschweig.population.popsim."
+             "seed_resolve_vocational_degree off")
+    ap.add_argument(
+        "--lone-parent-further-adult-share", type=float, default=0.27,
+        help="the run's braunschweig.population.popsim.lone_parent_further_adult_share (0 <= x < 1, default "
+             "0.27, as in production); pass 0 for a run without it")
     ap.add_argument(
         "--tenure-owner-limited-to-dwellings", action=argparse.BooleanOptionalAction,
         default=False,
@@ -95,6 +108,11 @@ def _parse_args(argv):
         help="the run's braunschweig.population.popsim.family_controls (default "
              "'minor_child_1km', as in production); decides which family rows are scored as "
              "PopulationSim controls. Pass 'zensus_family5' for a run from before issue #659")
+    ap.add_argument(
+        "--private-households-only", action=argparse.BooleanOptionalAction, default=True,
+        help="count the residents of private households only in the targets (default on, as in production, "
+             "ADR-0312); pass --no-private-households-only for a run with braunschweig.population.popsim."
+             "private_households_only off: a run from before 2027-01-01 or the 2025 model")
     ap.add_argument(
         "--sampling-rate", type=_sampling_rate, default=1.0,
         help="the run's sampling_rate, above 0 and at most 1 (default 1.0, the full population); "
@@ -173,12 +191,22 @@ def run(ns) -> dict:
     LOGGER.info("building_type target basis: %s", basis)
     tenure_limited = bool(ns.tenure_owner_limited_to_dwellings)
     LOGGER.info("tenure target: owner households limited to dwellings: %s", tenure_limited)
-    inputs = C.ValidationInputs(DATA_PATH, ns.cells_100m, ns.cells_1km, ns.kreis_controls_dir)
+    private_only = bool(ns.private_households_only)
+    LOGGER.info("targets count residents of private households only: %s", private_only)
+    inputs = C.ValidationInputs(DATA_PATH, ns.cells_100m, ns.cells_1km, ns.kreis_controls_dir,
+                                private_households_only=private_only)
     registry = C.build_registry(
         inputs, building_type_target_basis=basis,
         tenure_owner_limited_to_dwellings=tenure_limited,
         tenure_min_households_outside=ns.tenure_min_households_outside,
-        family_controls=ns.family_controls)
+        family_controls=ns.family_controls,
+        vocational_from_15=ns.vocational_from_15,
+        lone_parent_further_adult_share=ns.lone_parent_further_adult_share)
+    # Recorded only when a run uses them, so the outputs of every other run stay as they were.
+    definitions = {key: value for key, value in (
+        ("vocational_from_15", ns.vocational_from_15),
+        ("lone_parent_further_adult_share", ns.lone_parent_further_adult_share),
+        ("private_households_only", private_only)) if value}
     try:
         long = _annotate_target_basis(CV.evaluate_all(registry, frames, geo, inputs), basis)
     finally:
@@ -209,6 +237,7 @@ def run(ns) -> dict:
         "tenure_owner_limited_to_dwellings": tenure_limited,
         "tenure_min_households_outside": float(ns.tenure_min_households_outside),
         "family_controls": ns.family_controls,
+        **definitions,
         "sampling_rate": ns.sampling_rate,
         "n_persons": int(len(frames.persons)),
         "n_households": int(len(frames.households)),
@@ -222,7 +251,7 @@ def run(ns) -> dict:
 
     yardstick_section = CY.write_cell_yardstick(
         frames.persons, frames.homes, inputs.cells_100m, out,
-        sampling_rate=ns.sampling_rate)
+        sampling_rate=ns.sampling_rate, private_households_only=private_only)
 
     md = [
         f"# Popsim control-fit validation - {label}", "",
@@ -230,6 +259,7 @@ def run(ns) -> dict:
         f"- Git commit: `{report['git_commit']}`",
         f"- building_type target basis: {basis}",
         f"- tenure target: owner households limited to dwellings: {tenure_limited}",
+        *(f"- {key}: {value}" for key, value in definitions.items()),
         f"- Persons: {report['n_persons']:,} | Households: {report['n_households']:,}", "",
         *CV.coverage_markdown(coverage, len(frames.persons)),
         "## Headline quality by family", "",

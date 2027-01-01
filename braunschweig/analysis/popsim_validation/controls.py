@@ -64,6 +64,12 @@ if TYPE_CHECKING:
 
 LOGGER = logging.getLogger("braunschweig.analysis.popsim_validation.controls")
 
+# The two categories of the building_type control with the basis "surroundings" (#927), and the class of
+# building_type_3class (the donor's settlement block) that each of the three labels falls into.
+SURROUNDINGS_CATEGORIES: tuple[str, str] = ("one_two_family", "other")
+_SURROUNDINGS_BY_BUILDING_CLASS = {
+    "ein_zweifamilienhaus": "one_two_family", "mehrfamilienhaus": "other", "sonstiges": "other"}
+
 # Age-band bounds matching the Tier-0 backbone controls (ten-year bands).
 BACKBONE_AGE_BOUNDS: tuple[int, ...] = (10, 20, 30, 40, 50, 60, 70, 80)
 
@@ -115,6 +121,8 @@ class ValidationInputs:
     cells_100m: Path
     cells_1km: Path
     kreis_controls_dir: Path | None = None
+    #: The run counted residents of private households only (#938).
+    private_households_only: bool = False
 
     def __fspath__(self):
         return str(self.root)
@@ -134,8 +142,8 @@ def _load_kreis_control_table(data_path: str) -> pd.DataFrame:
 # Every cells-based target loader below calls _load_cells; without the cache each call
 # re-read the national 100 m parquet. One entry at most, so a second data_path replaces
 # the first instead of holding two national frames. Key: (resolved parquet path,
-# mtime_ns, size), so a file rewritten in the same process is read again.
-_CELLS_CACHE: dict[tuple[str, int, int], pd.DataFrame] = {}
+# mtime_ns, size, private_households_only), so a file rewritten in the same process is read again.
+_CELLS_CACHE: dict[tuple[str, int, int, bool], pd.DataFrame] = {}
 
 
 def clear_cells_cache() -> None:
@@ -160,23 +168,25 @@ def _load_cells(data_path: str) -> pd.DataFrame:
     """
     parquet = (data_path.cells_100m if isinstance(data_path, ValidationInputs)
                else Path(data_path) / _PARQUET_SUBPATH)
+    private_only = isinstance(data_path, ValidationInputs) and data_path.private_households_only
     stat = parquet.stat()
-    key = (str(parquet.resolve()), stat.st_mtime_ns, stat.st_size)
+    key = (str(parquet.resolve()), stat.st_mtime_ns, stat.st_size, private_only)
     cached = _CELLS_CACHE.get(key)
     if cached is not None:
         LOGGER.info("[popsim_validation] prepared cells: reusing the in-process copy of %s", parquet)
         return cached
-    df = _read_and_clean_cells(parquet)
+    df = _read_and_clean_cells(parquet, private_households_only=private_only)
     _CELLS_CACHE.clear()
     _CELLS_CACHE[key] = df
     return df
 
 
-def _read_and_clean_cells(parquet: Path) -> pd.DataFrame:
+def _read_and_clean_cells(parquet: Path, *, private_households_only: bool = False) -> pd.DataFrame:
     """Read and clean the prepared 100 m cell parquet (uncached; see ``_load_cells``).
 
     Returns the cells frame with cleaned column names and ``ars5`` (5-digit
-    Kreis prefix) derived from the ``RegionalSchlussel_ARS`` column.
+    Kreis prefix) derived from the ``RegionalSchlussel_ARS`` column. With
+    ``private_households_only`` the cells of the region count private households only.
     """
     from braunschweig.popsim.prepared_cells import clean_col_name, add_aggregated_controls
     from braunschweig.popsim.control_spec import build_aggregation_map, full_catalog, controls_for_seed
@@ -196,6 +206,10 @@ def _read_and_clean_cells(parquet: Path) -> pd.DataFrame:
         )
         df["ars5"] = pd.NA
 
+    # Before anything is derived from resident or household-size columns (#938).
+    if private_households_only:
+        keep_private_households(df, parquet)
+
     # Add derived building_type_3class columns (sum of Gebaeudetyp sub-columns).
     catalog = full_catalog(include_tiers=("tier2",))
     agg_map = build_aggregation_map(controls_for_seed(catalog, "mid"))
@@ -203,6 +217,35 @@ def _read_and_clean_cells(parquet: Path) -> pd.DataFrame:
     # The derived building_type_* columns stay census DWELLING counts here; the household
     # rescale of issue #647 is applied by ``building_type_target`` on its own working frame.
     return df
+
+
+def keep_private_households(cells: pd.DataFrame, parquet: Path) -> None:
+    """Take the persons outside private households out of the cells of the region, in place (#938).
+
+    The rule of the PopulationSim stage (``private_households.to_private_households``) on the rows of the
+    counties ``ZGB_KREIS_PREFIXES``; the rest of the national frame keeps all residents. Only the changed
+    columns are rewritten, one at a time, so the national frame is never copied as a whole.
+    ``cells`` has cleaned column names and ``ars5``; the cell yardstick uses it too.
+    """
+    from braunschweig.data.cordon.network import ZGB_KREIS_PREFIXES
+    from braunschweig.popsim import control_spec, private_households
+
+    size_cols = [name for name, _, _ in control_spec._TIER1_HH_SIZE_ENTRIES]
+    in_region = cells["ars5"].isin(ZGB_KREIS_PREFIXES).to_numpy()
+    region = cells.loc[in_region]
+    try:
+        private, _ = private_households.to_private_households(region, size_cols=size_cols)
+    except ValueError as error:
+        raise ValueError(
+            f"[popsim_validation] private_households_only is on but the 100 m cell file {parquet} cannot be used "
+            f"with it: {error}. Switch it off for a file that holds private residents only.") from error
+    rows = np.flatnonzero(in_region)
+    for column in private.columns:
+        if private[column].equals(region[column]):
+            continue
+        values = cells[column].astype("float64")
+        values.iloc[rows] = private[column].to_numpy()
+        cells[column] = values
 
 
 def _building_type_household_targets(cells: pd.DataFrame, col_cat: dict) -> pd.DataFrame:
@@ -366,14 +409,15 @@ def household_type_target(data_path: str) -> pd.DataFrame:
     return _multi_col_kreis_target(cells, col_cat, total_col=total_col)
 
 
-def household_minor_target(data_path: str) -> pd.DataFrame:
+def household_minor_target(data_path: str, *, further_adult_share: float = 0.0) -> pd.DataFrame:
     """Per-Kreis shares of households by minor class, the targets of the "minor_child_1km" controls (#659).
 
     Recomputes the stage's per-cell targets (``braunschweig.popsim.minor_child_targets.
     per_cell_targets``: cell households times the square's census share) from the prepared 100 m
     cells and the 1 km family table (:data:`PARQUET_1KM_SUBPATH`) and sums them per Kreis; the
     class without a minor is the rest of the households. Categories:
-    ``braunschweig.popsim.seed.HH_MINOR_CLASSES``.
+    ``braunschweig.popsim.seed.HH_MINOR_CLASSES``. ``further_adult_share`` mirrors the run's
+    ``lone_parent_further_adult_share`` (#927): that share of the one-adult target counts as several adults.
 
     Limitation: the stage computes the targets on the run's ZGB cells after the building-type
     rescale and the owner limit, which leave the household total unchanged; this loader works on
@@ -398,7 +442,8 @@ def household_minor_target(data_path: str) -> pd.DataFrame:
     squares = read_columns_by_clean_name(path, _mct.SQUARE_COLUMNS)
     squares = squares[squares[_mct.SQUARE_ID_COLUMN].isin(set(work["parent"]))]
     targets, report = _mct.per_cell_targets(
-        work, squares, parent_col="parent", kreis_col="ars5", household_total_col="households")
+        work, squares, parent_col="parent", kreis_col="ars5", household_total_col="households",
+        further_adult_share=further_adult_share)
     LOGGER.info("[popsim_validation] household_minor target: Kreis fallback for %d of %d squares",
                 report["squares_on_kreis_fallback"], report["squares_total"])
     none, one_adult, multi_adult = HH_MINOR_CLASSES
@@ -488,6 +533,43 @@ def building_type_target(data_path: str, *,
         LOGGER.info("[popsim_validation] building_type target basis: dwellings "
                     "(census dwelling counts, building_type_targets_to_households off)")
     return _multi_col_kreis_target(cells, col_cat)
+
+
+def building_type_surroundings_target(data_path: str) -> pd.DataFrame:
+    """Per-Kreis households by the surroundings of their cell, the targets of building_type_control "surroundings" (#927).
+
+    The two household columns of ``building_type_targets.add_surroundings_targets`` summed per Kreis;
+    categories :data:`SURROUNDINGS_CATEGORIES`. Limitation: as in ``building_type_target``, the rule
+    runs on all cells of the prepared parquet, so only the 1 km / Kreis fallback of a cell without a
+    building count can read cells outside the run's region.
+
+    Raises:
+        ValueError: the prepared cells lack a tenure, household or building count column, or a cell
+            with households has no building count at any level.
+    """
+    from braunschweig.popsim import building_type_targets as btt
+    from braunschweig.popsim import cells as cellmod
+    from braunschweig.popsim import control_spec as _cs
+    from braunschweig.popsim import folders
+    from braunschweig.synthesis.locations.cell_building_signals import BUILDING_COUNT_COLS
+
+    cells = _load_cells(data_path)
+    needed = [_cs.HH_TOTAL_CENSUS_COLUMN, *(name for name, _ in _cs._TIER2_TENURE_ENTRIES),
+              *(column for columns in BUILDING_COUNT_COLS.values() for column in columns),
+              _CELL_ID_CLEAN, "ars5"]
+    work = cells[[c for c in needed if c in cells.columns]].copy()
+    work[folders.GEO_KREIS] = work["ars5"]
+    if _CELL_ID_CLEAN in work.columns:
+        work[folders.GEO_1KM] = work[_CELL_ID_CLEAN].map(cellmod.derive_1km_parent_id)
+    LOGGER.info("[popsim_validation] building_type target basis: surroundings (households of the cells, issue #927)")
+    try:
+        work, _ = btt.add_surroundings_targets(work)
+    except ValueError as error:
+        raise ValueError("[popsim_validation] building_type target basis 'surroundings' (the run's "
+                         f"braunschweig.population.popsim.building_type_control): {error}") from error
+    return _multi_col_kreis_target(work, {
+        btt.SURROUNDINGS_ONE_TWO_FAMILY: SURROUNDINGS_CATEGORIES[0],
+        btt.SURROUNDINGS_OTHER: SURROUNDINGS_CATEGORIES[1]})
 
 
 def age_sex_target(data_path: str, sex: str) -> pd.DataFrame:
@@ -738,6 +820,24 @@ def _realized_building_type(frames: "PopulationFrames", geo: pd.DataFrame) -> pd
     return out.rename(columns={"ars5": "geo_id"})
 
 
+def _realized_building_type_surroundings(frames: "PopulationFrames", geo: pd.DataFrame) -> pd.DataFrame:
+    """Realized surroundings per household (#927): ``building_type_3class`` in two classes.
+
+    With building_type_control "surroundings" ``building_type_3class`` is the donor's settlement block;
+    ``own_building_type`` (the building drawn for the home placement) is not what the run controlled and
+    is never read. Raises ``ValueError`` for a label outside the three classes.
+    """
+    out = _realized_building_type(frames, geo)
+    if out.empty:
+        return out
+    unknown = sorted(set(out["category"]) - set(_SURROUNDINGS_BY_BUILDING_CLASS))
+    if unknown:
+        raise ValueError(f"[popsim_validation] building_type_3class holds label(s) {unknown} without a kind of "
+                         "surroundings (braunschweig.population.popsim.building_type_control)")
+    out = out.assign(category=out["category"].map(_SURROUNDINGS_BY_BUILDING_CLASS))
+    return out.groupby(["geo_id", "category"], as_index=False)["synthetic_count"].sum()
+
+
 def _realized_seniorenstatus(frames: "PopulationFrames", geo: pd.DataFrame) -> pd.DataFrame:
     """Realized Seniorenstatus extractor: households by senior presence.
 
@@ -806,16 +906,28 @@ def _realized_schulabschluss(frames: "PopulationFrames", geo: pd.DataFrame) -> p
     return out.rename(columns={"ars5": "geo_id"})
 
 
-def _realized_beruflabschluss(frames: "PopulationFrames", geo: pd.DataFrame) -> pd.DataFrame:
+def _realized_beruflabschluss(frames: "PopulationFrames", geo: pd.DataFrame, *,
+                              min_age: int | None = None) -> pd.DataFrame:
     """Realized Berufsabschluss (Tier-3): bildung2 1->vocational, 2/3->tertiary,
     5->none per Kreis; codes 4,9 (+ structural 206/402) excluded -- mirrors
-    attributes.BERUFABS_BY_BILDUNG2."""
+    attributes.BERUFABS_BY_BILDUNG2.
+
+    ``min_age`` (years; set with seed_resolve_vocational_degree, #927) keeps only persons of that age:
+    the run's controls count persons from 15, and a younger person with code 5 is not "none" there."""
     persons = frames.persons
     if "bildung2" not in persons.columns or "RegionalSchlussel_ARS" not in persons.columns:
         LOGGER.warning("bildung2/RegionalSchlussel_ARS absent; beruflabschluss control skipped.")
         return pd.DataFrame(columns=["geo_id", "category", "synthetic_count"])
     from braunschweig.popsim.attributes import BERUFABS_BY_BILDUNG2
     p = _persons_ars5(frames, "bildung2")
+    if min_age is not None:
+        if "age" not in persons.columns:
+            LOGGER.warning("age absent from persons; beruflabschluss control (persons from %d) skipped.", min_age)
+            return pd.DataFrame(columns=["geo_id", "category", "synthetic_count"])
+        ages = pd.to_numeric(persons["age"], errors="coerce").to_numpy()
+        LOGGER.info("[popsim_validation] beruflabschluss: %d of %d persons are from %d (%d without an age)",
+                    int((ages >= min_age).sum()), len(ages), min_age, int(np.isnan(ages).sum()))
+        p = p[ages >= min_age].copy()
     p["category"] = p["val"].astype("Int64").map(BERUFABS_BY_BILDUNG2)
     p = p.dropna(subset=["category"])
     out = p.groupby(["ars5", "category"]).size().rename("synthetic_count").reset_index()
@@ -860,7 +972,7 @@ def employed_by_age_group(persons):
 # Registry builder
 # ---------------------------------------------------------------------------
 
-BUILDING_TYPE_TARGET_BASES = ("households", "dwellings")
+BUILDING_TYPE_TARGET_BASES = ("households", "dwellings", "surroundings")
 
 
 def build_registry(data_path: str, *,
@@ -868,12 +980,18 @@ def build_registry(data_path: str, *,
                    tenure_owner_limited_to_dwellings: bool = False,
                    tenure_min_households_outside: float = DEFAULT_MIN_HOUSEHOLDS_OUTSIDE,
                    family_controls: str = "zensus_family5",
+                   vocational_from_15: bool = False,
+                   lone_parent_further_adult_share: float = 0.0,
                    ) -> list[Control]:
     """Build the popsim control-fit validation registry.
 
-    ``building_type_target_basis`` ("households" or "dwellings") must match the run's
-    ``braunschweig.population.popsim.building_type_targets_to_households`` (True = households)
-    and is threaded to ``building_type_target``. ``tenure_owner_limited_to_dwellings`` and
+    ``building_type_target_basis`` ("households", "dwellings" or "surroundings") must match the run:
+    "surroundings" for ``braunschweig.population.popsim.building_type_control`` "surroundings" (#927;
+    ``building_type`` then has the two categories :data:`SURROUNDINGS_CATEGORIES`), otherwise the run's
+    ``...building_type_targets_to_households`` (True = households), threaded to ``building_type_target``.
+    ``vocational_from_15`` mirrors ``...seed_resolve_vocational_degree`` (``beruflabschluss`` counts
+    persons from 15 only) and ``lone_parent_further_adult_share`` the key of the same name (threaded
+    to ``household_minor_target``). ``tenure_owner_limited_to_dwellings`` and
     ``tenure_min_households_outside`` must match the run's keys of the same names (issue #657)
     and are threaded to ``tenure_target``. ``family_controls`` must match the run's
     ``braunschweig.population.popsim.family_controls`` (#659; modes:
@@ -903,6 +1021,11 @@ def build_registry(data_path: str, *,
     if family_controls not in FAMILY_CONTROLS_MODES:
         raise ValueError(f"family_controls must be one of {FAMILY_CONTROLS_MODES}, "
                          f"got {family_controls!r}")
+    if lone_parent_further_adult_share and family_controls != FAMILY_CONTROLS_MINOR_CHILD_1KM:
+        raise ValueError(f"lone_parent_further_adult_share is {lone_parent_further_adult_share!r} but "
+                         f"family_controls is {family_controls!r}: only the minor-child controls take the share")
+    from braunschweig.popsim.control_spec import TIER3_PERSON_MIN_AGE
+    vocational_min_age = TIER3_PERSON_MIN_AGE if vocational_from_15 else None
     family_type_fitted = family_controls == FAMILY_CONTROLS_ZENSUS_FAMILY5
     if not family_type_fitted:
         LOGGER.info("[popsim_validation] family_controls=%r: household_type is a reference row "
@@ -943,7 +1066,7 @@ def build_registry(data_path: str, *,
             geography="kreis",
             categories=tuple(HH_MINOR_CLASSES),
             realized=_realized_hh_minor_class,
-            target=household_minor_target,
+            target=lambda dp: household_minor_target(dp, further_adult_share=lone_parent_further_adult_share),
             required_person_columns=("household_id", "age"),
         ))
 
@@ -961,14 +1084,24 @@ def build_registry(data_path: str, *,
     ))
 
     # --- Tier-2: building_type ---
+    if building_type_target_basis == "surroundings":
+        building_categories = SURROUNDINGS_CATEGORIES
+        building_realized = _realized_building_type_surroundings
+        building_target = building_type_surroundings_target
+    else:
+        building_categories = ("ein_zweifamilienhaus", "mehrfamilienhaus", "sonstiges")
+        building_realized = _realized_building_type
+
+        def building_target(dp):
+            return building_type_target(dp, building_type_targets_to_households=to_households)
+
     reg.append(Control(
         name="building_type",
         family="popsim_hh",
         geography="kreis",
-        categories=("ein_zweifamilienhaus", "mehrfamilienhaus", "sonstiges"),
-        realized=_realized_building_type,
-        target=lambda dp: building_type_target(
-            dp, building_type_targets_to_households=to_households),
+        categories=building_categories,
+        realized=building_realized,
+        target=building_target,
         required_person_columns=("household_id", "building_type_3class"),
     ))
 
@@ -1035,9 +1168,9 @@ def build_registry(data_path: str, *,
         family="popsim_tier3",
         geography="kreis",
         categories=("none", "vocational", "tertiary"),
-        realized=_realized_beruflabschluss,
+        realized=lambda frames, geo: _realized_beruflabschluss(frames, geo, min_age=vocational_min_age),
         target=beruflabschluss_target,
-        required_person_columns=("bildung2", "RegionalSchlussel_ARS"),
+        required_person_columns=("bildung2", "RegionalSchlussel_ARS", *(("age",) if vocational_from_15 else ())),
     ))
 
     return reg

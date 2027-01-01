@@ -385,3 +385,34 @@ def test_f6_nan_cell_households_raise_instead_of_vanishing():
     hh.loc[1, "ZENSUS100m"] = np.nan
     with pytest.raises(ValueError, match="h1"):
         home_cell.assign_homes_typed(hh, buildings, _cell_row(), random_seed=1)
+
+
+def test_the_own_building_type_replaces_the_surroundings_for_the_placement():
+    """#927: a household of one/two-family surroundings whose own building is an apartment building takes an
+    apartment slot. Without the own column, or with one that repeats the surroundings, nothing changes."""
+    cell = "CRS3035RES100mN2689100E4337000"
+    buildings = _geo([(0, 80.0, 2689100, 4337000), (1, 1000.0, 2689100, 4337000)])
+    cells = pd.DataFrame([{
+        "ZENSUS100m": cell,
+        "FreiEFH_Geb_Gebaeudetyp_Groesse_100m_Gitter": 1.0,
+        "MFH_3bis6Wohnungen_Geb_Gebaeudetyp_Groesse_100m_Gitter": 1.0,
+        "FreiEFH_Wohnung_Gebaeudetyp_Groesse_100m_Gitter": 1.0,
+        "MFH_3bis6Wohnungen_Wohnung_Gebaeudetyp_Groesse_100m_Gitter": 1.0,
+        "BewohntWhg_Leerstand_100m_Gitter": 2.0,
+        "90bis99_Flaeche_der_Wohnung_10m2_Intervalle_100m_Gitter": 2.0,
+    }])
+    households = pd.DataFrame({
+        "household_id": ["a", "b"], "commune_id": ["031010000000"] * 2, "ZENSUS100m": [cell] * 2,
+        "building_type_3class": ["ein_zweifamilienhaus", "mehrfamilienhaus"], "household_size": [4, 1]})
+
+    def place(frame):
+        return home_cell.assign_homes_typed(
+            frame, buildings, cells, random_seed=1, type_col=home_cell.household_type_column(frame))[0]
+
+    before = home_cell.assign_homes_typed(households, buildings, cells, random_seed=1)[0]
+    assert before.set_index("household_id").home_location_id.to_dict() == {"a": 0, "b": 1}
+    pd.testing.assert_frame_equal(place(households), before)
+    pd.testing.assert_frame_equal(
+        place(households.assign(own_building_type=households.building_type_3class)), before)
+    swapped = place(households.assign(own_building_type=["mehrfamilienhaus", "ein_zweifamilienhaus"]))
+    assert swapped.set_index("household_id").home_location_id.to_dict() == {"a": 1, "b": 0}

@@ -1,0 +1,9 @@
+holder_type,day_km_class,model_cars,diesel_pct_off,diesel_pct_on,mid_diesel_pct,mid_households
+private,under_50,904,26.1,23.8,22.3,5500
+private,50_to_100,8017,27,35.8,38.4,2070
+private,100_to_150,15205,28.4,46.2,51,510
+private,150_plus,23755,26.3,43.7,52.1,220
+company,under_50,88,47.7,51.1,39.1,730
+company,50_to_100,851,50.4,53.7,43.1,330
+company,100_to_150,1649,48.3,62.8,52,100
+company,150_plus,7522,46.8,57.6,54.8,90

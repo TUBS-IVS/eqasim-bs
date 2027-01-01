@@ -11,11 +11,11 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 162 | stages: 157 | datasets: 195 | ADRs: 297 | run manifests: 272
+- Features: 164 | stages: 157 | datasets: 198 | ADRs: 302 | run manifests: 280
 
 ## Population synthesis
 
-11 stage(s), 5 in the production DAG. Datasets: `blended_kreis_targets`, `bs_2025_private_households`, `cleancensus_kreis_controls`, `destatis_population_kreis`, `education_role_mix`, `mid2023_b1`, `mid2023_bikes_by_rs7_haustyp`, `mid2023_cars_by_rs7_haustyp`, `own_work_weekday_loss_factors`, `own_work_weekday_loss_factors_apprentices`, `srv2023_reference_tables`, `srv2023_student_reference`, `student_level_table`, `urbistat_gemeinde_age`, `vg250_ew`, `zensus2022_age_sex_size`, `zensus2022_employed_by_age_kreis`, `zensus2022_employment_age`, `zensus2022_grid_cells`, `zensus2022_households_size`, `zensus2022_households_type`, `zensus2022_school_degree_by_kreis_age`
+11 stage(s), 5 in the production DAG. Datasets: `blended_kreis_targets`, `bs_2025_private_households`, `cleancensus_kreis_controls`, `destatis_population_kreis`, `education_role_mix`, `mid2023_b1`, `mid2023_bikes_by_rs7_haustyp`, `mid2023_cars_by_rs7_haustyp`, `own_work_weekday_loss_factors`, `own_work_weekday_loss_factors_apprentices`, `srv2023_reference_tables`, `srv2023_student_reference`, `student_level_table`, `urbistat_gemeinde_age`, `vg250_ew`, `zensus2022_age_sex_size`, `zensus2022_employed_by_age_kreis`, `zensus2022_employment_age`, `zensus2022_grid_cells`, `zensus2022_household_profile_by_building_type`, `zensus2022_households_size`, `zensus2022_households_type`, `zensus2022_school_degree_by_kreis_age`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
@@ -23,14 +23,14 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [Realisable normal-weekday plan sources (#365)](../registry/features/diary_plan_match.yml) | active | ON | A/-/- | measured_vs_reference (`plan-structure-fix-arm3-100pct-2026-09-07`) | [#365](https://github.com/TUBS-IVS/eqasim-bs/issues/365) |
 | [Fine teen age bands in the tier0 backbone (10-14 / 15-17 / 18-19)](../registry/features/fine_teen_age_bands.yml) | active | ON | A/A/- | unvalidated (`smoke-control-fit-03101-2026-08-19`, `smoke-control-fit-03101-v2-2026-08-19`) | [#320](https://github.com/TUBS-IVS/eqasim-bs/issues/320) |
 | [Household-size margin](../registry/features/household_size_margin.yml) | active | off | -/-/A | unvalidated |  |
-| [Swap whole households between 100 m cells after PopulationSim](../registry/features/household_swap.yml) | active | ON | A/-/- | unvalidated (`popsim-swap-denoise-100pct-2026-12-22`, `popsim-swap-denoise-final-file-100pct-2026-12-23`, `popsim-cell-file-v8-100pct-2026-12-26`, `popsim-cell-file-v10-100pct-2026-12-30`, `popsim-cell-file-2022-100pct-2026-12-31`, `swap-age-weight-probe-2026-12-30`) | [#864](https://github.com/TUBS-IVS/eqasim-bs/issues/864) |
+| [Swap whole households between 100 m cells after PopulationSim](../registry/features/household_swap.yml) | active | ON | A/-/- | unvalidated (`popsim-swap-denoise-100pct-2026-12-22`, `popsim-swap-denoise-final-file-100pct-2026-12-23`, `popsim-cell-file-v8-100pct-2026-12-26`, `popsim-cell-file-v10-100pct-2026-12-30`, `popsim-cell-file-2022-100pct-2026-12-31`, `popsim-cell-file-tolerance-100pct-2026-12-31`, `swap-age-weight-probe-2026-12-30`) | [#864](https://github.com/TUBS-IVS/eqasim-bs/issues/864) |
 | [Income spatial tilt (Nettokaltmiete)](../registry/features/income_spatial_tilt.yml) | active | off | i/i/- | unvalidated |  |
 | [IPF synthesis (legacy default)](../registry/features/ipf_synthesis_legacy.yml) | supported | off | -/-/A | unvalidated |  |
 | [Joint age×size margin (#3)](../registry/features/joint_age_size_margin.yml) | supported | off | -/-/A | unvalidated |  |
 | [Household controls by the under-18 definition (1 km census family table, seed class hh_minor_class)](../registry/features/minor_child_family_controls.yml) | active | ON | A/-/- | unvalidated (`popsim-ladder-inputs-b-2026-11-19`) | [#659](https://github.com/TUBS-IVS/eqasim-bs/issues/659) |
 | [1 km car/bike ownership shape controls (MiD-conditional, raked to the blended Kreis anchors)](../registry/features/ownership_grid_1km.yml) | active | ON | A/-/- | unvalidated (`smoke-ownership-grid-03101-2026-08-19`, `100pct-allfeat-i240-2026-08-20`, `popsim-input-consistency-2026-11-18`, `popsim-ladder-inputs-a-2026-11-18`) | [#240](https://github.com/TUBS-IVS/eqasim-bs/issues/240) |
 | [PopulationSim diagnostic data dictionary step (write_data_dictionary), switchable](../registry/features/popsim_data_dictionary.yml) | active | off | A/s/- | not_applicable (`popsim-data-dictionary-identity-2026-11-16`) |  |
-| [popsim_open / popsim_mid](../registry/features/popsim_method.yml) | active | ON | A/A/- | measured_vs_reference (`synth-100pct-2.2.0-2026-07-23`, `popsim-batch-diagnostics-prod100-20261031-2026-11-16`, `popsim-ladder-baseline-2026-11-16`, `popsim-ladder-arm1-2026-11-17`, `popsim-ladder-arm2-2026-11-17`, `popsim-ladder-arm3-2026-11-18`, `popsim-full-rerun-20261120`, `popsim-bs3-release-2026-11-25`, `popsim-household-margins-v8`, `popsim-bs4-v8-2026-12-28`) |  |
+| [popsim_open / popsim_mid](../registry/features/popsim_method.yml) | active | ON | A/A/- | measured_vs_reference (`synth-100pct-2.2.0-2026-07-23`, `popsim-batch-diagnostics-prod100-20261031-2026-11-16`, `popsim-ladder-baseline-2026-11-16`, `popsim-ladder-arm1-2026-11-17`, `popsim-ladder-arm2-2026-11-17`, `popsim-ladder-arm3-2026-11-18`, `popsim-full-rerun-20261120`, `popsim-bs3-release-2026-11-25`, `popsim-household-margins-v8`, `popsim-bs4-v8-2026-12-28`, `popsim-control-definitions-100pct-2026-12-31`, `popsim-private-households-100pct-2027-01-01`) |  |
 | [Sex-aware couples (~1.1%)](../registry/features/sex_aware_couples.yml) | supported | off | -/-/A | unvalidated |  |
 
 ## Person & household attributes
@@ -86,12 +86,13 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Vehicle fleet
 
-3 stage(s), 3 in the production DAG. Datasets: `adac_catalogue`, `fleet_emissions`, `fleet_model_age`, `fleet_site_marques`, `fleet_type_codes`, `fleet_variant_power`, `hsn_tsn_lookup`, `kba_fleet_derived`, `kba_household_fleet_margins`, `kba_model_gas_hydrogen`, `kba_segment_age`, `kba_vehicle_types`, `kba_wohnmobile_holder_age`, `mid2023_age_by_area_holder`, `mid2023_holder`, `mid2023_home_charging`, `mid2023_power`, `mid2023_regional_district_cars`, `mid2023_regional_parking_charging`, `mid2023_regional_power`, `mid2023_residential_parking`, `mid2023_segment_by_holder`, `plug_in_power_examples`, `plug_in_power_supplement`, `srv2023_company_car_rule`, `srv2023_holder`, `srv2023_residential_parking`, `type_catalogue_supplement`
+3 stage(s), 3 in the production DAG. Datasets: `adac_catalogue`, `fleet_emissions`, `fleet_model_age`, `fleet_site_marques`, `fleet_type_codes`, `fleet_variant_power`, `hsn_tsn_lookup`, `kba_fleet_derived`, `kba_household_fleet_margins`, `kba_model_gas_hydrogen`, `kba_segment_age`, `kba_vehicle_types`, `kba_wohnmobile_holder_age`, `mid2023_age_by_area_holder`, `mid2023_car_household_factors`, `mid2023_holder`, `mid2023_home_charging`, `mid2023_power`, `mid2023_regional_district_cars`, `mid2023_regional_parking_charging`, `mid2023_regional_power`, `mid2023_residential_parking`, `mid2023_segment_by_holder`, `plug_in_power_examples`, `plug_in_power_supplement`, `srv2023_company_car_rule`, `srv2023_holder`, `srv2023_residential_parking`, `type_catalogue_supplement`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
 | [Use ADAC model dates and system ratings in the household fleet](../registry/features/fleet_adac_catalogue.yml) | active | ON | A/A/- | unvalidated | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 | [Assign intact age and emission records within the sampled car stock](../registry/features/fleet_area_age.yml) | active | ON | A/A/- | unvalidated (`fleet-age-holdout-2026-12-14`, `fleet-holder-first-incommuters-2026-12-30`) | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
+| [Finished cars change places to fit their use and household (#929)](../registry/features/fleet_car_matching.yml) | active | ON | A/-/- | unvalidated (`fleet-car-matching-2026-12-31`) | [#929](https://github.com/TUBS-IVS/eqasim-bs/issues/929) |
 | [Fleet consistency v2 + income-age](../registry/features/fleet_consistency_v2.yml) | active | ON | A/A/- | unvalidated |  |
 | [District drive type shares kept after the factors of municipality and grid cell (#913)](../registry/features/fleet_district_shares_after_place_factors.yml) | active | ON | A/A/- | unvalidated (`fleet-district-shares-residents-2026-12-30`) | [#913](https://github.com/TUBS-IVS/eqasim-bs/issues/913) |
 | [BEV/electric calibration](../registry/features/fleet_electric_calibration.yml) | active | ON | A/A/- | unvalidated |  |
@@ -117,7 +118,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [Age and stock weighting for exact engine variants](../registry/features/fleet_variant_age_power.yml) | active | ON | A/A/- | unvalidated | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 | [Wohnmobile holder-age tilt (exact-marginal Bayes)](../registry/features/fleet_wohnmobile_age_tilt.yml) | active | ON | A/A/- | unvalidated | [#315](https://github.com/TUBS-IVS/eqasim-bs/issues/315) |
 | [Household fleet (vs default car)](../registry/features/household_fleet.yml) | active | ON | A/A/A | unvalidated |  |
-| [Share real resident vehicles in MATSim](../registry/features/household_vehicle_sharing.yml) | EXPERIMENTAL | off | s/-/- | unvalidated | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
+| [Share real resident vehicles in MATSim](../registry/features/household_vehicle_sharing.yml) | active | ON | A/-/- | unvalidated (`household-cars-shared-2026-12-31`, `household-cars-new-population-2027-01-01`) | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 
 ## Home locations
 
@@ -126,7 +127,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
 | [ALKIS-typed home matching](../registry/features/alkis_home_matching.yml) | active | ON | A/A/- | unvalidated (`home-mfh-lod2-2026-12-21`, `home-building-table-2026-12-22`, `home-building-table-2026-12-23`) |  |
-| [Cell-accurate homes (100m)](../registry/features/cell_accurate_homes.yml) | active | ON | A/A/- | unvalidated (`home-residuals-2026-12-21`) |  |
+| [Cell-accurate homes (100m)](../registry/features/cell_accurate_homes.yml) | active | ON | A/A/- | unvalidated (`home-residuals-2026-12-21`, `popsim-private-households-100pct-2027-01-01`) |  |
 | [LoD2 height/volume typing](../registry/features/lod2_height_volume_typing.yml) | active | ON | A/A/A | unvalidated |  |
 
 ## Work locations
@@ -179,7 +180,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Cordon / external demand
 
-12 stage(s), 12 in the production DAG. Datasets: `ba_pendleratlas`, `destatis_population_kreis`, `fleet_site_marques`, `gtfs_feed`, `incommuter_origin_weights`, `kba_fleet_derived`, `kba_household_fleet_margins`, `kba_model_gas_hydrogen`, `kba_segment_age`, `kba_wohnmobile_holder_age`, `lsn_universities`, `mid2023_age_by_area_holder`, `mid2023_company_car_commute_terms`, `mid2023_external_worker_days`, `mid2023_holder`, `mid2023_segment_by_holder`, `mid2023_student_reference`, `mikrozensus_pendler_modes`, `mikrozensus_shift_work_by_division`, `osm_cordon_ring`, `shift_site_sectors`, `shift_site_shift_shares`, `srv2023_company_car_rule`, `srv2023_holder`, `srv2023_mode_by_distance_band`, `srv2023_morning_departure_from_workplace`, `srv2023_student_reference`, `srv2023_work_participation`, `student_destination_points`, `student_level_table`, `student_od_balance`, `vg250_ew`
+12 stage(s), 12 in the production DAG. Datasets: `ba_pendleratlas`, `destatis_population_kreis`, `fleet_site_marques`, `gtfs_feed`, `incommuter_origin_weights`, `kba_fleet_derived`, `kba_household_fleet_margins`, `kba_model_gas_hydrogen`, `kba_segment_age`, `kba_wohnmobile_holder_age`, `lsn_universities`, `mid2023_age_by_area_holder`, `mid2023_car_household_factors`, `mid2023_company_car_commute_terms`, `mid2023_external_worker_days`, `mid2023_holder`, `mid2023_segment_by_holder`, `mid2023_student_reference`, `mikrozensus_pendler_modes`, `mikrozensus_shift_work_by_division`, `osm_cordon_ring`, `shift_site_sectors`, `shift_site_shift_shares`, `srv2023_company_car_rule`, `srv2023_holder`, `srv2023_mode_by_distance_band`, `srv2023_morning_departure_from_workplace`, `srv2023_student_reference`, `srv2023_work_participation`, `student_destination_points`, `student_level_table`, `student_od_balance`, `vg250_ew`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
@@ -216,6 +217,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 |---|---|---|---|---|---|
 | [Cap of the car free speed of the road network (#709)](../registry/features/car_free_speed_cap.yml) | active | ON | A/A/A | unvalidated | [#709](https://github.com/TUBS-IVS/eqasim-bs/issues/709) |
 | [Carless routing re-mode](../registry/features/carless_routing_remode.yml) | active | ON | A/A/s | unvalidated |  |
+| [Cost a car kilometre by the energy and upkeep of its car (#930)](../registry/features/driving_cost_per_car.yml) | active | ON | A/-/- | unvalidated (`driving-costs-2025-2027-01-01`) | [#930](https://github.com/TUBS-IVS/eqasim-bs/issues/930) |
 | [Initial mode choice before iteration 0 with free-flow travel times](../registry/features/initial_mode_choice.yml) | active | ON | A/A/A | unvalidated | [#542](https://github.com/TUBS-IVS/eqasim-bs/issues/542) |
 | [Large sites spread their car access over their parking lots or get one high-capacity link](../registry/features/large_facility_access_links.yml) | active | ON | A/A/A | unvalidated (`i465-large-facility-access-1pct-2026-10-23`) | [#465](https://github.com/TUBS-IVS/eqasim-bs/issues/465) |
 | [Same-facility leisure trips and trips into an out-and-back stroll may only be walk or bicycle in the mode choice (#679)](../registry/features/loop_trips_non_motorised.yml) | active | ON | A/A/A | unvalidated (`i679-stroll-loops-ab-1pct-2026-11-25`) | [#679](https://github.com/TUBS-IVS/eqasim-bs/issues/679) |
@@ -236,7 +238,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 |---|---|---|---|---|---|
 | [Full analysis (dashboard+MiD)](../registry/features/full_analysis.yml) | active | ON | A/s/s | unvalidated |  |
 | [Indicator catalogue of urban structure, travel behaviour and climate impact (UCFL MOB-03..07)](../registry/features/indicator_catalogue.yml) | EXPERIMENTAL | off | s/-/- | unvalidated (`transit-next-day-copies-prod100-cold-20261205-2026-12-25`, `indicators-prod100-20260925-2026-12-04`, `indicators-prod100-cold-20261205-2026-12-10`, `indicators-mb18-prod100-cold-20261205-2026-12-18`, `indicators-residents-prod100-cold-20261205-2026-12-23`, `indicators-us07-network-prod100-cold-20261205-2026-12-18`, `indicators-ts06-ts04-prod100-cold-20261205-2026-12-18`, `climate-stopandgo-prod100-cold-20261205-2026-12-18`, `climate-stopandgo-v2-prod100-cold-20261205-2026-12-19`, `climate-stopandgo-cordon-prod100-cold-20261205-2026-12-19`, `climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21`, `climate-residents-prod100-cold-20261205-2026-12-23`) | [#728](https://github.com/TUBS-IVS/eqasim-bs/issues/728) |
-| [Integerizer quality (per-cell error map)](../registry/features/integerizer_quality.yml) | active | ON | A/s/- | unvalidated |  |
+| [Integerizer quality (per-cell error map)](../registry/features/integerizer_quality.yml) | active | ON | A/i/- | unvalidated |  |
 | [Post-run road-traffic emissions (HBEFA)](../registry/features/post_run_emissions.yml) | EXPERIMENTAL | off | s/-/- | unvalidated (`emissions-wiring-1pct-2026-11-26`, `emissions-road-type-parity-2026-11-26`, `emissions-events-tool-wiring-1pct-2026-11-27`, `emissions-events-named-pipe-1pct-2026-12-04`, `emissions-events-averagespeed-prod100-cold-20261205-2026-12-25`, `bast-count-comparison-prod100-2026-12-08`) | [#688](https://github.com/TUBS-IVS/eqasim-bs/issues/688) |
 | [Results page of a run - outward and modeller pages from one data package (MOB-29)](../registry/features/results_page.yml) | EXPERIMENTAL | off | s/-/- | unvalidated (`results-page-prod100-cold-20261205-2026-12-18`, `results-page-residents-prod100-cold-20261205-2026-12-23`, `climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21`, `climate-residents-prod100-cold-20261205-2026-12-23`, `mid-validation-rerun-prod100-cold-20261205-2026-12-18`) | [#842](https://github.com/TUBS-IVS/eqasim-bs/issues/842) |
 | [SimWrapper export (8 chart + 4 map + commuter tabs)](../registry/features/simwrapper_export.yml) | active | ON | A/-/- | unvalidated |  |

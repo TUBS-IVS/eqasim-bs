@@ -1,0 +1,11 @@
+cells with published households 38327, with published residents 42974, ladder 2893
+--- population: households 558148 and 558148, persons 1129431 and 1129431 in the modelled cells
+residents against published: v8 86477, tolerance 73626, change -12851 (-14.861 %)
+sizes against published: v8 171495, tolerance 171053, change -442 (-0.258 %)
+mean age error, region, 37877 cells: v8 2.5052, tolerance 2.5449 years, change +1.584 %, limit 2.5803, holds
+mean age error, ladder, 2494 cells: v8 2.0128, tolerance 2.0748 years, change +3.080 %, limit 2.0731, MISSED by 0.0016 years
+--- homes: households 557310 and 557312, persons 1128093 and 1128085 in the modelled cells
+residents against published: v8 79970, tolerance 67379, change -12591 (-15.745 %)
+sizes against published: v8 176554, tolerance 175961, change -593 (-0.336 %)
+mean age error, region, 37663 cells: v8 2.5217, tolerance 2.5684 years, change +1.852 %, limit 2.5973, holds
+mean age error, ladder, 2481 cells: v8 2.0303, tolerance 2.0659 years, change +1.750 %, limit 2.0912, holds

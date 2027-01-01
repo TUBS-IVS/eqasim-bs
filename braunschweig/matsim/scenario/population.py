@@ -42,6 +42,10 @@ so ``add_person`` emits ``parkingZone`` / ``parkingFree`` / ``parkingDistrict`` 
 ``residentParkingZone`` / ``residentParkingDistrict`` on persons, in-commuters included. The districts
 are a second layer, independent of the zones. With the flag false the zones stage is not even
 declared and no column is attached -> byte-identical plans.
+
+Cost per kilometre of the own car (issue #930): with ``driving_cost_per_car_enabled`` the cars after the in-commuter
+merge are priced (``braunschweig.costs.attach.add_vehicle_costs``, as in the vehicles writer) and every person gets the
+person attribute ``drivingCostPerKm`` (``attach_driving_cost``). Off -> no column -> byte-identical plans.
 """
 from __future__ import annotations
 
@@ -53,6 +57,7 @@ import pandas as pd
 
 import matsim.scenario.population as base
 from braunschweig import synpp_tokens
+from braunschweig.costs import attach as _cost_attach
 from braunschweig.matsim.scenario import day_end_margin as _day_end_margin
 from braunschweig.parking import free_draw_options as _free_draw_options
 from braunschweig.popsim import plan_validation as _plan_validation
@@ -80,7 +85,8 @@ _LOG_TAG = "[commute day population]"
 #: until the #327 gate was re-run (this stage acquired its ``validate()`` only afterwards).
 #: ``day_end_margin`` moves the days that end too close to the end of the simulated day earlier, and
 #: ``plan_validation`` owns that end (``MAX_PLAN_TIME_SECONDS``): both decide the written times (eqasim-bs#465).
-_HELPER_MODULES = (base, _day_view, _incommuter_merge_base, _free_draw_options, _day_end_margin, _plan_validation)
+_HELPER_MODULES = (base, _day_view, _incommuter_merge_base, _free_draw_options, _day_end_margin, _plan_validation,
+                   _cost_attach)
 
 #: Hashed by dotted NAME: the rest of this stage's import closure, i.e. the modules its helpers
 #: import, whose code this stage runs without importing it itself. The gate in
@@ -89,7 +95,7 @@ _HELPER_MODULES = (base, _day_view, _incommuter_merge_base, _free_draw_options, 
 #: decides which zone, resident zone and free-parking value every plan element carries, and
 #: ``braunschweig.parking.zones`` supplies its point-in-polygon test (``assign_zones``), so both shape
 #: the CONTENT of the parking attributes written here. Hashed unconditionally, like the module
-#: objects above: a token must not depend on a flag.
+#: objects above: the code part of a token must not depend on a flag.
 #: ``braunschweig.popsim.closure_dwell`` and ``data.hts.hts`` are imported by ``plan_validation`` (hashed above for
 #: the end of the simulated day the day-end margin uses, eqasim-bs#465).
 _DEFERRED_HELPER_MODULE_NAMES = (
@@ -100,6 +106,13 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.parking.zones",
     "braunschweig.popsim.closure_dwell",
     "data.hts.hts",
+    # The costs per car (issue #930): what braunschweig.costs.attach runs.
+    "braunschweig.costs.driving_costs",
+    "braunschweig.costs.switch",
+    "braunschweig.data.kba.fleet_tables",
+    "braunschweig.synthesis.vehicles.residential_parking",
+    "braunschweig.synthesis.vehicles.age_income",
+    "braunschweig.synthesis.vehicles.holder",
 )
 
 #: Reporting-day view of the day (ADR-0104, issue #244). The MATSim plans must carry the day
@@ -210,11 +223,16 @@ def validate(context):
     skipping it would silently reuse a stale ``plans.xml.gz`` exactly when the helper is broken.
 
     Returns the structured token of ``braunschweig.synpp_tokens.source_token``: one semantic
-    digest per helper module (docstrings, comments and formatting do not change it).
+    digest per helper module (docstrings, comments and formatting do not change it). With the
+    costs per car on, it also holds the digest of the committed price table (issue #930).
     """
-    return synpp_tokens.source_token(
+    token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
+    files = _cost_attach.table_files(context)
+    if files:
+        token["files"] = files
+    return token
 
 
 def configure(context):
@@ -223,6 +241,7 @@ def configure(context):
     # wrapper attaches them (execute) and declares the flag itself below.
     base.declare_writer_inputs(context)
     context.config("household_vehicle_sharing_enabled", False)
+    _cost_attach.configure_driving_costs(context)
     context.stage(DAY_TRIPS_STAGE)
     context.stage(DAY_ACTIVITIES_STAGE)
     context.config(KEY_COMMUTE_DAY_STATE_ENABLED, DEFAULT_COMMUTE_DAY_STATE_ENABLED)
@@ -360,10 +379,11 @@ def attach_day_absence_state(persons, absence):
     return merged
 
 
-def _require_attach_result(before, after, column, producer, keys):
+def _require_attach_result(before, after, column, producer, keys, tag=_PARKING_LOG_TAG):
     """Return ``after`` if ``producer`` kept every row of ``before`` with its ``keys`` and added ``column``.
 
-    Each ``braunschweig.parking.attach`` function ADDS one column to a copy of the frame it is handed:
+    Each ``braunschweig.parking.attach`` function and ``braunschweig.costs.attach.attach_driving_cost`` ADDS one
+    column to a copy of the frame it is handed:
     same rows, same order. A changed row count is a duplicating or dropping join inside it (e.g. one
     location matched to two zones); a changed key at an unchanged count is a duplicating-and-dropping
     or a mismatching join. Either would silently duplicate, lose or mislabel plan elements in the
@@ -373,13 +393,13 @@ def _require_attach_result(before, after, column, producer, keys):
     """
     if len(after) != len(before):
         raise ValueError(
-            f"{_PARKING_LOG_TAG} {producer} returned {len(after)} rows for {len(before)} input "
-            "rows; the parking attributes must be attached row-preserving, and a changed count "
+            f"{tag} {producer} returned {len(after)} rows for {len(before)} input "
+            "rows; the attributes must be attached row-preserving, and a changed count "
             "is a duplicating or dropping join.")
     for key in keys:
         if key not in after.columns:
             raise ValueError(
-                f"{_PARKING_LOG_TAG} {producer} dropped the key column {key!r}; the parking "
+                f"{tag} {producer} dropped the key column {key!r}; the "
                 "attributes must be attached to the rows as handed.")
         expected = before[key].reset_index(drop=True)
         found = after[key].reset_index(drop=True)
@@ -388,14 +408,14 @@ def _require_attach_result(before, after, column, producer, keys):
             changed = np.flatnonzero(~unchanged)
             first = int(changed[0])
             raise ValueError(
-                f"{_PARKING_LOG_TAG} {producer} changed the key column {key!r} in {len(changed)} of "
+                f"{tag} {producer} changed the key column {key!r} in {len(changed)} of "
                 f"{len(before)} rows (first at position {first}: {expected.iloc[first]!r} -> "
-                f"{found.iloc[first]!r}); the parking attributes must be attached to the rows as "
+                f"{found.iloc[first]!r}); the attributes must be attached to the rows as "
                 "handed and in their order, so a changed key is a duplicating, dropping or "
                 "mismatching join.")
     if column not in after.columns:
         raise ValueError(
-            f"{_PARKING_LOG_TAG} {producer} did not add the {column!r} column that "
+            f"{tag} {producer} did not add the {column!r} column that "
             "matsim.scenario.population writes as a MATSim attribute.")
     return after
 
@@ -581,6 +601,7 @@ def execute(context):
     enable_urban_parking = bool(context.config("enable_urban_parking"))
     write_income_eur = bool(context.config("write_income_eur"))
     parking_zones_enabled = bool(context.config(KEY_PARKING_ZONES_ENABLED))
+    driving_costs_enabled = context.config(_cost_attach.KEY_ENABLED)
     # The vendored load_raw reads the PRE-ASSIGNMENT trips/activities by name; the shim answers
     # those two names with the reporting-day frames instead, so the finished day reaches the
     # writer without the pre-assignment pickles ever being unpickled and dropped (both are full
@@ -611,8 +632,9 @@ def execute(context):
                     _LOG_TAG, KEY_DAY_ABSENCE_ENABLED)
 
     # The resident persons, captured BEFORE the in-commuter merge below, so the parking coverage
-    # log can count the injected in-commuters separately.
-    resident_person_ids = raw["persons"]["person_id"].to_numpy() if parking_zones_enabled else None
+    # log can count the injected in-commuters separately and the mean of the residents' cars excludes theirs.
+    resident_person_ids = (raw["persons"]["person_id"].to_numpy()
+                           if parking_zones_enabled or driving_costs_enabled else None)
 
     if context.config("cordon_enabled"):
         inc = context.stage("braunschweig.synthesis.incommuters")
@@ -723,6 +745,20 @@ def execute(context):
         # effective_person_fields are unchanged -> no parking attribute -> byte-identical plans.
         logger.info("%s %s is false -- no parkingZone, parkingFree, parkingDistrict, residentParkingZone, "
                     "residentParkingDistrict or parkingEvExempt attribute is written.", _PARKING_LOG_TAG, KEY_PARKING_ZONES_ENABLED)
+
+    # Cost per kilometre of the own car (issue #930): from the merged vehicles, all cars of a household still among
+    # them (the reduction to one car per owner follows below).
+    if driving_costs_enabled:
+        car_counts, person_counts = {}, {}
+        raw["vehicles"] = _cost_attach.add_vehicle_costs(context, raw["vehicles"], resident_person_ids,
+                                                         report=car_counts)
+        persons_with_cost = _cost_attach.attach_driving_cost(raw["persons"], raw["vehicles"], report=person_counts)
+        raw["persons"] = _require_attach_result(
+            raw["persons"], persons_with_cost, _cost_attach.COST_COLUMN, "attach_driving_cost", PERSON_KEY_COLUMNS,
+            tag=_LOG_TAG)
+        context.set_info("driving_costs", {"cars": car_counts, "persons": person_counts})
+    else:
+        logger.info("%s %s is false -- no drivingCostPerKm attribute is written.", _LOG_TAG, _cost_attach.KEY_ENABLED)
 
     # Day-end margin (eqasim-bs#465): after the in-commuter merge, so residents, portal trips and both in-commuter
     # sources follow one rule. Off -> the frames are untouched -> byte-identical plans.

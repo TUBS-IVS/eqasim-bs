@@ -203,6 +203,9 @@ def _stub(config_overrides=None, path=None):
         "fleet_holder_first_enabled": False,
         "fleet_site_marques_enabled": False,
         "fleet_site_marque_share": 1.0,
+        # So has the exchange of finished cars (test_fleet_car_matching_stage.py).
+        "fleet_car_matching_enabled": False,
+        "fleet_car_matching_rounds": 40,
         "fleet_district_parking_enabled": True,
         "fleet_socket_location_unknown_enabled": True,
         # Issue #317 (per-Gemeinde BEV:PHEV composition tilt) is likewise read

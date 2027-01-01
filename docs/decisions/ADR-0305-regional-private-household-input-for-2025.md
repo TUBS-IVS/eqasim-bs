@@ -60,3 +60,7 @@ Keep this year opt-in and test population synthesis again before reporting model
 For the earlier input, see [the original review](../runs/bs-2025-regional-input.yml) and
 [its synthesis run](../runs/bs-2025-popsim-100pct-2026-12-30.yml). For the new input, see
 [the preparation procedure](../population/DATA_LAYOUT.md#optional-annual-estimates).
+
+## Note (2026-12-31, updated 2027-01-01, issue #938)
+
+The census-date run applies the same resident rule since 2027-01-01, so that both years count private households only: [ADR-0312](ADR-0312-population-of-private-households-behind-a-switch.md).

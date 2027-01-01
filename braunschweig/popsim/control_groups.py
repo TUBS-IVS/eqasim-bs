@@ -39,7 +39,8 @@ class ControlGroup:
     ``target_pattern`` is applied with ``re.search`` to the control target name;
     ``universe`` is an expression in the control language (``None`` = every record
     of the table); ``exhaustive`` states that the categories are meant to cover the
-    whole universe.
+    whole universe.  ``exhaustive_with_clause``: a non-exhaustive group whose controls all
+    carry this expression is exhaustive as well (:func:`is_exhaustive`).
     """
 
     name: str
@@ -47,16 +48,19 @@ class ControlGroup:
     target_pattern: str
     universe: str | None
     exhaustive: bool
+    exhaustive_with_clause: str | None = None
 
 
 # Owner: ``KreisAttributeControl.min_age`` (14 for the groups below), rendered by
 # ``control_spec`` as "(persons.HP_ALTER >= <min_age>)"; a test ties this copy to the registry.
 _AGE14 = "(persons.HP_ALTER >= 14)"
 # ASSUMPTION (no owner): the non-exhaustive schulabschluss/beruflabschluss groups are judged
-# on persons aged 15 and over.  The controls carry no age clause; control_spec notes that the
-# MiD bildung1 code 1 mixes "no school-leaving certificate" with all children under 15, so a
-# person under 15 is not expected to fall in a certificate category.  Only the group's
-# non-exhaustive coverage numbers depend on it; it changes no control and no target.
+# on persons aged 15 and over.  control_spec notes that the MiD bildung1 code 1 mixes "no
+# school-leaving certificate" with all children under 15, so a person under 15 is not expected
+# to fall in a certificate category.  The schulabschluss controls carry no age clause; the
+# beruflabschluss controls carry exactly this one with seed_resolve_vocational_degree on
+# (control_spec.tier3_controls, issue #927), and then the group is exhaustive: the seed gives
+# every person from 15 a class, and the targets count all of them.
 _AGE15 = "(persons.HP_ALTER >= 15)"
 # Owner: ``kreis_attribute_control.STUDENT_AGE_BOUNDS`` (the soft student entries of A3, ADR-0211),
 # rendered by ``control_spec`` as the min_age and max_age clauses; the same test ties this copy.
@@ -91,7 +95,8 @@ CONTROL_GROUPS: tuple = (
     ControlGroup("schulabschluss", "persons", r"^schulabschluss_", _AGE15, False),
     ControlGroup("school_age", "persons", r"^school_age_",
                  "(persons.HP_ALTER >= 20) & (persons.HP_ALTER <= 69)", False),
-    ControlGroup("beruflabschluss", "persons", r"^beruflabschluss_", _AGE15, False),
+    ControlGroup("beruflabschluss", "persons", r"^beruflabschluss_", _AGE15, False,
+                 exhaustive_with_clause=_AGE15),
     ControlGroup("employed", "persons", r"^employed_", None, False),
     ControlGroup("household_size", "households", r"^\d_Person", None, True),
     ControlGroup("household_type", "households", r"Typ_priv_HH_Familie",
@@ -137,6 +142,21 @@ def group_targets(group: ControlGroup, control_spec: pd.DataFrame,
     spec = spec[spec["seed_table"] == group.seed_table]
     pattern = re.compile(group.target_pattern)
     return [t for t in spec["target"] if pattern.search(t)]
+
+
+def is_exhaustive(group: ControlGroup, control_spec: pd.DataFrame, total_hh_control: str) -> bool:
+    """Whether the group's categories must cover its universe under this control specification.
+
+    True for an ``exhaustive`` group, and for a group whose controls all carry its
+    ``exhaustive_with_clause`` (a group without a control is not).
+    """
+    if group.exhaustive:
+        return True
+    if group.exhaustive_with_clause is None:
+        return False
+    expressions = dict(zip(control_spec["target"], control_spec["expression"]))
+    targets = group_targets(group, control_spec, total_hh_control)
+    return bool(targets) and all(group.exhaustive_with_clause in expressions[t] for t in targets)
 
 
 def seed_group_hits(group: ControlGroup, control_spec: pd.DataFrame, frame: pd.DataFrame,

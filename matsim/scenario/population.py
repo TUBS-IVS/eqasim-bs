@@ -185,6 +185,9 @@ OPTIONAL_PERSON_FIELDS = [
     # parkingEvExempt, java.lang.Boolean, only where True). Present only with parking_zones_enabled and
     # parking_ev_exemption_enabled.
     "parking_ev_exempt",
+    # Cost of a kilometre of the person's car, EUR per km (issue #930; written as drivingCostPerKm, java.lang.Double).
+    # Present only with driving_cost_per_car_enabled, and then for every person.
+    "driving_cost_eur_per_km",
     # Cross-cordon in-commuters (eqasim-bs#566): the MATSim subpopulation set by the synthesis
     # (incommuter / student_incommuter), written as the person attribute "subpopulation" that MATSim's
     # replanning and the plan check read. Present only when the in-commuter merge carries it; a missing
@@ -615,6 +618,15 @@ def add_person(writer, person, activities, trips, vehicles, enable_urban_parking
     if "parking_ev_exempt" in person_fields:
         if _is_ev_exempt(person[person_fields.index("parking_ev_exempt")]):
             writer.add_attribute("parkingEvExempt", "java.lang.Boolean", "true")
+
+    # Cost per kilometre of the own or the household's car (issue #930), attached by braunschweig.costs.attach for EVERY
+    # person: the Java cost models refuse a person without it, so a missing or negative value stops the writer.
+    if "driving_cost_eur_per_km" in person_fields:
+        _driving_cost = float(person[person_fields.index("driving_cost_eur_per_km")])
+        if not 0.0 <= _driving_cost <= 1.0:  # NaN fails both comparisons
+            raise ValueError("person %s: driving_cost_eur_per_km must be from 0 to 1 EUR per km, got %s"
+                             % (person[PERSON_FIELDS.index("person_id")], _driving_cost))
+        writer.add_attribute("drivingCostPerKm", "java.lang.Double", _driving_cost)
 
     # MATSim subpopulation of a cross-cordon in-commuter (eqasim-bs#566), carried through the in-commuter
     # merge by braunschweig.matsim.scenario.population. ADDITIVE: read only when the column is present; a

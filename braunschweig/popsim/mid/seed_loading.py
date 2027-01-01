@@ -1458,9 +1458,10 @@ def project_completed_seed(
         extra_household_cols=_hh_extra + tuple(
             c for c in ("H_MIETE_raw", "haustyp_raw") if c in households.columns),
         extra_person_cols=tuple(
-            # HP_SEX_raw exists only after attributes.resolve_binary_sex (issue #647): the
-            # seed then carries the original MiD sex code next to the resolved one.
-            c for c in ("P_TAET", "bildung1", "bildung2", "HP_SEX_raw")
+            # HP_SEX_raw exists only after attributes.resolve_binary_sex (issue #647) and
+            # bildung2_raw only after attributes.resolve_vocational_degree (#927): the seed
+            # then carries the original MiD code next to the resolved one.
+            c for c in ("P_TAET", "bildung1", "bildung2", "HP_SEX_raw", "bildung2_raw")
             if c in persons.columns
         ) + _person_extra,
     )

@@ -99,3 +99,41 @@ def test_person_marginal_max_diff_zero_when_all_cells_shared():
 
     assert n_variant_only == 0
     assert max_diff == pytest.approx(0.1)
+
+
+def _variant(folder, donors):
+    """A finished batch folder with every file the comparator reads."""
+    from braunschweig.popsim.building_type_targets import SURROUNDINGS_COLUMNS
+
+    (folder / "output").mkdir(parents=True)
+    (folder / "data").mkdir()
+    pd.DataFrame({"H_ID": [1, 2], "haustyp": [1, 3], "H_MIETE": [2, 1]}).to_csv(
+        folder / "data" / "seed_households.csv", index=False)
+    pd.DataFrame({"H_ID": [1, 2, 2], "HP_ALTER": [40, 40, 8], "HP_SEX": [1, 2, 1]}).to_csv(
+        folder / "data" / "seed_persons.csv", index=False)
+    pd.DataFrame({"ZENSUS100m": ["c1"], "ZENSUS1km": ["k1"]}).to_csv(
+        folder / "data" / "geo_cross_walk.csv", index=False)
+    pd.DataFrame({"ZENSUS100m": ["c1"], **{f"{name}_ZENSUS100m": [1] for name in SURROUNDINGS_COLUMNS}}).to_csv(
+        folder / "data" / "control_totals_ZENSUS100m.csv", index=False)
+    drawn = pd.DataFrame({"ZENSUS1km": "k1", "ZENSUS100m": "c1", "H_ID": donors})
+    drawn.to_csv(folder / "output" / "synthetic_households.csv", index=False)
+    drawn.to_csv(folder / "output" / "final_expanded_household_ids.csv", index=False)
+    return str(folder)
+
+
+@pytest.mark.parametrize(("donors_b", "same"), [([1, 2], True), ([2, 2], False)])
+def test_the_comparator_runs_from_two_finished_batches_to_its_tables(tmp_path, monkeypatch, donors_b, same):
+    """Defect caught: no test ran ``control_fit``, so it broke unnoticed when ``realised_counts`` got a fourth
+    return value, and it built the own-dwelling controls for every run."""
+    import sys
+
+    from braunschweig.analysis.seed_weight_ab import compare_seed_weight_quality as comparator
+
+    a, b, out = _variant(tmp_path / "a", [1, 2]), _variant(tmp_path / "b", donors_b), tmp_path / "out"
+    monkeypatch.setattr(sys, "argv", ["compare", "--variant-a", f"a={a}", "--variant-b", f"b={b}",
+                                      "--tiers", "tier2", "--out-dir", str(out), "--self-test"])
+    assert comparator.main() == (0 if same else 1)
+    fit = pd.read_csv(out / "ab_control_fit_by_control.csv").set_index(["variant", "control"])["total_realised"]
+    renters = "MieterHH_Tenure_surroundings_other_ZENSUS100m"
+    assert fit[("a", renters)] == 1 and fit[("b", renters)] == (1 if same else 2)
+    assert pd.read_csv(out / "ab_person_marginals.csv").query("variant == 'a'")["persons"].sum() == 3

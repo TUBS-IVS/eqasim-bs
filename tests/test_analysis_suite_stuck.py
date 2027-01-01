@@ -78,6 +78,8 @@ def test_configure_declares_the_warn_share_with_the_module_default():
     analysis_suite.configure(context)
     assert analysis_suite.KEY_STUCK_WARN_SHARE == "analysis_stuck_warn_share"
     assert context.calls[analysis_suite.KEY_STUCK_WARN_SHARE] == stuck_agents.STUCK_WARN_SHARE == 0.01
+    assert analysis_suite.KEY_HOUSEHOLD_CAR_WARN_SHARE == "analysis_household_car_warn_share"
+    assert context.calls[analysis_suite.KEY_HOUSEHOLD_CAR_WARN_SHARE] == stuck_agents.CAR_WARN_SHARE == 0.001
 
 
 def test_the_stuck_analysis_runs_on_the_archive_before_the_dashboard(tmp_path, calls):
@@ -92,8 +94,9 @@ def test_the_stuck_analysis_runs_on_the_archive_before_the_dashboard(tmp_path, c
 
 def test_the_configured_warn_share_reaches_the_stuck_analysis(tmp_path, calls):
     _stage_output(tmp_path)
-    analysis_suite.execute(_ExecuteContext(tmp_path, **{analysis_suite.KEY_STUCK_WARN_SHARE: 0.05}))
-    assert calls[0][3]["warn_share"] == 0.05
+    analysis_suite.execute(_ExecuteContext(tmp_path, **{analysis_suite.KEY_STUCK_WARN_SHARE: 0.05,
+                                                        analysis_suite.KEY_HOUSEHOLD_CAR_WARN_SHARE: 0.002}))
+    assert calls[0][3] == {"warn_share": 0.05, "car_warn_share": 0.002}
 
 
 def test_the_default_warn_share_reaches_the_stuck_analysis(tmp_path, calls):

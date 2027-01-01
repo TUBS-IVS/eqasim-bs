@@ -8,7 +8,7 @@ configuration:
   overlays:
   - configs/overlays/escort_reuse_5pct.yml
   notes: felix ~/wt-escort @ 11e3822 + toggle diagnostic (escort_distance_by_type OFF on a cache
-    copy)
+    copy). Overlay removed on 2027-01-01 (docs/codebase/notes/finished-experiments.md).
 sampling:
   rate: 5% (~56k persons; popsim batches reused from the 100% run)
   scope: ZGB-8

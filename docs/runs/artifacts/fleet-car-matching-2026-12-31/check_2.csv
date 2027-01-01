@@ -1,0 +1,11 @@
+check,item,value,limit,passed
+2,on: strata whose cars differ before and after the exchange,0,0,True
+2,on: cars lost or added by the exchange,0,0,True
+2,on_again: strata whose cars differ before and after the exchange,0,0,True
+2,on_again: cars lost or added by the exchange,0,0,True
+2,on_80_rounds: strata whose cars differ before and after the exchange,0,0,True
+2,on_80_rounds: cars lost or added by the exchange,0,0,True
+2,off and on: household cars without a counterpart,0,0,True
+2,off and on: columns of the vehicles in one arm only,0,0,True
+2,"off and on: strata whose cars differ, 43 car columns without parking and charging",0,0,True
+2,off and on: household cars whose holder or another column of the place differs,0,0,True

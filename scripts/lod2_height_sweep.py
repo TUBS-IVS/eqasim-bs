@@ -49,8 +49,9 @@ def load_census_kreis():
 
 def main():
     pop = pd.read_pickle(POP)
-    hh = (pop.drop_duplicates("household_id")[["household_id", "ZENSUS100m",
-                                               "building_type_3class", "household_size"]].reset_index(drop=True))
+    type_col = home_cell.household_type_column(pop)  # the own building where the population carries it (ADR-0309)
+    hh = (pop.drop_duplicates("household_id")[["household_id", "ZENSUS100m", type_col, "household_size"]]
+          .reset_index(drop=True))
     hh["commune_id"] = COMMUNE
     cells = load_census_kreis()
     g = gpd.read_parquet(ALKIS); g["activity"] = g["activity"].astype(str)
@@ -70,8 +71,8 @@ def main():
     orig = BT.MFH_MIN_FLOORS
     for thr in THRESHOLDS:
         BT.MFH_MIN_FLOORS = thr
-        typed_pts, rep = assign_homes_typed(hh, buildings, cells, random_seed=SEED)
-        typed = typed_pts.merge(hh[["household_id", "building_type_3class", "household_size"]],
+        typed_pts, rep = assign_homes_typed(hh, buildings, cells, random_seed=SEED, type_col=type_col)
+        typed = typed_pts.merge(hh[["household_id", type_col, "household_size"]],
                                 on="household_id", how="left")
         # The matcher above runs without MFH recovery, so the derived types must too.
         bbt = V.derive_buildings_btype(buildings, cells, SEED, mfh_candidates=())

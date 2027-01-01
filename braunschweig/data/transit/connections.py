@@ -62,6 +62,9 @@ ROUTER_CLASS = "org.eqasim.core.tools.routing.RunBatchPublicTransportRouter"
 TRIPS_REQUIRED_COLUMNS = ["identifier", "is_only_walk", "access_distance_km", "egress_distance_km",
                           "transfer_distance_km", "total_walk_distance_km"]
 LEGS_REQUIRED_COLUMNS = ["identifier", "access_stop_id", "egress_stop_id"]
+#: The columns that its latest-arrival bound reads in addition.
+TRIPS_ARRIVAL_COLUMNS = ["egress_travel_time_min"]
+LEGS_ARRIVAL_COLUMNS = ["egress_time"]
 _JAR_HINT = ("the eqasim jar probably lacks the fork change (eqasim-java-bs branch "
              "feat/batch-router-leg-stops, \"write access and egress stop ids per leg in the batch public "
              "transport router\"); rebuild the jar from that branch")
@@ -182,6 +185,17 @@ def require_columns(frame: pd.DataFrame, required: list[str], label: str, caller
         raise ValueError(f"{caller}: the router {label} output lacks the columns {absent}; {_JAR_HINT}")
 
 
+def _read_output(path: str, columns: list[str], **options) -> pd.DataFrame:
+    """The rows of a router output file; a file of zero bytes is a table without rows that has ``columns``.
+
+    The CSV writer of the Java tool puts the header in front of the first row. So a batch without any route leaves an
+    empty trips file, and a batch in which nobody rides an empty legs file; ``pandas.read_csv`` refuses both.
+    """
+    if os.path.getsize(path) == 0:
+        return pd.DataFrame(columns=columns)
+    return pd.read_csv(path, **options)
+
+
 def route_batch(context, tasks: pd.DataFrame, *, config_path: str, threads: int,
                 work_dir: str, allow_no_route_at_all: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Route ``tasks`` with the Java batch pt router; return ``(trips, legs)`` frames.
@@ -236,9 +250,10 @@ def route_batch(context, tasks: pd.DataFrame, *, config_path: str, threads: int,
         "--output-trips-path", trips_path, "--output-legs-path", legs_path,
         "--threads", str(threads)])
     # Identifiers and stop ids are read as strings so numeric-looking ids ("007") round-trip unchanged.
-    trips = pd.read_csv(trips_path, dtype={"identifier": str})
-    legs = pd.read_csv(legs_path, dtype={"identifier": str, "access_stop_id": str, "egress_stop_id": str},
-                       keep_default_na=False, na_values=[])
+    trips = _read_output(trips_path, TRIPS_REQUIRED_COLUMNS + TRIPS_ARRIVAL_COLUMNS, dtype={"identifier": str})
+    legs = _read_output(legs_path, LEGS_REQUIRED_COLUMNS + LEGS_ARRIVAL_COLUMNS,
+                        dtype={"identifier": str, "access_stop_id": str, "egress_stop_id": str},
+                        keep_default_na=False, na_values=[])
     require_columns(trips, TRIPS_REQUIRED_COLUMNS, "trips", "route_batch")
     require_columns(legs, LEGS_REQUIRED_COLUMNS, "legs", "route_batch")
     if trips["identifier"].duplicated().any():
@@ -297,8 +312,8 @@ def connection_mask(trips: pd.DataFrame, legs: pd.DataFrame, *, inside_stop_ids:
     require_columns(trips, TRIPS_REQUIRED_COLUMNS, "trips", "connection_mask")
     require_columns(legs, LEGS_REQUIRED_COLUMNS, "legs", "connection_mask")
     if latest_arrival_s is not None:
-        require_columns(legs, ["egress_time"], "legs", "connection_mask")
-        require_columns(trips, ["egress_travel_time_min"], "trips", "connection_mask")
+        require_columns(legs, LEGS_ARRIVAL_COLUMNS, "legs", "connection_mask")
+        require_columns(trips, TRIPS_ARRIVAL_COLUMNS, "trips", "connection_mask")
     if trips["identifier"].duplicated().any():
         dups = trips.loc[trips["identifier"].duplicated(), "identifier"].head(5).tolist()
         raise ValueError(f"connection_mask: duplicate trip identifiers (first {dups}); "

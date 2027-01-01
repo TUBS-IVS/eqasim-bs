@@ -707,8 +707,9 @@ def test_matsim_population_validate_hashes_the_vendored_base_module():
         "braunschweig.matsim.scenario.population must hash the vendored matsim.scenario."
         "population module in _HELPER_MODULES, otherwise an edit to the vendored writer leaves "
         "a stale cached plans.xml.gz")
-    assert POP.validate(None) == POP.validate(None)
-    assert POP.validate(None)["format"] == 2 and POP.base.__name__ in POP.validate(None)["modules"]
+    context = type("_Validate", (), {"config": lambda self, name: False})()  # costs per car off
+    assert POP.validate(context) == POP.validate(context)
+    assert POP.validate(context)["format"] == 2 and POP.base.__name__ in POP.validate(context)["modules"]
 
 
 def test_matsim_population_load_raw_never_reads_the_pre_assignment_frames():

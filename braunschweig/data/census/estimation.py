@@ -23,7 +23,7 @@ from braunschweig.popsim.prepared_cells import clean_col_name, read_columns_by_c
 from braunschweig.popsim.ownership_grid import RS7_CLASSES
 from braunschweig.popsim.stage.config_keys import (
     KEY_FAMILY_CONTROLS, KEY_INCOME_BALANCE, KEY_KREISE, KEY_OWNERSHIP_GRID, KEY_WORK_DIR,
-    KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS,
+    KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS, KEY_PRIVATE_HOUSEHOLDS_ONLY,
     EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX, KEY_EMPLOYMENT_GRID, KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE,
     KEY_KREIS_CONTROLS, KEY_STUDENT_EMPLOYMENT_CONCEPT,
 )
@@ -73,6 +73,7 @@ def check_production(options, release):
         RELEASE: name, KEY_METHOD: "popsim_mid", KEY_FAMILY_CONTROLS: "minor_child_1km",
         KEY_EMPLOYMENT_GRID: "on", KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE: EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX,
         KEY_STUDENT_EMPLOYMENT_CONCEPT: True, KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS: False,
+        KEY_PRIVATE_HOUSEHOLDS_ONLY: False,  # the grid holds private residents only (ADR-0312)
         "cache_share_enabled": False, "cache_share_export": False,
     }
     for key, expected in required.items():
@@ -594,6 +595,7 @@ def prepare(source: Path, output: Path, year: int, config: dict, reference: Path
                 KEY_CELLS_1KM: str(folder / "families_1km.parquet"),
                 KEY_KREIS_CONTROLS: str(folder / "kreis_controls"),
                 KEY_WORK_DIR: str(folder / "popsim"),
+                KEY_PRIVATE_HOUSEHOLDS_ONLY: False,  # private_grid keeps nobody else
                 "cache_share_enabled": False, "cache_share_export": False,
                 "analysis_working_directory": work, "output_path": str(folder / "output"),
                 "output_prefix": options.get("output_prefix", "braunschweig_") + f"{year}_"}

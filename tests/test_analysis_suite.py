@@ -60,7 +60,7 @@ def _base_config(output_path, **overrides):
         "simwrapper_include_matsim": False,
         "braunschweig.population.popsim.work_dir": None,
         "braunschweig.population.method": None,
-        "data_path": str(output_path),  # any dir; mid_dir won't exist -> skip
+        "data_path": str(output_path),
         "analysis_working_directory": None,
     }
     cfg.update(overrides)
@@ -182,7 +182,6 @@ def test_popsim_and_integerizer_run_when_ready(tmp_path, monkeypatch):
     _write_min_output(tmp_path)
     _install_pop_spy(monkeypatch, [])
     work = tmp_path / "work"; work.mkdir()
-    mid = tmp_path / "braunschweig" / "popsim" / "mid2023_raw"; mid.mkdir(parents=True)
     pv_calls, iq_calls = [], []
     monkeypatch.setattr(PV, "_parse_args", lambda argv: {"argv": argv})
     monkeypatch.setattr(PV, "run", lambda ns: pv_calls.append(ns))
@@ -194,7 +193,7 @@ def test_popsim_and_integerizer_run_when_ready(tmp_path, monkeypatch):
            "data_path": str(tmp_path)})
     AS.execute(ctx)
     assert len(pv_calls) == 1
-    assert len(iq_calls) == 1 and "--work-dir" in iq_calls[0] and "--mid-dir" in iq_calls[0]
+    assert len(iq_calls) == 1 and "--work-dir" in iq_calls[0]
 
 
 def test_control_validation_uses_the_grids_and_county_targets_selected_for_synthesis(tmp_path, monkeypatch):
@@ -269,6 +268,12 @@ def test_popsim_validation_receives_the_runs_tenure_limit(
     assert PV._parse_args(["--sim-cache", "x", "--tenure-owner-limited-to-dwellings"]
                           ).tenure_owner_limited_to_dwellings is True
     assert PV._parse_args(["--sim-cache", "x"]).family_controls == "minor_child_1km"
+    # the hand-run defaults are the production control definitions (ADR-0309)
+    ns = PV._parse_args(["--sim-cache", "x"])
+    assert (ns.building_type_target_basis, ns.vocational_from_15, ns.lone_parent_further_adult_share) == (
+        "surroundings", True, 0.27)
+    IQ = pytest.importorskip("braunschweig.analysis.run_integerizer_quality")
+    assert IQ._parse(["--work-dir", "w", "--output-dir", "o"]).building_type_control == "surroundings"
 
 
 def test_dashboard_and_education_skip_without_inputs(tmp_path, monkeypatch):
@@ -511,3 +516,54 @@ def test_suite_adds_no_control_entry_when_empty_values_were_only_not_checked(tmp
     summary = _run_both_validations(tmp_path, monkeypatch, report, report)
     names = [e["analysis"] for e in summary["failed"] + summary["skipped"]]
     assert not [n for n in names if n.endswith(".controls")]
+
+
+@pytest.mark.parametrize("control, vocational, share", [
+    ("own_dwelling", False, 0.0), ("surroundings", False, 0.0), ("own_dwelling", True, 0.0),
+    ("own_dwelling", False, 0.27)])
+def test_popsim_analyses_receive_the_runs_control_definitions(tmp_path, monkeypatch, control, vocational, share):
+    """The three definition switches of #927 reach the validation and the cell errors exactly as the run set them."""
+    PV = pytest.importorskip("braunschweig.analysis.popsim_validation.run_popsim_control_validation")
+    IQ = pytest.importorskip("braunschweig.analysis.run_integerizer_quality")
+    from braunschweig.popsim.stage import config_keys
+
+    assert (AS.KEY_BUILDING_TYPE_CONTROL, AS.KEY_SEED_RESOLVE_VOCATIONAL_DEGREE,
+            AS.KEY_LONE_PARENT_FURTHER_ADULT_SHARE) == (
+        config_keys.KEY_BUILDING_TYPE_CONTROL, config_keys.KEY_SEED_RESOLVE_VOCATIONAL_DEGREE,
+        config_keys.KEY_LONE_PARENT_FURTHER_ADULT_SHARE)
+    _write_min_output(tmp_path)
+    _install_pop_spy(monkeypatch, [])
+    work = tmp_path / "work"; work.mkdir()
+    seen, iq_calls = [], []
+    monkeypatch.setattr(PV, "run", lambda ns: seen.append(
+        (ns.building_type_target_basis, ns.vocational_from_15, ns.lone_parent_further_adult_share)))
+    monkeypatch.setattr(IQ, "main", lambda argv: iq_calls.append(IQ._parse(argv)))
+    ctx = _execute_context(tmp_path, **{
+        AS.KEY_METHOD: "popsim_mid", AS.KEY_WORK_DIR: str(work),
+        AS.KEY_BUILDING_TYPE_CONTROL: control, AS.KEY_SEED_RESOLVE_VOCATIONAL_DEGREE: vocational,
+        AS.KEY_LONE_PARENT_FURTHER_ADULT_SHARE: share})
+    AS.execute(ctx)
+    basis = "surroundings" if control == "surroundings" else "households"
+    assert seen == [(basis, vocational, share)]
+    assert [ns.building_type_control for ns in iq_calls] == [control]
+
+
+@pytest.mark.parametrize("private", [False, True])
+def test_popsim_validation_receives_the_runs_private_households_switch(tmp_path, monkeypatch, private):
+    """A run fitted to private residents only must not be validated against all residents (#938)."""
+    PV = pytest.importorskip("braunschweig.analysis.popsim_validation.run_popsim_control_validation")
+    from braunschweig.popsim.stage import config_keys
+
+    assert AS.KEY_PRIVATE_HOUSEHOLDS_ONLY == config_keys.KEY_PRIVATE_HOUSEHOLDS_ONLY
+    _write_min_output(tmp_path)
+    _install_pop_spy(monkeypatch, [])
+    seen = []
+    monkeypatch.setattr(PV, "run", lambda ns: seen.append(ns.private_households_only))
+    overrides = {AS.KEY_METHOD: "popsim_mid"}
+    if private:
+        overrides[AS.KEY_PRIVATE_HOUSEHOLDS_ONLY] = True
+    AS.execute(_execute_context(tmp_path, **overrides))
+    assert seen == [private]
+    # By hand the validation scores a production run, so its default is the production value (ADR-0312).
+    assert PV._parse_args(["--sim-cache", "x"]).private_households_only is True
+    assert PV._parse_args(["--sim-cache", "x", "--no-private-households-only"]).private_households_only is False

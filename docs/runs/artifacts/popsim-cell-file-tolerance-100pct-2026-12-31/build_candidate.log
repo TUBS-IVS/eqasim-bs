@@ -1,0 +1,22 @@
+row group 15: 990 cells of the region
+row group 16: 6680 cells of the region
+row group 17: 16675 cells of the region
+row group 18: 14581 cells of the region
+row group 19: 4689 cells of the region
+row group 20: 45 cells of the region
+national v10 against the regional replay of v10: largest difference 1.648e-09 households
+municipality parts of 1 km squares: 2508; largest difference of a sum against v10: 1.863e-09
+households per cell, summed over the 6 classes of size: largest change against v10 3.501e-11
+households per cell, summed over the 7 classes of living arrangement: largest change against v10 4.972e-10
+households per cell, summed over the 5 classes of family: largest change against v10 9.313e-10
+households per cell, summed over the 3 classes of seniors: largest change against v10 6.409e-10
+cells whose sizes differ from v10 by more than 1e-9: 37718; households that differ in size class against v10: 21048.8
+household columns that differ from v10: 21 of 21
+float columns outside the household block that hold empty values: 2
+candidate file: 43660 cells, 579 columns; 558 columns identical to v10, 21 household columns replaced; largest difference to the pre-test values 0.0e+00
+compression snappy; row order of the national file kept
+sha256 national v10: 5ede0f3a80d434f4b4913b6941bc31fd73e66c57350e9aa64a4653574ead6536
+sha256 candidate columns: 4c716b63b358b66063f4fd7654094bcefd7ee7a3e14da74150c2393047c1fc61
+sha256 v10 replay: e2bc30f36191a1ba3b7d9f152834da5404aff259af6ea95eb05c825254e6002f
+sha256 regional v10: 1c85ecfefabad07cb3da3f10684296721c50d043780a1ac02ea8bb29c7d0c4b3
+sha256 candidate: 48c67008a4ff0a8334c7f745fd2b7c13aa05cd3b9018111fc537cd5e3fb20fae

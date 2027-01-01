@@ -262,7 +262,7 @@ def test_guard_rules_per_pair_group_and_size():
 
 def test_the_pair_groups_are_the_listed_pairs_of_the_measurement():
     relation = {pair.label: pair.relation
-                for pair in (*ic.KREIS_FINE_PAIRS, *ic.STUDENT_PAIRS.values())}
+                for pair in (*ic.KREIS_FINE_PAIRS, *ic.STUDENT_PAIRS.values(), ic.VOCATIONAL_PAIR)}
     for label in guard.GRID_EQUAL_PAIRS + guard.AGE_UNIVERSE_PAIRS:
         assert relation[label] == "equal", label
     for label in guard.STUDENT_BOUND_PAIRS:

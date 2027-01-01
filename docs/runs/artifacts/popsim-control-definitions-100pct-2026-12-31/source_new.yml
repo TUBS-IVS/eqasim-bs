@@ -1,0 +1,21 @@
+working_directory: eqasim-data/cache_bs_100pct_allfeat_popsim
+run:
+- braunschweig.synthesis.locations.home_cell
+- synthesis.population.trips
+config:
+  sampling_rate: 1.0
+  random_seed: 1234
+  output_path: eqasim-data/output_bs_100pct_allfeat_popsim
+  analysis_working_directory: eqasim-data/cache_bs_100pct_allfeat_popsim
+  output_prefix: braunschweig_100pct_allfeat_popsim_
+  matsim_last_iteration: 0
+  braunschweig.population.popsim.work_dir: eqasim-data/popsim_work_allfeat_opt
+  braunschweig.population.popsim.max_cells: 750
+  braunschweig.population.popsim.num_workers: "auto"
+  braunschweig.population.popsim.enforce_household_margins: true
+  braunschweig.population.popsim.building_type_control: surroundings
+  braunschweig.population.popsim.seed_resolve_vocational_degree: true
+  braunschweig.population.popsim.lone_parent_further_adult_share: 0.27
+  cache_share_enabled: false
+  cache_share_export: false
+  cache_share_recompute: []

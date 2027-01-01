@@ -1,0 +1,35 @@
+# check_file_targets.py on the assembled batches: arm new (v8), files_2022 (CleanCensus 2022), files_2025 (bundle 8354ed9ae5e3)
+popsim_work_allfeat_opt 60 batches 43598 cells NaN 0
+Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m_Gitter_adj_ZENSUS100m    558148
+building_type_surroundings_one_two_family_ZENSUS100m                             350050
+building_type_surroundings_other_ZENSUS100m                                      208098
+EigentuemerHH_Tenure_surroundings_one_two_family_ZENSUS100m                      230708
+EigentuemerHH_Tenure_surroundings_other_ZENSUS100m                                37445
+MieterHH_Tenure_surroundings_one_two_family_ZENSUS100m                           119342
+MieterHH_Tenure_surroundings_other_ZENSUS100m                                    170615
+cells: class sum != households 0 both classes > 0 0
+one_two_family_ZENSUS100m tenure cells outside the class: 0
+other_ZENSUS100m tenure cells outside the class: 0
+popsim_work_allfeat_opt 60 batches 43598 cells NaN 0
+Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m_Gitter_adj_ZENSUS100m    558148
+building_type_surroundings_one_two_family_ZENSUS100m                             350050
+building_type_surroundings_other_ZENSUS100m                                      208098
+EigentuemerHH_Tenure_surroundings_one_two_family_ZENSUS100m                      230708
+EigentuemerHH_Tenure_surroundings_other_ZENSUS100m                                37445
+MieterHH_Tenure_surroundings_one_two_family_ZENSUS100m                           119342
+MieterHH_Tenure_surroundings_other_ZENSUS100m                                    170615
+cells: class sum != households 0 both classes > 0 0
+one_two_family_ZENSUS100m tenure cells outside the class: 0
+other_ZENSUS100m tenure cells outside the class: 0
+popsim_work_bs_2025_8354ed9ae5e3 63 batches 45359 cells NaN 0
+Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m_Gitter_adj_ZENSUS100m    557121
+building_type_surroundings_one_two_family_ZENSUS100m                             353213
+building_type_surroundings_other_ZENSUS100m                                      203908
+EigentuemerHH_Tenure_surroundings_one_two_family_ZENSUS100m                      234169
+EigentuemerHH_Tenure_surroundings_other_ZENSUS100m                                36918
+MieterHH_Tenure_surroundings_one_two_family_ZENSUS100m                           118962
+MieterHH_Tenure_surroundings_other_ZENSUS100m                                    167005
+cells: class sum != households 0 both classes > 0 0
+one_two_family_ZENSUS100m tenure cells outside the class: 0
+other_ZENSUS100m tenure cells outside the class: 0
+sha256 private_100m.parquet of files_2025: b9e9997c50c879d04d9bbd4331ba5afd453b1161600ea117a5fc93ab98379b92

@@ -9,7 +9,7 @@ import pytest
 
 from braunschweig.popsim import control_spec as cs
 from braunschweig.popsim import kreis_attribute_control as kac
-from braunschweig.popsim.control_groups import UNIVERSE_RATIO_TOLERANCE, unmatched_controls
+from braunschweig.popsim.control_groups import CONTROL_GROUPS, UNIVERSE_RATIO_TOLERANCE, unmatched_controls
 from braunschweig.popsim.seed_contract import (
     check_household_group_totals, check_seed_coverage)
 from tests.popsim_batch_fixture import CONTROLS, SEED_HOUSEHOLDS, SEED_PERSONS, TOTAL, _controls_frame
@@ -418,3 +418,25 @@ def test_missing_seed_column_names_group_table_and_column():
 def test_wp1_threshold_default_is_the_shared_constant():
     from braunschweig.analysis.popsim_batch_diagnostics.run import Thresholds
     assert Thresholds().universe_ratio_tolerance == UNIVERSE_RATIO_TOLERANCE
+
+
+@pytest.mark.parametrize("vocational_from_15", [True, False])
+def test_vocational_degree_is_exhaustive_only_when_its_controls_count_from_15(vocational_from_15):
+    """With the age clause the three classes partition the persons from 15, so an unresolved code there is a
+    defect of the seed build (issue #927); without it the coverage is only reported."""
+    controls = [c for c in cs.tier3_controls(vocational_from_15) if c.name.startswith(cs.VOCATIONAL_CONTROL_PREFIX)]
+    rendered = cs.render_catalog_csv(cs.controls_for_seed(controls, "mid"), "mid")
+    spec = pd.concat([SPEC, rendered], ignore_index=True)
+    group = [g for g in CONTROL_GROUPS if g.name == "beruflabschluss"]
+    households, persons = _resolved()
+    # two adults and one 14-year-old without a usable code; the child is outside the universe
+    unresolved = persons.assign(HP_ALTER=[40, 30, 14, 15, 50, 60], bildung2=[206, 9, 206, 1, 2, 5])
+    if vocational_from_15:
+        with pytest.raises(ValueError, match=r"group beruflabschluss \(persons\): 2 of 5"):
+            check_seed_coverage(households, unresolved, spec, TOTAL, groups=group)
+        resolved = unresolved.assign(bildung2=[1, 5, 206, 1, 2, 5])
+        table = check_seed_coverage(households, resolved, spec, TOTAL, groups=group)
+        assert table[["n_universe", "n_uncovered"]].to_numpy().tolist() == [[5, 0]]
+    else:
+        table = check_seed_coverage(households, unresolved, spec, TOTAL, groups=group)
+        assert table[["n_universe", "n_uncovered"]].to_numpy().tolist() == [[5, 2]]

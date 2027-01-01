@@ -1,0 +1,5 @@
+check,item,value,limit,passed
+7,"80 rounds: relative change of the ratio: battery-electric, one- and two-family against multi-family houses",0.022477,0.02,False
+7,"80 rounds: relative change of the ratio: vans and utilities, four persons and more against one person",0.0028696,0.02,True
+7,"same seed: vehicles, unequal frames",0,0,True
+7,"same seed: types, unequal frames",0,0,True

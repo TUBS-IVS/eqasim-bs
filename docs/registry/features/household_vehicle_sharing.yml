@@ -1,26 +1,41 @@
 feature: household_vehicle_sharing
 title: Share real resident vehicles in MATSim
+plain_title: The members of a household share its cars
+plain_text: >-
+  A car of a household can serve several drivers on a day, one after the other, but never two at the same time, and
+  nobody drives a car that belongs to no household.
 area: fleet
 description: |
   Native household vehicle references, a single personal entry per mode and the matching
-  eqasim coordination and physical handover modules for the experimental C1 workflow.
+  eqasim coordination and physical handover modules.
   Optionally compare verified original respondents' usual car use in a restricted
-  neutral run. The offline comparison cannot set a production parameter.
+  neutral run (household_driver_preference_enabled, experimental and off). The offline
+  comparison cannot set a production parameter.
+  The same switch limits the drivers on tours with fixed modes (over the border, or too long for the mode choice)
+  to the cars of their household and to persons who may drive, and keeps the car with its driver on these tours
+  (#846). A car that leaves the area with its driver comes back where the driver does.
+  braunschweig.analysis.household_car_use reports from a finished run how the household cars are used.
+  Three limits of 0.1 % (assumptions, ADR-0311): household_vehicle_max_unresolved_share stops the run when more households
+  stay without a lawful car use. analysis_household_car_warn_share makes the analysis suite warn when more drivers had a
+  drive that never got its car or never parked it (braunschweig.analysis.stuck_agents). indicators_max_lost_driver_share
+  stops the indicators when more drivers were affected by persons whom MATSim gave up.
+  Decisions: ADR-0241 (the cars and their use by several drivers), ADR-0311 (the full region, on by default).
 stages:
+- braunschweig.analysis.analysis_suite
 - data.census.filtered
 - matsim.scenario.households
 - matsim.scenario.population
 - matsim.simulation.prepare
+- synthesis.population.trips.simulated
 pipelines:
-  popsim_mid: supported
+  popsim_mid: active
   popsim_open: not_used
   simple_ipf_open: not_used
-lifecycle: experimental
+lifecycle: active
 production:
-  enabled: false
+  enabled: true
   flags:
   - household_vehicle_sharing_enabled
-  - household_driver_preference_enabled
 introduced:
   issue: 316
   pr: null
@@ -34,29 +49,45 @@ code_paths:
 - braunschweig/popsim/driver_preference.py
 - scripts/estimate_household_driver_preference.py
 - braunschweig/indicators/vehicle_events.py
+- braunschweig/analysis/stuck_agents.py
+- braunschweig/synthesis/outside_tour_modes/household_cars.py
+- braunschweig/analysis/household_car_use.py
 evidence:
   tests:
   - tests/test_household_vehicle_inventory.py
   - tests/test_driver_preference.py
   - tests/test_estimate_household_driver_preference.py
   - tests/test_indicators.py
+  - tests/test_outside_tour_household_cars.py
+  - tests/test_household_car_use.py
+  - tests/test_stuck_agents.py
+  - tests/test_outside_tour_modes_stage.py
   off_path_byte_identical:
-    claimed: false
-    note: The off path skips inventory export and config selection.
+    claimed: true
+    test: tests/test_outside_tour_modes_stage.py::test_execute_limits_the_drivers_over_the_border_only_when_cars_are_shared
+    note: |
+      The scenario files of a 1 % run equal those of origin/main (run household-cars-shared-2026-12-31, check 1).
   fallback_rate:
-    instrumented: false
-    note: Invalid inventory or a missing implementation stops the enabled scenario.
+    instrumented: true
+    log_marker: "household cars: car tours primary"
+    note: |
+      The coordinator logs the households without a lawful car use per pass and stops above
+      household_vehicle_max_unresolved_share; the stage of the fixed tours logs lifts and trips that become car trips.
   reference:
     kind: none
     note: The roster and actual household vehicle IDs are internal simulation contracts.
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - household-cars-shared-2026-12-31
+  - household-cars-new-population-2027-01-01
   metric: null
-  note: Regional handovers have not yet been assessed.
+  note: |
+    The runs show that the sharing works in the whole region at 1 %. The mode shares with shared cars are not compared
+    with observed data, and no run with the full population exists yet.
 assessment:
   status: pending
   by: null
   date: null
-  pending_reason: Requires matching Java and regional runs at the target scales.
-  source: ADR-0241
+  pending_reason: No run with the full population exists yet, and the mode shares are not compared with observed data.
+  source: ADR-0311

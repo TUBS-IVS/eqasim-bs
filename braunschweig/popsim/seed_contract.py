@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 
 from braunschweig.popsim.control_groups import (
-    CONTROL_GROUPS, UNIVERSE_RATIO_TOLERANCE, group_targets, seed_group_hits)
+    CONTROL_GROUPS, UNIVERSE_RATIO_TOLERANCE, group_targets, is_exhaustive, seed_group_hits)
 from braunschweig.popsim.fallback_rates import log_fallback_rate
 
 logger = logging.getLogger(__name__)
@@ -78,7 +78,7 @@ def check_seed_coverage(seed_households: pd.DataFrame, seed_persons: pd.DataFram
 
     Columns: ``group, n_universe, n_uncovered, n_multi_hit`` (groups without a control in
     ``control_spec`` are skipped and counted in one INFO line).  For an EXHAUSTIVE group
-    with ``n_uncovered + n_multi_hit > 0`` the check raises (``mode="error"``) or logs a
+    (``control_groups.is_exhaustive``) with ``n_uncovered + n_multi_hit > 0`` the check raises (``mode="error"``) or logs a
     WARNING (``mode="warn"``); the message names the group, both counts and up to five
     record ids.  Non-exhaustive groups are reported only.
     """
@@ -95,7 +95,7 @@ def check_seed_coverage(seed_households: pd.DataFrame, seed_persons: pd.DataFram
         multi = in_universe & (hits >= 2)
         rows.append({"group": group.name, "n_universe": int(in_universe.sum()),
                      "n_uncovered": int(uncovered.sum()), "n_multi_hit": int(multi.sum())})
-        if group.exhaustive and (uncovered.any() or multi.any()):
+        if is_exhaustive(group, control_spec, total_hh_control) and (uncovered.any() or multi.any()):
             failures.append(
                 f"group {group.name} ({group.seed_table}): {int(uncovered.sum())} of "
                 f"{int(in_universe.sum())} universe record(s) match no category, "

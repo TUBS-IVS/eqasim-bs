@@ -163,9 +163,11 @@ def production_popsim_flags() -> dict:
         ck.KEY_OWNERSHIP_GRID: "on",
         ck.KEY_FINE_TEEN_AGE_BANDS: "on",
         ck.KEY_FAMILY_CONTROLS: "minor_child_1km",
+        ck.KEY_BUILDING_TYPE_CONTROL: "surroundings",
         ck.KEY_KREIS_BATCH_APPORTIONMENT: "universe",
         ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS: False,
         ck.KEY_SCHOOL_AGE: True,
+        ck.KEY_PRIVATE_HOUSEHOLDS_ONLY: True,
         ck.KEY_PLACEMENT_INCOME: True,
         ck.KEY_INCOME_TILT: True,
         ck.KEY_PT_TICKET_KREIS_CONTROL: "on",
@@ -213,7 +215,7 @@ def census_cell_columns(flags: Optional[dict] = None) -> List[str]:
     (placement_income overrides it). ``flags`` replaces ``production_popsim_flags()`` (tests).
     """
     add_repo_root_to_path()
-    from braunschweig.popsim import control_spec, employment_grid, ownership_grid, school_age
+    from braunschweig.popsim import control_spec, employment_grid, ownership_grid, private_households, school_age
     from braunschweig.popsim.mid import control_cells
     from braunschweig.popsim.stage import _tenure_control_active, controls_builder, tilt_columns
     from braunschweig.popsim.stage import config_keys as ck
@@ -228,7 +230,10 @@ def census_cell_columns(flags: Optional[dict] = None) -> List[str]:
 
     columns = list(controls_builder.build_source_columns(
         controls_source=controls_source, seed=source, tiers=tiers,
-        fine_teen_age_bands=flags[ck.KEY_FINE_TEEN_AGE_BANDS] == "on", family_controls=flags[ck.KEY_FAMILY_CONTROLS]))
+        fine_teen_age_bands=flags[ck.KEY_FINE_TEEN_AGE_BANDS] == "on", family_controls=flags[ck.KEY_FAMILY_CONTROLS],
+        building_type_control=flags[ck.KEY_BUILDING_TYPE_CONTROL]))
+    if flags[ck.KEY_BUILDING_TYPE_CONTROL] != ck.BUILDING_TYPE_CONTROL_DEFAULT:
+        columns += controls_builder.surroundings_source_columns()
     if flags[ck.KEY_EMPLOYMENT_GRID] == "on":
         # the grid sums single-year ages from MIN_EMPLOYMENT_AGE up; the loader skips an absent year without a word
         columns += [f"{sex}_AGE_{year}" for sex in "MF"
@@ -247,6 +252,8 @@ def census_cell_columns(flags: Optional[dict] = None) -> List[str]:
         columns += [f"{sex}_AGE_{year}" for sex in "MF" for year in years]
     if flags[ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS] and _tenure_control_active(controls_source, source, tiers):
         columns.append(control_spec.OWNER_QUOTE_DWELLING_COLUMN)
+    if flags[ck.KEY_PRIVATE_HOUSEHOLDS_ONLY]:
+        columns.append(private_households.OUTSIDE_COLUMN)
     if flags[ck.KEY_INCOME_TILT] and not flags[ck.KEY_PLACEMENT_INCOME]:
         columns += [tilt_columns._TILT_RENT_COL, tilt_columns._TILT_QUOTE_COL, tilt_columns._TILT_HH_COL]
     columns += [*control_cells._EXTRA_CELL_COLUMNS, *cell_building_signals.HOME_SIGNAL_COLUMNS, CELL_ID_COLUMN]
@@ -899,8 +906,27 @@ INPUTS: List[Input] = [
               "is missing.",
         optional=True,
     ),
+    Input(
+        name="B47 Kinds of cars by day, house and size of the household from MiD 2023",
+        rel_path="braunschweig/kba/derived/mid2023_car_household_factors.csv",
+        source="Committed with the repository (docs/registry/data/mid2023_car_household_factors.yml); regenerate with "
+               "python scripts/build_mid_car_household_factors.py from the local MiD B1 files.",
+        notes="Read for the exchange of finished cars between households, the file beside it for the cars of commuters from "
+              "outside (#929).",
+        optional=True,
+        companion_files=["mid2023_cars_driven_to_work.csv"],
+    ),
 
     # --- C: Preprocessed ALKIS / OSM parquets ---------------------
+    Input(
+        name="B46 Household profile by building type, Zensus 2022 (committed)",
+        rel_path="braunschweig/calibration/zensus2022_household_profile_by_building_type.csv",
+        source="Committed with the repository (docs/registry/data/zensus2022_household_profile_by_building_type.yml); "
+               "nothing to download.",
+        notes="Read by braunschweig.popsim.own_building_type while building_type_control is surroundings. Regenerate "
+              "with scripts/extract_zensus2022_household_profile_by_building_type.py from the national 100 m cell file.",
+        required_columns=["building_type", "attribute", "category", "share", "households", "cells"],
+    ),
     Input(
         name="C1  ALKIS buildings preprocessed parquet",
         generated=True,
@@ -1256,6 +1282,16 @@ INPUTS: List[Input] = [
         notes=(
             "Config key large_facility_access_lots_path. ODbL 1.0 (derived from OpenStreetMap), (c) OpenStreetMap "
             "contributors. Regenerate with python scripts/build_parking_lots_from_osm.py from the pinned extract."
+        ),
+        matsim_only=True,
+    ),
+    Input(
+        name="D21 Prices, consumption and upkeep of a car 2025 (committed)",
+        rel_path="braunschweig/costs/driving_costs_2025.csv",
+        source="Committed with the repository (docs/registry/data/driving_costs_2025.yml); nothing to download.",
+        notes=(
+            "Cost of a car kilometre per car (braunschweig.costs.driving_costs, issue #930); read by the MATSim "
+            "vehicles and population writers when driving_cost_per_car_enabled is true."
         ),
         matsim_only=True,
     ),
@@ -1744,12 +1780,27 @@ def pipeline_of(config: dict) -> str:
     return method
 
 
+def configured_cell_columns(config: dict) -> List[str]:
+    """``census_cell_columns`` with the run's own ``private_households_only``.
+
+    The 2025 grid holds residents of private households only and has no column of the persons outside them, which
+    the census runs need (ADR-0312).
+    """
+    add_repo_root_to_path()
+    from braunschweig.popsim.stage import config_keys as ck
+
+    key = ck.KEY_PRIVATE_HOUSEHOLDS_ONLY
+    return census_cell_columns({**production_popsim_flags(), key: config.get(key, ck.PRIVATE_HOUSEHOLDS_ONLY_DEFAULT)})
+
+
 def configured_input(inp: Input, config: dict) -> Input:
     """Use the same prepared tables as the run, retaining the catalog's column checks."""
     key = entry_key(inp)
     prefix = "braunschweig.population.popsim."
     if key in ("H1a", "H1b"):
         path = config.get(prefix + ("cells_100m_path" if key == "H1a" else "cells_1km_path"))
+        if key == "H1a":
+            inp = replace(inp, column_source=lambda: configured_cell_columns(config))
     elif key in ("H2a", "H2b", "H2c"):
         directory = config.get(prefix + "kreis_controls_dir")
         filename = os.path.basename(inp.rel_path)

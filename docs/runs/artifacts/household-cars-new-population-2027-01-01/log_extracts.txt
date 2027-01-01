@@ -1,0 +1,53 @@
+Lines of logs and scripts behind figures of the run record that no other file of this folder holds.
+All counts are aggregates of a 1 % sample.
+
+1. First start (eqasim-bs 73f9bff86, eqasim-java-bs 40c869ff9), end of braunschweig.synthesis.portal_trips.stage
+  [pt-router] routing 3 task(s) with 56 thread(s)
+  pandas.errors.EmptyDataError: No columns to parse from file
+  router_trips.csv and router_legs.csv of this call have zero bytes
+
+2. Second start (47c435ad9, 311f1a747), the same search
+  [pt-router] 3/3 task(s) (100.0%) have no trips row (the router found no route)
+  [portal_trips.no_connection] 99 pt stays (gate_found = tour not switched): gate_found 88/99 (88.9%), tour_to_car 8/99 (8.1%), tour_to_car_passenger 2/99 (2.0%), departure_shifted 0/99 (0.0%), tour_to_car_passenger_lift 1/99 (1.0%), kept_no_connection 0/99 (0.0%)
+
+3. Cars for tours with fixed modes (braunschweig.synthesis.outside_tour_modes.stage)
+  [outside_tour_modes] household cars: car tours primary (car kept) 457/476 (96.0%; over the border 373, too long for the mode choice 2, near the border 101), lifted to car_passenger 19 (4.0%): not allowed to drive (no licence, no car availability or under 18) 15 tours of 15 persons, car needed at a rail gate 3 tours, no car of the household free 1 tours; persons lifted 19, households 19 (without a car 0). The car went along on 75 trips of 49 tours, because it was needed elsewhere
+
+4. Passes of the car allocation: before iteration 0, then one before every traffic simulation
+  pass  repairs  day choices  households with choices  evaluationSeconds  wallSeconds  unresolved  households with a driver
+  start      605         4562                      649             94.396        2.902           0                      3924
+      0        0            0                        0              0.000        0.266           0                      3921
+      1       39          350                       39              8.460        2.301           0                      3920
+      2       29          174                       29              2.527        0.298           0                      3920
+      3       36          279                       36              5.010        1.570           0                      3921
+      4       44          303                       44              3.962        0.470           0                      3922
+      5       27          186                       27              3.445        1.468           0                      3920
+      6       27          179                       27              1.466        0.330           0                      3920
+      7       38          276                       38              2.514        0.244           0                      3921
+      8       33          237                       33              2.753        0.386           0                      3917
+      9       24          159                       24              1.741        0.455           0                      3916
+     10       26          198                       26              2.072        0.280           0                      3918
+     11       38          295                       38              4.389        1.545           0                      3918
+     12       34          269                       34              3.811        1.547           0                      3914
+     13       28          203                       28              4.373        1.551           0                      3911
+     14       37          244                       37              2.873        0.322           0                      3912
+     15       33          228                       33              1.881        0.265           0                      3912
+     16       24          184                       24              1.711        0.306           0                      3911
+     17       42          280                       42              3.543        0.251           0                      3912
+     18       37          253                       37              3.929        0.658           0                      3912
+     19       21          168                       21              1.537        0.342           0                      3910
+     20       22          156                       22              1.495        0.374           0                      3910
+  5685 resident households, 56 threads
+
+5. compare_rules.py: the stage for tours with fixed modes again on the stored inputs of this run
+  code of the run (47c435ad9)
+    trips 34759, other mode than in the run 0 on the days of 0 persons; all other columns equal: True
+  rules before the review of pull request 941 (73f9bff86)
+    trips 34759, other mode than in the run 7 on the days of 6 persons; all other columns equal: True
+    of these trips 7 start and end at the same place
+    mode of the run and of the other code: walk car 7
+
+6. Last iteration: the count of the analysis suite and the waiting for a car
+  stuck agents 6; residents 4/11467 (0.03%; warn above 1.00%): at end frozen 1 / in-region 0, during the day frozen 3 / in-region 0
+  household cars: 17485 drives; 0 of 5219 drivers (0.000%; warn above 0.100%) had a drive that never got its car or never parked it; unresolved drives by reason {}. braunschweig.indicators.compute checks every hand-over
+  minutes that the drivers waited for the car of their household: 67, 57, 52, 46, 44, 44, 37, 30, 27, 16, 14, 14, 14, 9, 7, 6, 5, 5, 5, 1, 1, 0 (22 drives, 23 on average)
