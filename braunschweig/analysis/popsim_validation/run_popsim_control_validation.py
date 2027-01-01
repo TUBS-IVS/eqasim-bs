@@ -12,7 +12,8 @@ Usage (PowerShell, conda env eqasim):
 
 The targets follow the production values of configs/base_bs.yml by default, including the control
 definitions of #927 (ADR-0309); a run made with other values needs the matching options
-(analysis_suite passes the run's own values). A run made before these definitions became the
+(analysis_suite passes the run's own values). A run of another year, such as the 2025 model, stops
+without the three paths of its own targets. A run made before these definitions became the
 default needs --building-type-target-basis households (or dwellings), --no-vocational-from-15 and
 --lone-parent-further-adult-share 0. A run from before 2027-01-01 (ADR-0312) and the 2025 model need
 --no-private-households-only.
@@ -32,6 +33,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -52,6 +54,7 @@ from braunschweig.popsim.tenure_targets import DEFAULT_MIN_HOUSEHOLDS_OUTSIDE
 LOGGER = logging.getLogger("braunschweig.analysis.popsim_validation")
 REPO_ROOT = spatial.REPO_ROOT
 DATA_PATH = str(REPO_ROOT / "eqasim-data" / "data")
+CENSUS_YEAR = "2022"
 
 
 def _sampling_rate(text: str) -> float:
@@ -167,10 +170,25 @@ def _interpretation_markdown(quality: pd.DataFrame) -> str:
     return "\n".join(lines)
 
 
+def check_target_year(ns, prefix: str) -> None:
+    """Refuse to compare a run of another year with the census targets, which are the defaults."""
+    years = re.findall(r"(?:^|_)(20\d\d)(?=_)", prefix)
+    default = vars(_parse_args(["--run-output-dir", "unused"]))
+    unset = [option for option, key in (("--cells-100m", "cells_100m"), ("--cells-1km", "cells_1km"),
+                                        ("--kreis-controls-dir", "kreis_controls_dir"),
+                                        ("--no-private-households-only", "private_households_only"))
+             if getattr(ns, key) == default[key]]
+    if years and years[-1] != CENSUS_YEAR and unset:
+        raise ValueError(f"{prefix!r} is a run of {years[-1]}, but the targets would be those of the census {CENSUS_YEAR}. "
+                         f"Pass --cells-100m, --cells-1km and --kreis-controls-dir of its package and "
+                         f"--no-private-households-only (missing: {', '.join(unset)})")
+
+
 def run(ns) -> dict:
     frames = PS.load_population(
         run_output_dir=ns.run_output_dir, sim_cache=ns.sim_cache, prefix=ns.prefix
     )
+    check_target_year(ns, frames.prefix)
     # persons.csv lacks the attributes of several controls; the check table beside it holds them (issue #771).
     frames = PS.with_check_attributes(frames)
     source_path = Path(frames.source_path)

@@ -374,3 +374,21 @@ def test_validation_run_hands_the_private_households_switch_to_the_yardstick(tmp
 
     table = pd.read_csv(tmp_path / "out" / "cell_yardstick.csv").set_index("row")
     assert table.loc["all", "size_target_wape_percent"] == pytest.approx(0.0, abs=1e-6)
+
+
+@pytest.mark.parametrize("prefix, options, stops", [
+    ("braunschweig_100pct_2025_3497c2c72c92_", [], True),
+    ("braunschweig_2025_", ["--cells-100m", "grid.parquet", "--cells-1km", "families.parquet"], True),
+    ("braunschweig_2025_", ["--cells-100m", "grid.parquet", "--cells-1km", "families.parquet", "--kreis-controls-dir", "counties"], True),
+    ("braunschweig_2025_", ["--cells-100m", "grid.parquet", "--cells-1km", "families.parquet", "--kreis-controls-dir", "counties",
+                            "--no-private-households-only"], False),
+    ("braunschweig_100pct_allfeat_popsim_", [], False),
+])
+def test_a_run_of_another_year_needs_its_own_targets(prefix, options, stops):
+    """Without paths the 2025 model was silently compared with the census of 2022."""
+    ns = RV._parse_args(["--run-output-dir", "out", *options])
+    if stops:
+        with pytest.raises(ValueError, match="2025.*--cells-100m"):
+            RV.check_target_year(ns, prefix)
+    else:
+        RV.check_target_year(ns, prefix)
