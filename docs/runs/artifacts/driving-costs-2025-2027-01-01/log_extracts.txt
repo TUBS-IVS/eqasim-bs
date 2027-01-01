@@ -1,0 +1,77 @@
+# Lines of the logs of the two full runs and of the quick passes; paths shortened.
+
+## Cost of cars and persons (population writer of the run with the costs per car)
+[driving_costs] table costs/driving_costs_2025.csv with 50 rows
+[driving_costs] drive type known (fallback: routing cars without a cost) primary=7280/12140 (60.0%) fallback=4860/12140 (40.0%)
+[driving_costs] engine size (fallback: mean of the drive type) primary=6683/6922 (96.5%) fallback=239/6922 (3.5%)
+[driving_costs] charging place (fallback: home) primary=293/357 (82.1%) fallback=64/357 (17.9%)
+[driving_costs] fuel of a hybrid (fallback: petrol) primary=210/220 (95.5%) fallback=10/220 (4.5%)
+[driving_costs] own drive type (fallback: priced as petrol) primary=7279/7280 (100.0%) fallback=1/7280 (0.0%)
+[driving_costs] holder (fallback: private) primary=7280/7280 (100.0%) fallback=0/7280 (0.0%)
+[driving_costs] company cars with free energy 464/602; parts=energy_upkeep energy_factor=1 seed=1234
+[driving_costs] cost of the person, residents who may drive: own car 6498/8749 (74.3%), mean of the household 1509/8749 (17.2%), mean of the residents' cars 742/8749 (8.5%)
+[driving_costs] cost of the person, all residents: own car 6610/11467 (57.6%), mean of the household 3766/11467 (32.8%), mean of the residents' cars 1091/11467 (9.5%)
+[driving_costs] cost of the person, persons from outside: own car 256/313 (81.8%), mean of the household 0/313 (0.0%), mean of the residents' cars 57/313 (18.2%)
+[driving_costs] mean of the residents' cars 0.1775 EUR per km over 7024 cars
+
+## Java, run with the costs per car
+BraunschweigModeChoiceModule:220 [driving cost] car.alpha_u 0.4 -> 0.4 (braunschweigDrivingCosts.carConstantShift_u 0.0)
+DrivingCostPopulationCheck:52 [driving cost] population: 11780 persons checked, mean drivingCostPerKm 0.1762 EUR/km; 520 freight persons skipped (4.2 %)
+HouseholdCoordinator:222 Resident households=5685, repairs=0, extra DMC evaluations=0, choiceHouseholds=0, evaluationSeconds=0.000, wallSeconds=0.365, threads=56, unresolved=0, driverHouseholds=3928, householdCarTrips=17698, otherCostCarTrips=188, otherCostPercent=1.06
+HouseholdCoordinator:222 Resident households=5685, repairs=39, extra DMC evaluations=349, choiceHouseholds=39, evaluationSeconds=8.735, wallSeconds=2.977, threads=56, unresolved=0, driverHouseholds=3926, householdCarTrips=17687, otherCostCarTrips=188, otherCostPercent=1.06
+HouseholdCoordinator:222 Resident households=5685, repairs=31, extra DMC evaluations=188, choiceHouseholds=31, evaluationSeconds=3.519, wallSeconds=0.380, threads=56, unresolved=0, driverHouseholds=3927, householdCarTrips=17685, otherCostCarTrips=188, otherCostPercent=1.06
+HouseholdCoordinator:222 Resident households=5685, repairs=37, extra DMC evaluations=287, choiceHouseholds=37, evaluationSeconds=7.057, wallSeconds=1.995, threads=56, unresolved=0, driverHouseholds=3927, householdCarTrips=17677, otherCostCarTrips=188, otherCostPercent=1.06
+HouseholdCoordinator:222 Resident households=5685, repairs=45, extra DMC evaluations=311, choiceHouseholds=45, evaluationSeconds=5.033, wallSeconds=0.567, threads=56, unresolved=0, driverHouseholds=3927, householdCarTrips=17668, otherCostCarTrips=188, otherCostPercent=1.06
+HouseholdCoordinator:222 Resident households=5685, repairs=27, extra DMC evaluations=184, choiceHouseholds=27, evaluationSeconds=4.200, wallSeconds=1.839, threads=56, unresolved=0, driverHouseholds=3927, householdCarTrips=17665, otherCostCarTrips=188, otherCostPercent=1.06
+HouseholdCoordinator:222 Resident households=5685, repairs=27, extra DMC evaluations=181, choiceHouseholds=27, evaluationSeconds=1.689, wallSeconds=0.425, threads=56, unresolved=0, driverHouseholds=3925, householdCarTrips=17643, otherCostCarTrips=188, otherCostPercent=1.07
+HouseholdCoordinator:222 Resident households=5685, repairs=39, extra DMC evaluations=287, choiceHouseholds=39, evaluationSeconds=2.730, wallSeconds=0.251, threads=56, unresolved=0, driverHouseholds=3925, householdCarTrips=17636, otherCostCarTrips=190, otherCostPercent=1.08
+HouseholdCoordinator:222 Resident households=5685, repairs=32, extra DMC evaluations=229, choiceHouseholds=32, evaluationSeconds=2.824, wallSeconds=0.381, threads=56, unresolved=0, driverHouseholds=3922, householdCarTrips=17619, otherCostCarTrips=190, otherCostPercent=1.08
+HouseholdCoordinator:222 Resident households=5685, repairs=26, extra DMC evaluations=172, choiceHouseholds=26, evaluationSeconds=1.753, wallSeconds=0.439, threads=56, unresolved=0, driverHouseholds=3921, householdCarTrips=17609, otherCostCarTrips=190, otherCostPercent=1.08
+HouseholdCoordinator:222 Resident households=5685, repairs=27, extra DMC evaluations=202, choiceHouseholds=27, evaluationSeconds=3.041, wallSeconds=0.324, threads=56, unresolved=0, driverHouseholds=3922, householdCarTrips=17608, otherCostCarTrips=190, otherCostPercent=1.08
+HouseholdCoordinator:222 Resident households=5685, repairs=38, extra DMC evaluations=295, choiceHouseholds=38, evaluationSeconds=4.609, wallSeconds=1.438, threads=56, unresolved=0, driverHouseholds=3924, householdCarTrips=17609, otherCostCarTrips=190, otherCostPercent=1.08
+HouseholdCoordinator:222 Resident households=5685, repairs=32, extra DMC evaluations=252, choiceHouseholds=32, evaluationSeconds=4.597, wallSeconds=2.131, threads=56, unresolved=0, driverHouseholds=3921, householdCarTrips=17597, otherCostCarTrips=190, otherCostPercent=1.08
+HouseholdCoordinator:222 Resident households=5685, repairs=25, extra DMC evaluations=190, choiceHouseholds=25, evaluationSeconds=3.436, wallSeconds=1.411, threads=56, unresolved=0, driverHouseholds=3919, householdCarTrips=17584, otherCostCarTrips=190, otherCostPercent=1.08
+HouseholdCoordinator:222 Resident households=5685, repairs=35, extra DMC evaluations=229, choiceHouseholds=35, evaluationSeconds=2.646, wallSeconds=0.322, threads=56, unresolved=0, driverHouseholds=3920, householdCarTrips=17587, otherCostCarTrips=190, otherCostPercent=1.08
+HouseholdCoordinator:222 Resident households=5685, repairs=34, extra DMC evaluations=232, choiceHouseholds=34, evaluationSeconds=2.507, wallSeconds=0.244, threads=56, unresolved=0, driverHouseholds=3920, householdCarTrips=17578, otherCostCarTrips=190, otherCostPercent=1.08
+HouseholdCoordinator:222 Resident households=5685, repairs=25, extra DMC evaluations=195, choiceHouseholds=25, evaluationSeconds=2.024, wallSeconds=0.376, threads=56, unresolved=0, driverHouseholds=3919, householdCarTrips=17568, otherCostCarTrips=190, otherCostPercent=1.08
+HouseholdCoordinator:222 Resident households=5685, repairs=43, extra DMC evaluations=284, choiceHouseholds=43, evaluationSeconds=3.402, wallSeconds=0.246, threads=56, unresolved=0, driverHouseholds=3919, householdCarTrips=17568, otherCostCarTrips=190, otherCostPercent=1.08
+HouseholdCoordinator:222 Resident households=5685, repairs=37, extra DMC evaluations=253, choiceHouseholds=37, evaluationSeconds=3.876, wallSeconds=0.660, threads=56, unresolved=0, driverHouseholds=3918, householdCarTrips=17566, otherCostCarTrips=190, otherCostPercent=1.08
+HouseholdCoordinator:222 Resident households=5685, repairs=21, extra DMC evaluations=168, choiceHouseholds=21, evaluationSeconds=2.449, wallSeconds=0.512, threads=56, unresolved=0, driverHouseholds=3915, householdCarTrips=17563, otherCostCarTrips=190, otherCostPercent=1.08
+HouseholdCoordinator:222 Resident households=5685, repairs=23, extra DMC evaluations=165, choiceHouseholds=23, evaluationSeconds=1.573, wallSeconds=0.332, threads=56, unresolved=0, driverHouseholds=3914, householdCarTrips=17565, otherCostCarTrips=190, otherCostPercent=1.08
+
+## Java, run without
+HouseholdCoordinator:222 Resident households=5685, repairs=605, extra DMC evaluations=4562, choiceHouseholds=649, evaluationSeconds=107.291, wallSeconds=3.825, threads=56, unresolved=0, driverHouseholds=3924
+HouseholdCoordinator:222 Resident households=5685, repairs=0, extra DMC evaluations=0, choiceHouseholds=0, evaluationSeconds=0.000, wallSeconds=0.341, threads=56, unresolved=0, driverHouseholds=3921
+HouseholdCoordinator:222 Resident households=5685, repairs=39, extra DMC evaluations=350, choiceHouseholds=39, evaluationSeconds=11.019, wallSeconds=4.740, threads=56, unresolved=0, driverHouseholds=3920
+HouseholdCoordinator:222 Resident households=5685, repairs=29, extra DMC evaluations=174, choiceHouseholds=29, evaluationSeconds=3.980, wallSeconds=0.488, threads=56, unresolved=0, driverHouseholds=3920
+HouseholdCoordinator:222 Resident households=5685, repairs=36, extra DMC evaluations=279, choiceHouseholds=36, evaluationSeconds=11.094, wallSeconds=4.330, threads=56, unresolved=0, driverHouseholds=3921
+HouseholdCoordinator:222 Resident households=5685, repairs=44, extra DMC evaluations=303, choiceHouseholds=44, evaluationSeconds=5.941, wallSeconds=0.804, threads=56, unresolved=0, driverHouseholds=3922
+HouseholdCoordinator:222 Resident households=5685, repairs=27, extra DMC evaluations=186, choiceHouseholds=27, evaluationSeconds=5.232, wallSeconds=1.991, threads=56, unresolved=0, driverHouseholds=3920
+HouseholdCoordinator:222 Resident households=5685, repairs=27, extra DMC evaluations=179, choiceHouseholds=27, evaluationSeconds=1.880, wallSeconds=0.419, threads=56, unresolved=0, driverHouseholds=3920
+HouseholdCoordinator:222 Resident households=5685, repairs=38, extra DMC evaluations=276, choiceHouseholds=38, evaluationSeconds=2.703, wallSeconds=0.261, threads=56, unresolved=0, driverHouseholds=3921
+HouseholdCoordinator:222 Resident households=5685, repairs=33, extra DMC evaluations=237, choiceHouseholds=33, evaluationSeconds=3.155, wallSeconds=0.466, threads=56, unresolved=0, driverHouseholds=3917
+HouseholdCoordinator:222 Resident households=5685, repairs=24, extra DMC evaluations=159, choiceHouseholds=24, evaluationSeconds=1.947, wallSeconds=0.555, threads=56, unresolved=0, driverHouseholds=3916
+HouseholdCoordinator:222 Resident households=5685, repairs=26, extra DMC evaluations=198, choiceHouseholds=26, evaluationSeconds=2.607, wallSeconds=0.297, threads=56, unresolved=0, driverHouseholds=3918
+HouseholdCoordinator:222 Resident households=5685, repairs=38, extra DMC evaluations=295, choiceHouseholds=38, evaluationSeconds=4.347, wallSeconds=1.547, threads=56, unresolved=0, driverHouseholds=3918
+HouseholdCoordinator:222 Resident households=5685, repairs=34, extra DMC evaluations=269, choiceHouseholds=34, evaluationSeconds=3.864, wallSeconds=1.383, threads=56, unresolved=0, driverHouseholds=3914
+HouseholdCoordinator:222 Resident households=5685, repairs=28, extra DMC evaluations=203, choiceHouseholds=28, evaluationSeconds=4.664, wallSeconds=1.634, threads=56, unresolved=0, driverHouseholds=3911
+HouseholdCoordinator:222 Resident households=5685, repairs=37, extra DMC evaluations=244, choiceHouseholds=37, evaluationSeconds=5.446, wallSeconds=0.490, threads=56, unresolved=0, driverHouseholds=3912
+HouseholdCoordinator:222 Resident households=5685, repairs=33, extra DMC evaluations=228, choiceHouseholds=33, evaluationSeconds=2.355, wallSeconds=0.353, threads=56, unresolved=0, driverHouseholds=3912
+HouseholdCoordinator:222 Resident households=5685, repairs=24, extra DMC evaluations=184, choiceHouseholds=24, evaluationSeconds=1.924, wallSeconds=0.345, threads=56, unresolved=0, driverHouseholds=3911
+HouseholdCoordinator:222 Resident households=5685, repairs=42, extra DMC evaluations=280, choiceHouseholds=42, evaluationSeconds=3.242, wallSeconds=0.224, threads=56, unresolved=0, driverHouseholds=3912
+HouseholdCoordinator:222 Resident households=5685, repairs=37, extra DMC evaluations=253, choiceHouseholds=37, evaluationSeconds=3.823, wallSeconds=0.594, threads=56, unresolved=0, driverHouseholds=3912
+HouseholdCoordinator:222 Resident households=5685, repairs=21, extra DMC evaluations=168, choiceHouseholds=21, evaluationSeconds=1.408, wallSeconds=0.293, threads=56, unresolved=0, driverHouseholds=3910
+HouseholdCoordinator:222 Resident households=5685, repairs=22, extra DMC evaluations=156, choiceHouseholds=22, evaluationSeconds=1.654, wallSeconds=0.406, threads=56, unresolved=0, driverHouseholds=3910
+
+## Scenario files of origin/main and of the run without the costs per car (compare_scenario.py)
+braunschweig.matsim.simulation.prepare__d95b3f724706c904234e689a591de09b.cache braunschweig.matsim.simulation.prepare__806e8ac9786ee630623d8f389ec47fe8.cache only first: [] only second: []
+equal 56 of 59
+different: ['cordon_extent.gpkg', 'initial_mode_choice.json', 'mode_choice/output_config.xml']
+
+## Quick passes: household coordinator
+quick/off/log_pass.txt
+HouseholdCoordinator:222 Resident households=5685, repairs=605, extra DMC evaluations=4562, choiceHouseholds=649, evaluationSeconds=61.343, wallSeconds=4.226, threads=16, unresolved=0, driverHouseholds=3924
+quick/on/log_pass.txt
+HouseholdCoordinator:222 Resident households=5685, repairs=613, extra DMC evaluations=4627, choiceHouseholds=657, evaluationSeconds=72.759, wallSeconds=5.046, threads=16, unresolved=0, driverHouseholds=3930, householdCarTrips=17698, otherCostCarTrips=188, otherCostPercent=1.06
+quick/on/log_pass_dearer.txt
+HouseholdCoordinator:222 Resident households=5685, repairs=604, extra DMC evaluations=4541, choiceHouseholds=648, evaluationSeconds=45.310, wallSeconds=3.234, threads=16, unresolved=0, driverHouseholds=3906, householdCarTrips=17559, otherCostCarTrips=16399, otherCostPercent=93.39

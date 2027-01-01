@@ -1,0 +1,68 @@
+{
+ "car_km": {
+  "all": 204289.9473904169,
+  "fixed": 28732.959524101527,
+  "free_without_cost_change": 12720.637196478478,
+  "mean_cost_change_per_km_driven": 0.02325878570751649,
+  "mean_cost_per_km_driven": 0.1726362550522105
+ },
+ "car_lost_trips": 160,
+ "car_won_trips": 21,
+ "end_to_end": {
+  "largest_difference": 3.608224830031759e-15,
+  "mean_formula": -0.21494400838086114,
+  "mean_observed": -0.21494400838086114,
+  "persons_compared": 4844,
+  "persons_off_by_more_than_0.001": 0
+ },
+ "placebo": {
+  "of_them_with_another_mode": 181,
+  "trips": 1023,
+  "trips_with_a_changed_cost": 35316,
+  "trips_with_another_mode": 0
+ },
+ "who_may_choose_the_car_by_km": {
+  "0-2": {
+   "car_km": 8468.830791288847,
+   "car_km_change_percent": -0.8192824335450211,
+   "car_share_percent": 49.67305774132772,
+   "mean_change_of_utility": -0.024221315332799833,
+   "trips": 9023
+  },
+  "10-20": {
+   "car_km": 48960.30584289587,
+   "car_km_change_percent": -0.6968083188525598,
+   "car_share_percent": 84.70467736428814,
+   "mean_change_of_utility": -0.10163633591366371,
+   "trips": 2929
+  },
+  "2-5": {
+   "car_km": 25501.69103184477,
+   "car_km_change_percent": -0.6923602424630748,
+   "car_share_percent": 81.5871968322059,
+   "mean_change_of_utility": -0.04350846180184099,
+   "trips": 6061
+  },
+  "20-50": {
+   "car_km": 55478.46379673734,
+   "car_km_change_percent": -2.4072188712071396,
+   "car_share_percent": 83.30454807138746,
+   "mean_change_of_utility": -0.15249360015624347,
+   "trips": 1737
+  },
+  "5-10": {
+   "car_km": 36869.15543265974,
+   "car_km_change_percent": -0.7761155856835011,
+   "car_share_percent": 86.22386223862239,
+   "mean_change_of_utility": -0.0702721007640226,
+   "trips": 4065
+  },
+  "50+": {
+   "car_km": 278.5409708888289,
+   "car_km_change_percent": -50.95663257313689,
+   "car_share_percent": 66.66666666666666,
+   "mean_change_of_utility": -0.3323571481309768,
+   "trips": 6
+  }
+ }
+}

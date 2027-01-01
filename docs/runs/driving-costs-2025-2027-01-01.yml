@@ -1,0 +1,150 @@
+id: driving-costs-2025-2027-01-01
+date: '2027-01-01'
+repository:
+  commit: c94f48397c1a037e4e5579241280333a6a6a37ba
+  branch: feature/i930-driving-costs
+  notes: >-
+    Java: eqasim-java-bs 1a6c8b510 (branch feature/i930-driving-costs). Both arms and all quick passes use this code. Later
+    commits of the branch change a log line, a warning, the place of the keys in the base configuration and records. Reference
+    of check 1: the run household-cars-new-population-2027-01-01 (47c435ad9 with 311f1a747), whose pipeline code equals that of
+    origin/main f2baf647e.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Two arms that differ only in driving_cost_per_car_enabled ("off" and "on"). Settings of the run: sampling_rate 0.01,
+    matsim_last_iteration 20, output_prefix i846_1pct_, max_cells 750, num_workers 3, cache sharing off. driving_cost_parts
+    energy_upkeep, driving_cost_energy_factor 1.0 and driving_cost_car_constant_shift_u 0.0 are the defaults.
+sampling:
+  rate: 1% (sampling_rate 0.01)
+  scope: ZGB-8, full region, cordon on, freight on
+  notes: >-
+    One population and one seed for everything: 11,467 residents in 5,685 households, 7,024 cars of residents. Every count is a
+    count of the sample, kilometers are those of the one simulated day.
+pipeline:
+  targets:
+  - synthesis.output
+  - matsim.output
+  notes: >-
+    The stored results of the reference run were copied, PopulationSim included. Besides the two full runs there are three quick
+    passes of the mode choice without traffic simulation (free flow, choice_pass.sh): off, on, and on with energy 20 % dearer.
+    They start from the prepared plans, on which four lifts got a travel time first (complete_leg_times.py).
+classification:
+- ab_test
+- wiring_proof
+- smoke
+status:
+  execution: completed
+  notes: >-
+    The checks were fixed in the design before the runs. Two of them were changed by the model owner on 1 January 2027. Check
+    4, before any result was known: the constant of the car stays as it is, because the calibration (issue 23) follows anyway,
+    so the share of car trips is only reported. Check 3, after its result: see there. Not a validation: no observed mode
+    share is compared, and 20 iterations of a 1 % sample say nothing about the calibrated state.
+environment: 'server (Linux), conda environment of the repository (Python 3.10.10), JDK 25.0.3, other jobs on the machine'
+validation:
+- metric: 'check 1: without the costs per car plans, vehicles and configuration are those of origin/main'
+  reference: the stored stages of the run household-cars-new-population-2027-01-01
+  result: >-
+    Passed, except for three files with content that belongs to the run itself. The files of the population and of the vehicles
+    writer are identical. Of the 59 files of the prepared scenario 56 are identical after decompression, the final configuration
+    included. The other three differ in the path of a temporary directory (mode_choice/output_config.xml), a wall time
+    (initial_mode_choice.json) and, as in household-cars-shared-2026-12-31, in the GeoPackage cordon_extent.gpkg. The full run
+    gives the same report on the car use as the reference run.
+  artifact: docs/runs/artifacts/driving-costs-2025-2027-01-01/log_extracts.txt
+- metric: 'check 2: the cost of each kind of car equals the hand calculation within 0.1 ct'
+  reference: hand calculation of the design from the rows of driving_costs_2025.csv
+  result: >-
+    Passed, tests/test_driving_costs.py holds the cases within 0.05 ct. In the run the cars of the residents cost 17.8 ct per km
+    on average. The engine size is known for 96.5 % of the cars that have one, the main charging place for 82.1 % of the
+    cars with a plug. For 464 of 602 company cars the employer pays the energy, so they cost nothing.
+  artifact: docs/runs/artifacts/driving-costs-2025-2027-01-01/log_extracts.txt
+- metric: 'check 3: residents who take the mean cost of all cars of residents'
+  reference: 'limit of the design: at most 2 % of the residents who may drive'
+  result: >-
+    NOT passed in the version fixed before the run: 742 of 8,749 residents with a driving licence, 8.5 %. All 742 live in the
+    777 households without a car (13.7 % of the households), so there is no car whose cost they could take. Their
+    carAvailability is none, and the mode choice does not offer them the car. Changed after this result by the model owner:
+    the check now counts residents who may choose the car (licence and a car available). Passed in this version, 0 of 8,007.
+    The population writer warns above 2 % of this group. 65 of the 742 have car trips in their diary plan.
+  artifact: docs/runs/artifacts/driving-costs-2025-2027-01-01/persons_on_the_mean.json
+- metric: 'check 4, without a limit: car trips and car kilometers of the residents, off and on'
+  reference: the full run without the costs per car
+  result: >-
+    The share of car trips rises from 48.1 to 48.3 % (17,485 to 17,565 of 36,332 trips), the car kilometers from 211,835 to
+    212,795 (+0.5 %). Without congestion, in the quick passes, the share goes from 48.5 to 48.7 % and the kilometers from
+    203,104 to 204,290 (+0.6 %). The change of 0.2 points is one of two single runs with the same random numbers.
+  artifact: docs/runs/artifacts/driving-costs-2025-2027-01-01/car_use_on.json
+- metric: 'check 5, without a limit: mode shares by holder and drive type of the own car, off and on'
+  reference: the full run without the costs per car
+  result: >-
+    Car share of persons whose main car is a company car 70.3 and 72.3 %, a private car 69.7 and 69.9 %. By drive type:
+    battery-electric 71.1 and 72.2 %, diesel 70.1 and 70.6 %, petrol 69.6 and 69.8 %, plug-in 74.5 and 75.5 %, hybrid 63.8 and
+    63.5 %. Persons without an own car 10.4 and 10.4 %. The groups with a plug are small (357 cars with a plug, those from
+    outside included). In a 1 % sample the exchange of finished cars (ADR-0310) has few partners and works weaker, so
+    differences between drive types are understated; they are to be read from the next full run.
+  artifact: docs/runs/artifacts/driving-costs-2025-2027-01-01/car_use_on.json
+- metric: 'check 6, without a limit: response of the car kilometers to energy that is 20 % dearer'
+  reference: >-
+    -0.15 to -0.35 (British guidance, TAG unit M2.1, 6.4.19) and -0.44 (estimate for Germany, Oeko-Institut, mobility panel 2002
+    to 2022); both contain more responses than the choice of the mode
+  result: >-
+    -0.07 (residents, trips whose mode the choice may change: 175,557 to 173,206 km, -1.3 %). Only the modes can change in this
+    pass, not destinations or the number of trips, so a weaker value was expected. It is no evidence for or against the cost
+    coefficient, which comes from a model for Paris (issue 23). It rests on 181 trips with another mode.
+  artifact: docs/runs/artifacts/driving-costs-2025-2027-01-01/quick_passes.json
+- metric: the response of check 6 is the one the utility function gives
+  reference: the cost term with the constants of BraunschweigModeParameters, calculated outside the model
+  result: >-
+    Passed. For all 4,844 residents whose cost changes and whose modes stay, the utility of the day changes by the calculated
+    amount (largest difference 4e-15). None of the 1,023 trips in households without a change of cost gets another mode. The
+    response is weak because persons who may choose the car take it for 82 to 86 % of their trips between 2 and 50 km, because 14 %
+    of the car kilometers belong to trips with a fixed mode, and because 6 % cost the driver no energy.
+  artifact: docs/runs/artifacts/driving-costs-2025-2027-01-01/cost_response.json
+- metric: car trips priced with the cost of another car than the one the household hands over
+  reference: 'limit of the design: 5 % of the car trips'
+  result: >-
+    Passed: 190 of 17,565 car trips (1.1 %) in the last iteration, 1.06 to 1.08 % in all passes. Counted are trips whose car costs more
+    than 1 ct per km more or less than the value of the person. All car trips of the residents are made with cars of
+    households without an unresolved day, so the percentage of the log line refers to all of them.
+  artifact: docs/runs/artifacts/driving-costs-2025-2027-01-01/log_extracts.txt
+- metric: household cars with the costs per car
+  reference: the full run without the costs per car
+  result: >-
+    No household is left without a lawful use of its cars, and reconcile_c1_events accepts the last iteration of both runs. 25
+    instead of 22 drives had to wait for a car. The start check read the cost of 11,780 persons and skipped 520 freight agents.
+  artifact: docs/runs/artifacts/driving-costs-2025-2027-01-01/event_check.json
+- metric: emission stages on a run with shared cars
+  reference: 'none; they have to end without an error'
+  result: >-
+    NOT reached. braunschweig.emissions.events stops before it reads the cars. The configuration of a run names a file with
+    time-dependent network changes and one with lanes, and the view that braunschweig.emissions.inputs builds does not hold
+    them. With the first file put there, the tool could not parse it. With both switched off in the view, it stops at a speed above the
+    free speed of the unchanged network. The cause is the network of the default configuration, independent of the
+    shared cars and of the costs per car. Whether the stages accept shared cars stays open.
+  artifact: docs/runs/artifacts/driving-costs-2025-2027-01-01/emission_chain.py
+features:
+- driving_cost_per_car
+- household_vehicle_sharing
+artifacts:
+- docs/runs/artifacts/driving-costs-2025-2027-01-01/car_use_off.json
+- docs/runs/artifacts/driving-costs-2025-2027-01-01/car_use_on.json
+- docs/runs/artifacts/driving-costs-2025-2027-01-01/check_cost_response.py
+- docs/runs/artifacts/driving-costs-2025-2027-01-01/choice_pass.sh
+- docs/runs/artifacts/driving-costs-2025-2027-01-01/compare_scenario.py
+- docs/runs/artifacts/driving-costs-2025-2027-01-01/complete_leg_times.py
+- docs/runs/artifacts/driving-costs-2025-2027-01-01/cost_response.json
+- docs/runs/artifacts/driving-costs-2025-2027-01-01/emission_chain.py
+- docs/runs/artifacts/driving-costs-2025-2027-01-01/evaluate_passes.py
+- docs/runs/artifacts/driving-costs-2025-2027-01-01/event_check.json
+- docs/runs/artifacts/driving-costs-2025-2027-01-01/log_extracts.txt
+- docs/runs/artifacts/driving-costs-2025-2027-01-01/mean_cost_persons.py
+- docs/runs/artifacts/driving-costs-2025-2027-01-01/persons_on_the_mean.json
+- docs/runs/artifacts/driving-costs-2025-2027-01-01/quick_passes.json
+- docs/runs/artifacts/driving-costs-2025-2027-01-01/reprice_population.py
+decisions:
+- ADR-0313
+source: >-
+  python -m braunschweig.analysis.household_car_use --archive <output> --prefix i846_1pct_ --out <file> for both arms;
+  braunschweig.indicators.vehicle_events.reconcile_c1_events on both matsim_output folders; python compare_scenario.py <reference>
+  <run off>; python mean_cost_persons.py <population> <vehicles> <persons.csv>; python complete_leg_times.py, choice_pass.sh,
+  python reprice_population.py with factor 1.2 and python evaluate_passes.py for the quick passes; python check_cost_response.py
+  <pass on> <pass dearer> <their populations> <persons.csv> <file>. The arguments are in the head of each script.

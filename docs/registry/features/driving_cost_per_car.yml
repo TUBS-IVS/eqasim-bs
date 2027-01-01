@@ -52,7 +52,8 @@ evidence:
     claimed: true
     test: tests/test_driving_cost_attributes.py::test_switched_off_neither_file_changes_and_nothing_is_requested
     note: |
-      The comparison of whole scenario files with origin/main belongs to the run manifest of issue 930.
+      The test checks that no attribute is written. Whole scenario files are compared with origin/main in the run
+      manifest driving-costs-2025-2027-01-01, check 1.
   fallback_rate:
     instrumented: true
     log_marker: "cost of the person"
@@ -66,7 +67,8 @@ evidence:
     note: The table holds the inputs of the cost. No survey of the region states what a car kilometre costs.
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - driving-costs-2025-2027-01-01
   metric: null
   note: |
     The run manifest driving-costs-2025-2027-01-01 is a measurement, no validation. The response to the cost is not

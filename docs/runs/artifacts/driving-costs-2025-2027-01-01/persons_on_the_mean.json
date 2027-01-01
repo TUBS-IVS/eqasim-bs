@@ -1,0 +1,25 @@
+{
+ "licence": {
+  "residents": 8749,
+  "household_without_car": 742,
+  "car_availability": {
+   "none": 742
+  },
+  "with_car_leg": 65,
+  "car_legs": 183,
+  "distinct_costs": 1
+ },
+ "no_licence": {
+  "residents": 2718,
+  "household_without_car": 349,
+  "car_availability": {
+   "none": 349
+  },
+  "with_car_leg": 8,
+  "car_legs": 18,
+  "distinct_costs": 1
+ },
+ "households": 5685,
+ "households_without_car": 777,
+ "all_car_legs_residents": 14022
+}
