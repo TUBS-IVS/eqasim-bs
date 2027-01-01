@@ -1,6 +1,6 @@
 {
   "scope": "eqasim-bs/2025",
-  "source_manifest_sha256": "b9224c79f88727931b0d295895205ee83dc6927921acc409c4395be4527a7ca2",
+  "source_manifest_sha256": "332d4f8bf80a9d4667f5415a59d9059c44c56df19f10ec2d1477e5e0c228ff63",
   "decisions_sha256": "d995288e391eac548a083192d69cd4fa1770f3a4f6229ad28debf71fc9f67fe9",
   "geography": "modelled",
   "national_release": false,
@@ -15,24 +15,24 @@
   ],
   "imputed_profile": {
     "cell_id": "CRS3035RES100mN3280500E4346800",
-    "persons": 3.140331314478094
+    "persons": 3.1403313144578657
   },
-  "controls": 43855,
-  "family_warnings": 2903,
+  "controls": 43883,
+  "family_warnings": 2919,
   "evidence_sha256": {
-    "audit/summary.json": "6a1a22525853b55e85b33ca14729ca9e096d830edfc6812fc3a950afdaee9023",
-    "enumeration.csv": "1365c0a2870831d8a7d5eba48cf5b873fd73b42799eb52e51dcf8b587f8b99c2",
-    "scores.csv": "2199da5cf34a56331837e20d454b4016f498d1a0f3f52fdff70ff7e5bf67c718",
+    "audit/summary.json": "066a55ddc1a53fd646264150438bfec5fe14a5b52bdf2e34c280faa5e0ade2ef",
+    "enumeration.csv": "19bbd0ec345d7b4a8b69aff0b53f042853e0c799b7e97de607834c5db93fe83f",
+    "scores.csv": "a8fce183366b5a16cae64c8648c16043daae051f5e08529ad2426b4b158720f4",
     "goals.csv": "5f203c385a3f7ed33a95a227d0322a26518a84f526e6e0250f9d7dfbe6e0ccd6",
-    "k7.csv": "e608a636b91b7015db9d3a5c3d6ecb607278d54822d5dfb3d3e7c670f965c7d6"
+    "k7.csv": "f86c237afa2892fc4466f5eb48fdfd8de8f916952dfe24c8079c92e5e5d55090"
   },
   "student_table_sha256": "8ba668f327684334f729b4a0be715b3f8af7ca46b4ba1e50341fe96330a595a6",
-  "employment_change_sha256": "fcbf09ba9559569b970ad9f36c3d8ff5d4e6f61ff01801c4c717f02fb5b871df",
+  "employment_change_sha256": "dcbe458716160fa66da3b39d2338cba5a7c5c81eb8b2b1cd2d533573e1614943",
   "prepared_sha256": {
-    "families_1km.parquet": "6ed6ec685643f00532de38f5013db2672cb2d0d3b58c348ea04fa80c75c5e965",
-    "kreis_controls/kreis_berufl_abschluss.parquet": "e09bb90a58e79a47efa3be0c989f62fbadf66a3aeff3d86585e247dfc09cf97f",
-    "kreis_controls/kreis_erwerbsstatus.parquet": "312d066453a7c535a372d9d831b39e1c4d97f5fcb39b40e46d1eaeb20a2a283f",
-    "kreis_controls/kreis_schulabschluss.parquet": "5c62c3e7ce4983f927bc2823531c91fd2cede0701cf697eff1b5dc36b15a0da7",
-    "private_100m.parquet": "fe9a299b8d12f846bc0725e2a7103624597e36c9b8dc15a1ff812ef6992d649a"
+    "families_1km.parquet": "b33e623b0335158911cbc9955732ac2b30db33800129a4c101666fb45d89f7c2",
+    "kreis_controls/kreis_berufl_abschluss.parquet": "e2263db7c47b23a480cf62dc7f9718aa291624c2472746d6dda98f4c071b6c2c",
+    "kreis_controls/kreis_erwerbsstatus.parquet": "22cf42b59d6305a1f343053016853ddde452a983c4af00a83d5404d715a3bb1d",
+    "kreis_controls/kreis_schulabschluss.parquet": "40d294cb821459e788bff185f550e8b52ac335896c8364213d5b641859ef52ed",
+    "private_100m.parquet": "5637cd6233f1c5bfeb537fceea9f1d343860f58ff1f575918526e06808d93963"
   }
 }
