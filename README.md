@@ -846,8 +846,8 @@ general day-absence draw and how it composes with the commute-day state.
 
 ## Outputs
 
-The 2025 configuration writes to `eqasim-data/output_bs_100pct_2025_6c55035969aa/`
-and uses `eqasim-data/cache_bs_100pct_2025_6c55035969aa/`. For a census run
+The 2025 configuration writes to `eqasim-data/output_bs_100pct_2025_18937e6fd8f0/`
+and uses `eqasim-data/cache_bs_100pct_2025_18937e6fd8f0/`. For a census run
 the paths depend on scale. The following examples use the 100% census overlay.
 
 - `working_directory` (per overlay, e.g. `eqasim-data/cache_bs_100pct_allfeat_popsim/`)

@@ -19,9 +19,9 @@ Do not report its population as the 2025 result. Recompute the stages with the n
 
 1. Request the [five prepared files](../registry/data/bs_2025_private_households.yml)
    via the [data request form](https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml).
-   Name bundle `6c55035969aa`. Distribution depends on source permissions.
+   Name bundle `18937e6fd8f0`. Distribution depends on source permissions.
 2. Install the two grids and the `kreis_controls/` subdirectory unchanged under
-   `eqasim-data/data/annual/bs-2025-6c55035969aa/`. The [release record](../../configs/releases/bs-2025.json)
+   `eqasim-data/data/annual/bs-2025-18937e6fd8f0/`. The [release record](../../configs/releases/bs-2025.json)
    checks exact bytes. Rewriting with another Parquet writer can change the bytes
    even when values agree. The writer used pandas 1.5.3 and pyarrow 16.1.0.
 3. Check inputs and run the 2025 configuration from the repository root.
