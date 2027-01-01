@@ -58,6 +58,7 @@ This full-sample configuration represents private households on 31 December 2025
 It uses CleanCensus 2022 and the change in household membership by age from 2022 to 2025.
 The [input check](docs/runs/bs-2025-cleancensus-2022.yml) covers the prepared tables.
 The earlier synthesis run used different inputs.
+Do not report its population as the 2025 result.
 The 1%, 25% and 100% scale overlays all use the census date.
 
 <p align="center">
@@ -92,17 +93,18 @@ private households. Today, the population contains the residents of private hous
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/annual-phone.svg">
-    <img src="docs/assets/readme/annual.svg" width="100%" alt="Of 1,133,421 residents in the 2025 estimate for Greater Braunschweig, 1,114,380 live in private households and 19,041 outside them. The household model receives about 557,134 weighted households.">
+    <img src="docs/assets/readme/annual.svg" width="100%" alt="Of 1,133,421 residents in the 2025 estimate for Greater Braunschweig, 1,114,381 live in private households and 19,040 outside them. The household model receives about 560,147 weighted households.">
   </picture>
 </p>
 
 The [annual CleanCensus estimate](https://github.com/TUBS-IVS/cleancensus/blob/main/docs/regional-estimates.md) supplies a separate
-input for the MiD workflow. The figure illustrates the earlier pilot. In the reviewed regional grid,
-1,114,391 of 1,133,421 residents live in private households, with about 560,152 weighted households.
+input for the MiD workflow. In the regional input,
+1,114,381 of 1,133,421 residents live in private households, with about 560,147 weighted households.
 Only these residents enter the household targets. The importer
 keeps the remaining residents in the population balance, checks the regional geography and writes
-a run configuration with its own inputs, cache, working directory and output. It applies the 2022
-employment and education rates to the private population and uses census family proportions.
+a run configuration with its own inputs, cache, working directory and output. It projects 2022 rates onto the private
+population, accounts for changes in insured employment and applies the student correction once.
+The household and education controls use census proportions and dated population totals.
 The runs at the census date count private households only, too. What still differs between the two years
 is described in the [note on the comparison](docs/codebase/notes/comparing-the-census-date-with-2025.md).
 
@@ -844,8 +846,8 @@ general day-absence draw and how it composes with the commute-day state.
 
 ## Outputs
 
-The 2025 configuration writes to `eqasim-data/output_bs_100pct_2025_8d36f80bddbf/`
-and uses `eqasim-data/cache_bs_100pct_2025_8d36f80bddbf/`. For a census run
+The 2025 configuration writes to `eqasim-data/output_bs_100pct_2025_3497c2c72c92/`
+and uses `eqasim-data/cache_bs_100pct_2025_3497c2c72c92/`. For a census run
 the paths depend on scale. The following examples use the 100% census overlay.
 
 - `working_directory` (per overlay, e.g. `eqasim-data/cache_bs_100pct_allfeat_popsim/`)

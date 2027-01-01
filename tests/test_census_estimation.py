@@ -604,6 +604,17 @@ def test_employment_is_projected_by_published_class_and_keeps_the_student_deduct
     assert levels.ERWERBSTAT_KURZ_STP__11_M == pytest.approx(25 + 9.5)
 
 
+def test_missing_or_changed_annual_source_is_not_a_constant_rate_request(tmp_path):
+    from braunschweig.data.census.employment_change import SOURCES, read_counts
+
+    with pytest.raises(FileNotFoundError):
+        read_counts(tmp_path, [])
+    for filename in SOURCES:
+        (tmp_path / filename).write_text("wrong edition", encoding="utf-8")
+    with pytest.raises(ValueError, match="Different employment source"):
+        read_counts(tmp_path, [])
+
+
 def test_rate_change_uses_expected_employment_and_the_open_oldest_band():
     from braunschweig.data.census.employment_change import factors
     # 80 + 20 expected, of whom 10 are aged 80. The oldest class must not grow with SV employment.

@@ -14,13 +14,14 @@ overlays `test_1pct.yml`, `test_25pct.yml` and `test_100pct.yml` keep the
 census date and read CleanCensus 2022 (ADR-0308). The 2025 configuration covers all
 113 municipalities.
 Its [regional input](../runs/bs-2025-cleancensus-2022.yml) starts from CleanCensus 2022.
-The earlier population synthesis used a different grid. Recompute the stages with the new bundle.
+The earlier population synthesis used a different grid.
+Do not report its population as the 2025 result. Recompute the stages with the new bundle.
 
 1. Request the [five prepared files](../registry/data/bs_2025_private_households.yml)
    via the [data request form](https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml).
-   Name bundle `8d36f80bddbf`. Distribution depends on source permissions.
+   Name bundle `3497c2c72c92`. Distribution depends on source permissions.
 2. Install the two grids and the `kreis_controls/` subdirectory unchanged under
-   `eqasim-data/data/annual/bs-2025-8d36f80bddbf/`. The [release record](../../configs/releases/bs-2025.json)
+   `eqasim-data/data/annual/bs-2025-3497c2c72c92/`. The [release record](../../configs/releases/bs-2025.json)
    checks exact bytes. Rewriting with another Parquet writer can change the bytes
    even when values agree. The writer used pandas 1.5.3 and pyarrow 16.1.0.
 3. Check inputs and run the 2025 configuration from the repository root.
@@ -39,7 +40,20 @@ and writes are off for this configuration (ADR-0305). A different year or
 release needs new paths and validation. The [input review](../runs/bs-2025-cleancensus-2022.yml)
 records the census extracts and preparation code. Preparation uses
 private residents as rate denominators and separates ages 60–67 from 68+
-before projecting employment. The general trial procedure below depends on
+before projecting employment. The regional package uses `--employment-sources DIR` with
+`acht_kreise_2022-06-30.csv` and `13111-06-02-4_2025-06-30.csv`. The two files supply June
+counts of employees subject to social insurance at their place of residence. For each of eight counties,
+two sexes and seven age groups the importer divides the 2025 count by the count expected under
+the 2022 rate. This calculation uses all residents. The 65+ component holds its rate fixed and
+includes ages through the open age group at 100. Combined bands weight each component by expected
+employment. The resulting 60+ factor acts on the whole group.
+
+The importer applies these factors to the projection for private households before subtracting
+the student adjustment. Using this trend for all employment is an assumption. With no source
+directory the preparation command reproduces the constant-rate comparison. The launcher rejects
+that comparison as an annual package. It checks both the factor digest and the employment table.
+
+The general trial procedure below depends on
 the checked-out importer. An older importer cannot regenerate this bundle.
 
 ### Preparing a separate trial
