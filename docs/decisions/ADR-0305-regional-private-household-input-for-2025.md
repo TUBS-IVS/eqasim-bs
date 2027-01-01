@@ -32,11 +32,12 @@ population more closely but do not supply joint age and household controls.
 
 ## Consequences
 
-The private grid excludes about 19,030 residents outside private households.
+The private grid excludes about 19,010 residents outside private households.
 A comparison against the census also changes year, reference grid and rates.
 In the original experiment, switching the rate denominator and age split
 raised employment targets from 527,162 to 535,755 before student adjustment.
-The rates still come from 2022. They cannot validate commuting in 2025.
+Since [ADR-0314](ADR-0314-the-population-of-2025-is-production-for-the-model-year-2025.md), employment follows the change of
+insured employees since 2022, the degrees keep the rates of the census. Neither can validate commuting in 2025.
 
 The digest of the review record identifies the input directory, batch work
 directory and cache. Changing the digest changes the declared stage input
@@ -47,6 +48,12 @@ outputs. It deliberately gives up ADR-0036 reuse even for unrelated stages
 such as freight routing (about three hours cold), OSM and GTFS. Restricting
 isolation to the population stages would need a separate equivalence check.
 Census runs retain normal sharing. Select `test_100pct.yml` to repeat them.
+
+## Interim basis
+
+The package `8354ed9ae5e3` of 2026-12-30 used the v10 census grid, whose control run missed three of ten conditions
+([run record](../runs/popsim-cell-file-v10-100pct-2026-12-30.yml)). It tested the procedure. ADR-0314 replaced it, so do not
+report its population as the 2025 result.
 
 ## Census basis
 

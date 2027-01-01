@@ -81,8 +81,8 @@ for every new input or overlay. Keep the report and the original manifest togeth
 The annual household model uses only residents of private households, as the runs at the census
 date do ([ADR-0312](../decisions/ADR-0312-population-of-private-households-behind-a-switch.md)).
 With `braunschweig.population.popsim.private_households_only` off, a census-date run assigns
-all census residents to households. For example, the regional 2025 study places about
-1,114,391 of 1,133,421 residents in the private grid. The other 19,030 remain in the
+all census residents to households. For example, the regional 2025 estimate places about
+1,114,411 of 1,133,421 residents in the private grid. The other 19,010 remain in the
 balance. A comparison with the default combines year, population definition and grid
 version if the census-date run is from before ADR-0312; since then the definition is the same
 ([what still differs](../codebase/notes/comparing-the-census-date-with-2025.md)).
@@ -152,9 +152,14 @@ Each control contributes its size-compatible households with minors once to
 to annual square IDs. Among families with minors, lone parents provide the one-adult
 weight and couples the multi-adult weight. Families and households are different units.
 Only these relative weights carry over. Household sizes and private minors bound
-the split (decision and assumption: ADR-0307). Both classes sum to the annual household
-target, which the reader distributes over cells using annual household weights. Joint checks of pooled cells do not
+the split per square kilometer, not per cell (decision and assumption: ADR-0307, the area: ADR-0314). Both classes sum to the
+annual household target, which the reader distributes over cells using annual household weights. Joint checks of pooled cells do not
 establish integer feasibility in each cell.
+
+Preparation then holds the targets against each other (`check_consistency`). It stops when the household sizes do not add up to the
+households or the ages to the residents, when the households of a cell need more residents or adults than live there, when a square has
+more families than minors, or when the share of lone parents among families with minors moves too far from the census (limit:
+`LONE_PARENT_SHIFT`, ADR-0314). `consistency` in `report.json` holds the measures.
 
 Squares with no reference or zero families with minors use the regional composition
 over matched squares. The report distinguishes absent squares, regional splits,

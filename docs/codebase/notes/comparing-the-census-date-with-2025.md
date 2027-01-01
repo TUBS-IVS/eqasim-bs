@@ -16,8 +16,8 @@ What a full run of 2025 is compared with, which differences between the two runs
 | Alignment of the household sizes | per municipality, six and more counts as six persons | while the input was prepared, with its own rule ([ADR-0312](../../decisions/ADR-0312-population-of-private-households-behind-a-switch.md), section "Decision") |
 | Cells | cells of the census | also sites built since |
 
-Below the municipality, the change between the two years was checked against registers in 170 districts of Braunschweig, Salzgitter, Wolfsburg,
-Peine and Cremlingen. It is off by 34.5 residents per district, and by 60.6 if nobody had moved. Elsewhere the change within a
+Below the municipality, the change between the two years was checked against registers in the districts of Braunschweig, Salzgitter, Wolfsburg,
+Peine and Cremlingen. [ADR-0314](../../decisions/ADR-0314-the-population-of-2025-is-production-for-the-model-year-2025.md), section "Rejected", has the errors. Elsewhere the change within a
 municipality rests on buildings and ages alone.
 
 ## The twin of the 2025 run
@@ -26,7 +26,7 @@ Compare with run b of the [record of the three runs](../../runs/popsim-private-h
 
 ## Before the run is opened
 
-0. **Rounding.** 2025 has more cells with few people, so rounding to whole households and persons alone makes a larger error per cell. Take the difference between the rounded and the exact targets of each year out of the limit, or no population of 2025 can pass (rule 5 of the [control run](../../runs/popsim-2025-home-100pct-2027-01-01.yml)).
+0. **Rounding.** 2025 has more cells with few people, so rounding to whole households and persons alone makes a larger error per cell. Report the error of the rounded targets of both years beside the error of the run. Do not widen the limit for it: the [control run](../../runs/popsim-2025-home-100pct-2027-01-01.yml) had such an allowance in rule 5 and did not need it ([ADR-0314](../../decisions/ADR-0314-the-population-of-2025-is-production-for-the-model-year-2025.md), section "How it was judged").
 1. **Limits from chance.** Two equal runs already differ. Take the limits from the [spread between equal runs](spread-between-equal-runs.md), not from a guess, and write them down first. A difference above the spread has a cause, but is no error by itself: 2025 has other targets and more cells.
 2. **Persons of the region.** Compare with the private residents before rounding and report both. Every square kilometer is rounded on its own, so the rounded target is lower. A rule on the rounded target was missed for this reason (record, entry "Why rule 2 was missed").
 3. **Large households.** Compare their number and the persons in them. At the census date the two go in opposite directions (record, entry "Large households against the census").

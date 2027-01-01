@@ -1,9 +1,11 @@
 id: bs-2025-cleancensus-2022
 date: '2027-01-01'
 repository:
-  commit: 65b7c5e4fa28ca56bebaa74a525524040f83517e
+  commit: f6408712c1426fd5c46c2af34ee29421ddfb9c90
   branch: feature/bs-2025-production
-  notes: The optional profile binds the prepared files to the household and employment checks.
+  notes: >-
+    This commit binds the optional profile to the five files. Its importer writes them byte for byte from the export. The export
+    comes from another repository, TUBS-IVS/cleancensus, commit f45df1dab930e7099b571251cf7e2ec94bf79c86.
 configuration:
   base: configs/base_bs.yml
   overlays:

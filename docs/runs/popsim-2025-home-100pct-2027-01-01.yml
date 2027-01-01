@@ -28,7 +28,10 @@ status:
     version 6, limits.json with its checksum in the log. Rule 3 had been changed by the owner after a first run on the same day with
     the package 6c55035969aa, whose residents only grow older in place (commit f57b537c9, first_run.json): 25 of its homes lay more
     than 100 m outside their municipality, all in cells whose municipality of 2025 was reviewed. With the changed rule that run
-    holds all eight rules as well. All eight rules hold.
+    holds all eight rules as well. All eight rules hold. The rules also say that a missed rule blocks 2025 and that no second
+    variant is reported (on_any_rule_failure). This clause was not followed: the package of this run was bound at 18:36, its targets
+    were in preparation from 18:37 (progress.txt), the first run ended at 18:46, and the owner approved the changed rule at 18:53,
+    knowing of this run.
 environment: run server (Linux, 64 cores, 94 GB), conda eqasim (Python 3.10)
 validation:
 - metric: Solver areas and replacement solutions (rule 1)
@@ -66,7 +69,9 @@ validation:
     tenure 4.872, 5.218, 4.984; employed 14.665, 15.937, 14.320. Holds.
   notes: >-
     Rounding to whole households and persons alone makes an error of 9.25 percent in the household sizes of 2025 and 8.73 in 2022,
-    because 2025 has more cells with few people.
+    because 2025 has more cells with few people. The limit allows for this difference. rules.yml calls 1.05 times the error of 2022
+    alone out of reach for any population of 2025. This run disproves it: that limit is 12.857, 19.252, 5.388, 5.116 and 15.399
+    percent in the order above, and both runs stay below it in all five groups.
   artifact: docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/verdict.json
 - metric: 19 groups of county controls before the swap, per county (rule 6)
   reference: >-
@@ -93,9 +98,9 @@ validation:
   reference: >-
     Register of the city by district and age, end of 2025, 69 districts. It took no part in the calculation, the one of 2024 did
   result: >-
-    Mean absolute difference of the shares of ten age groups 0.78 percentage points, in the first run without moves 1.06. Aged 18 to
-    24: 0.86 against 1.46. In the district Altes Hochschulviertel their share is 18.6 percent, in the first run 15.2, in the
-    register 19.2.
+    Mean absolute difference of the shares of ten age groups 0.78 percentage points, in the first run without moves 1.06, in the
+    population of the census date 0.97. Aged 18 to 24: 0.86, 1.46 and 1.04. In the district Altes Hochschulviertel their share is
+    18.6 percent, in the first run 15.2, at the census date 18.8, in the register 19.2.
   artifact: docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/ages-by-district.json
 - metric: Large households (reported, not judged)
   reference: >-
@@ -134,4 +139,7 @@ decisions:
 - ADR-0305
 - ADR-0312
 - ADR-0314
-source: Measured on the run server with measure.py and judge.py of the artifact folder.
+source: >-
+  Measured on the run server with measure.py and judge.py of the artifact folder. judge.py was extended afterwards: it also reads the
+  archived log and stops at other rules, other reviewed cells or missing county errors. tests/test_popsim_2025_verdict.py derives the
+  same verdict with it.
