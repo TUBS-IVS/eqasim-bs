@@ -77,5 +77,5 @@ assessment:
   status: pending
   by: null
   date: null
-  pending_reason: The owner has not yet read the measurement.
+  pending_reason: The owner knows the measurement but has not assessed the feature.
   source: ADR-0313

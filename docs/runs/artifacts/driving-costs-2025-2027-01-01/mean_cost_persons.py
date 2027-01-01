@@ -31,6 +31,7 @@ res = table[table.person_id.isin(persons)]
 out = {"licence": {}, "no_licence": {}}
 for lic, part in res.groupby(res.has_driving_license.astype(bool)):
     nocar = part[~part.household_id.isin(with_car)]
+    may_choose = sum(persons[p][0].get("carAvailability") != "none" for p in part.person_id) if lic else 0
     c, car_legs, drivers, of_mean = Counter(), 0, 0, set()
     for pid in nocar.person_id:
         a, modes = persons[pid]
@@ -38,6 +39,7 @@ for lic, part in res.groupby(res.has_driving_license.astype(bool)):
         n = modes.count("car"); car_legs += n; drivers += n > 0
         of_mean.add(a.get("drivingCostPerKm"))
     out["licence" if lic else "no_licence"] = {"residents": len(part), "household_without_car": len(nocar),
+        "may_choose_the_car": may_choose,
         "car_availability": dict(c), "with_car_leg": drivers, "car_legs": car_legs, "distinct_costs": len(of_mean)}
 hh = table.household_id.nunique()
 out["households"] = hh; out["households_without_car"] = hh - len(with_car)

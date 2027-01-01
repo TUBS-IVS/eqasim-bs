@@ -2,6 +2,7 @@
  "licence": {
   "residents": 8749,
   "household_without_car": 742,
+  "may_choose_the_car": 8007,
   "car_availability": {
    "none": 742
   },
@@ -12,6 +13,7 @@
  "no_licence": {
   "residents": 2718,
   "household_without_car": 349,
+  "may_choose_the_car": 0,
   "car_availability": {
    "none": 349
   },

@@ -78,5 +78,5 @@ All are assumptions; none is validated. The rows of the table marked `ASSUMPTION
 ## Evidence
 
 - `tests/test_driving_costs.py` (the cost of each kind of car against a hand calculation), `tests/test_driving_cost_attributes.py`, `tests/test_driving_costs_prepare.py`, and `DrivingCostTest`, `ParkingInjectorTest` and `HouseholdCoordinatorTest` in eqasim-java-bs.
-- Run manifest `docs/runs/driving-costs-2025-2027-01-01.yml`: the checks fixed before the run.
+- Run manifest `docs/runs/driving-costs-2025-2027-01-01.yml`: the checks fixed before the run, two of which the model owner changed, one of them after its result.
 - Origin of the earlier value: eqasim-java commits `8ef52520c` (30 September 2024) and `e8ebc668b` (14 March 2025).

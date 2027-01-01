@@ -67,11 +67,24 @@ HouseholdCoordinator:222 Resident households=5685, repairs=22, extra DMC evaluat
 braunschweig.matsim.simulation.prepare__d95b3f724706c904234e689a591de09b.cache braunschweig.matsim.simulation.prepare__806e8ac9786ee630623d8f389ec47fe8.cache only first: [] only second: []
 equal 56 of 59
 different: ['cordon_extent.gpkg', 'initial_mode_choice.json', 'mode_choice/output_config.xml']
+population.xml.gz of the writer, sha256 of the content: origin/main b9abd98c292c857f, off b9abd98c292c857f
+vehicles.xml.gz of the writer, sha256 of the content: origin/main 6df519d786243152, off 6df519d786243152
+cordon_extent.gpkg: only the column last_change of the table gpkg_contents differs
+initial_mode_choice.json: java_wall_time_s 68.2 and 83.5
+mode_choice/output_config.xml: only outputDirectory differs
 
 ## Quick passes: household coordinator
+complete_leg_times.py: travel time set on 4 lifts (off and on)
+In the pass with dearer energy the persons have the new costs and the cars the old ones, so its otherCostCarTrips has no meaning.
 quick/off/log_pass.txt
 HouseholdCoordinator:222 Resident households=5685, repairs=605, extra DMC evaluations=4562, choiceHouseholds=649, evaluationSeconds=61.343, wallSeconds=4.226, threads=16, unresolved=0, driverHouseholds=3924
 quick/on/log_pass.txt
 HouseholdCoordinator:222 Resident households=5685, repairs=613, extra DMC evaluations=4627, choiceHouseholds=657, evaluationSeconds=72.759, wallSeconds=5.046, threads=16, unresolved=0, driverHouseholds=3930, householdCarTrips=17698, otherCostCarTrips=188, otherCostPercent=1.06
 quick/on/log_pass_dearer.txt
 HouseholdCoordinator:222 Resident households=5685, repairs=604, extra DMC evaluations=4541, choiceHouseholds=648, evaluationSeconds=45.310, wallSeconds=3.234, threads=16, unresolved=0, driverHouseholds=3906, householdCarTrips=17559, otherCostCarTrips=16399, otherCostPercent=93.39
+
+## Emission stages (emission_chain.py), attempts in this order
+view as built: FileNotFoundException, view/i846_1pct_network_changes.xml.gz
+that file put into the view: NullPointerException, MatsimNetworkReader.startTag, "this.delegate" is null, from ScenarioLoaderImpl.loadNetwork
+timeVariantNetwork false: FileNotFoundException, view/i846_1pct_lanes.xml.gz
+useLanes false and no lanes file named, too: Average speed has been calculated to be greater than free flow speed; this might produce negative warm emissions. Aborting...

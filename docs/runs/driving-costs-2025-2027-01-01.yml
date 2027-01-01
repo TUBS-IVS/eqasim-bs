@@ -87,24 +87,25 @@ validation:
     -0.15 to -0.35 (British guidance, TAG unit M2.1, 6.4.19) and -0.44 (estimate for Germany, Oeko-Institut, mobility panel 2002
     to 2022); both contain more responses than the choice of the mode
   result: >-
-    -0.07 (residents, trips whose mode the choice may change: 175,557 to 173,206 km, -1.3 %). Only the modes can change in this
+    -0.07 (residents, trips that do not start or end outside the region: 175,557 to 173,206 km, -1.3 %). Only the modes can change in this
     pass, not destinations or the number of trips, so a weaker value was expected. It is no evidence for or against the cost
     coefficient, which comes from a model for Paris (issue 23). It rests on 181 trips with another mode.
   artifact: docs/runs/artifacts/driving-costs-2025-2027-01-01/quick_passes.json
 - metric: the response of check 6 is the one the utility function gives
   reference: the cost term with the constants of BraunschweigModeParameters, calculated outside the model
   result: >-
-    Passed. For all 4,844 residents whose cost changes and whose modes stay, the utility of the day changes by the calculated
-    amount (largest difference 4e-15). None of the 1,023 trips in households without a change of cost gets another mode. The
-    response is weak because persons who may choose the car take it for 82 to 86 % of their trips between 2 and 50 km, because 14 %
-    of the car kilometers belong to trips with a fixed mode, and because 6 % cost the driver no energy.
+    Passed. For all 4,844 residents who make a car trip at a changed cost and keep their modes, the utility of the day changes by
+    the calculated amount (largest difference 4e-15). None of the 1,023 trips in households without a change of cost gets another mode. The
+    response stays weak with this function: persons who may choose the car take it for 82 to 86 % of their trips between 2 and
+    50 km, 14 % of the car kilometers belong to trips that start or end outside, and 6 % have no change of cost.
   artifact: docs/runs/artifacts/driving-costs-2025-2027-01-01/cost_response.json
 - metric: car trips priced with the cost of another car than the one the household hands over
   reference: 'limit of the design: 5 % of the car trips'
   result: >-
-    Passed: 190 of 17,565 car trips (1.1 %) in the last iteration, 1.06 to 1.08 % in all passes. Counted are trips whose car costs more
+    Passed: 190 of 17,565 car trips (1.1 %) in the last iteration, 1.06 to 1.08 % in all passes of the run. Counted are trips whose car costs more
     than 1 ct per km more or less than the value of the person. All car trips of the residents are made with cars of
-    households without an unresolved day, so the percentage of the log line refers to all of them.
+    households without an unresolved day, so the percentage of the log line refers to all of them. The line of the quick pass with
+    dearer energy has no meaning: there the persons have the new costs and the cars the old ones.
   artifact: docs/runs/artifacts/driving-costs-2025-2027-01-01/log_extracts.txt
 - metric: household cars with the costs per car
   reference: the full run without the costs per car
