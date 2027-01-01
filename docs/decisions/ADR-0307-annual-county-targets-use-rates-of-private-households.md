@@ -1,6 +1,6 @@
 # ADR-0307 · 2026-12-30 · Annual county targets use census rates of private households and published age classes
 
-- **Status:** proposed (2026-12-30), takes effect with the merge of the change. Not validated. The census-date configurations do not use this method.
+- **Status:** proposed (2026-12-30), takes effect with the merge of the change. Not validated. The census-date configurations do not use this method. For the 2025 package, [ADR-0314](ADR-0314-the-population-of-2025-is-production-for-the-model-year-2025.md), decision 4, scales the employment rate (decision 1) by the relative change of insured employees per resident.
 - **Related:** ADR-0137 (published employment classes and the class 15-19), ADR-0211 (student deduction). Procedure: [DATA_LAYOUT.md, "Optional annual estimates"](../population/DATA_LAYOUT.md#optional-annual-estimates). Code: `braunschweig.data.census.estimation`. Measurement: run record [annual-county-rates-2026-12-30](../runs/annual-county-rates-2026-12-30.yml).
 
 ## Context
@@ -14,7 +14,7 @@ The first version had two defects:
 
 ## Decision
 
-1. **The rate stays constant.** A target is the census-date count divided by the census-date residents of private households, times the annual residents of private households, in the same county and age range. Employment has one rate per sex and published age class. The age ranges of the degrees, for both sexes together, are listed in [DATA_LAYOUT.md, "County controls"](../population/DATA_LAYOUT.md#county-controls).
+1. **The rate stays constant** (employment in the 2025 package: amended by ADR-0314). A target is the census-date count divided by the census-date residents of private households, times the annual residents of private households, in the same county and age range. Employment has one rate per sex and published age class. The age ranges of the degrees, for both sexes together, are listed in [DATA_LAYOUT.md, "County controls"](../population/DATA_LAYOUT.md#county-controls).
 2. **The census-date residents of private households are estimated by age.** The census grid counts residents outside private households only as a total per cell. The county total is distributed over sex and single age like the residents outside private households of the annual grid (all minus private residents) and subtracted from all residents. Employment (county of the cell) and education (dominant county of the 1 km square) each have their own estimate.
 3. **Employment is projected per published class.** The classes are then summed to the age groups of the employment grid with the mapping of ADR-0137. The student deduction still applies once per grid group, after the projection.
 4. **Counts are checked against the county's own residents.** A count above the estimated private residents of the county's own cells stops the import, for every table and also where the assignment of squares adds residents to the county. For education, that assignment can leave a county fewer residents than its own cells hold. A count above the residents left, but not above those of its own cells, is limited to the residents left. The proportions of the classes stay.
@@ -22,7 +22,7 @@ The first version had two defects:
 
 ## Assumptions
 
-- **ASSUMPTION (constant rates):** the rate of a county, sex and age class does not change between the census date and the target year. Changes in employment or education since then are not in the targets.
+- **ASSUMPTION (constant rates):** the rate of a county, sex and age class does not change between the census date and the target year. Changes in employment or education since then are not in the targets. The 2025 package does carry the change in employment (ADR-0314).
 - **ASSUMPTION (population of the tables):** the population of the county tables equals the residents of private households of the census grid. The source defines it by collective living quarters, the grid estimates the residents outside private households, and the two need not match exactly. The school table by age (2000S-2038) is a separate source, whose population note was not checked.
 - **ASSUMPTION (profile):** within a county, residents outside private households have the same profile by sex and single age at the census date as in the annual grid.
 - **ASSUMPTION (class 15-19):** the class is projected with the residents aged 15 to 19, the persons it was counted among. Its target joins the group 16-29 including employed persons aged 15, as in ADR-0137.

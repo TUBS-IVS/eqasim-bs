@@ -15,6 +15,8 @@ import pyarrow.parquet as pq
 import yaml
 
 from braunschweig import config_compose
+from braunschweig.data.census import employment_change as change
+from braunschweig.data.census.release import bundle_id, digest
 from braunschweig.population.config import KEY_CELLS_100M, KEY_CELLS_1KM, KEY_METHOD
 from braunschweig.popsim import cells as grid_cells, control_spec, mid
 from braunschweig.popsim import employment_grid, minor_child_targets as children, school_age, student_level
@@ -24,6 +26,7 @@ from braunschweig.popsim.ownership_grid import RS7_CLASSES
 from braunschweig.popsim.stage.config_keys import (
     KEY_FAMILY_CONTROLS, KEY_INCOME_BALANCE, KEY_KREISE, KEY_OWNERSHIP_GRID, KEY_WORK_DIR,
     KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS, KEY_PRIVATE_HOUSEHOLDS_ONLY,
+    KEY_BUILDING_TYPE_CONTROL, KEY_SEED_RESOLVE_VOCATIONAL_DEGREE, KEY_LONE_PARENT_FURTHER_ADULT_SHARE,
     EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX, KEY_EMPLOYMENT_GRID, KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE,
     KEY_KREIS_CONTROLS, KEY_STUDENT_EMPLOYMENT_CONCEPT,
 )
@@ -36,10 +39,24 @@ ARS = "RegionalSchlüssel_ARS"
 RAW_DWELLINGS = "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m-Gitter"
 BY_TYPE = "Insgesamt_Wohnungen_Wohnung_Gebaeudetyp_Groesse_100m-Gitter_adj"
 TWO_PERSON = "2_Personen_Groesse_des_privaten_Haushalts_100m-Gitter"
+HOUSEHOLDS = "Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m-Gitter_adj"
+SIZES = ["1_Person_Groesse_des_privaten_Haushalts_100m-Gitter", TWO_PERSON,
+         *(f"{n}_Personen_Groesse_des_privaten_Haushalts_100m-Gitter" for n in (3, 4, 5)),
+         "6_Personen_und_mehr_Groesse_des_privaten_Haushalts_100m-Gitter"]
+#: Persons or households by which a fractional cell may miss a rule before the import stops.
+CELL_TOLERANCE = 0.5
+#: Largest change of the share of lone parents among families with minors since the census.
+#: ASSUMPTION: the true share moves by less than one point within four years. No official series was
+#: looked up. The first package missed it by 2.5 points through a defect, the released one differs by 0.3.
+LONE_PARENT_SHIFT = 0.01
 FILES = ("cells_100m", "cells_1km", "control_keys", "household_controls", "with_minors_soft")
 RELEASE = "braunschweig.population.popsim.regional_release"
 # Canonical JSON digest of the independently issued CleanCensus receipt.
-BS2025_RECEIPT = "9141807aff569a58d5e759682709c398a54d2d057affb5de72c726a3a645ebcb"
+BS2025_RECEIPT = "a090be73a680b3fc847ae90f3b07c1e66e877e595f0d94481080c833e021907d"
+# The rate evidence and the prepared table are an eqasim input pair, separate
+# from the CleanCensus receipt. Renaming a package cannot approve another pair.
+EMPLOYMENT_CHANGE = "dcbe458716160fa66da3b39d2338cba5a7c5c81eb8b2b1cd2d533573e1614943"
+EMPLOYMENT_TABLE = "22cf42b59d6305a1f343053016853ddde452a983c4af00a83d5404d715a3bb1d"
 #: Census-date residents outside private households per cell, after ``clean_col_name``.
 OUTSIDE = "Pers_ausserhalb_HH_100m_Gitter"
 #: Largest rounding difference in persons between a cell's private and all residents.
@@ -55,15 +72,13 @@ def read_release():
     return json.loads(path.read_bytes())
 
 
-def bundle_id(release):
-    """Bind the stage paths and batch work directory to all input digests."""
-    encoded = json.dumps(release, sort_keys=True, separators=(",", ":")).encode()
-    return hashlib.sha256(encoded).hexdigest()[:12]
-
-
 def check_production(options, release):
     """Verify the reviewed private grid, families and county controls before cache reuse."""
-    receipt = {k: v for k, v in release.items() if k not in ("prepared_sha256", "student_table_sha256")}
+    if (release.get("employment_change_sha256") != EMPLOYMENT_CHANGE
+            or release.get("prepared_sha256", {}).get("kreis_controls/kreis_erwerbsstatus.parquet") != EMPLOYMENT_TABLE):
+        raise ValueError("Unexpected employment change evidence or county table")
+    receipt = {k: v for k, v in release.items()
+               if k not in ("prepared_sha256", "student_table_sha256", "employment_change_sha256")}
     encoded = json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode()
     if hashlib.sha256(encoded).hexdigest() != BS2025_RECEIPT:
         raise ValueError("Unexpected CleanCensus regional receipt")
@@ -74,6 +89,8 @@ def check_production(options, release):
         KEY_EMPLOYMENT_GRID: "on", KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE: EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX,
         KEY_STUDENT_EMPLOYMENT_CONCEPT: True, KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS: False,
         KEY_PRIVATE_HOUSEHOLDS_ONLY: False,  # the grid holds private residents only (ADR-0312)
+        KEY_BUILDING_TYPE_CONTROL: "surroundings", KEY_SEED_RESOLVE_VOCATIONAL_DEGREE: True,
+        KEY_LONE_PARENT_FURTHER_ADULT_SHARE: 0.27,
         "cache_share_enabled": False, "cache_share_export": False,
     }
     for key, expected in required.items():
@@ -108,14 +125,6 @@ def check_production(options, release):
             raise FileNotFoundError(f"Missing {path}. See docs/population/DATA_LAYOUT.md#optional-annual-estimates")
         if digest(path) != release["prepared_sha256"][filename]:
             raise ValueError(f"Annual input checksum mismatch for {filename}")
-
-
-def digest(path: Path) -> str:
-    result = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            result.update(chunk)
-    return result.hexdigest()
 
 
 def verify(source: Path, year: int) -> dict:
@@ -206,13 +215,19 @@ def multi_bounds(controls, target):
 
 
 def family_grid(squares, controls, minors):
-    """Keep annual child-household totals, with the original split as a soft prior."""
+    """Keep annual child-household totals, with the original split as a soft prior.
+
+    The split is bounded by the households of the whole square, because PopulationSim receives the
+    family targets per square. Bounds per cell would turn couples into lone parents wherever the
+    fractional estimates place a family and the larger households of its square in different cells.
+    """
     if not controls.index.is_unique or not minors.index.equals(controls.index):
         raise ValueError("Misaligned child-household controls")
     table = squares.rename(columns=clean_col_name).set_index(PARENT, verify_integrity=True)
-    lower, upper = multi_bounds(controls, minors.with_minors_by_size)
-    by_square = controls.assign(target=minors.with_minors_by_size, lower=lower, upper=upper).groupby("parent")
-    total = by_square[["households", "target", "lower", "upper"]].sum()
+    summed = ["households", "hh_2", "hh_3", "hh_4", "hh_5", "hh_6plus", "size_6plus_members",
+              "private_estimate", "adults"]
+    total = controls.assign(target=minors.with_minors_by_size).groupby("parent")[[*summed, "target"]].sum()
+    total["lower"], total["upper"] = multi_bounds(total, total.target)
     if (not np.isfinite(minors.with_minors_by_size).all()
             or (minors.with_minors_by_size < -1e-7).any()
             or (minors.with_minors_by_size > controls.households + 1e-7).any()):
@@ -256,6 +271,44 @@ def family_grid(squares, controls, minors):
               "bounded_squares": int(((feasible - multi).abs() > 1e-7).sum()),
               "with_minors": float(total.target.sum())}
     return result.rename_axis(PARENT).reset_index(), report
+
+
+def check_consistency(grid, families, reference):
+    """Stop if the targets of one cell or square cannot all be true. Returns the largest gaps.
+
+    PopulationSim fits contradicting targets as well as it can and reports no error, so the annual
+    estimate is checked before the run. ``families`` holds the squares of this year, ``reference``
+    those of the census, of which only the same squares count.
+    """
+    reference = reference.rename(columns=clean_col_name)
+    reference = reference[reference[PARENT].isin(families[PARENT])]
+    persons, households = grid["POP_TOTAL_100m_adj"], grid[HOUSEHOLDS]
+    sizes = grid[SIZES]
+    ages = {low: grid[[f"{s}_AGE_{a}" for s in "MF" for a in range(low, LAST_AGE + 1)]].sum(axis=1) for low in (0, 18)}
+    square = families.set_index(PARENT)[list(children.LONE_PARENT_SOURCES + children.COUPLE_SOURCES)].sum(axis=1)
+    minors = (ages[0] - ages[18]).groupby(grid[PARENT]).sum().reindex(square.index, fill_value=0.)
+    gaps = {
+        "household sizes do not add up to the households": ((sizes.sum(axis=1) - households).abs(), 1e-6),
+        "ages do not add up to the residents": ((ages[0] - persons).abs(), 1e-6),
+        "the household sizes need more residents than live there": (sizes.mul(range(1, 7)).sum(axis=1) - persons, CELL_TOLERANCE),
+        "there are more households than adults": (households - ages[18], CELL_TOLERANCE),
+        "there are more families than minors": (square - minors, CELL_TOLERANCE),
+    }
+    for text, (gap, limit) in gaps.items():
+        bad = ~(gap <= limit)
+        if bad.any():
+            where = (grid[CELL] if gap.index.equals(grid.index) else gap.index.to_series())[bad]
+            raise ValueError(f"Contradicting targets in {int(bad.sum())} cells or squares, {text}: {where.head(3).tolist()}")
+    lone = {}
+    for name, table in (("lone_parent_share", families), ("lone_parent_share_2022", reference)):
+        counts = table[list(children.LONE_PARENT_SOURCES)].sum().sum(), table[list(children.COUPLE_SOURCES)].sum().sum()
+        lone[name] = float(counts[0] / max(sum(counts), 1e-12))
+    if not abs(lone["lone_parent_share"] - lone["lone_parent_share_2022"]) <= LONE_PARENT_SHIFT:
+        raise ValueError(f"The share of lone parents among families with minors moved from {lone['lone_parent_share_2022']:.3f} "
+                         f"in 2022 to {lone['lone_parent_share']:.3f}")
+    largest = [float(gap.clip(lower=0).max()) for gap, _ in gaps.values()]
+    return dict(cells=len(grid), size_gap=largest[0], persons_short=largest[2], households_without_adult=largest[3],
+                families_above_minors=largest[4], **lone)
 
 
 def county_populations(grid, codes, age_cols):
@@ -350,11 +403,12 @@ def class_ages(label):
     return int(low), int(high or LAST_AGE)
 
 
-def county_targets(options, households, cells, year, baseline):
-    """Apply 2022 rates of private households to annual private residents before the student adjustment.
+def county_targets(options, households, cells, year, baseline, *, employment_change=None):
+    """Project census rates onto private residents before the student adjustment.
 
-    ``households`` is the private grid of the raw annual frame ``cells``. ASSUMPTION: the rate of a
-    county, sex and age class stays constant from the census date to the target year (ADR-0307).
+    The comparison holds the rates constant (ADR-0307). For the annual package,
+    only employment changes. ASSUMPTION: the relative trend in insured employment
+    also applies to the wider employed population within a county, sex and age group.
     """
     codes = options[KEY_KREISE]
     age_cols = [f"{sex}_AGE_{age}" for sex in "MF" for age in range(LAST_AGE + 1)]
@@ -369,6 +423,12 @@ def county_targets(options, households, cells, year, baseline):
     education_private, education_estimate = private_census_ages(
         education_old[age_cols], education_old[OUTSIDE], education_profile, "education")
     audit, limited = [], []
+    trend = None
+    if employment_change is not None:
+        if year != 2025:
+            raise ValueError("Employment change applies to the 2025 estimate only")
+        residents = cells[age_cols].groupby(cells[ARS].str[:5]).sum().loc[codes]
+        trend, details = change.factors(employment_change, old[age_cols], residents)
 
     def transfer(label, counts, low, high, sexes="MF", *, remainder=False, projected=None, rows=audit):
         """Check and project the ``counts`` of one age range. ``projected`` holds targets of finer classes."""
@@ -442,10 +502,17 @@ def county_targets(options, households, cells, year, baseline):
             parts = {c: [] for c in classes}
             projected = pd.concat([transfer("employed", counts[[c]], *class_ages(c), sex, rows=parts[c])
                                    for c in classes], axis=1)
+            if trend is not None:
+                # The SV and census age classes differ. Only the grid bands can be aligned.
+                scale = trend.xs((sex, band), level=(1, 2)).reindex(codes)
+                unadjusted = projected.sum(axis=1)
+                projected = projected.mul(scale, axis=0)
             transfer("employed", counts, low, high, sex, projected=projected)
             targets[band] = projected.sum(axis=1)
             # The student adjustment is looked up per grid group. Classes stay details of the group row.
             for i, row in enumerate(audit[-len(codes):]):
+                if trend is not None:
+                    row.update(fixed_rate_target=float(unadjusted.iloc[i]), change_factor=float(scale.iloc[i]))
                 row["published_classes"] = [
                     {"age_class": c, **{key: value for key, value in parts[c][i].items()
                                         if key not in ("kreis", "control", "sex")}} for c in classes]
@@ -524,14 +591,19 @@ def county_targets(options, households, cells, year, baseline):
                  geography="Employment by cell ARS. School and vocational by dominant 1 km county in each grid.",
                  counts_limited_to_residents=limited,
                  reassigned_2022=moved_old, reassigned_annual=moved_new,
-                 annual="Private households only. The default assigns all residents to households.",
+                 annual="Private households only. The annual input already excludes non-private residents.",
                  comparison="Changes can reflect grid version, population definition and year.",
                  school="Both sexes pooled in 2000S-2038. High and other completed are disjoint.",
                  inputs_sha256={str(file): digest(file) for file in inputs})
+    if trend is not None:
+        basis.update(employment_change=details,
+                     employment="Published class targets at fixed rates, then the 2022-25 SV change by grid "
+                                "band before student correction. The 65+ component retains its base rate.")
     return tables, basis, audit
 
 
-def prepare(source: Path, output: Path, year: int, config: dict, reference: Path) -> dict:
+def prepare(source: Path, output: Path, year: int, config: dict, reference: Path, *,
+            employment_sources: Path | None = None) -> dict:
     """Materialize an isolated run config without editing the project defaults."""
     if output.exists():
         raise FileExistsError(output)
@@ -563,8 +635,15 @@ def prepare(source: Path, output: Path, year: int, config: dict, reference: Path
         raise ValueError("Invalid annual 1 km coverage")
     squares = read_columns_by_clean_name(options[KEY_CELLS_1KM], children.SQUARE_COLUMNS)
     families, report = family_grid(squares, units, data["with_minors_soft"])
+    report["consistency"] = check_consistency(households, families, squares)
+    records = None if employment_sources is None else change.read_counts(employment_sources, options[KEY_KREISE])
     tables, population_basis, rates = county_targets(
-        options, households, cells, year, cells["reference_2022_" + TWO_PERSON])
+        options, households, cells, year, cells["reference_2022_" + TWO_PERSON], employment_change=records)
+    if records is not None:
+        population_basis["employment_sources"] = change.SOURCES
+        evidence = json.dumps(population_basis["employment_change"], sort_keys=True,
+                              separators=(",", ":"), allow_nan=False).encode()
+        report["employment_change_sha256"] = hashlib.sha256(evidence).hexdigest()
     report.update(population_basis=population_basis, county_rates=rates,
                   family_reference=str(options[KEY_CELLS_1KM]),
                   family_reference_sha256=digest(Path(options[KEY_CELLS_1KM])),
@@ -623,10 +702,12 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--base", type=Path, default=Path("configs/base_bs.yml"))
     parser.add_argument("--overlay", type=Path, required=True)
+    parser.add_argument("--employment-sources", type=Path, help="Directory with the two June 13111-06-02-4 tables")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     run = config_compose.compose(args.base, args.overlay)
-    print(json.dumps(prepare(args.source, args.output, args.year, run, args.reference), indent=2))
+    print(json.dumps(prepare(args.source, args.output, args.year, run, args.reference,
+                             employment_sources=args.employment_sources), indent=2))
 
 
 if __name__ == "__main__":

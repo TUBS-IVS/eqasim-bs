@@ -13,14 +13,15 @@ For the model on 31 December 2025 select `bs_2025.yml` explicitly. The scale
 overlays `test_1pct.yml`, `test_25pct.yml` and `test_100pct.yml` keep the
 census date and read CleanCensus 2022 (ADR-0308). The 2025 configuration covers all
 113 municipalities.
-Its input is [interim](../decisions/ADR-0305-regional-private-household-input-for-2025.md#interim-basis) and will be rebuilt.
-Do not report its population as the 2025 result.
+Its [regional input](../runs/bs-2025-cleancensus-2022.yml) starts from CleanCensus 2022.
+The [control run](../runs/popsim-2025-home-100pct-2027-01-01.yml) covers the population up to the home (ADR-0314). Trips, cars and traffic
+of 2025 have not been run with this bundle. Results of earlier bundles do not apply to it.
 
 1. Request the [five prepared files](../registry/data/bs_2025_private_households.yml)
    via the [data request form](https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml).
-   Name bundle `8354ed9ae5e3`. Distribution depends on source permissions.
+   Name bundle `9b502313fc9a`. Distribution depends on source permissions.
 2. Install the two grids and the `kreis_controls/` subdirectory unchanged under
-   `eqasim-data/data/annual/bs-2025-8354ed9ae5e3/`. The [release record](../../configs/releases/bs-2025.json)
+   `eqasim-data/data/annual/bs-2025-9b502313fc9a/`. The [release record](../../configs/releases/bs-2025.json)
    checks exact bytes. Rewriting with another Parquet writer can change the bytes
    even when values agree. The writer used pandas 1.5.3 and pyarrow 16.1.0.
 3. Check inputs and run the 2025 configuration from the repository root.
@@ -36,10 +37,23 @@ python -m scripts.run_bs_validation --rate 100 --layout 2025
 The launcher checks the bundle, the student correction and model settings
 before cache reuse. It records the release and source digest. Shared reads
 and writes are off for this configuration (ADR-0305). A different year or
-release needs new paths and validation. The [input review](../runs/bs-2025-regional-input.yml)
-records the v10 reference and the preparation code. That preparation uses
+release needs new paths and validation. The [input review](../runs/bs-2025-cleancensus-2022.yml)
+records the census extracts and preparation code. Preparation uses
 private residents as rate denominators and separates ages 60–67 from 68+
-before projecting employment. The general trial procedure below depends on
+before projecting employment. The regional package uses `--employment-sources DIR` with
+`acht_kreise_2022-06-30.csv` and `13111-06-02-4_2025-06-30.csv`. The two files supply June
+counts of employees subject to social insurance at their place of residence. For each of eight counties,
+two sexes and seven age groups the importer divides the 2025 count by the count expected under
+the 2022 rate. This calculation uses all residents. The 65+ component holds its rate fixed and
+includes ages through the open age group at 100. Combined bands weight each component by expected
+employment. The resulting 60+ factor acts on the whole group.
+
+The importer applies these factors to the projection for private households before subtracting
+the student adjustment. Using this trend for all employment is an assumption. With no source
+directory the preparation command reproduces the constant-rate comparison. The launcher rejects
+that comparison as an annual package. It checks both the factor digest and the employment table.
+
+The general trial procedure below depends on
 the checked-out importer. An older importer cannot regenerate this bundle.
 
 ### Preparing a separate trial
@@ -67,8 +81,8 @@ for every new input or overlay. Keep the report and the original manifest togeth
 The annual household model uses only residents of private households, as the runs at the census
 date do ([ADR-0312](../decisions/ADR-0312-population-of-private-households-behind-a-switch.md)).
 With `braunschweig.population.popsim.private_households_only` off, a census-date run assigns
-all census residents to households. For example, the regional 2025 study places about
-1,114,378 of 1,133,421 residents in the private grid. The other 19,043 remain in the
+all census residents to households. For example, the regional 2025 estimate places about
+1,114,411 of 1,133,421 residents in the private grid. The other 19,010 remain in the
 balance. A comparison with the default combines year, population definition and grid
 version if the census-date run is from before ADR-0312; since then the definition is the same
 ([what still differs](../codebase/notes/comparing-the-census-date-with-2025.md)).
@@ -138,9 +152,14 @@ Each control contributes its size-compatible households with minors once to
 to annual square IDs. Among families with minors, lone parents provide the one-adult
 weight and couples the multi-adult weight. Families and households are different units.
 Only these relative weights carry over. Household sizes and private minors bound
-the split (decision and assumption: ADR-0307). Both classes sum to the annual household
-target, which the reader distributes over cells using annual household weights. Joint checks of pooled cells do not
+the split per square kilometer, not per cell (decision and assumption: ADR-0307, the area: ADR-0314). Both classes sum to the
+annual household target, which the reader distributes over cells using annual household weights. Joint checks of pooled cells do not
 establish integer feasibility in each cell.
+
+Preparation then holds the targets against each other (`check_consistency`). It stops when the household sizes do not add up to the
+households or the ages to the residents, when the households of a cell need more residents or adults than live there, when a square has
+more families than minors, or when the share of lone parents among families with minors moves too far from the census (limit:
+`LONE_PARENT_SHIFT`, ADR-0314). `consistency` in `report.json` holds the measures.
 
 Squares with no reference or zero families with minors use the regional composition
 over matched squares. The report distinguishes absent squares, regional splits,

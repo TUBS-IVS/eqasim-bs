@@ -12,7 +12,8 @@ Usage (PowerShell, conda env eqasim):
 
 The targets follow the production values of configs/base_bs.yml by default, including the control
 definitions of #927 (ADR-0309); a run made with other values needs the matching options
-(analysis_suite passes the run's own values). A run made before these definitions became the
+(analysis_suite passes the run's own values). A run of another year, such as the 2025 model, stops
+unless the three paths lead to the released targets of its year (configs/releases). A run made before these definitions became the
 default needs --building-type-target-basis households (or dwellings), --no-vocational-from-15 and
 --lone-parent-further-adult-share 0. A run from before 2027-01-01 (ADR-0312) and the 2025 model need
 --no-private-households-only.
@@ -32,6 +33,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -46,12 +48,16 @@ from braunschweig.analysis.population_validation import (
 )
 from braunschweig.analysis.popsim_validation import cell_yardstick as CY
 from braunschweig.analysis.popsim_validation import controls as C
+from braunschweig.data.census.release import bundle_id, digest
 from braunschweig.popsim.control_spec import FAMILY_CONTROLS_MODES
 from braunschweig.popsim.tenure_targets import DEFAULT_MIN_HOUSEHOLDS_OUTSIDE
 
 LOGGER = logging.getLogger("braunschweig.analysis.popsim_validation")
 REPO_ROOT = spatial.REPO_ROOT
 DATA_PATH = str(REPO_ROOT / "eqasim-data" / "data")
+CENSUS_YEAR = "2022"
+#: One record per year other than the census, with the digests of its released tables.
+RELEASES = REPO_ROOT / "configs" / "releases"
 
 
 def _sampling_rate(text: str) -> float:
@@ -167,10 +173,43 @@ def _interpretation_markdown(quality: pd.DataFrame) -> str:
     return "\n".join(lines)
 
 
+def check_target_year(ns, prefix: str) -> None:
+    """Refuse targets that are not the released ones of the year of the run. The census targets are the defaults.
+
+    The files are held against the digests of the release record. A path proves nothing: the census files can be named in
+    many ways, and a directory can mix two packages.
+    """
+    years = re.findall(r"(?:^|_)(20\d\d)(?=_|$)", prefix)
+    if not years or years[-1] == CENSUS_YEAR:
+        return
+    year = years[-1]
+    record = RELEASES / f"bs-{year}.json"
+    if not record.is_file():
+        raise ValueError(f"{prefix!r} is a run of {year}, but there is no release record of its targets ({record.name})")
+    release = json.loads(record.read_bytes())
+    tag, tags = bundle_id(release), re.findall(r"_([0-9a-f]{12})(?=_|$)", prefix)
+    if tags and tags[-1] != tag:
+        raise ValueError(f"{prefix!r} is a run of package {tags[-1]}, but the released targets of {year} are those of {tag}")
+    counties = Path(ns.kreis_controls_dir) if ns.kreis_controls_dir else None
+    given = {"private_100m.parquet": ns.cells_100m, "families_1km.parquet": ns.cells_1km}
+    wrong = []
+    for name, wanted in release["prepared_sha256"].items():
+        path = given.get(name) or (counties / Path(name).name if counties else None)
+        if path is None or not Path(path).is_file() or digest(Path(path)) != wanted:
+            wrong.append(name)
+    if ns.private_households_only:
+        wrong.append("the rule for private households")
+    if wrong:
+        raise ValueError(f"{prefix!r} is a run of {year}, but its targets are not the released ones of that year. "
+                         f"Pass --cells-100m, --cells-1km and --kreis-controls-dir of package {tag} and "
+                         f"--no-private-households-only (missing or different: {', '.join(wrong)})")
+
+
 def run(ns) -> dict:
     frames = PS.load_population(
         run_output_dir=ns.run_output_dir, sim_cache=ns.sim_cache, prefix=ns.prefix
     )
+    check_target_year(ns, frames.prefix)
     # persons.csv lacks the attributes of several controls; the check table beside it holds them (issue #771).
     frames = PS.with_check_attributes(frames)
     source_path = Path(frames.source_path)

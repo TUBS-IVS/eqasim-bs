@@ -1,0 +1,132 @@
+# BS 2025 | Measurement contract before any candidate or batch solve
+version: 6
+date: "2027-01-01"
+supersedes_sha256: f678ddca62333d5cdc6c745a6380cd13fa33cafa47bae1971360f0c75a1432a1
+approved: "Lasse, 2027-01-01: retrain the nets on all of Germany, compute the grid of 2025 again, correct these rules, then the control run up to the home"
+changes:
+  - "Rule 5: the limit takes out the part of the error that is rounding to whole households and persons. 1.05 x the value of 2022 alone is out of reach for any population of 2025, because it has more cells with few people."
+  - "The extra check 'owners plus renters equal the households of every cell after rounding' is gone. The accepted run of 2022 misses it in 23.1 % of its cells. It was never one of the eight rules. It is reported."
+  - "The building weights come from nets trained on all of Germany, region included, and are tied to the official completions and losses. Codex's grid stays if the acceptance below fails."
+  - "Version 4, before the start of the control run: nets that see the sums of their own cell are out, although their error per km2 is smaller (12.5 against 13.0 percent on the first part). They give residents to garages, and a new garage would then count as new housing."
+  - "Version 4: new housing holds at most 1.5 times what the nets expect, measured on new housing in all of Germany. Before, 2 was assumed. The eight rules below are unchanged."
+  - "Version 5, before the start of the control run: the ages of the residents follow people who move and are replaced, with three numbers learned from registers up to 2024 (cleancensus/estimation/ages.py), and in three towns the registers by district and age up to the end of 2024. Residents per cell stay. The grid is computed by cleancensus/estimation/greater_braunschweig. The eight rules below are unchanged."
+  - "Version 6, after the result of the first control run (package 6c55035969aa) and before the start of the second one: in 106 reviewed cells the municipality of 2025 is not the one of the census, 65 of them in areas without a municipality, which have no official population of their own in 2025. There rule 3 holds the home against its cell and not against the area of the municipality. 25 homes of the first run had missed the former measure, all of them in such cells and at most 24 m from their own cell. The limit stays 0. Approved by the owner on 2027-01-01, knowing that result."
+source: Review-Produktionsplan-2025.md
+source_sha256: b7bdea4202cc5e52aca7b11f8eaaae389465d1eba1249b91e0b62e35040b9486
+handover: Uebergabe-Codex.md
+handover_sha256: 3d4b84a9b83bca970ba264045a6e5792e9c06361557660273dc5e32d4e435c45
+baseline: cleancensus_2022
+fallback_bundle: "3497c2c72c92 with the corrected family split"
+compare_before_rounding: true
+invalid_input: stop_and_report
+spatial:
+  candidate_count: 1
+  goal: census_share_times_register_share_ratio_2024_to_2022_plus_existing_new_housing_allocation
+  remove_apply_prior_2022: true
+  height_correction: false
+  building_weights: cleancensus/estimation/buildings.py
+  model_choice: smallest_error_per_km2_over_five_held_out_parts_of_Germany_among_nets_without_sums_of_their_own_cell
+  fit_columns_from_series: [ars, district, p22, p24]
+  evaluation_only_from_series: [p25]
+  unit_key: [ars, district]
+  districts:
+    Braunschweig: 74
+    Salzgitter: 31
+    Wolfsburg: 41
+    Peine: 14
+    Cremlingen: 10
+  exceptions:
+    Cremlingen: "2022-10-31 / 2024-12 / 2025-12"
+  level_goal_only:
+    Wolfenbüttel: 11
+    Langelsheim: 8
+  evaluate: final_clean_grid
+  aggregation: fractional_area_weights
+  normalize_each_vector_to: official_municipal_population_2025
+  acceptance:
+    districts: 170
+    mean_absolute_change_error_persons_strictly_below: 60.6
+    not_demonstrably_worse_than_the_reviewed_grid: {mean_absolute_change_error_persons: 34.507, test: paired_bootstrap_95_percent}
+    household_controls_feasible_fraction: 1.0
+    municipalities: 113
+    municipal_balance: exact
+    numerical_atol: 0.000001
+    numerical_rtol: 0
+  k7_exception_accepted: "2026-12-31"
+  report_k7_again: true
+  on_scientific_failure: retain_fallback_spatial_grid_including_both_height_models
+  on_technical_failure: stop_without_selecting_a_winner
+employment:
+  stage: eqasim_county_targets_before_student_adjustment
+  apply_to: selected_spatial_grid_including_fallback
+  source_2022_sha256: b74f8bb574fedd57d9a50f5d1800ac4e430de2fed8014fb53f149a04954443c1
+  source_2025_sha256: 697882c95e39cab43138629f75114d8deaaaf88c90329029250cdc58cb3f60bf
+  reference_rounded_factors_sha256: 73ad5caa5be7b307525c85989e23031a601fd87c284dc560fd57336eb3a7c1f2
+  recompute_from_source_and_selected_population: true
+  keys: [kreis, geschlecht, alter]
+  expected_unique_rows: 112
+  factor: employment_rate_2025_divided_by_employment_rate_2022
+  override_age_65_plus: 1.0
+  require_verified_age_denominators: true
+  combine_bands_using_expected_counts_at_base_rates: true
+  preserve_2022: true
+  missing_or_invalid_2025_factors: block_release
+  refingerprint_bundle: true
+pair:
+  prerequisite: verify_adr_0309_and_0312_effective_settings
+  reference:
+    candidate: popsim_private_households_20270101/b
+    commit: "9fe2dc578"
+    require_verified_inputs_outputs_and_equivalent_method: true
+    if_unverified: stop_and_resolve_before_comparison
+  private_households_only: {2022: true, 2025: false}
+  years: [2022, 2025]
+  same_effective_method_environment_donor_source_and_non_year_settings: true
+  seed: 1234
+  sampling_rate: 1.0
+  max_cells_per_batch: 750
+  new_runs_start_with_empty_isolated_caches: true
+  target: braunschweig.synthesis.locations.home_cell
+  controls:
+    building_type_control: surroundings
+    seed_resolve_vocational_degree: true
+    lone_parent_further_adult_share: 0.27
+  rules:
+    1:
+      solved_fraction: 1.0
+      integerization_fallbacks: 0
+    2:
+      households: exact_rounded_run_target
+      population_target: regional_private_residents_before_rounding
+      report_rounded_and_unrounded_population_errors: true
+      maximum_absolute_relative_population_error: 0.001
+    3:
+      duplicate_lost_or_wrong_municipality_counts: 0
+      home_at_most_m_outside_its_municipality: 100
+      reviewed_cells: "reviewed_cells.csv, 106 cells: the home at most 100 m from its own cell instead"
+      reviewed_cells_sha256: dad1fd41b46af6bfba873ae67af2c6885b1224504af182fad9abf01ce2652493
+    4:
+      swap_changed_totals_per_square_or_county: 0
+    5:
+      metric: wape_percent_of_own_exact_cell_targets_after_swap
+      groups: [household_size, age, persons, tenure, employed]
+      maximum_ratio_to_2022: 1.05
+      limit: "1.05 x error 2022 + (rounding error 2025 - rounding error 2022), written as numbers before the start"
+      zero_reference_error_requires_zero_error: true
+      # Diagnostic only. Absolute relative changes in percent of the 2022 WAPE, not percentage points.
+      explain_above_relative_percent: {household_size: 0.83, age: 0.73, persons: 1.08, tenure: 1.14, employed: 0.79}
+    6:
+      metric: wape_percent_of_own_county_targets_by_county_and_family_before_swap
+      maximum_increase_percentage_points: 0.2
+    7:
+      denominator: all_placed_households_including_no_building
+      maximum_share_without_building: 0.0005
+      maximum_share_neighbouring_cell: 0.004
+    8:
+      arm: 2025
+      metric: mean_absolute_error_of_single_household_share_after_synthesis
+      districts: {Braunschweig: 74, Wolfsburg: 41}
+      maximum_percentage_points: 5.0
+  thresholds_assumed_for_rules: [5, 6, 7]
+  report_only: [weighting_tolerance, households_four_plus, households_and_residents_five_plus_and_six_plus, distance_to_published_census_2022]
+  on_any_rule_failure: block_2025_and_report_no_second_variant

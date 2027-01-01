@@ -11,12 +11,14 @@ All persons, households and cars are synthetic. Thus, no figure shows a real per
 
 ### Optional annual input
 
-The annual input diagram is the exception to the simulation sources above. Its ribbon widths show
-the estimated numbers of residents inside and outside private households. To regenerate both sizes,
-use the population balance of a separate CleanCensus import.
+The two figures on 2025 are the exception to the simulation sources above. The ribbon widths of the input diagram show
+the estimated numbers of residents inside and outside private households. The columns show the synthetic residents of two runs
+that end at the home, one at the census date and one for 2025, in a section of 4 km x 4 km. Cells that gain 15 or more residents
+are coloured and grow, all others show the end of 2025.
 
 ```bash
-python -m braunschweig.analysis.readme_showcase.annual eqasim-data/annual/bs-2025/report.json
+python -I - <run folder of the census date> <run folder of 2025> < braunschweig/analysis/readme_showcase/extract/annual.py > annual.npz
+python -m braunschweig.analysis.readme_showcase.annual <folder of the 2025 package>/report.json annual.npz
 ```
 
 ### Film of the city center

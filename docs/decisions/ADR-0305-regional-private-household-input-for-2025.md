@@ -3,6 +3,7 @@
 ## Status
 
 Active for the separate 2025 configuration. The three census scale configurations remain unchanged.
+The package was replaced and became production for the model year 2025 with [ADR-0314](ADR-0314-the-population-of-2025-is-production-for-the-model-year-2025.md).
 
 ## Context
 
@@ -16,7 +17,7 @@ Use the five prepared files in [the release record](../../configs/releases/bs-20
 together in `configs/overlays/bs_2025.yml` at 100%. The operator selects this
 year explicitly. The scale overlays keep the same population definition at
 1%, 25% and 100% (ADR-0070). ADR-0293 and ADR-0298 still apply to the census
-runs. For 2025 use the technical v10 extract, private population and corrected
+runs. For 2025 use the CleanCensus 2022 extracts, private population and corrected
 private rates described in the input review. Verify all five files, the
 student adjustment and settings before starting synpp. A later year or a revised grid requires another
 review. Retain the source status in the original import report.
@@ -31,11 +32,12 @@ population more closely but do not supply joint age and household controls.
 
 ## Consequences
 
-The private grid excludes about 19,043 residents outside private households.
+The private grid excludes about 19,010 residents outside private households.
 A comparison against the census also changes year, reference grid and rates.
-For the same annual population, switching the rate denominator and age split
+In the original experiment, switching the rate denominator and age split
 raised employment targets from 527,162 to 535,755 before student adjustment.
-The rates still come from 2022. They cannot validate commuting in 2025.
+Since [ADR-0314](ADR-0314-the-population-of-2025-is-production-for-the-model-year-2025.md), the employment rate follows the change of
+insured employees per resident since 2022, the degrees keep the rates of the census. Neither can validate commuting in 2025.
 
 The digest of the review record identifies the input directory, batch work
 directory and cache. Changing the digest changes the declared stage input
@@ -49,15 +51,25 @@ Census runs retain normal sharing. Select `test_100pct.yml` to repeat them.
 
 ## Interim basis
 
-The v10 reference is not the basis of the census runs. Its control run missed three
-of ten conditions fixed beforehand ([run record](../runs/popsim-cell-file-v10-100pct-2026-12-30.yml)).
-The owner decided on 2026-12-31 to finish this configuration first and then rebuild the
-2025 input on the CleanCensus version that follows v10. Until then a run with
-`bs_2025.yml` tests the procedure. Do not report its population as the 2025 result.
+The package `8354ed9ae5e3` of 2026-12-30 used the v10 census grid, whose control run missed three of ten conditions
+([run record](../runs/popsim-cell-file-v10-100pct-2026-12-30.yml)). It tested the procedure. ADR-0314 replaced it, so do not
+report its population as the 2025 result.
+
+## Census basis
+
+The [rebuilt input](../runs/bs-2025-cleancensus-2022.yml) uses the same national grids as
+the census runs. Membership probabilities first reproduce municipal census household totals.
+Only the relative change in national survey shares within age groups is then applied.
+Fitting to the census households reduces the district household errors. Population errors increased slightly.
+The trend itself is no proven gain: the change of the one-person share is off by 1.41 points with it and by 1.38 at
+constant rates (115 districts). It stays because it is small and can be explained. Residents, ages and dwellings of a cell then
+differ slightly from a calculation without the trend (108 residents in total). The owner accepted this exception on 2026-12-31.
+The population up to the home was tested on 2027-01-01 (ADR-0314). Model outcomes beyond it still need a run.
 
 ## Evidence
 
-See [the input review](../runs/bs-2025-regional-input.yml), [the synthesis run](../runs/bs-2025-popsim-100pct-2026-12-30.yml) and
+For the earlier input, see [the original review](../runs/bs-2025-regional-input.yml) and
+[its synthesis run](../runs/bs-2025-popsim-100pct-2026-12-30.yml). For the new input, see
 [the preparation procedure](../population/DATA_LAYOUT.md#optional-annual-estimates).
 
 ## Note (2026-12-31, updated 2027-01-01, issue #938)

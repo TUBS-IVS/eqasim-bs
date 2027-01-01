@@ -27,6 +27,8 @@ introduced:
 detail_doc: docs/features/household-synthesis.md
 code_paths:
 - braunschweig/data/census/estimation.py
+- braunschweig/data/census/employment_change.py
+- braunschweig/data/census/release.py
 - braunschweig/popsim/stage/
 - braunschweig/population/selector.py
 - braunschweig/popsim/building_type_targets.py
@@ -69,6 +71,7 @@ validation:
   - popsim-bs4-v8-2026-12-28
   - popsim-control-definitions-100pct-2026-12-31
   - popsim-private-households-100pct-2027-01-01
+  - popsim-2025-home-100pct-2027-01-01
   metric: 'control-fit vs committed controls (category shares): census-scale families mean ~0.25pp,
     KREIS/SrV families mean ~1.1pp, car/bike ~3.6-4.7pp urban-concentrated'
   note: Control fit against committed control tables; NOT a behavioural validation.
@@ -80,10 +83,12 @@ assessment:
     ADR-0002 documents all three methods; configs/base_bs.yml:155 confirms popsim_mid is the active production method. No owner verdict on realised popsim_mid fit quality has been recorded in this register (see also placement_income_l2.yml and srv_participation_controls.yml, which layer on top of this method).
   source: ADR-0002
 notes: |
-  For the full 2025 model use configs/overlays/bs_2025.yml with the reviewed
+  For the optional annual input use configs/overlays/bs_2025.yml with the reviewed
   private household grids and projected county controls (ADR-0305) selected by
-  braunschweig.population.popsim.regional_release. That input is interim
-  (ADR-0305, "Interim basis"). Its one synthesis run is bs-2025-popsim-100pct-2026-12-30. The three
+  braunschweig.population.popsim.regional_release. The current input is recorded in
+  bs-2025-cleancensus-2022. It adjusts employment before student correction. It is production for the model year
+  2025 (ADR-0314), its population up to the home is recorded in popsim-2025-home-100pct-2027-01-01. The run
+  bs-2025-popsim-100pct-2026-12-30 used a different input. The three
   scale overlays use the census date. Both years count residents of private households only (ADR-0312).
   With enforce_household_margins enabled, the fork preserves each selected row's
   multiplicity within the parent square. The stage checks the household count of

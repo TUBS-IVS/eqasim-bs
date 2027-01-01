@@ -14,7 +14,7 @@ import pandas as pd
 import pytest
 from shapely.geometry import Polygon, box
 
-from braunschweig.analysis.readme_showcase import build, day_figures, fleet_figure, registry_figures, relief, share_figure
+from braunschweig.analysis.readme_showcase import annual, build, day_figures, fleet_figure, registry_figures, relief, share_figure
 from braunschweig.analysis.readme_showcase import svgkit as kit
 from braunschweig.analysis.readme_showcase.extract import places as places_table
 from braunschweig.analysis.readme_showcase.extract.durations import durations
@@ -98,6 +98,29 @@ def test_the_readme_states_the_numbers_of_its_pictures():
     ]
     assert [sentence for sentence in expected if sentence not in readme] == []
     assert len(fleet["figures"]) == len(of_the_cars) == of_the_cars[-1] - of_the_cars[0] + 1
+
+
+def test_the_readme_states_the_population_of_both_years():
+    shown = json.loads((ASSETS / build.FACTS_FILE).read_text(encoding="utf-8"))["annual"]["figures"]
+    readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+    balance, growth = shown["annual"], shown["annual-growth"]
+    assert balance["private_estimate"] + balance["outside_estimate"] == balance["residents"]
+    expected = [
+        f"{balance['private_estimate']:,} of {balance['residents']:,} residents live in private households, with about {balance['households']:,} weighted",
+        f"{growth['cells_that_gain']} cells grow by 15 or more residents from the census date to the end of 2025, together by {growth['residents_gained']:,}.",
+        f"has {growth['residents_2022']:,} residents at the census date and {growth['residents_2025']:,} at the end of 2025.",
+    ]
+    assert [sentence for sentence in expected if sentence not in readme] == []
+
+
+def test_columns_of_both_years_start_at_the_census_and_mark_only_growing_cells():
+    west, south, _ = annual.SECTION
+    cell = lambda east, north: (west + east) * 100000 + south + north
+    table = {"cell": np.array([cell(3, 3), cell(4, 3), cell(5, 5), cell(200, 3)]), "before": np.array([0, 100, 60, 0]),
+             "after": np.array([40, 104, 30, 90]), "facts": json.dumps({"residents_2022": 160, "residents_2025": 264})}
+    svg, numbers = annual.growth(table, kit.WIDE)
+    assert numbers == {"residents_2022": 160, "residents_2025": 264, "cells_that_gain": 1, "residents_gained": 40}
+    assert svg.count('class="up"') == 1 and "prefers-reduced-motion" in svg
 
 
 def test_every_resident_away_from_home_is_in_an_area_of_the_activities_figure():

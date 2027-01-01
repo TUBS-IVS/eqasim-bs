@@ -1,0 +1,82 @@
+id: bs-2025-cleancensus-2022
+date: '2027-01-01'
+repository:
+  commit: f6408712c1426fd5c46c2af34ee29421ddfb9c90
+  branch: feature/bs-2025-production
+  notes: >-
+    This commit binds the optional profile to the five files. Its importer writes them byte for byte from the export. The export
+    comes from another repository, TUBS-IVS/cleancensus, commit f45df1dab930e7099b571251cf7e2ec94bf79c86.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: |
+    Input preparation only. The optional runtime overlay is configs/overlays/bs_2025.yml.
+    Set both braunschweig.population.popsim.cells_*_path settings to the two
+    complete regional extracts below and use the 100 m file for --reference.
+    Use the original census kreis_controls/ and the data root containing the
+    three reference CSVs. The bundle 9b502313fc9a includes the CleanCensus
+    receipt, factor evidence, student table and five file digests in configs/releases/bs-2025.json.
+    Use --employment-sources with the archived June counts from table 13111-06-02-4.
+    acht_kreise_2022-06-30.csv SHA-256 b74f8bb574fedd57d9a50f5d1800ac4e430de2fed8014fb53f149a04954443c1
+    13111-06-02-4_2025-06-30.csv SHA-256 697882c95e39cab43138629f75114d8deaaaf88c90329029250cdc58cb3f60bf
+    cleancensus_2022_100m.parquet SHA-256 00ee7b9cdf7fc4423ee058755be0c12bef6b3878ced6b8d045a31cc130129194
+    cells_100m_path = cleancensus_2022_100m_complete.parquet (43660 rows) SHA-256 90c3ce69763f7e92be5a7dc3faa37a7f6db13646ab96a5ccb16f2bbc1d37e5a6
+    cleancensus_2022_1km.parquet SHA-256 7797abef6a2e4f8e6c0d3c0264240b340ed413955ac88d0c9db2a1ddc10aff05
+    cells_1km_path = cleancensus_2022_1km_complete.parquet (4202 rows) SHA-256 9e3793f5406b3a0b9aad61698ba89216db9e53cf395690dcfad1a479b768459a
+    kreis_erwerbsstatus.parquet SHA-256 434af57bd192994e6b497478f73b3df75a3ac617b6090c751bc26dc681703cbf
+    zensus2022_employed_by_age_kreis.csv SHA-256 43d64e5d0f8bfb417385290dcb96ed94b1b1992dcd550afd82235b2c70ebb586
+    student_level_table.csv SHA-256 8ba668f327684334f729b4a0be715b3f8af7ca46b4ba1e50341fe96330a595a6 (LF line endings)
+    zensus2022_school_degree_by_kreis_age.csv SHA-256 ec71ec305f68741cd0a37427de39c51267d107627ce69ed08a9f85831916d932 (LF line endings)
+    kreis_schulabschluss.parquet SHA-256 581d0d48e55a651ddfdba3469f6729cb9afa3dbae2edf72cb98fd132f0df5f61
+    kreis_berufl_abschluss.parquet SHA-256 775f68f7036354fd4b69d3c05fca1fb3469ce1d290af3ad98e14f5ae109a1357
+sampling:
+  rate: 1.0
+  scope: Eight counties, 113 municipalities and 44,176 regional 100 m squares.
+  notes: Private-household weights before integerisation.
+pipeline:
+  targets:
+  - braunschweig.data.census.estimation
+  notes: Prepared both grids and three county control tables. Checked the optional overlay and its release pins.
+classification:
+- wiring_proof
+status:
+  execution: completed
+  notes: This record covers the regional inputs. The population up to the home is in popsim-2025-home-100pct-2027-01-01. No transport simulation was run with this bundle.
+source: CleanCensus 2022 regional estimates for 2025, independent control enumeration and previously used municipal registers.
+environment: Windows, eqasim Python 3.10.10 for the handover and Python 3.13 for the estimation.
+validation:
+- metric: Rebuilt annual county targets
+  reference: Age-specific census rates and relative changes in insured employment before student correction.
+  result: >-
+    The constant-rate projection gives 535784.277 employed. Adjusting the grouped rates gives 546158.437,
+    or 530857.156 after the student correction. The assignment of squares to counties limits one vocational
+    control in Gifhorn by 92.41. These are model inputs.
+- metric: District change and level
+  reference: Municipal totals fixed, each comparable district counted once.
+  result: >-
+    The mean absolute change error was 34.487 residents in 170 districts. The final level error was
+    74.816 residents across 189 districts. The household trend shifted 108.03 residents after fitting,
+    measured by half the sum of absolute differences, at most 2.58 in a cell. Strict cell invariance fails by design,
+    because every household needs a dwelling and the district fit holds the household sizes of a municipality.
+    The owner accepted this exception on 2026-12-31.
+- metric: One-person household share
+  reference: 115 previously used districts in Braunschweig and Wolfsburg.
+  result: >-
+    The mean absolute difference was 3.665 percentage points at year end and 1.411 points for the
+    change since 2022. These are checks on the estimated grid before synthesis.
+- metric: Household feasibility
+  reference: Enumeration of admissible age and household size compositions.
+  result: All 43883 controls passed at absolute tolerance 0.000001. There were 2919 soft family warnings.
+- metric: Lone parents among families with minors
+  reference: Census of 2022, 21.7 percent
+  result: 22.0 percent. Families are limited per square kilometer, which binds in 312 of 2,440 squares.
+features:
+  note: Verification of the prepared inputs for popsim_method, before the synthesis stage.
+artifacts:
+- configs/releases/bs-2025.json
+- docs/registry/data/bs_2025_private_households.yml
+decisions:
+- ADR-0305
+- ADR-0308
+- ADR-0314

@@ -1,0 +1,145 @@
+id: popsim-2025-home-100pct-2027-01-01
+date: '2027-01-01'
+repository:
+  commit: f6408712c1426fd5c46c2af34ee29421ddfb9c90
+  branch: feature/bs-2025-production
+  notes: Commit of the branch with the package bs-2025-9b502313fc9a bound to it.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - Server overlay source.yml, the settings of configs/overlays/bs_2025.yml with the run list cut to the home
+  notes: >-
+    random_seed 1234, 750 cells per batch, household swap, preserved household counts and private_households_only false, as the grid
+    already holds private residents. Compared with run b of popsim-private-households-100pct-2027-01-01 (commit 9fe2dc578, same seed
+    and settings, private_households_only true). measure.py checks the common settings in both runs.
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8 population of private households on 31 December 2025, one draw
+pipeline:
+  targets:
+  - braunschweig.synthesis.locations.home_cell
+  notes: PopulationSim, household swap, income balance and home placement. No trips, no MATSim. The completed survey households come from a rehearsal with the same code and settings.
+classification:
+- production_candidate
+status:
+  execution: completed
+  notes: >-
+    Started 2027-01-01 18:57, finished 2027-01-01 20:25 (CET, progress.txt). Rules and limits were fixed before the start: rules.yml
+    version 6, limits.json with its checksum in the log. Rule 3 had been changed by the owner after a first run on the same day with
+    the package 6c55035969aa, whose residents only grow older in place (commit f57b537c9, first_run.json): 25 of its homes lay more
+    than 100 m outside their municipality, all in cells whose municipality of 2025 was reviewed. With the changed rule that run
+    holds all eight rules as well. All eight rules hold. The rules also say that a missed rule blocks 2025 and that no second
+    variant is reported (on_any_rule_failure). This clause was not followed: the package of this run was bound at 18:36, its targets
+    were in preparation from 18:37 (progress.txt), the first run ended at 18:46, and the owner approved the changed rule at 18:53,
+    knowing of this run.
+environment: run server (Linux, 64 cores, 94 GB), conda eqasim (Python 3.10)
+validation:
+- metric: Solver areas and replacement solutions (rule 1)
+  reference: >-
+    All areas solved, no replacement solution
+  result: >-
+    61 of 61 areas solved, 0 replacement solutions. Holds.
+  artifact: docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/metrics-2025.json
+- metric: Households per cell and residents of the region (rule 2)
+  reference: >-
+    Households of every cell as in the rounded targets, residents at most 0.1 percent from the private residents before rounding
+  result: >-
+    0 of 44,176 cells with another number of households, 560,128 households. 1,114,203 persons against 1,114,410.8 private residents
+    (-0.019 percent) and 1,113,077 after rounding. Holds.
+  artifact: docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/metrics-2025.json
+- metric: Households and persons from PopulationSim to the homes (rule 3)
+  reference: >-
+    Nothing lost, doubled or in another municipality. A home may lie at most 100 m outside its municipality, in the reviewed cells
+    at most 100 m from its cell
+  result: >-
+    0 households or persons lost, doubled or in another municipality. Of 423 homes in the 106 reviewed cells, 25 lie more than 100 m
+    outside the municipality and none more than 28 m from its own cell, which counts there. Holds.
+  artifact: docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/metrics-2025.json
+- metric: Sums per square and county through the household swap (rule 4)
+  reference: >-
+    The solved batches before the swap
+  result: >-
+    0 of 2,390 squares and 0 of 8 counties changed. Holds.
+  artifact: docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/metrics-2025.json
+- metric: Error per 100 m cell after the swap against the run's own exact targets (rule 5)
+  reference: >-
+    1.05 times the error of 2022 plus the difference of the two rounding errors. The factor is an ASSUMPTION
+  result: >-
+    Percent, 2022, limit, 2025: household size 12.245, 13.381, 12.194; age 18.336, 19.822, 17.029; persons 5.131, 5.645, 3.339;
+    tenure 4.872, 5.218, 4.984; employed 14.665, 15.937, 14.320. Holds.
+  notes: >-
+    Rounding to whole households and persons alone makes an error of 9.25 percent in the household sizes of 2025 and 8.73 in 2022,
+    because 2025 has more cells with few people. The limit allows for this difference. rules.yml calls 1.05 times the error of 2022
+    alone out of reach for any population of 2025. This run disproves it: that limit is 12.857, 19.252, 5.388, 5.116 and 15.399
+    percent in the order above, and both runs stay below it in all five groups.
+  artifact: docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/verdict.json
+- metric: 19 groups of county controls before the swap, per county (rule 6)
+  reference: >-
+    The value of 2022 plus 0.2 percentage points (ASSUMPTION)
+  result: >-
+    Largest increase +0.149 points (student work leg in county 03157). Holds.
+  artifact: docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/metrics-2025.json
+- metric: Homes (rule 7)
+  reference: >-
+    At most 0.05 percent of the households without a building and 0.4 percent in a building of a neighbouring cell (ASSUMPTION)
+  result: >-
+    149 of 560,128 households without a building (0.027 percent; 2022: 0.033), 1,583 in a neighbouring cell (0.283 percent; 2022:
+    0.260). Holds.
+  artifact: docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/metrics-2025.json
+- metric: Share of one-person households (rule 8)
+  reference: >-
+    Registers of 74 districts of Braunschweig and 41 of Wolfsburg, end of 2025. They took no part in the calculation
+  result: >-
+    Mean absolute difference 3.622 percentage points at the cell of the synthesis and 3.619 at the home, limit 5. Holds.
+  notes: >-
+    Registers and survey define households differently.
+  artifact: docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/metrics-2025.json
+- metric: Ages by district of Braunschweig (reported, not judged)
+  reference: >-
+    Register of the city by district and age, end of 2025, 69 districts. It took no part in the calculation, the one of 2024 did
+  result: >-
+    Mean absolute difference of the shares of ten age groups 0.78 percentage points, in the first run without moves 1.06, in the
+    population of the census date 0.97. Aged 18 to 24: 0.86, 1.46 and 1.04. In the district Altes Hochschulviertel their share is
+    18.6 percent, in the first run 15.2, at the census date 18.8, in the register 19.2.
+  artifact: docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/ages-by-district.json
+- metric: Large households (reported, not judged)
+  reference: >-
+    Run b of 2022
+  result: >-
+    Households and persons in them, 2022 and 2025. Four persons and more: 70,118 with 310,351, 70,903 with 314,431. Five and more:
+    22,365 with 119,339, 23,132 with 123,347. Six and more: 7,514 with 45,084, 7,687 with 46,122.
+  artifact: docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/metrics-2025.json
+- metric: Targets before the run (reported, not judged)
+  reference: >-
+    Run b of 2022
+  result: >-
+    44,176 cells in 61 areas, 2022: 43,598 in 60. After rounding, owners and renters differ from the households by one in 24.8
+    percent of the cells, 2022: 23.1.
+  artifact: docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/targets.json
+features:
+  note: Evidence for popsim_method with the 2025 input, population up to the home.
+artifacts:
+- docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/ages-by-district.json
+- docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/ages_by_district.py
+- docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/check_targets.py
+- docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/first_run.json
+- docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/judge.py
+- docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/limits.json
+- docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/limits.py
+- docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/measure.py
+- docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/metrics-2022.json
+- docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/metrics-2025.json
+- docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/progress.txt
+- docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/reviewed_cells.csv
+- docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/rules.yml
+- docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/source.yml
+- docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/targets.json
+- docs/runs/artifacts/popsim-2025-home-100pct-2027-01-01/verdict.json
+decisions:
+- ADR-0305
+- ADR-0312
+- ADR-0314
+source: >-
+  Measured on the run server with measure.py and judge.py of the artifact folder. judge.py was extended afterwards: it also reads the
+  archived log and stops at other rules, other reviewed cells, missing counts of rule 3 or missing county errors. tests/test_popsim_2025_verdict.py derives the
+  same verdict with it.

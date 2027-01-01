@@ -1,0 +1,19 @@
+01.01. 18:37:31 run ready, commit f6408712c, package 9b502313fc9a, 971M
+01.01. 18:37:31 completed survey households taken from /home/felix/runs/bs_2025_probe_20270101/targets/cache
+01.01. 18:37:32 targets start, 65 GB of memory free, load 25.70
+01.01. 18:52:19 targets done, 61 batches
+01.01. 18:52:33 inputs: 41 with the recorded version, 45 without a recorded one
+01.01. 18:52:38 STOPPED: check_targets.py: FileNotFoundError: [Errno 2] No such file or directory: '/home/felix/runs/bs_2025_moves_20270101/bs25_final/eqasim-bs/eqasim-data/data/annual/bs-2025-9b502313fc9a/private_100m.parquet'
+01.01. 18:54:43 wrong folder name in check_targets.py corrected, rules version 6 (rule 3, approved by the owner), going on after the targets
+01.01. 18:54:57 inputs: 41 with the recorded version, 45 without a recorded one
+01.01. 18:55:01 targets checked
+01.01. 18:55:03 STOPPED: limits.py: FileNotFoundError: [Errno 2] No such file or directory: '/home/felix/runs/bs_2025_moves_20270101/metrics-2022.json'
+01.01. 18:56:36 metrics of 2022 copied from the first control run, going on
+01.01. 18:56:50 inputs: 41 with the recorded version, 45 without a recorded one
+01.01. 18:56:54 targets checked
+01.01. 18:57:20 sha256 limits.json 876abf80347bbbe5e72a907d4b15198c66ee6ac961b45bd74537e91709a62d49
+01.01. 18:57:20 sha256 rules.yml e59d66f34d8ecafe13fa1e9acf7e617ac2bf7b484092534b74e63912a9559647
+01.01. 18:57:31 stale: braunschweig.data.alkis braunschweig.data.building_potentials braunschweig.data.buildings braunschweig.popsim.stage braunschweig.synthesis.locations.home_cell data.spatial.municipalities eqasim_common.data.population.raw eqasim_common.data.spatial.iris synthesis.population.sampled 
+01.01. 18:57:32 control run started, budget 28 cores and 60G
+01.01. 20:25:30 control run done, 61 areas, 8,5G of disk
+01.01. 20:27:04 VERDICT: all eight rules hold

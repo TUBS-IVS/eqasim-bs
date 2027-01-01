@@ -17,6 +17,7 @@ import pytest
 from braunschweig.analysis.population_validation.population_source import PopulationFrames
 from braunschweig.analysis.popsim_validation import cell_yardstick as Y
 from braunschweig.analysis.popsim_validation import run_popsim_control_validation as RV
+from braunschweig.data.census.release import bundle_id
 
 AGE = Y.PUBLISHED_AGE_COLUMN
 SIZE = Y.PUBLISHED_SIZE_COLUMN
@@ -374,3 +375,59 @@ def test_validation_run_hands_the_private_households_switch_to_the_yardstick(tmp
 
     table = pd.read_csv(tmp_path / "out" / "cell_yardstick.csv").set_index("row")
     assert table.loc["all", "size_target_wape_percent"] == pytest.approx(0.0, abs=1e-6)
+
+
+@pytest.fixture
+def released_2025(tmp_path, monkeypatch):
+    """A package of 2025 with its release record, the files of another package, and census files, all below the working directory."""
+    import hashlib
+    import json
+
+    names = ("private_100m.parquet", "families_1km.parquet", "kreis_controls/a.parquet", "kreis_controls/b.parquet")
+    for folder in ("package", "other", "census"):
+        for name in names:
+            path = tmp_path / folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"{folder} {name}", encoding="utf-8")
+    record = {"prepared_sha256": {name: hashlib.sha256((tmp_path / "package" / name).read_bytes()).hexdigest() for name in names}}
+    (tmp_path / "bs-2025.json").write_text(json.dumps(record), encoding="utf-8")
+    monkeypatch.setattr(RV, "RELEASES", tmp_path)
+    monkeypatch.chdir(tmp_path)
+    return bundle_id(record)
+
+
+def _targets(cells="package", families="package", counties="package", private="--no-private-households-only"):
+    return ["--cells-100m", f"{cells}/private_100m.parquet", "--cells-1km", f"{families}/families_1km.parquet",
+            "--kreis-controls-dir", f"{counties}/kreis_controls", *([private] if private else [])]
+
+
+def _check(prefix, options):
+    RV.check_target_year(RV._parse_args(["--run-output-dir", "out", *options]), prefix)
+
+
+def test_the_released_targets_of_the_year_pass(released_2025, tmp_path):
+    _check(f"braunschweig_100pct_2025_{released_2025}_", _targets())
+    absolute = [str(tmp_path / option) if "/" in option else option for option in _targets()]
+    _check("braunschweig_2025_", absolute)
+
+
+@pytest.mark.parametrize("options", [
+    [], _targets(private=None), _targets(cells="census", families="census", counties="census"), _targets(cells="other"),
+    _targets(families="other"), _targets(counties="other"), _targets(counties="missing")],
+    ids=["nothing given", "census rule for residents", "census files by a relative path", "other grid", "other families", "other counties", "no counties"])
+def test_a_run_of_2025_refuses_every_other_target(released_2025, options):
+    """Without paths the 2025 model was silently compared with the census of 2022, and a relative path hid the census files."""
+    with pytest.raises(ValueError, match="2025.*--cells-100m"):
+        _check("braunschweig_2025_", options)
+
+
+def test_a_run_of_another_package_or_of_a_year_without_release_is_refused(released_2025):
+    with pytest.raises(ValueError, match="package 3497c2c72c92.*" + released_2025):
+        _check("braunschweig_100pct_2025_3497c2c72c92_", _targets())
+    with pytest.raises(ValueError, match="2031.*no release record"):
+        _check("braunschweig_2031_", _targets())
+
+
+@pytest.mark.parametrize("prefix", ["braunschweig_100pct_20270101_", "braunschweig_100pct_allfeat_popsim_", "braunschweig_2022_"])
+def test_runs_of_the_census_date_keep_their_defaults(prefix):
+    _check(prefix, [])

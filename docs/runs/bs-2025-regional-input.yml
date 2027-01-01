@@ -14,7 +14,8 @@ configuration:
     regional v10_midctrl_dn extracts below. Use the same 100 m file for --reference.
     Set braunschweig.population.popsim.kreis_controls_dir to the census kreis_controls/
     directory and data_path to the census data root with the three reference CSVs.
-    Source and prepared file digests are recorded in configs/releases/bs-2025.json.
+    Source and prepared file digests are recorded in configs/releases/bs-2025.json of commit
+    723b25661c369065342de96a79aaf08d34559720. Since ADR-0314 that file holds the digests of another package.
     zensus2022_grid_100m_de_v10_midctrl_dn.parquet SHA-256 5ede0f3a80d434f4b4913b6941bc31fd73e66c57350e9aa64a4653574ead6536
     cells_100m_path = reference_2022_100m.parquet (43660 rows) SHA-256 8e36e03ce347fde9743d005c7798cdcc7b10177f9b677f7830460448620f3c29
     zensus2022_grid_1km_de_v10_midctrl_dn.parquet SHA-256 7797abef6a2e4f8e6c0d3c0264240b340ed413955ac88d0c9db2a1ddc10aff05

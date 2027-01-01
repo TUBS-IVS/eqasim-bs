@@ -34,6 +34,8 @@ def annual_bundle(tmp_path, monkeypatch):
     cfg["data_path"] = str(repo / "eqasim-data/data")
     for name in release["prepared_sha256"]:
         release["prepared_sha256"][name] = hashlib.sha256(name.encode()).hexdigest()
+    monkeypatch.setattr(annual, "EMPLOYMENT_TABLE",
+                        release["prepared_sha256"]["kreis_controls/kreis_erwerbsstatus.parquet"])
     tag = annual.bundle_id(release)
     assert original != tag
     for key in (annual.RELEASE, annual.KEY_CELLS_100M, annual.KEY_CELLS_1KM, KEY_KREIS_CONTROLS, KEY_WORK_DIR):
@@ -46,8 +48,37 @@ def annual_bundle(tmp_path, monkeypatch):
     return doc, release, home
 
 
+@pytest.mark.parametrize("key, value", [
+    ("building_type_control", "own_dwelling"),
+    ("seed_resolve_vocational_degree", False),
+    ("seed_resolve_vocational_degree", 1),
+    ("lone_parent_further_adult_share", 0.0),
+    ("lone_parent_further_adult_share", "0.27"),
+])
+def test_annual_profile_preserves_mid_definitions(annual_bundle, key, value):
+    doc, release, _ = annual_bundle
+    with pytest.raises(ValueError, match=key):
+        annual.check_production(doc["config"] | {"braunschweig.population.popsim." + key: value}, release)
+
+
+def test_release_requires_reviewed_employment_factors_and_corresponding_output(annual_bundle):
+    doc, release, _ = annual_bundle
+    for wrong in (None, "0" * 64):
+        edited = dict(release, employment_change_sha256=wrong)
+        if wrong is None:
+            del edited["employment_change_sha256"]
+        with pytest.raises(ValueError, match="employment change"):
+            annual.check_production(doc["config"], edited)
+    edited = dict(release, prepared_sha256=release["prepared_sha256"] | {
+        "kreis_controls/kreis_erwerbsstatus.parquet": "0" * 64})
+    with pytest.raises(ValueError, match="employment change"):
+        annual.check_production(doc["config"], edited)
+
+
 def test_production_receipt_rejects_mixed_inputs(annual_bundle):
     doc, release, home = annual_bundle
+    assert release["baseline_version"] == "cleancensus_2022"
+    assert release["household_anchor"] == "anchored-change"
     cfg = doc["config"]
     annual.check_production(cfg, release)
     for key, value in [(annual.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS, True), (KEY_PRIVATE_HOUSEHOLDS_ONLY, True), (KEY_WORK_DIR, "old"),
@@ -223,7 +254,8 @@ def test_private_grid_keeps_private_teen_bands_and_does_not_change_default_run(t
     fields["private_F_AGE_40"] = [1., 1.]
     fields.update({name: fields["private_" + name] for name in AGE_COLUMNS})
     fields["F_AGE_80"] = [1., 0.]
-    fields["Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m-Gitter_adj"] = [1., 1.]
+    fields[annual.HOUSEHOLDS] = [1., 1.]
+    fields.update({**dict.fromkeys(annual.SIZES, 0.), annual.TWO_PERSON: [1., 0.], annual.SIZES[0]: [0., 1.]})
     raw = "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m-Gitter"
     fields[raw + "_adj"] = [8., 7.]
     fields["dwellings"] = [8., 7.]
@@ -276,6 +308,7 @@ def test_private_grid_keeps_private_teen_bands_and_does_not_change_default_run(t
     assert base["config"][KEY_WORK_DIR] == "original"
     assert report["bounded_squares"] == 0
     assert report["reference_families_with_minors"] == 5
+    assert report["consistency"]["cells"] == 2 and report["consistency"]["persons_short"] == 0.
     assert report["population_basis"]["production_only_cells"] == 1
     assert report["population_basis"]["two_person_absolute_difference_common_cells"] == 2.
     config = yaml.safe_load((output / "run.yml").read_text())["config"]
@@ -573,6 +606,102 @@ def test_employment_is_projected_by_published_class_and_keeps_the_student_deduct
     assert levels.ERWERBSTAT_KURZ_STP__11_M == pytest.approx(25 + 9.5)
 
 
+def test_missing_or_changed_annual_source_is_not_a_constant_rate_request(tmp_path):
+    from braunschweig.data.census.employment_change import SOURCES, read_counts
+
+    with pytest.raises(FileNotFoundError):
+        read_counts(tmp_path, [])
+    for filename in SOURCES:
+        (tmp_path / filename).write_text("wrong edition", encoding="utf-8")
+    with pytest.raises(ValueError, match="Different employment source"):
+        read_counts(tmp_path, [])
+
+
+def test_employment_sources_are_read_by_county_sex_and_age(tmp_path, monkeypatch):
+    """Two small files in the layout of the sources. Every count is different, so a swapped column or label shows."""
+    from braunschweig.data.census import employment_change as change
+
+    counties = [f"0310{k}" for k in range(1, 9)]
+    men = {(c, a, y): 1000 * i + 10 * j + y for i, c in enumerate(counties, 1) for j, a in enumerate(change.AGES) for y in (2, 5)}
+    women = {key: n + 7 for key, n in men.items()}
+    row = lambda c, a, y: (men[c, a, y] + women[c, a, y], men[c, a, y], women[c, a, y])
+    first, second = change.SOURCES
+    lines = ["kreis;alter;insgesamt;maennlich;weiblich"]
+    lines += [";".join(map(str, (c, label, *row(c, a, 2)))) for c in counties for a, label in zip(change.AGES, change.LABELS)]
+    (tmp_path / first).write_text("\n".join(lines), encoding="utf-8")
+    ages = ["unter 20 Jahre", "20 bis unter 25 Jahre", "25 bis unter 30 Jahre", "30 bis unter 50 Jahre", "50 bis unter 60 Jahre",
+            "60 bis unter 65 Jahre", "65 Jahre und mehr"]
+    lines = ["Sozialversicherungspflichtig Beschäftigte am Wohnort", "Stichtag;Kreis;Name;Alter;Insgesamt;männlich;weiblich"]
+    lines += [";".join(map(str, ("30.06.2025", c, "Göttingen", label, *row(c, a, 5)))) for c in counties for a, label in zip(change.AGES, ages)]
+    lines += ["30.06.2025;03101;Göttingen;Insgesamt;9;4;5", "30.06.2025;05000;Köln;unter 20 Jahre;9;4;5", "30.06.2024;03101;Göttingen;unter 20 Jahre;9;4;5"]
+    (tmp_path / second).write_bytes("\n".join(lines).encode("latin-1"))
+    monkeypatch.setattr(change, "SOURCES", {name: annual.digest(tmp_path / name) for name in (first, second)})
+    monkeypatch.setattr(change, "TOTALS", tuple(sum(men[k] + women[k] for k in men if k[2] == y) for y in (2, 5)))
+    found = change.read_counts(tmp_path, counties).set_index(["county", "sex", "age"])
+    assert len(found) == 8 * 2 * 7 and found.index.is_unique
+    for (county, age, year), n in men.items():
+        column = {2: "base", 5: "target"}[year]
+        assert found.at[(county, "M", age), column] == n and found.at[(county, "F", age), column] == n + 7
+    monkeypatch.setattr(change, "TOTALS", (1, 2))
+    with pytest.raises(ValueError, match="Incomplete 2022 or 2025"):
+        change.read_counts(tmp_path, counties)
+
+
+def test_rate_change_uses_expected_employment_and_the_open_oldest_band():
+    from braunschweig.data.census.employment_change import factors
+    # 80 + 20 expected, of whom 10 are aged 80. The oldest class must not grow with SV employment.
+    ages = pd.DataFrame({f"{s}_AGE_{a}": 0. for s in "MF" for a in range(101)}, index=["03101"])
+    for sex in "MF":
+        for age in [15, 20, 25, 30, 50, 60, 65, 80]:
+            ages[f"{sex}_AGE_{age}"] = 100.
+    future = ages.copy()
+    future["M_AGE_80"] = 300.
+    records = pd.DataFrame([("03101", sex, age, old, new) for sex in "MF"
+                            for age, old, new in [(15, 20, 10), (20, 15, 25), (25, 15, 15),
+                                                  (30, 40, 42), (50, 35, 35), (60, 80, 88), (65, 10, 40)]],
+                           columns=["county", "sex", "age", "base", "target"])
+    scale, details = factors(records, ages, future)
+    assert scale.loc[("03101", "M", "60plus")] == pytest.approx(1.08)
+    assert scale.loc[("03101", "F", "60plus")] == pytest.approx(98 / 90)
+    assert scale.loc[("03101", "M", "16_29")] == pytest.approx(1.)
+    assert scale.loc[("03101", "F", "40_49")] == pytest.approx(1.05)
+    assert all(r["factor"] == 1 for r in details if r["age"] == 65)
+    for bad in [records.iloc[1:], pd.concat([records, records.iloc[:1]]), records.assign(base=0),
+                records.assign(target=float("nan")), records.assign(target=2000)]:
+        with pytest.raises(ValueError):
+            factors(bad, ages, future)
+    with pytest.raises(ValueError):
+        factors(records, ages.assign(M_AGE_60=0.), future)
+
+
+def test_rate_change_precedes_student_adjustment(tmp_path):
+    options = county_inputs(tmp_path, "CRS3035RES1000mN3238000E4355000")
+    options.update({annual.KEY_STUDENT_EMPLOYMENT_CONCEPT: True, annual.KEY_EMPLOYMENT_GRID: "on"})
+    data = tmp_path / "braunschweig/popsim"
+    with (data / "student_level_table.csv").open("w", encoding="utf-8") as stream:
+        stream.write("# omega=0.5\n")
+        pd.DataFrame([("03101", sex, age, 1., .5) for sex in ("female", "male")
+                      for age in ("18_19", "20_24", "25_29", "30plus")],
+                     columns=["code", "sex", "age_group", "students_persons",
+                              "students_counted_employed_persons"]).to_csv(stream, index=False)
+    grid = pd.read_parquet(data / "population.parquet")
+    records = [(sex, age, 1., .9 if sex == "M" and age < 30 else 1.)
+               for sex in "MF" for age in (15, 20, 25, 30, 50, 60, 65)]
+    for sex in "MF":
+        # Add residents in the two otherwise empty age groups of the test grid.
+        grid[f"{sex}_AGE_20"] = grid[f"{sex}_AGE_60"] = 2.
+        grid["POP_TOTAL_100m_adj"] += 4.
+    grid.to_parquet(data / "population.parquet")
+    frame = pd.DataFrame(records, columns=["sex", "age", "base", "target"]).assign(county="03101")
+    tables, _, audit = annual.county_targets(options, grid, raw_annual(grid), 2025,
+                                             grid[annual.TWO_PERSON], employment_change=frame)
+    young = audit_row(audit, "employed", "M", 16)
+    assert young["target"] == pytest.approx(9.)
+    assert young["net_target"] == pytest.approx(7.5)
+    assert audit_row(audit, "employed", "F", 16)["target"] == pytest.approx(8.)
+    assert tables["kreis_erwerbsstatus.parquet"].ERWERBSTAT_KURZ_STP__11.iloc[0] == pytest.approx(49.)
+
+
 def test_missing_required_home_signal_still_stops_the_import(tmp_path):
     reference = tmp_path / "census.parquet"
     pd.DataFrame({annual.CELL: ["A"], **{c: 1. for c in annual.HOME_SIGNAL_COLUMNS}}).to_parquet(reference)
@@ -609,6 +738,72 @@ def test_family_split_never_asks_a_two_person_household_for_two_adults_and_a_chi
     low, high = annual.multi_bounds(units, pd.Series([3., 1.]))
     np.testing.assert_array_equal(low, [1.,0.])
     np.testing.assert_array_equal(high, [1.,0.])
+
+
+def test_family_split_is_bounded_per_square_not_per_cell():
+    """The family targets hold per square kilometer. Bounds per cell turned couples with children into lone parents."""
+    squares = pd.DataFrame({name: [0.] for name in children.SQUARE_COLUMNS})
+    squares[annual.PARENT] = ["A"]
+    couple, lone = children.COUPLE_SOURCES[0], children.LONE_PARENT_SOURCES[0]
+    squares[couple], squares[lone] = 2., 1.
+    # First cell: two families, but no household above two persons. Second cell: one family, three households of three.
+    units = pd.DataFrame(dict(parent="A", households=[4., 3.], hh_2=[3., 0.], hh_3=[0., 3.], hh_4=0., hh_5=0., hh_6plus=0.,
+                              size_6plus_members=0., private_estimate=[7., 9.], adults=[5., 8.]))
+    soft = pd.DataFrame(dict(with_minors_by_size=[2., 1.]))
+    result, report = annual.family_grid(squares, units, soft)
+    assert result[[couple, lone]].iloc[0].tolist() == [2., 1.]
+    assert report["bounded_squares"] == 0
+    # A single household of three in the whole square has room for one couple only.
+    units.loc[1, ["households", "hh_3", "private_estimate", "adults"]] = [1., 1., 3., 2.]
+    result, report = annual.family_grid(squares, units, soft)
+    assert result[[couple, lone]].iloc[0].tolist() == [1., 2.]
+    assert report["bounded_squares"] == 1
+
+
+def consistent_estimate():
+    """Two cells of one square: three adults and a child in two households, and one adult living alone."""
+    grid = pd.DataFrame({annual.CELL: ["a", "b"], annual.PARENT: "A", "POP_TOTAL_100m_adj": [4., 1.], annual.HOUSEHOLDS: [2., 1.],
+                         **dict.fromkeys([*annual.SIZES, *AGE_COLUMNS], 0.), annual.SIZES[0]: [1., 1.], annual.SIZES[2]: [1., 0.],
+                         "M_AGE_40": [3., 1.], "F_AGE_7": [1., 0.]})
+    families = pd.DataFrame({name: [0.] for name in children.SQUARE_COLUMNS})
+    families[annual.PARENT] = ["A"]
+    families[children.COUPLE_SOURCES[0]] = 1.
+    return grid, families
+
+
+def test_an_estimate_without_contradictions_is_reported_with_its_largest_gaps():
+    grid, families = consistent_estimate()
+    report = annual.check_consistency(grid, families, families)
+    assert report == dict(cells=2, size_gap=0., persons_short=0., households_without_adult=0., families_above_minors=0.,
+                          lone_parent_share=0., lone_parent_share_2022=0.)
+
+
+@pytest.mark.parametrize("change, message", [
+    ({annual.SIZES[0]: 2.}, "household sizes do not add up"),
+    ({"POP_TOTAL_100m_adj": 3., "M_AGE_40": 2.}, "sizes need more residents"),
+    ({"M_AGE_40": 1., "M_AGE_7": 2.}, "more households than adults"),
+    ({"F_AGE_7": 0., "F_AGE_30": 1.}, "more families than minors"),
+    ({"M_AGE_40": 2.}, "ages do not add up"),
+])
+def test_contradicting_cells_stop_the_import(change, message):
+    grid, families = consistent_estimate()
+    for column, value in change.items():
+        grid.loc[0, column] = value
+    with pytest.raises(ValueError, match=message):
+        annual.check_consistency(grid, families, families)
+
+
+def test_a_shift_from_couples_to_lone_parents_stops_the_import():
+    """The reviewed 2025 estimate once moved 2,300 couples with children to lone parents and no check noticed."""
+    grid, families = consistent_estimate()
+    reference = families.copy()
+    couple, lone = children.COUPLE_SOURCES[0], children.LONE_PARENT_SOURCES[0]
+    reference[couple], reference[lone] = 78., 22.
+    families[couple], families[lone] = .775, .225
+    assert annual.check_consistency(grid, families, reference)["lone_parent_share"] == pytest.approx(.225)
+    families[couple], families[lone] = .755, .245
+    with pytest.raises(ValueError, match="lone parents"):
+        annual.check_consistency(grid, families, reference)
 
 
 def test_partial_family_fallback_is_distinct_from_an_empty_square():
