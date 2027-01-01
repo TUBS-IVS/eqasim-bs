@@ -172,7 +172,7 @@ def _interpretation_markdown(quality: pd.DataFrame) -> str:
 
 def check_target_year(ns, prefix: str) -> None:
     """Refuse to compare a run of another year with the census targets, which are the defaults."""
-    years = re.findall(r"(?:^|_)(20\d\d)(?=_)", prefix)
+    years = re.findall(r"(?:^|_)(20\d\d)(?=_|$)", prefix)
     default = vars(_parse_args(["--run-output-dir", "unused"]))
     unset = [option for option, key in (("--cells-100m", "cells_100m"), ("--cells-1km", "cells_1km"),
                                         ("--kreis-controls-dir", "kreis_controls_dir"),

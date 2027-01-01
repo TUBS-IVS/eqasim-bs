@@ -378,6 +378,8 @@ def test_validation_run_hands_the_private_households_switch_to_the_yardstick(tmp
 
 @pytest.mark.parametrize("prefix, options, stops", [
     ("braunschweig_100pct_2025_3497c2c72c92_", [], True),
+    ("braunschweig_2025", [], True),
+    ("braunschweig_100pct_20270101_", [], False),
     ("braunschweig_2025_", ["--cells-100m", "grid.parquet", "--cells-1km", "families.parquet"], True),
     ("braunschweig_2025_", ["--cells-100m", "grid.parquet", "--cells-1km", "families.parquet", "--kreis-controls-dir", "counties"], True),
     ("braunschweig_2025_", ["--cells-100m", "grid.parquet", "--cells-1km", "families.parquet", "--kreis-controls-dir", "counties",
