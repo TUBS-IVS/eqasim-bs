@@ -254,7 +254,8 @@ def test_private_grid_keeps_private_teen_bands_and_does_not_change_default_run(t
     fields["private_F_AGE_40"] = [1., 1.]
     fields.update({name: fields["private_" + name] for name in AGE_COLUMNS})
     fields["F_AGE_80"] = [1., 0.]
-    fields["Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m-Gitter_adj"] = [1., 1.]
+    fields[annual.HOUSEHOLDS] = [1., 1.]
+    fields.update({**dict.fromkeys(annual.SIZES, 0.), annual.TWO_PERSON: [1., 0.], annual.SIZES[0]: [0., 1.]})
     raw = "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m-Gitter"
     fields[raw + "_adj"] = [8., 7.]
     fields["dwellings"] = [8., 7.]
@@ -307,6 +308,7 @@ def test_private_grid_keeps_private_teen_bands_and_does_not_change_default_run(t
     assert base["config"][KEY_WORK_DIR] == "original"
     assert report["bounded_squares"] == 0
     assert report["reference_families_with_minors"] == 5
+    assert report["consistency"]["cells"] == 2 and report["consistency"]["persons_short"] == 0.
     assert report["population_basis"]["production_only_cells"] == 1
     assert report["population_basis"]["two_person_absolute_difference_common_cells"] == 2.
     config = yaml.safe_load((output / "run.yml").read_text())["config"]
@@ -726,6 +728,52 @@ def test_family_split_is_bounded_per_square_not_per_cell():
     result, report = annual.family_grid(squares, units, soft)
     assert result[[couple, lone]].iloc[0].tolist() == [1., 2.]
     assert report["bounded_squares"] == 1
+
+
+def consistent_estimate():
+    """Two cells of one square: three adults and a child in two households, and one adult living alone."""
+    grid = pd.DataFrame({annual.CELL: ["a", "b"], annual.PARENT: "A", "POP_TOTAL_100m_adj": [4., 1.], annual.HOUSEHOLDS: [2., 1.],
+                         **dict.fromkeys([*annual.SIZES, *AGE_COLUMNS], 0.), annual.SIZES[0]: [1., 1.], annual.SIZES[2]: [1., 0.],
+                         "M_AGE_40": [3., 1.], "F_AGE_7": [1., 0.]})
+    families = pd.DataFrame({name: [0.] for name in children.SQUARE_COLUMNS})
+    families[annual.PARENT] = ["A"]
+    families[children.COUPLE_SOURCES[0]] = 1.
+    return grid, families
+
+
+def test_an_estimate_without_contradictions_is_reported_with_its_largest_gaps():
+    grid, families = consistent_estimate()
+    report = annual.check_consistency(grid, families, families)
+    assert report == dict(cells=2, size_gap=0., persons_short=0., households_without_adult=0., families_above_minors=0.,
+                          lone_parent_share=0., lone_parent_share_2022=0.)
+
+
+@pytest.mark.parametrize("change, message", [
+    ({annual.SIZES[0]: 2.}, "household sizes do not add up"),
+    ({"POP_TOTAL_100m_adj": 3., "M_AGE_40": 2.}, "sizes need more residents"),
+    ({"M_AGE_40": 1., "M_AGE_7": 2.}, "more households than adults"),
+    ({"F_AGE_7": 0., "F_AGE_30": 1.}, "more families than minors"),
+    ({"M_AGE_40": 2.}, "ages do not add up"),
+])
+def test_contradicting_cells_stop_the_import(change, message):
+    grid, families = consistent_estimate()
+    for column, value in change.items():
+        grid.loc[0, column] = value
+    with pytest.raises(ValueError, match=message):
+        annual.check_consistency(grid, families, families)
+
+
+def test_a_shift_from_couples_to_lone_parents_stops_the_import():
+    """The reviewed 2025 estimate once moved 2,300 couples with children to lone parents and no check noticed."""
+    grid, families = consistent_estimate()
+    reference = families.copy()
+    couple, lone = children.COUPLE_SOURCES[0], children.LONE_PARENT_SOURCES[0]
+    reference[couple], reference[lone] = 78., 22.
+    families[couple], families[lone] = .775, .225
+    assert annual.check_consistency(grid, families, reference)["lone_parent_share"] == pytest.approx(.225)
+    families[couple], families[lone] = .755, .245
+    with pytest.raises(ValueError, match="lone parents"):
+        annual.check_consistency(grid, families, reference)
 
 
 def test_partial_family_fallback_is_distinct_from_an_empty_square():

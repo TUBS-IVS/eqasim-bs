@@ -38,6 +38,15 @@ ARS = "RegionalSchlüssel_ARS"
 RAW_DWELLINGS = "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m-Gitter"
 BY_TYPE = "Insgesamt_Wohnungen_Wohnung_Gebaeudetyp_Groesse_100m-Gitter_adj"
 TWO_PERSON = "2_Personen_Groesse_des_privaten_Haushalts_100m-Gitter"
+HOUSEHOLDS = "Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m-Gitter_adj"
+SIZES = ["1_Person_Groesse_des_privaten_Haushalts_100m-Gitter", TWO_PERSON,
+         *(f"{n}_Personen_Groesse_des_privaten_Haushalts_100m-Gitter" for n in (3, 4, 5)),
+         "6_Personen_und_mehr_Groesse_des_privaten_Haushalts_100m-Gitter"]
+#: Persons or households by which a fractional cell may miss a rule before the import stops.
+CELL_TOLERANCE = 0.5
+#: Largest change of the share of lone parents among families with minors since the census. The
+#: official share moves by less than half a point in three years, a larger change is a defect.
+LONE_PARENT_SHIFT = 0.01
 FILES = ("cells_100m", "cells_1km", "control_keys", "household_controls", "with_minors_soft")
 RELEASE = "braunschweig.population.popsim.regional_release"
 # Canonical JSON digest of the independently issued CleanCensus receipt.
@@ -274,6 +283,44 @@ def family_grid(squares, controls, minors):
               "bounded_squares": int(((feasible - multi).abs() > 1e-7).sum()),
               "with_minors": float(total.target.sum())}
     return result.rename_axis(PARENT).reset_index(), report
+
+
+def check_consistency(grid, families, reference):
+    """Stop if the targets of one cell or square cannot all be true. Returns the largest gaps.
+
+    PopulationSim fits contradicting targets as well as it can and reports no error, so the annual
+    estimate is checked before the run. ``families`` holds the squares of this year, ``reference``
+    those of the census, of which only the same squares count.
+    """
+    reference = reference.rename(columns=clean_col_name)
+    reference = reference[reference[PARENT].isin(families[PARENT])]
+    persons, households = grid["POP_TOTAL_100m_adj"], grid[HOUSEHOLDS]
+    sizes = grid[SIZES]
+    ages = {low: grid[[f"{s}_AGE_{a}" for s in "MF" for a in range(low, LAST_AGE + 1)]].sum(axis=1) for low in (0, 18)}
+    square = families.set_index(PARENT)[list(children.LONE_PARENT_SOURCES + children.COUPLE_SOURCES)].sum(axis=1)
+    minors = (ages[0] - ages[18]).groupby(grid[PARENT]).sum().reindex(square.index, fill_value=0.)
+    gaps = {
+        "household sizes do not add up to the households": ((sizes.sum(axis=1) - households).abs(), 1e-6),
+        "ages do not add up to the residents": ((ages[0] - persons).abs(), 1e-6),
+        "the household sizes need more residents than live there": (sizes.mul(range(1, 7)).sum(axis=1) - persons, CELL_TOLERANCE),
+        "there are more households than adults": (households - ages[18], CELL_TOLERANCE),
+        "there are more families than minors": (square - minors, CELL_TOLERANCE),
+    }
+    for text, (gap, limit) in gaps.items():
+        bad = ~(gap <= limit)
+        if bad.any():
+            where = (grid[CELL] if gap.index.equals(grid.index) else gap.index.to_series())[bad]
+            raise ValueError(f"Contradicting targets in {int(bad.sum())} cells or squares, {text}: {where.head(3).tolist()}")
+    lone = {}
+    for name, table in (("lone_parent_share", families), ("lone_parent_share_2022", reference)):
+        counts = table[list(children.LONE_PARENT_SOURCES)].sum().sum(), table[list(children.COUPLE_SOURCES)].sum().sum()
+        lone[name] = float(counts[0] / max(sum(counts), 1e-12))
+    if not abs(lone["lone_parent_share"] - lone["lone_parent_share_2022"]) <= LONE_PARENT_SHIFT:
+        raise ValueError(f"The share of lone parents among families with minors moved from {lone['lone_parent_share_2022']:.3f} "
+                         f"in 2022 to {lone['lone_parent_share']:.3f}")
+    largest = [float(gap.clip(lower=0).max()) for gap, _ in gaps.values()]
+    return dict(cells=len(grid), size_gap=largest[0], persons_short=largest[2], households_without_adult=largest[3],
+                families_above_minors=largest[4], **lone)
 
 
 def county_populations(grid, codes, age_cols):
@@ -600,6 +647,7 @@ def prepare(source: Path, output: Path, year: int, config: dict, reference: Path
         raise ValueError("Invalid annual 1 km coverage")
     squares = read_columns_by_clean_name(options[KEY_CELLS_1KM], children.SQUARE_COLUMNS)
     families, report = family_grid(squares, units, data["with_minors_soft"])
+    report["consistency"] = check_consistency(households, families, squares)
     records = None if employment_sources is None else change.read_counts(employment_sources, options[KEY_KREISE])
     tables, population_basis, rates = county_targets(
         options, households, cells, year, cells["reference_2022_" + TWO_PERSON], employment_change=records)
