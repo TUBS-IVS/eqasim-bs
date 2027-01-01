@@ -14,6 +14,7 @@ rule reads is described by the data record `srv2023_mode_by_distance_band`. Noth
 | `config_keys.py` | The ONE home of the `braunschweig.outside_tour_modes.*` key names and defaults, `validate_settings`, the alias and input stage names, the RNG offset, the report file name and the always-available modes. Every reader declares the keys with these constants. |
 | `srv_table.py` | `ModeShareTable`: the cell lookup over the committed SrV table (band of a distance, the top band, the plausible modes of a cell, the fail-early check that neither pt nor walk is implausible in any cell). |
 | `tours.py` | Home-based tours, leg endpoints and straight-line leg distances from the realised locations, the outside classification. Vectorised; a missing location raises. |
+| `household_cars.py` | With `household_vehicle_sharing_enabled`: the drivers on tours with fixed modes (over the border, or too long for the mode choice) limited to the cars of their household and to persons who may drive, and the car kept with its driver (#846). Pure over frames; the rules are in its docstring. |
 | `rule.py` | Purpose group and cell per leg, the implausibility test, the allowed modes per person, the seeded substitute draw per tour (plausible on every leg, portal gate class, counted relaxation) and its application to every leg of the tour. |
 | `pt_connections.py` | The timetable check of ADR-0159: `resolve_pt_tours` probes the pt legs of the outside tours and of the tours with a portal leg (ADR-0187) and resolves a tour without a connection (tour shift, car, lift, lift without availability or keep), `PtCheck`, `log_report`. Pure apart from the probe. |
 | `stage.py` | The synpp stage and its pure entry point `remode_outside_tours`, the probe of the timetable check (`_pt_check`, the batch pt router of `braunschweig.data.transit.connections`), the report and the log line. |
@@ -60,6 +61,11 @@ qualifies, plausibility is judged in the cell of the longest leg only (counted).
 - **One mode per tour for the draw.** The substitute goes to every leg of the tour, which keeps vehicle continuity
   for the mode choice that follows. The one exception is the pt check's rail-gate lift (ADR-0187): it turns single
   unconnected pt legs into `car_passenger`, a mode without a vehicle of the person, so continuity still holds.
+  A tour that keeps its diary modes may mix them, and with the realised locations its next car leg can start where
+  the car is not. The mode choice keeps such a chain (`BorderTourVehicleConstraint` in eqasim-java-bs). With shared
+  household cars it would leave the household without a lawful day, so `household_cars.py` closes the gaps. It does
+  so near the border as well: the cut also fixes a tour whose places all lie in the area when its route leaves it, and
+  the stage cannot know the routes.
 - **A portal tour keeps the class of its gate.** The portal stage puts pt stays at rail exit stations and every
   other mode at road gates (ADR-0141), so a tour with a portal leg (column `portal_leg`, imported from
   `portal_trips/rewrite.py`) is restricted to pt when its portal legs are pt, and loses pt otherwise. The
@@ -102,5 +108,16 @@ removed. The same numbers are in `outside_tour_modes_report.json` in the stage's
 `portal_tours_left_unchanged_by_reason` (`mixed_gate_class`, `no_candidate_in_gate_class`),
 `share_portal_tours_left_unchanged`, `n_unknown_donor_mode` and `unknown_donor_modes`. A WARNING is logged for a
 positive `n_outside_legs_implausible_after`, for portal tours left unchanged, for donor modes unknown to the
-table and for an absent `portal_leg` column with outside activities present. A high share of re-moded tours means the table and the population disagree
+table and for an absent `portal_leg` column with outside activities present.
+
+With shared household cars (ADR-0311) the report has the block `household_cars`, and the log a line `[outside_tour_modes]
+household cars: car tours primary (car kept) N/M ...`: the car tours with fixed modes (`fixed_car_tours`, of these
+`long_car_tours` for their length) and those near the border (`near_border_car_tours`), the tours, persons and households
+with a lift (`tours_lifted`, `persons_lifted`, `households_lifted`, `households_without_car`), the reasons
+(`tours_lifted_not_allowed_to_drive`, `persons_lifted_not_allowed_to_drive`, `tours_lifted_car_at_rail_gate`, the others found
+no free car) and the trips on which the car went along (`tours_driven_throughout`, `legs_driven_throughout`). The line is a
+WARNING when the share of lifted tours exceeds `warn_share`. Then the persons table probably lacks licenses, car
+availability or cars.
+
+A high share of re-moded tours means the table and the population disagree
 structurally and is a finding to investigate, not a calibration to accept.

@@ -1,0 +1,39 @@
+ rule                                                                    measure      today        new      limit  passed
+    1                                          mean age per cell, error in years      2.495      2.533      2.569    True
+    2                                    persons per household, error in percent      4.110      4.160      4.234    True
+    3                  published household sizes, summed deviation in households 171573.000 172085.000 176720.190    True
+    4                  published residents per cell, summed deviation in persons  86527.000  86763.000  89122.810    True
+    5                          owners and renters per cell, deviation in percent      5.936      4.857      6.114    True
+    5                           owners and renters per km2, deviation in percent      0.451      0.410      1.000    True
+    6                    employed per cell, all age groups, deviation in percent     15.552     15.779     16.019    True
+    6                                      employed: 16_29, deviation in percent     18.901     19.254     20.791    True
+    6                                      employed: 30_39, deviation in percent     14.423     14.638     15.865    True
+    6                                      employed: 40_49, deviation in percent     14.089     14.419     15.498    True
+    6                                      employed: 50_59, deviation in percent     11.029     11.216     12.132    True
+    6                                     employed: 60plus, deviation in percent     24.990     24.988     27.489    True
+    7                       Kreis controls beruflabschluss, deviation in percent      0.304      0.165      0.504    True
+    7                       Kreis controls economic_status, deviation in percent      0.133      0.186      0.333    True
+    7                        Kreis controls education_band, deviation in percent      0.393      0.377      0.593    True
+    7                              Kreis controls employed, deviation in percent      0.356      0.369      0.556    True
+    7                     Kreis controls employment_status, deviation in percent      0.298      0.321      0.498    True
+    7                  Kreis controls escort_participation, deviation in percent      0.188      0.155      0.388    True
+    7                             Kreis controls has_ebike, deviation in percent      0.045      0.054      0.245    True
+    7                 Kreis controls leisure_participation, deviation in percent      0.184      0.148      0.384    True
+    7                    Kreis controls number_of_bicycles, deviation in percent      0.161      0.179      0.361    True
+    7                        Kreis controls number_of_cars, deviation in percent      0.105      0.139      0.305    True
+    7                    Kreis controls own_work_by_status, deviation in percent      0.479      0.504      0.679    True
+    7                      Kreis controls pt_ticket_group4, deviation in percent      0.220      0.293      0.420    True
+    7                            Kreis controls school_age, deviation in percent      0.538      0.572      0.738    True
+    7                        Kreis controls schulabschluss, deviation in percent      0.355      0.367      0.555    True
+    7                 Kreis controls student_season_ticket, deviation in percent      0.529      0.583      0.729    True
+    7                      Kreis controls student_work_leg, deviation in percent      0.487      0.542      0.687    True
+    7                            Kreis controls trip_class, deviation in percent      0.194      0.167      0.394    True
+    7                    Kreis controls work_by_employment, deviation in percent      0.207      0.218      0.407    True
+    7                       Kreis controls work_time_class, deviation in percent      0.167      0.171      0.367    True
+    8                         after placement: mean age per cell, error in years      2.514      2.548      2.589    True
+    8                   after placement: persons per household, error in percent      4.324      4.384      4.453    True
+    8 after placement: published household sizes, summed deviation in households 176572.000 177242.000 181869.160    True
+    9         donor from other surroundings than the cell, percent of households     20.411      3.251     10.000    True
+   10                                                 effective number of donors  14776.322  21286.921  16253.954    True
+   11                    households with a member answered for by proxy, percent      3.037      8.855      7.000    True
+VERDICT: all eleven rules hold, the new state becomes the default

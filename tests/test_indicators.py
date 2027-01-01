@@ -19,6 +19,7 @@ from shapely.geometry import box
 
 from braunschweig.emissions import totals as emission_totals
 from braunschweig.indicators import aggregate as aggregate_module
+from braunschweig.indicators import behaviour as behaviour_module
 from braunschweig.indicators import catalogue as catalogue_module
 from braunschweig.indicators import climate as climate_stage
 from braunschweig.indicators import compute as compute_stage
@@ -46,11 +47,8 @@ class _Context:
         return str(folder)
 
 
-@pytest.fixture(scope="module")
-def computed(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp("indicators")
-    indicators_archive.write_archive(tmp_path / "output")
-    values = dict(compute_stage.DEFAULTS, output_path=str(tmp_path / "output"))
+def _run_compute(tmp_path, **settings):
+    values = dict(compute_stage.DEFAULTS, output_path=str(tmp_path / "output"), **settings)
     stages = {compute_stage.MUNICIPALITIES_STAGE: indicators_archive.municipalities(),
               compute_stage.REGIOSTAR_STAGE: indicators_archive.regiostar()}
     context = _Context(tmp_path, values, stages)
@@ -63,6 +61,13 @@ def computed(tmp_path_factory):
     link_zones = pd.read_csv(stage_dir / result["link_zones_path"], dtype=str, keep_default_na=False)
     zone_areas = pd.read_csv(stage_dir / result["zone_areas_path"], dtype={"zone_id": str})
     return result, long, report, link_zones, zone_areas
+
+
+@pytest.fixture(scope="module")
+def computed(tmp_path_factory):
+    tmp_path = tmp_path_factory.mktemp("indicators")
+    indicators_archive.write_archive(tmp_path / "output")
+    return _run_compute(tmp_path)
 
 
 def _value(long, indicator, qualifier="", system="study_area", zone="study_area", dimension="all", group="all"):
@@ -87,6 +92,9 @@ def test_the_compute_stage_reproduces_the_hand_computed_indicators(computed):
         ("MB16", "individual_motorised"): 4.0, ("MB16", "walking"): 4.0, ("MB16", "public_transport"): 0.0,
         ("CI11", ""): 100.0, ("CI11", "bev"): 100.0, ("CI12", ""): 0.0,
         ("CI13", "zev/none"): 2.0, ("CI13", "petrol_incl_hev/euro_5_6c"): 2.0,
+        # MB18: p1 drives at 08 and 17, p2 walks at 10 and 11 (scaled by 2); every other hour of the day is 0.
+        ("MB18", "car/08"): 2.0, ("MB18", "car/17"): 2.0, ("MB18", "walk/10"): 2.0, ("MB18", "walk/11"): 2.0,
+        ("MB18", "car/09"): 0.0, ("MB18", "other/00"): 0.0, ("MB18", "pt/23"): 0.0,
     }
     for (indicator, qualifier), value in expected.items():
         assert _value(long, indicator, qualifier) == pytest.approx(value), (indicator, qualifier)
@@ -115,6 +123,16 @@ def test_the_compute_stage_reproduces_the_hand_computed_indicators(computed):
         assert total == pytest.approx(8.0), system
     assert report["counts"]["workplaces_outside_municipalities"] == 0
     assert result["residents_scaled"] == pytest.approx(6.0)
+    # MB18: the in-commuter p4's 09:00 trip is not a resident's trip; residents at their home zone (p1, p2 in
+    # A); a complete hour x mode grid (24 hours, 7 modes + other) per zone, and the day's sum equals MB16.
+    mb18 = long[long["indicator_id"] == "MB18"]
+    assert _value(long, "MB18", "car/17", system="gemeinde", zone="03101000") == pytest.approx(2.0)
+    assert (mb18[mb18["zone_id"] == "03151001"]["value"] == 0).all()
+    assert len(mb18[mb18["zone_id"] == "study_area"]) == 24 * 8
+    assert "grid_1km" not in set(mb18["zone_system"])
+    mb16_total = long[(long["indicator_id"] == "MB16") & (long["zone_id"] == "study_area")]["value"].sum()
+    assert mb18[mb18["zone_id"] == "study_area"]["value"].sum() == pytest.approx(mb16_total)
+    assert report["counts"]["mb18_resident_trips"] == 4 and report["counts"]["mb18_departures_after_24h"] == 0
     assert report["coverage"]["produced"] == sorted(set(long["indicator_id"]))
     # The spatial key of CI14: links 1-3 start in A, the motorway link 4 lies outside the territory.
     by_link = link_zones.set_index("link")
@@ -223,6 +241,20 @@ def test_c1_driver_share_uses_actual_drivers_and_all_their_cars(tmp_path):
     report = json.loads((stage / compute_stage.REPORT_FILE_NAME).read_text())
     assert report["counts"]["c1"]["resident_meters_by_type"] == {"car_petrol": 1500, "car_bev": 1000}
     assert report["counts"]["c1"]["drivers_using_multiple_cars"] == 1
+    # The limit is reported with the check it belongs to, so the report of a run without shared cars does not change.
+    assert report["counts"]["c1"]["max_lost_driver_share"] == 0.001
+    assert "max_lost_driver_share" not in report["settings"]
+    # p1 is still in traffic with p2's car at the end. The legs table has no such drive, and the stage goes on.
+    legs = pd.read_csv(archive / "output_legs.csv.gz", sep=";")
+    last = legs.index[legs["person"].eq("p1") & legs["mode"].eq("car")][-1]
+    legs.drop(index=last).to_csv(archive / "output_legs.csv.gz", sep=";", index=False)
+    write_car_events(archive, [
+        ("p1", "p2:car:0", 10, "2", ["1"], 20), ("p2", "p1:car:0", 45, "1", ["2"], 50), ("p2", "p1:car:0", 55, "2", [], 56),
+        ("p1", "p2:car:0", 90, "1", ["2"], None),
+    ], others=[(108000, "stuckAndAbort", "2", 'person="p1" legMode="car"')])
+    with pytest.raises(ValueError, match="1 of 2 resident drivers"):
+        compute_stage.execute(_Context(tmp_path, values, stages))
+    compute_stage.execute(_Context(tmp_path, dict(values, indicators_max_lost_driver_share=1.0), stages))
 
 
 @pytest.mark.parametrize("second,reason", [
@@ -278,6 +310,42 @@ def test_c1_reports_resource_wait_separately_from_traffic_and_standstill(tmp_pat
     assert execution.legs.loc[execution.legs.person.eq("B"), "standstill_s"].item() == 900
 
 
+def test_a_resident_with_a_trip_across_the_border_counts_with_the_two_trips_made(tmp_path):
+    """Regression (86,117 residents of prod100_cold_20261205 were left out): isOutside marks a plan that crosses the
+    border, not a home outside; and the cut turns two trips into four rows."""
+    indicators_archive.add_cross_border_resident(indicators_archive.write_archive(tmp_path / "output"))
+    result, long, report, _, _ = _run_compute(tmp_path)
+    # p1, p2, p3 as in the base archive plus p5: 4 residents (scaled 8); 4 + 2 trips, 22 + 13 km, 70 + 25 min.
+    expected = {
+        ("US01", ""): 4.0, ("MB01", ""): 6 / 4, ("MB02", ""): 75.0, ("MB03", "car"): 400 / 6, ("MB03", "outside"): 0.0,
+        ("MB04", "outside"): 0.0, ("MB05", ""): 35 / 4, ("MB06", ""): 95 / 4, ("MB13", "car"): 33 / 4,
+        ("MB17", ""): 33 / 4, ("MB16", "individual_motorised"): 8.0, ("MB16", "unknown_leaves_model"): 0.0,
+        ("MB18", "car/07"): 2.0, ("MB18", "car/17"): 4.0, ("MB18", "outside/07"): 0.0,
+    }
+    for (indicator, qualifier), value in expected.items():
+        assert _value(long, indicator, qualifier) == pytest.approx(value), (indicator, qualifier)
+    assert result["residents_scaled"] == pytest.approx(8.0)
+    counts = report["counts"]
+    assert (counts["residents"], counts["residents_with_trip_across_border"]) == (4, 1)
+    assert (counts["resident_trip_rows"], counts["resident_trips_counted"]) == (8, 6)
+    assert (counts["resident_trip_pieces_between_crossings"], counts["resident_outside_connectors_not_counted"]) == (1, 1)
+    assert counts["resident_outside_legs_km_left_out"] == pytest.approx(8.0)
+    assert counts["resident_outside_legs_hours_left_out"] == pytest.approx(7 / 3600)
+
+
+def test_an_archive_with_unlabelled_in_commuters_is_refused(tmp_path):
+    """Before ADR-0182 in-commuters carried no subpopulation; the cut leaves them no home activity. Counted as
+    residents they would lower every per-resident value."""
+    archive = indicators_archive.write_archive(tmp_path / "output")
+    with gzip.open(archive / "output_persons.csv.gz", "at", encoding="utf-8") as handle:
+        handle.write("p6;30;m;True;all;false;never_pt;h5;2000;true;;outside;602000;5790500\n")
+    # a bound of its own: a loose bound on homes outside the polygons does not let such an archive pass
+    with pytest.raises(ValueError, match="without a subpopulation have no home activity.*max_residents_without_home_share=0.01"):
+        _run_compute(tmp_path, indicators_max_unassigned_share=1.0)
+    _, _, report, _, _ = _run_compute(tmp_path, indicators_max_residents_without_home_share=0.25)
+    assert (report["counts"]["residents"], report["counts"]["residents_without_home"]) == (4, 1)
+
+
 def test_c1_counts_members_who_travel_outside_and_requires_their_inventory(tmp_path):
     archive = write_archive(tmp_path, handover=True)
     path = archive / "output_persons.csv.gz"
@@ -300,6 +368,202 @@ def test_c1_counts_idle_stock_without_inventing_a_driver(tmp_path):
     assert execution.summary["unused_cars"] == 1
     assert execution.summary["eligible_non_drivers"] == 2
     assert execution.summary["default_car_distance_share"] is None
+    assert execution.summary["unresolved_households"] == 0
+
+
+def test_c1_lets_a_car_come_back_from_outside_where_its_driver_does(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    # A leaves the area on link 2, comes back in on link 1 and drives on, then B takes the car.
+    out, back, later = (("A", "v_petrol", 10, "1", ["2"], 20), ("A", "v_petrol", 60, "1", ["2"], 70),
+                        ("B", "v_petrol", 80, "2", ["1"], 90))
+    write_car_events(archive, [out, back, later], beyond=[("A", 25, "2", "1", 55)])
+    execution = traffic.reconcile_c1_events(archive)
+    assert execution.summary["entries_from_outside"] == execution.summary["entries_from_outside_elsewhere"] == 1
+    # The engine ran outside, so the time until the car is back is no standstill.
+    assert execution.legs["standstill_s"].isna().tolist() == [True, True, False]
+    # Back in on the link of the exit: nothing that a car parked there could not do.
+    write_car_events(archive, [out, ("A", "v_petrol", 60, "2", ["1"], 70)], beyond=[("A", 25, "2", "2", 55)])
+    summary = traffic.reconcile_c1_events(archive).summary
+    assert (summary["entries_from_outside"], summary["entries_from_outside_elsewhere"]) == (1, 0)
+    # A way outside that did not start at the car, one of another person and none at all leave the car where it was.
+    for beyond in ([("A", 25, "1", "1", 55)], [("B", 25, "2", "1", 55)], []):
+        write_car_events(archive, [out, back], beyond=beyond)
+        with pytest.raises(ValueError, match="last exit by A on link 2"):
+            traffic.reconcile_c1_events(archive)
+    # A parks at work and leaves the area on foot from a border point on the same link. The car stays at work.
+    write_car_events(archive, [out, back], beyond=[("A", 25, "2", "1", 55, "border_point")])
+    with pytest.raises(ValueError, match="last exit by A on link 2"):
+        traffic.reconcile_c1_events(archive)
+    write_car_events(archive, [out, ("A", "v_petrol", 60, "2", ["1"], 70)], beyond=[("A", 25, "2", "1", 55, "border_point")])
+    assert traffic.reconcile_c1_events(archive).summary["entries_from_outside"] == 0
+    # While the car is outside with A, B finds it neither where it left nor where A came in.
+    for link, entered in (("2", ["1"]), ("1", ["2"])):
+        write_car_events(archive, [out, ("B", "v_petrol", 60, link, entered, 70)], beyond=[("A", 25, "2", "1", 55)])
+        with pytest.raises(ValueError, match="last exit by A"):
+            traffic.reconcile_c1_events(archive)
+
+
+def test_c1_follows_the_car_and_not_another_member_who_travels_outside(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    # B drives out and home. A takes the car over the border from link 2 and comes back in on link 1 at 60.
+    before = [("B", "v_petrol", 1, "1", ["2"], 3), ("B", "v_petrol", 4, "2", ["1"], 6), ("A", "v_petrol", 10, "1", ["2"], 20)]
+    back = ("A", "v_petrol", 80, "1", ["2"], 90)
+    # Meanwhile B, who had the car last before A, leaves the area by another mode, or comes back.
+    for b in (("B", 65, "1", "2", 70), ("B", 30, "1", "2", 65)):
+        write_car_events(archive, [*before, back], beyond=[("A", 25, "2", "1", 60), b])
+        assert traffic.reconcile_c1_events(archive).summary["entries_from_outside_elsewhere"] == 1
+    # A car that is home stays there for the others, also when its last driver leaves the area right from home.
+    write_car_events(archive, [*before[:2], ("A", "v_petrol", 80, "1", ["2"], 90)], beyond=[("B", 30, "1", "2", 65)])
+    assert traffic.reconcile_c1_events(archive).summary["entries_from_outside"] == 0
+
+
+def _lost(person, mode, time=108000):
+    return time, "stuckAndAbort", "2", f'person="{person}" legMode="{mode}"'
+
+
+def _unresolved(person, reason):
+    return 108000, "householdVehicleUnresolved", "2", f'vehicle="v_petrol" person="{person}" reason="{reason}"'
+
+
+def _asks_for_the_car(person, time=50):
+    return time, "departure", "1", f'person="{person}" legMode="car"'
+
+
+GOES_OUT = ("A", "v_petrol", 10, "1", ["2"], 20)
+
+
+def test_c1_counts_the_car_of_a_driver_who_got_lost_on_the_way(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    # A parks, takes the bus and never gets off it. B waits for the car in vain, and MATSim reports B as stuck, too.
+    write_car_events(archive, [GOES_OUT], others=[
+        _lost("A", "pt", 30), _asks_for_the_car("B"), _unresolved("A", "notRequested"), _lost("B", "car"),
+        _unresolved("B", "waitingForOrder")])
+    summary = traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0).summary
+    assert (summary["cars_of_lost_drivers"], summary["drivers_waiting_for_a_lost_one"],
+            summary["drivers_lost_in_traffic"]) == (1, 1, 0)
+    # A had two more drives to do. Nobody waits for the car.
+    write_car_events(archive, [GOES_OUT], others=[_lost("A", "pt", 30), *[_unresolved("A", "notRequested")] * 2])
+    summary = traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0).summary
+    assert (summary["cars_of_lost_drivers"], summary["drivers_waiting_for_a_lost_one"]) == (1, 0)
+
+
+def test_c1_counts_a_driver_who_is_still_in_traffic_at_the_end(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    back = ("A", "v_petrol", 60, "2", ["1"], None)
+    write_car_events(archive, [GOES_OUT, back], others=[
+        _asks_for_the_car("B", 70), _unresolved("A", "notParked"), _unresolved("B", "waitingForVehicle"),
+        _lost("B", "car"), _lost("A", "car")])
+    execution = traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0)
+    summary = execution.summary
+    assert (summary["cars_of_lost_drivers"], summary["drivers_waiting_for_a_lost_one"],
+            summary["drivers_lost_in_traffic"]) == (1, 1, 1)
+    assert execution.legs["exit_s"].isna().tolist() == [False, True]
+    # The last drive of a car that nobody else needs is reported as open, not as unresolved.
+    write_car_events(archive, [GOES_OUT, back], others=[
+        (108000, "householdVehicleOpen", "2", 'vehicle="v_petrol" person="A" reason="finalMovementInProgress"'),
+        _lost("A", "car")])
+    summary = traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0).summary
+    assert (summary["cars_of_lost_drivers"], summary["drivers_lost_in_traffic"], summary["open_reservations"]) == (0, 1, 1)
+
+
+@pytest.mark.parametrize("limit,passes", [(0.5, True), (0.49, False), (0.001, False)])
+def test_c1_refuses_a_run_in_which_too_many_drivers_got_lost(tmp_path, limit, passes):
+    archive = write_archive(tmp_path, handover=True)
+    # B drives and comes back, A drives and gets lost on the bus: one of two drivers.
+    write_car_events(archive, [("B", "v_petrol", 1, "1", ["2"], 3), ("B", "v_petrol", 4, "2", ["1"], 6), GOES_OUT],
+                     others=[_lost("A", "pt", 30), _unresolved("A", "notRequested")])
+    if passes:
+        assert traffic.reconcile_c1_events(archive, max_lost_driver_share=limit).summary["lost_driver_share"] == 0.5
+    else:
+        with pytest.raises(ValueError, match=r"1 of 2 resident drivers \(50.000 %\)"):
+            traffic.reconcile_c1_events(archive, max_lost_driver_share=limit)
+
+
+def test_c1_counts_a_driver_who_has_the_car_but_did_not_enter_the_traffic_before_the_end(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    ready = (107999, "householdVehicleReady", "2",
+             'vehicle="v_petrol" person="A" requestTime="107999" resourceWait="0.0"')
+    asks = (107999, "departure", "2", 'person="A" legMode="car"')
+    end = [_unresolved("A", "notParked"), _lost("A", "car")]
+    write_car_events(archive, [GOES_OUT], others=[asks, ready, *end])
+    execution = traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0)
+    assert (execution.summary["drivers_lost_in_traffic"], len(execution.legs)) == (1, 1)
+    # Without the hand-over nobody knows why the driver never left.
+    write_car_events(archive, [GOES_OUT], others=[asks, *end])
+    with pytest.raises(ValueError, match="unfinished departure"):
+        traffic.reconcile_c1_events(archive, max_lost_driver_share=1.0)
+
+
+def test_c1_counts_a_drive_after_the_end_of_the_simulation_as_open(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    write_car_events(archive, [GOES_OUT], others=[_unresolved("A", "afterHorizon")])
+    summary = traffic.reconcile_c1_events(archive).summary
+    assert (summary["open_reservations"], summary["cars_of_lost_drivers"]) == (1, 0)
+
+
+@pytest.mark.parametrize("others,reason", [
+    # Nobody got lost: the hand-over itself failed.
+    ([_unresolved("A", "notRequested")], "unresolved household vehicle v_petrol for A: notRequested"),
+    # B is stuck only because the hand-over failed; the driver before B is fine.
+    ([_asks_for_the_car("B"), _unresolved("B", "waitingForVehicle"), _lost("B", "car")],
+     "unresolved household vehicle v_petrol for B: waitingForVehicle"),
+    # A lost driver of another car explains nothing.
+    ([_lost("A", "pt", 30), _asks_for_the_car("B"), _unresolved("B", "waitingForVehicle"), _lost("B", "car")],
+     "for B: waitingForVehicle"),
+    # Stuck at a departure without any word about the car.
+    ([_asks_for_the_car("B"), _lost("B", "car")], "unfinished departure"),
+])
+def test_c1_still_refuses_a_failed_handover(tmp_path, others, reason):
+    archive = write_archive(tmp_path, handover=True)
+    write_car_events(archive, [GOES_OUT], others=others)
+    with pytest.raises(ValueError, match=reason):
+        traffic.reconcile_c1_events(archive)
+
+
+def _rewrite(path, old, new):
+    with gzip.open(path, "rt") as source:
+        original = source.read()
+    assert old in original
+    with gzip.open(path, "wt") as target:
+        target.write(original.replace(old, new, 1))
+
+
+def test_c1_accepts_routing_cars_and_unlicensed_drivers_only_in_a_marked_household(tmp_path):
+    archive = write_archive(tmp_path, handover=True)
+    households, events = archive / "output_households.xml.gz", archive / "output_events.xml.gz"
+    _rewrite(archive / "output_persons.csv.gz", "B;17;35;yes", "B;17;35;no")
+    _rewrite(archive / "output_vehicles.xml.gz", "\n</vehicleDefinitions>",
+             '<vehicle id="A:car" type="default_car"/><vehicle id="B:routing" type="default_car"/>\n'
+             "</vehicleDefinitions>")
+    drives = [("A", "A:car", 10, "1", ["2"], 20), ("B", "B:routing", 15, "1", ["2"], 25)]
+    write_car_events(archive, drives)
+    with pytest.raises(ValueError, match="default_car"):
+        traffic.reconcile_c1_events(archive)
+    count = '<attribute name="householdVehicleCountV1" class="java.lang.Integer">1</attribute>'
+    mark = '<attribute name="householdCarsUnresolved" class="java.lang.Boolean">true</attribute>'
+    _rewrite(households, count, count + mark)
+    summary = traffic.reconcile_c1_events(archive).summary
+    assert summary["unresolved_households"] == 1
+    # The routing cars are no household stock, and B, who may not drive, is not taken off the eligible persons.
+    assert (summary["cars_used"], summary["unused_cars"], summary["eligible_non_drivers"]) == (0, 1, 0)
+    assert summary["resident_meters_by_type"] == {"default_car": 1000}
+    # Its day does not work out, so a routing car may start where it was not left. It is still in one place at a time.
+    write_car_events(archive, [drives[0], ("A", "A:car", 30, "1", ["2"], 40)])
+    assert traffic.reconcile_c1_events(archive).summary["unresolved_households"] == 1
+    write_car_events(archive, [drives[0], ("A", "A:car", 19, "1", ["2"], 40)])
+    with pytest.raises(ValueError, match="overlap"):
+        traffic.reconcile_c1_events(archive)
+    # A marked household drives no household car, and nobody drives the routing car of another person.
+    for second, reason in ((("B", "v_petrol", 15, "1", ["2"], 25), "unresolved household"),
+                           (("B", "A:car", 30, "2", ["1"], 40), "unresolved household")):
+        write_car_events(archive, [drives[0], second])
+        with pytest.raises(ValueError, match=reason):
+            traffic.reconcile_c1_events(archive)
+    write_car_events(archive, [])
+    _rewrite(households, '<members><personId refId="X"/></members>',
+             f'<members><personId refId="X"/></members><attributes>{mark}</attributes>')
+    with pytest.raises(ValueError, match="without household cars inventory"):
+        traffic.reconcile_c1_events(archive)
 
 
 def test_income_quintiles_keep_households_together_and_never_rank_an_unknown_income():
@@ -307,6 +571,47 @@ def test_income_quintiles_keep_households_together_and_never_rank_an_unknown_inc
     quintiles = groups_module.income_quintiles(incomes)
     assert quintiles.iloc[0] == quintiles.iloc[1]
     assert quintiles.iloc[6] == "unknown" and quintiles.iloc[5] == "q5"
+
+
+def test_departures_after_midnight_keep_their_own_hour_and_unknown_modes_count_as_other():
+    # The simulated day runs to 30:00: a 25:30 departure is hour 25 (never folded onto 01), the grid grows to
+    # hour 25 for every mode, and a main mode outside the list is "other", never dropped.
+    trips = pd.DataFrame({"person": ["a", "a", "b", "x"], "dep_time": ["07:10:00", "25:30:00", "07:59:59", "08:00:00"],
+                          "main_mode": ["car", "car", "ride_share", "car"]})
+    zones = pd.DataFrame({"person": ["a", "b"], "study_area": ["study_area", "study_area"]})
+    rows, counts = behaviour_module.departure_hour_rows(trips, zones, ["car", "walk"], 2.0, ["study_area"])
+    values = {row["qualifier"]: row["value"] for row in rows}
+    assert values["car/07"] == 2.0 and values["car/25"] == 2.0 and values["other/07"] == 2.0
+    assert values["car/01"] == 0.0 and values["walk/25"] == 0.0 and len(values) == 26 * 3
+    assert counts == {"mb18_resident_trips": 3, "mb18_departures_after_24h": 1, "mb18_last_hour": 25,
+                      "mb18_trips_of_residents_outside_municipalities": 0}
+    # x is a resident whose home lies in no municipality: in no row, so in no count of the rows and no hour of the grid
+    # (the day page showed more departures after midnight than its curve held)
+    trips.loc[3, "dep_time"] = "26:00:00"
+    zones.loc[2] = ["x", "unassigned"]
+    again, counts = behaviour_module.departure_hour_rows(trips, zones, ["car", "walk"], 2.0, ["study_area"])
+    assert again == rows
+    assert counts == {"mb18_resident_trips": 3, "mb18_departures_after_24h": 1, "mb18_last_hour": 25,
+                      "mb18_trips_of_residents_outside_municipalities": 1}
+    trips.loc[0, "dep_time"] = "not a time"
+    with pytest.raises(ValueError, match="dep_time"):
+        behaviour_module.departure_hour_rows(trips, zones, ["car", "walk"], 2.0, ["study_area"])
+
+
+def test_a_mode_list_without_outside_does_not_dilute_the_mean_distance_of_other_modes():
+    # One counted trip of mode outside (no distance) and one scooter trip of 2 km, both "other" in the modal split:
+    # the mean length of "other" is 2 km over the one trip that has a length, not 1 km over both.
+    residents = pd.DataFrame({"person": ["p"], "carAvailability": ["none"], "hasPtSubscription": ["false"]})
+    trips = pd.DataFrame({"person": ["p", "p"], "main_mode": ["outside", "scooter"], "traveled_distance": [1000.0, 2000.0],
+                          "trav_time_s": [2.0, 600.0], "start_activity_type": ["home", "home"],
+                          "end_activity_type": ["outside", "shop"]})
+    legs = pd.DataFrame({"person": ["p", "p"], "mode": ["outside", "scooter"], "distance": [1000.0, 2000.0],
+                         "trav_time_s": [2.0, 600.0]})
+    modes = ["car", "walk"]
+    metrics = behaviour_module.person_metrics(residents, trips, legs, modes).iloc[0]
+    ratios = {(r.indicator_id, r.qualifier): metrics[r.numerator] / metrics[r.denominator]
+              for r in behaviour_module.ratios(modes) if r.qualifier == "other"}
+    assert ratios["MB13", "other"] == 2.0 and ratios["MB03", "other"] == 1.0
 
 
 def test_the_setting_defaults_of_the_catalogue_are_those_of_the_stage():
@@ -328,13 +633,13 @@ def test_the_setting_defaults_of_the_catalogue_are_those_of_the_stage():
 def test_every_entry_has_the_tier_of_the_ms21_selection_and_it_reaches_the_excel_view(tmp_path):
     # Decisions of 2026-12-18 (ADR-0221, amending owner decision E1): four tiers replace the core set.
     catalogue = catalogue_module.load()
-    assert len(catalogue["indicators"]) == 52
+    assert len(catalogue["indicators"]) == 53
     by_tier = catalogue_module.tier_ids(catalogue)
     assert list(by_tier) == ["A", "B", "C", "D"]
     assert by_tier["A"] == {"CI01", "CI02", "CI04", "CI07", "CI11", "CI14", "CI15", "CI16", "TS01", "TS06",
                             "MB17", "MB04"}
     assert by_tier["B"] == {f"US{index:02d}" for index in range(1, 14)} | {
-        "MB01", "MB02", "MB03", "MB05", "MB06", "MB08", "MB09", "MB10", "MB11", "MB13", "TS02"}
+        "MB01", "MB02", "MB03", "MB05", "MB06", "MB08", "MB09", "MB10", "MB11", "MB13", "MB18", "TS02"}
     assert by_tier["C"] == {"CI05", "CI08", "CI09", "CI10", "MB07", "MB15", "TS04"}
     assert by_tier["D"] == {"CI03", "CI06", "CI12", "CI13", "MB12", "MB14", "MB16", "TS03", "TS05"}
     rows = {row["ID"]: row for row in catalogue_module.indicator_rows(catalogue)}

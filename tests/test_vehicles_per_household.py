@@ -420,6 +420,8 @@ def test_sample_fleet_receives_age_income_coupling_kwarg(monkeypatch, tmp_path):
                 "fleet_holder_first_enabled": False,
                 "fleet_site_marques_enabled": False,
                 "fleet_site_marque_share": 1.0,
+                "fleet_car_matching_enabled": False,
+                "fleet_car_matching_rounds": 40,
                 "fleet_home_parking_charging_enabled": False,
                 "fleet_regional_parking_charging_enabled": False,
                 "fleet_district_parking_enabled": False,

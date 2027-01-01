@@ -12,6 +12,11 @@ CACHE_DIR = REPO / "eqasim-data" / "cache_bs_10pct"
 
 PREFIX = "braunschweig_10pct_"
 SAMPLING_RATE = 0.1
+#: Sentence shown at the top of the report and in the summary (set by scripts/run_bs_validation.py); empty = nothing shown.
+REPORT_NOTE = ""
+#: Residents of private households in the census cells of the run, the reference of its total when it counts only these people
+#: (set by scripts/run_bs_validation.py); None = the total is compared with the official table of all residents.
+PRIVATE_RESIDENTS = None
 EPSG = 25832
 
 # --- Region scope ----------------------------------------------------------

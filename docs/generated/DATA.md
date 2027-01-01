@@ -18,10 +18,12 @@ Restricted datasets are never committed or redistributed.
 | [ba_pendler_detailed](../registry/data/ba_pendler_detailed.yml) | calibration_target | auto_script (`scripts/download_ba_pendler_detailed.py`) | `data/braunschweig/ (per-export file name)` | -/-/- | no |
 | [ba_pendler_gemeinden_zgb_2025](../registry/data/ba_pendler_gemeinden_zgb_2025.yml) | validation_reference | manual_download | `data/braunschweig/statistik_pendler_20261218152443.csv` | -/-/- | no |
 | [ba_pendleratlas](../registry/data/ba_pendleratlas.yml) | calibration_target, control | manual_download | `data/braunschweig/statistik_pendler_2026042493412.csv (+ ...93430.csv)` | r/-/r | no |
+| [bast_annual_factors_2024](../registry/data/bast_annual_factors_2024.yml) | reference_table | derived (`scripts/build_bast_annual_factors.py`) | `data/braunschweig/counts/bast_dz_2024_annual_factors_*` | -/-/- | no |
 | [bast_permanent_counts_2024](../registry/data/bast_permanent_counts_2024.yml) | validation_reference | manual_download | `data/braunschweig/counts/bast_dz_2024_study_area.csv` | -/-/- | no |
 | [bisko_wtw_factors_2024](../registry/data/bisko_wtw_factors_2024.yml) | reference_table | committed | `data/braunschweig/climate/bisko_wtw_factors_2024.csv` | -/-/- | no |
 | [blended_kreis_targets](../registry/data/blended_kreis_targets.yml) | control, calibration_target | derived | `data/braunschweig/targets/target2026_*.csv` | o/-/r | no |
 | [bosserhof_mappings](../registry/data/bosserhof_mappings.yml) | reference_table | committed | `data/braunschweig/buildings/bosserhof_class_to_{purpose,location_category}.csv` | o/-/r | no |
+| [bs_2025_private_households](../registry/data/bs_2025_private_households.yml) | control | derived (`braunschweig/data/census/estimation.py`) | `data/annual/bs-2025-8354ed9ae5e3/` | o/-/o | YES |
 | [building_activity_potentials](../registry/data/building_activity_potentials.yml) | derived_input | derived | `data/braunschweig/buildings/building_activity_potentials.parquet` | o/-/- | no |
 | [building_potential_corrections_2025](../registry/data/building_potential_corrections_2025.yml) | derived_input, spatial_input | committed (`scripts/prepare_building_potentials_2025.py`) | `data/braunschweig/buildings/corrections_2025/` | o/-/- | no |
 | [building_potentials_2025c](../registry/data/building_potentials_2025c.yml) | derived_input, spatial_input | derived (`scripts/prepare_building_potentials_2025.py`) | `data/braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg` | r/-/r | YES |
@@ -34,6 +36,7 @@ Restricted datasets are never committed or redistributed.
 | [copernicus_landuse_100m](../registry/data/copernicus_landuse_100m.yml) | derived_input | derived | `data/braunschweig/preprocessed/inspire_landuse.parquet` | -/-/- | no |
 | [destatis_population_kreis](../registry/data/destatis_population_kreis.yml) | control | manual_download | `data/braunschweig/12411-0018_de.csv` | r/-/r | no |
 | [detour_circuity_params](../registry/data/detour_circuity_params.yml) | calibration_target | committed | `data/braunschweig/calibration/detour_circuity_params.csv` | o/-/o | no |
+| [dwd_hourly_weather_00662](../registry/data/dwd_hourly_weather_00662.yml) | supply_input | manual_download | `data/braunschweig/dwd_00662` | -/-/- | no |
 | [education_role_mix](../registry/data/education_role_mix.yml) | reference_table | committed (`scripts/measure_education_role_mix.py`) | `data/braunschweig/calibration/education_role_mix_2026-12-07/role_mix_18_29_by_kreis.csv` | r/-/r | no |
 | [entd_2008](../registry/data/entd_2008.yml) | donor | manual_download | `data/entd_2008/{Q_individu,Q_tcm_individu,Q_menage,Q_tcm_menage_0,K_deploc}.csv` | r/-/- | no |
 | [etr2025_employed_by_kreis](../registry/data/etr2025_employed_by_kreis.yml) | reference_table | manual_download | `data/braunschweig/svb/etr2025_employed_by_kreis.csv` | -/-/o | no |
@@ -75,6 +78,7 @@ never to project partners (licensing).
 | [kita_capacity_evidence](../registry/data/kita_capacity_evidence.yml) | supply_input | committed | `data/braunschweig/schools/kita_capacity_evidence.csv` | -/-/r | no |
 | [kita_group_sizes](../registry/data/kita_group_sizes.yml) | supply_input | committed | `data/braunschweig/schools/kita_group_sizes.csv` | -/-/r | no |
 | [kita_site_supplements](../registry/data/kita_site_supplements.yml) | supply_input | committed | `data/braunschweig/schools/kita_site_supplements.csv` | -/-/r | no |
+| [lod2_buildings_core](../registry/data/lod2_buildings_core.yml) | spatial_input | auto_script (`scripts/fetch_lod2_buildings.py`) | `data/braunschweig/lod2/lod2_buildings_core.parquet` | -/-/- | no |
 | [lod2_heights](../registry/data/lod2_heights.yml) | spatial_input | auto_script (`scripts/preprocess_lod2_heights.py`) | `data/braunschweig/preprocessed/lod2_heights.parquet` | r/-/r | no |
 | [lsn_bbs_share_by_age](../registry/data/lsn_bbs_share_by_age.yml) | reference_table | committed | `data/braunschweig/schools/nds_bbs_share_by_age.csv` | o/-/o | no |
 | [lsn_income_tax](../registry/data/lsn_income_tax.yml) | reference_table | auto_script (`scripts/extract_lsn_income_tax_kreis.py`) | `data/braunschweig/lsn/lsn2022_income_tax_by_kreis.csv` | -/-/- | no |
@@ -83,13 +87,16 @@ never to project partners (licensing).
 | [lsn_schools](../registry/data/lsn_schools.yml) | supply_input | manual_download (`scripts/extract_nds_schools.py`) | `data/braunschweig/schools/nds_schools_zgb.csv` | o/-/r | no |
 | [lsn_universities](../registry/data/lsn_universities.yml) | supply_input | manual_download (`scripts/seed_nds_hochschulen.py`) | `data/braunschweig/schools/nds_hochschulen.csv` | o/-/o | no |
 | [lsn_university_sites](../registry/data/lsn_university_sites.yml) | supply_input, reference_table | manual_download (`scripts/seed_lsn_university_sites.py`) | `data/braunschweig/schools/lsn_university_sites.csv` | o/-/o | no |
+| [luen_nox_annual_means_2024](../registry/data/luen_nox_annual_means_2024.yml) | validation_reference | manual_download | `data/braunschweig/air_quality/observed_nox_annual_means.csv` | -/-/- | no |
 | [mid2023_P13](../registry/data/mid2023_P13.yml) | calibration_target, validation_reference, reference_table | committed (`scripts/extract_mid_tables.py`) | `data/braunschweig/mid/mid2023_P13.csv` | o/-/o | no |
 | [mid2023_P13_commute_distance_by_rs7](../registry/data/mid2023_P13_commute_distance_by_rs7.yml) | calibration_target, reference_table | committed (`scripts/extract_mid_p13_rs7.py`) | `data/braunschweig/mid/mid2023_P13_commute_distance_by_rs7.csv` | -/-/- | no |
 | [mid2023_P38_regular_business_trips](../registry/data/mid2023_P38_regular_business_trips.yml) | reference_table | committed (`scripts/extract_mid_zgb_trip_tables.py`) | `data/braunschweig/mid/mid2023_P38_*_regular_business_trip_*_by_kreis.csv` | -/-/- | no |
 | [mid2023_T43_school_distance_by_rs7](../registry/data/mid2023_T43_school_distance_by_rs7.yml) | calibration_target, validation_reference | committed (`scripts/seed_mid_t43_school_distance.py`) | `data/braunschweig/mid/mid2023_T43_school_distance_by_rs7.csv` | -/-/- | no |
 | [mid2023_age_by_area_holder](../registry/data/mid2023_age_by_area_holder.yml) | reference_table, assumption_basis | committed (`scripts/build_mid_age_by_area_holder.py`) | `data/braunschweig/kba/derived/mid2023_age_by_area_holder.csv` | o/-/r | no |
+| [mid2023_annual_person_factors](../registry/data/mid2023_annual_person_factors.yml) | reference_table | committed (`scripts/extract_mid_annual_person_factors.py`) | `data/braunschweig/mid/mid2023_annual_person_factors.csv` | -/-/- | no |
 | [mid2023_b1](../registry/data/mid2023_b1.yml) | donor, reference_table | restricted_delivery | `data/braunschweig/popsim/mid2023_raw` | o/-/r | YES |
 | [mid2023_bikes_by_rs7_haustyp](../registry/data/mid2023_bikes_by_rs7_haustyp.yml) | control, assumption_basis | committed (`scripts/extract_mid_ownership_by_rs7_haustyp.py`) | `data/braunschweig/mid/mid2023_bikes_by_rs7_haustyp.csv` | o/-/r | no |
+| [mid2023_car_household_factors](../registry/data/mid2023_car_household_factors.yml) | derived_input | committed (`scripts/build_mid_car_household_factors.py`) | `data/braunschweig/kba/derived/mid2023_car_household_factors.csv` | o/-/r | no |
 | [mid2023_cars_by_rs7_haustyp](../registry/data/mid2023_cars_by_rs7_haustyp.yml) | control, assumption_basis | committed (`scripts/extract_mid_ownership_by_rs7_haustyp.py`) | `data/braunschweig/mid/mid2023_cars_by_rs7_haustyp.csv` | o/-/r | no |
 | [mid2023_company_car_commute_terms](../registry/data/mid2023_company_car_commute_terms.yml) | derived_input, calibration_target | committed (`scripts/build_mid_commute_company_car_terms.py`) | `data/braunschweig/kba/derived/mid2023_company_car_commute_terms.json` | o/-/r | no |
 | [mid2023_external_worker_days](../registry/data/mid2023_external_worker_days.yml) | reference_table | committed (`scripts/extract_external_worker_days.py`) | `data/braunschweig/mid/mid2023_external_worker_days.csv` | r/-/r | no |
@@ -207,8 +214,9 @@ srv2023_raw/codebook/ (local-only, like the MiD B1 package; see mid2023_b1)
 | [zensus2022_age_sex_size](../registry/data/zensus2022_age_sex_size.yml) | control | manual_download | `data/braunschweig/1000A-3082_de_flat.zip` | o/-/- | no |
 | [zensus2022_employed_by_age_kreis](../registry/data/zensus2022_employed_by_age_kreis.yml) | control | derived (`scripts/extract_zensus2022_employed_by_age.py`) | `data/braunschweig/popsim/zensus2022_employed_by_age_kreis.csv` | o/-/r | no |
 | [zensus2022_employment_age](../registry/data/zensus2022_employment_age.yml) | control | manual_download | `data/braunschweig/popsim/zensus2022_employment_by_age_ref.csv` | o/-/r | no |
-| [zensus2022_grid_cells](../registry/data/zensus2022_grid_cells.yml) | control | derived | `data/braunschweig/popsim/cells/zensus2022_grid_{100m,1km}_de_v8_denoised.parquet` | r/-/r | no |
+| [zensus2022_grid_cells](../registry/data/zensus2022_grid_cells.yml) | control | derived | `data/braunschweig/popsim/cells/cleancensus_2022_{100m,1km}.parquet` | r/-/r | no |
 | [zensus2022_grid_open](../registry/data/zensus2022_grid_open.yml) | spatial_input | auto_script (`scripts/download_zensus_grid.py`) | `data/zensus_grid/population_100m.parquet` | r/-/o | no |
+| [zensus2022_household_profile_by_building_type](../registry/data/zensus2022_household_profile_by_building_type.yml) | reference_table | committed (`scripts/extract_zensus2022_household_profile_by_building_type.py`) | `data/braunschweig/calibration/zensus2022_household_profile_by_building_type.csv` | o/-/r | no |
 | [zensus2022_households_size](../registry/data/zensus2022_households_size.yml) | control | manual_download | `data/braunschweig/5000H-2001_de_flat.csv` | r/-/r | no |
 | [zensus2022_households_type](../registry/data/zensus2022_households_type.yml) | control | manual_download | `data/braunschweig/1000A-2081_de_flat.zip` | o/-/- | no |
 | [zensus2022_school_degree_by_kreis_age](../registry/data/zensus2022_school_degree_by_kreis_age.yml) | reference_table, control | derived (`scripts/build_srv_school_weight.py`) | `data/braunschweig/popsim/zensus2022_school_degree_by_kreis_age.csv` | o/-/r | no |

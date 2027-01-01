@@ -6,7 +6,8 @@ y 5790000-5791000. Sample size 0.5, so every total is scaled by 2.
 
 Persons: p1 and p2 (one household) live in A at (600200, 5790500); p3 lives in B and does not
 travel, so (as in a real archive) it has no row in ``output_activities`` and its home comes from
-the plan's first activity in ``output_persons``; p4 lives outside (``isOutside`` true) and f1 is a freight agent - neither is a resident.
+the plan's first activity in ``output_persons``; p4 is an in-commuter (subpopulation ``incommuter``) and f1 a freight agent - neither is a
+resident. ``add_cross_border_resident`` adds p5.
 p1 drives home -> work (in B) -> home, 10 km and 20 min each; p2 walks home -> shop -> home,
 1 km and 15 min each. p1 owns a battery-electric fleet car, p2 a petrol Euro-6ab car.
 
@@ -14,7 +15,8 @@ Network: L1 (n1 -> n2, 1 km, 3 cars and 1 truck), L2 (n2 -> n3, 1 km, 1 car), L3
 500 m), all starting in A; n2 has three neighbours. L4 (2 km motorway, 5 cars and 5 trucks) lies
 outside both municipalities: outside the territory, it must not reach any vehicle-km total. Schedule: line l1, route r1 serves S1 then
 S2 (2 min later) at 07:00/07:15/07:30/07:45 over L2; route r2 serves S1 (another link copy) at
-16:00 over L3. S1 lies 100 m from the p1/p2 home, S2 is 900 m from p3's home.
+16:00 over L3. The 07:00 departure has a next-day copy at 31:00 (id suffix ``_d2``, as the pipeline writes it
+for the early departures), which no supply indicator may count. S1 lies 100 m from the p1/p2 home, S2 is 900 m from p3's home.
 
 Events (read only by TS06 and TS04; a hand-made day that reproduces the territorial link volumes, not
 the trip tables): p1 drives L3 -> L1 -> L2 (enters L1, L2) and back L2 -> L1 (enters L1); p4 comes from
@@ -41,7 +43,7 @@ _PERSONS = """person;age;sex;employed;carAvailability;hasPtSubscription;ptSubscr
 p1;40;m;True;all;false;never_pt;h1;3000;false;;home;600200;5790500
 p2;38;f;False;all;true;deutschlandticket;h1;3000;false;;home;600200;5790500
 p3;70;f;False;none;false;single_ticket;h2;1500;false;;home;601800;5790800
-p4;30;m;True;all;false;never_pt;h3;2000;true;;home;650000;5790000
+p4;30;m;True;all;false;never_pt;h3;2000;true;incommuter;home;650000;5790000
 f1;;;;;;;;;;freight;freight_start;600100;5790100
 """
 
@@ -101,6 +103,7 @@ _SCHEDULE = """<?xml version="1.0" encoding="UTF-8"?>
 \t\t\t\t<departure id="d2" departureTime="07:15:00" vehicleRefId="v1"/>
 \t\t\t\t<departure id="d3" departureTime="07:30:00" vehicleRefId="v1"/>
 \t\t\t\t<departure id="d4" departureTime="07:45:00" vehicleRefId="v1"/>
+\t\t\t\t<departure id="d1_d2" departureTime="31:00:00" vehicleRefId="v1_d2"/>
 \t\t\t</departures>
 \t\t</transitRoute>
 \t\t<transitRoute id="r2">
@@ -163,6 +166,7 @@ _TRANSIT_VEHICLES = """<?xml version="1.0" encoding="UTF-8"?>
 \t</vehicleType>
 \t<vehicle id="v1" type="Bus"/>
 \t<vehicle id="v2" type="Bus"/>
+\t<vehicle id="v1_d2" type="Bus"/>
 </vehicleDefinitions>
 """
 
@@ -232,6 +236,28 @@ def write_archive(output_path: Path) -> Path:
         "Road Type,Congestion Index,Total lane km,Cap. Utilization,Avg. Speed [km/h]\nall,0.9,3.0,0.1,40.0\n",
         encoding="utf-8")
     return archive
+
+
+def add_cross_border_resident(archive: Path) -> None:
+    """Adds p5, a resident of B who drives to work beyond the border and back, as eqasim cuts such a plan.
+
+    To the border 5 km / 10 min; a 3 km / 5 min piece inside the area between two crossings; the connector of
+    mode ``outside`` (straight line 8 km, 7 s); from the border home 5 km / 10 min. Two trips in four rows.
+    """
+    rows = {
+        "output_persons.csv.gz": "p5;45;f;True;all;false;never_pt;h4;2500;true;;home;601800;5790800\n",
+        "output_activities.csv.gz": "p5;home;home_3;601800;5790800\np5;outside;;602000;5790500\n"
+                                    "p5;outside;;601900;5790000\np5;outside;;602000;5790100\np5;home;home_3;601800;5790800\n",
+        "output_trips.csv.gz": "p5;p5_1;07:00:00;00:10:00;5000;car;home;outside\n"
+                               "p5;p5_2;07:10:00;00:05:00;3000;car;outside;outside\n"
+                               "p5;p5_3;07:15:00;00:00:07;8000;outside;outside;outside\n"
+                               "p5;p5_4;17:00:00;00:10:00;5000;car;outside;home\n",
+        "output_legs.csv.gz": "p5;p5_1;00:10:00;5000;car;\np5;p5_2;00:05:00;3000;car;\n"
+                              "p5;p5_3;00:00:07;8000;outside;\np5;p5_4;00:10:00;5000;car;\n",
+    }
+    for name, text in rows.items():
+        with gzip.open(archive / name, "at", encoding="utf-8") as handle:
+            handle.write(text)
 
 
 def municipalities() -> gpd.GeoDataFrame:

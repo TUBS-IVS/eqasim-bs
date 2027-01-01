@@ -1,0 +1,48 @@
+ rule                                                         measure    unit   value_a     limit   value_b  holds
+    1                                         solver areas not solved   count    0.0000    0.0000    0.0000   True
+    1  replacement solutions when the weights were made whole numbers   count    0.0000    0.0000    0.0000   True
+    2 cells with another number of households than the rounded target   count    0.0000    0.0000    0.0000   True
+    2           persons of the region off their rounded target, share percent    0.0379    0.1000    0.1270  False
+    3                                      households lost or doubled   count    0.0000    0.0000    0.0000   True
+    3                                         persons lost or doubled   count    0.0000    0.0000    0.0000   True
+    3                              households in another municipality   count    0.0000    0.0000    0.0000   True
+    4                        sums per 1 km square changed by the swap   count    0.0000    0.0000    0.0000   True
+    4                             sums per county changed by the swap   count    0.0000    0.0000    0.0000   True
+    5            persons at home in cells with homes and no household   count 7320.0000  100.0000    5.0000   True
+    6                                                    age_no_homes percent   18.8348   19.0231   18.3060   True
+    7                                                persons_no_homes percent    5.5341    5.5936    5.1253   True
+    8                                                        mean_age   years    2.5000    2.5425    2.4056   True
+    9                                           persons_per_household percent    3.6845    3.7574    3.4428   True
+   10                                                 sizes_published percent   32.4222   32.7464   32.0175   True
+   11                                                          tenure percent    4.8602    4.9158    4.8722   True
+   12                                               employed_no_homes percent   15.2011   15.3531   14.6511   True
+   12                                         employed_16_29_no_homes percent   18.8025   19.1052   18.3207   True
+   12                                         employed_30_39_no_homes percent   13.9979   14.2228   13.5683   True
+   12                                         employed_40_49_no_homes percent   14.1301   14.3812   13.7916   True
+   12                                         employed_50_59_no_homes percent   10.8634   11.0480   10.5327   True
+   12                                        employed_60plus_no_homes percent   23.6815   24.1027   21.8239   True
+   13                                           kreis_beruflabschluss percent    0.1618    0.2618    0.1184   True
+   13                                           kreis_economic_status percent    0.1854    0.2854    0.1794   True
+   13                                            kreis_education_band percent    0.3643    0.4643    0.3122   True
+   13                                                  kreis_employed percent    0.3701    0.4701    0.2797   True
+   13                                         kreis_employment_status percent    0.3174    0.4174    0.2834   True
+   13                                      kreis_escort_participation percent    0.1554    0.2554    0.0735   True
+   13                                                 kreis_has_ebike percent    0.0507    0.1507    0.0483   True
+   13                                     kreis_leisure_participation percent    0.1495    0.2495    0.0719   True
+   13                                        kreis_number_of_bicycles percent    0.1885    0.2885    0.1910   True
+   13                                            kreis_number_of_cars percent    0.1310    0.2310    0.1321   True
+   13                                        kreis_own_work_by_status percent    0.4993    0.5993    0.4668   True
+   13                                          kreis_pt_ticket_group4 percent    0.2934    0.3934    0.2623   True
+   13                                                kreis_school_age percent    0.5308    0.6308    0.5316   True
+   13                                            kreis_schulabschluss percent    0.3702    0.4702    0.2698   True
+   13                                     kreis_student_season_ticket percent    0.5484    0.6636    0.5019   True
+   13                                          kreis_student_work_leg percent    0.5041    0.6046    0.4345   True
+   13                                                kreis_trip_class percent    0.1668    0.2668    0.0959   True
+   13                                        kreis_work_by_employment percent    0.2173    0.3173    0.1841   True
+   13                                           kreis_work_time_class percent    0.1748    0.2748    0.1467   True
+   14                                                   home_mean_age   years    2.5208    2.5625    2.4101   True
+   14                                      home_persons_per_household percent    3.9177    4.0018    3.4904   True
+   14                                            home_sizes_published percent   33.3841   33.7179   32.6795   True
+   15                                        persons_65plus_by_county persons 9185.0000 4592.5000 2843.0000   True
+   16                                            home_persons_private percent    6.5165    6.4577    5.8257   True
+VERDICT: rules missed: [2]; the switch stays off and the person responsible for the project decides

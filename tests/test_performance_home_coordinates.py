@@ -524,6 +524,7 @@ def test_execute_forwards_home_coordinate_batching_switch(monkeypatch, tmp_path)
                 home_cell.KEY_HOME_RESIDUALS: False,
                 home_cell.KEY_MOVE_PERSONS: False,
                 home_cell.KEY_RECOVER_MFH: False,
+                home_cell.KEY_BUILDING_TYPE_CONTROL: "own_dwelling",
                 home_cell.KEY_CELLS_100M: "unused",
             }[key]
 
@@ -571,6 +572,7 @@ def test_execute_uses_projected_home_signals_when_coordinate_optimization_is_on(
                 "braunschweig.home_matching": "typed",
                 "braunschweig.performance.home_coordinates": True,
                 home_cell.KEY_RECOVER_MFH: False,
+                home_cell.KEY_BUILDING_TYPE_CONTROL: "own_dwelling",
                 home_cell.KEY_CELLS_100M: "prepared-cells.parquet",
             }[key]
 

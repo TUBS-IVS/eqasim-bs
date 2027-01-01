@@ -1,0 +1,40 @@
+# Full-region model year 2025. Keep year selection separate from the census scale overlays.
+# Interim: the input rests on the v10 census extract and will be rebuilt (ADR-0305, "Interim basis").
+# The release digest binds the inputs, batch work directory and cache to the same bundle.
+working_directory: eqasim-data/cache_bs_100pct_2025_8354ed9ae5e3
+
+run:
+  - synthesis.output
+  - matsim.output
+  - braunschweig.analysis.cordon_validation
+  - braunschweig.analysis.simwrapper_export
+  - braunschweig.analysis.analysis_suite
+  - braunschweig.analysis.synthesis.plan_structure_vs_srv
+  - braunschweig.analysis.synthesis.students_vs_srv
+  - braunschweig.analysis.synthesis.student_flows
+  - braunschweig.analysis.synthesis.student_out_commuters
+  - braunschweig.analysis.synthesis.departure_time_vs_srv
+  - braunschweig.analysis.verbindungen_validation
+  - braunschweig.analysis.synthesis.commute_distance_by_kreis
+  - braunschweig.analysis.synthesis.work_participation_by_kreis
+  - braunschweig.analysis.synthesis.work_time_classes_vs_srv
+
+config:
+  sampling_rate: 1.0
+  output_path: eqasim-data/output_bs_100pct_2025_8354ed9ae5e3
+  analysis_working_directory: eqasim-data/cache_bs_100pct_2025_8354ed9ae5e3
+  output_prefix: braunschweig_100pct_2025_8354ed9ae5e3_
+  # Regional private-household estimate. Keep this bundle and its cache isolated.
+  braunschweig.population.popsim.regional_release: bs-2025-8354ed9ae5e3
+  braunschweig.population.popsim.cells_100m_path: eqasim-data/data/annual/bs-2025-8354ed9ae5e3/private_100m.parquet
+  braunschweig.population.popsim.cells_1km_path: eqasim-data/data/annual/bs-2025-8354ed9ae5e3/families_1km.parquet
+  braunschweig.population.popsim.kreis_controls_dir: eqasim-data/data/annual/bs-2025-8354ed9ae5e3/kreis_controls
+  matsim_last_iteration: 0
+  braunschweig.population.popsim.work_dir: eqasim-data/popsim_work_bs_2025_8354ed9ae5e3
+  braunschweig.population.popsim.max_cells: 750
+  braunschweig.population.popsim.num_workers: "auto"
+  # This grid already holds residents of private households only, so the rule of the census runs must not act again (ADR-0312).
+  braunschweig.population.popsim.private_households_only: false
+  cache_share_enabled: false
+  cache_share_export: false
+  cache_share_recompute: []

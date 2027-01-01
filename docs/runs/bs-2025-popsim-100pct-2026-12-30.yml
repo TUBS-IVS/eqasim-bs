@@ -1,0 +1,70 @@
+id: bs-2025-popsim-100pct-2026-12-30
+date: '2026-12-30'
+repository:
+  commit: 8b690f5fb9de62436a39aa9d62ad4e6634fc8e16
+  branch: feature/bs25-regional-release
+  notes: >-
+    Commit recorded in the tar header of the git archive that was sent to the run server
+    (SHA-256 f1fc33ccd656811962e2ccc49b2e5d9bc4cac23154053ab40216e4f34d82e813).
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/bs_2025.yml
+  notes: >-
+    Bundle bs-2025-8354ed9ae5e3. check_production accepted it before the start. At this commit the overlay read the
+    bundle from eqasim-data/annual/ (now eqasim-data/data/annual/). The driver replaced the cache, work and output paths by
+    a private folder, set 12 processes and ran only to home placement. Seed 1234. Before the start it copied the output of
+    braunschweig.popsim.completed_donor from the cache of popsim-bs4-v8-2026-12-28 and checked its hash; every other stage
+    started without a cache. Whether synpp reused the copy is not in the local files (the run log is on the server).
+sampling:
+  rate: 1.0
+  scope: Eight counties, 113 municipalities, residents of private households, one draw
+pipeline:
+  targets:
+  - braunschweig.synthesis.locations.home_cell
+  notes: All 63 batches were solved. No activity locations and no MATSim run.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: >-
+    Synthesis and home placement finished. The audit script that followed stopped, because it compared households with another
+    cell key (3,500, including 1,726 at most 0.3 mm from the cell edge) with those placed in a neighbouring cell (1,774).
+    The audit was corrected and run separately on the unchanged results.
+source: >-
+  Study folder of the regional input (audit log and comparison of 2026-12-31). The record was written on 2026-12-31 from
+  these files; the run was not repeated.
+environment: Run server, Linux, Python 3.10.10 (eqasim), PopulationSim 0.10.0+bs.4 at 9d42c993a46bde594eafc17be91c709b3cfb9aae.
+validation:
+- metric: Totals of the synthetic population against the targets of the 2025 input
+  reference: 1,114,378 persons in private households and 520,454 employed after the student adjustment (model targets, no observation)
+  result: 1,113,969 persons (-409), 557,121 households (the rounded target), 521,671 employed (+1,217).
+  artifact: docs/runs/artifacts/bs-2025-popsim-100pct-2026-12-30/comparison.csv
+- metric: Weighting tolerance
+  reference: Internal tolerance of the balancing per area
+  result: >-
+    2,636 of 2,659 areas missed it (99.1 percent), similar to the census-date run popsim-bs4-v8-2026-12-28 (98.9 percent). This limits conclusions
+    about fit. No fallback of the final allocation was used.
+- metric: Fallbacks of the home placement
+  reference: popsim-bs4-v8-2026-12-28 (558,148 households), same measures
+  result: >-
+    512,632 of 557,121 households (92.0 percent, reference 92.3 percent) used reapportioned building slots. 1,970 had no
+    building in their own cell: 1,774 went to a building in a neighbouring cell (reference 1,453), 196 have no building
+    (reference 182).
+- metric: Distance to the published census of 2022 after home placement
+  reference: popsim-bs4-v8-2026-12-28 (census date, cell file v8), measured in the same way
+  result: >-
+    Household sizes 37.68 percent against 33.48 percent, summed person deviations 91,673 against 79,970, mean age error
+    2.476 against 2.521 years.
+  artifact: docs/runs/artifacts/bs-2025-popsim-100pct-2026-12-30/comparison.csv
+  notes: >-
+    Not the accuracy for 2025. The two runs differ in year, population (private households against all residents) and
+    reference grid (v10 against v8), and the effects are not separated. Part of the distance is expected.
+artifacts:
+- docs/runs/artifacts/bs-2025-popsim-100pct-2026-12-30/comparison.csv
+decisions:
+- ADR-0305
+- ADR-0307
+notes: >-
+  comparison.csv holds the rows v8, original (2025 with the earlier county rates) and corrected (this run) for the state after
+  income assignment (income) and after home placement (homes). The basis is interim (ADR-0305, "Interim basis").

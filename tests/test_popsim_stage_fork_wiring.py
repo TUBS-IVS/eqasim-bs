@@ -21,8 +21,9 @@ sys.path.append(str(Path(__file__).resolve().parent))
 
 import popsim_control_build_fixture as fixture  # noqa: E402
 
-from braunschweig.popsim import control_spec, merge, stage, tool_version  # noqa: E402
+from braunschweig.popsim import control_spec, merge, private_households, stage, tool_version  # noqa: E402
 from braunschweig.popsim.seed import HH_MINOR_CLASSES  # noqa: E402
+from braunschweig.synthesis.locations import cell_building_signals  # noqa: E402
 
 HH_MINOR_NONE = HH_MINOR_CLASSES[0]
 
@@ -62,6 +63,8 @@ def _values(**overrides):
         stage.KEY_MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS: False,
         stage.KEY_HOUSEHOLD_LESS_CELL_MAX_PERSONS: 20.0,
         stage.KEY_FAMILY_CONTROLS: "zensus_family5",
+        stage.KEY_LONE_PARENT_FURTHER_ADULT_SHARE: 0.0,  # the code default (#927)
+        stage.KEY_BUILDING_TYPE_CONTROL: "own_dwelling",  # the code default (#927)
         "random_seed": 4711,
     }
     values.update(overrides)
@@ -658,7 +661,7 @@ def test_execute_hands_the_household_universe_keys_on(monkeypatch, tmp_path, key
     monkeypatch.setattr(stage, "_build_populationsim_seed",
                         lambda *a, **k: (None, None, seed, pd.DataFrame({"H_ID": [1, 2]})))
 
-    def minor_targets(cells, path):
+    def minor_targets(cells, path, further_adult_share):
         seen["minor_targets_path"] = path
         return cells, {"squares_on_kreis_fallback": 0}
 
@@ -676,7 +679,8 @@ def test_execute_hands_the_household_universe_keys_on(monkeypatch, tmp_path, key
     else:
         assert payload == {stage.KEY_MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS: move,
                            stage.KEY_HOUSEHOLD_LESS_CELL_MAX_PERSONS: max_persons,
-                           stage.KEY_FAMILY_CONTROLS: family}
+                           stage.KEY_FAMILY_CONTROLS: family,
+                           stage.KEY_LONE_PARENT_FURTHER_ADULT_SHARE: 0.0}
     # The seed of the signature and of the batches: hh_minor_class only where a control reads it.
     for seed_households in (seen["purge_args"][8], seen["batches_args"][4]):
         assert ("hh_minor_class" in seed_households.columns) == (family == "minor_child_1km")
@@ -684,6 +688,297 @@ def test_execute_hands_the_household_universe_keys_on(monkeypatch, tmp_path, key
     assert (move_kwargs.get("move_persons_max") if move_kwargs else None) == (
         max_persons if move else None)
     assert seen.get("minor_targets_path") == (_CELLS_1KM if family == "minor_child_1km" else None)
+
+
+def test_execute_hands_the_vocational_key_to_controls_targets_and_seed(monkeypatch, tmp_path):
+    # #927: a switch that stops at one of these three steps leaves seed and targets on different persons.
+    cells = pd.DataFrame({
+        "ZENSUS100m": ["a"], "ZENSUS1km": ["k"], stage.mid._ARS_COLUMN: ["031010000000"], "POP_TOTAL_100m_adj": [86.0],
+        **{f"{sex}_AGE_{year}": [0.5] for sex in ("M", "F") for year in range(15, 101)}})
+    columns = control_spec.vocational_census_columns()
+    table = pd.DataFrame({"ARS_kreis": ["03101"], **{column: [11.0] for column in columns}})
+    seen = _stub_execute_steps(
+        monkeypatch, tmp_path, [], cells=cells,
+        tier3_kreis=(table, {"beruflabschluss_none_KREIS": columns[:1]}, set()))
+
+    def control_frame(*args, **kwargs):
+        seen["control_kwargs"] = kwargs
+        return pd.DataFrame(), []
+
+    def seed_build(*args, **kwargs):
+        seen["seed_kwargs"] = kwargs
+        return pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
+
+    monkeypatch.setattr(stage, "_build_control_frame", control_frame)
+    monkeypatch.setattr(stage, "_build_populationsim_seed", seed_build)
+    with pytest.raises(_Stop):
+        stage.execute(_context(_values(**{
+            stage.KEY_SEED_RESOLVE_VOCATIONAL_DEGREE: True,
+            stage.KEY_KREIS_BATCH_APPORTIONMENT: "universe"}), stage_path=tmp_path))
+
+    assert seen["control_kwargs"]["vocational_from_15"] is True
+    assert seen["seed_kwargs"]["resolve_vocational_degree"] is True
+    # The KREIS table of the batches: 86 persons from 15 instead of the 88 of the census columns.
+    assert seen["batches_args"][14][list(columns)].sum(axis=1).iloc[0] == pytest.approx(86.0)
+
+
+@pytest.mark.parametrize("mode", ["own_dwelling", "surroundings"])
+def test_execute_adds_the_surroundings_before_the_ownership_grid_and_hands_the_sources_on(
+        monkeypatch, tmp_path, mode):
+    # The building-type mode (#927) must reach every builder; the car and bicycle shape reads the household
+    # columns by surroundings, so they are on the cells before the ownership grid is injected.
+    controls_df, base_cols = stage._build_control_frame(
+        "catalog", None, "mid", fixture.CONTROL_TIERS, False, [], fixture.IMPORTANCE_PROFILE,
+        building_type_control=mode)
+    cells = fixture.make_cells()
+    for columns in cell_building_signals.BUILDING_COUNT_COLS.values():
+        for column in columns:
+            cells[column] = 1.0
+    seen = _stub_execute_steps(
+        monkeypatch, tmp_path, [], tiers=fixture.CONTROL_TIERS, controls_source="catalog", cells=cells)
+    modes = {}
+
+    def keep_mode(name, result):
+        def step(*args, **kwargs):
+            modes[name] = kwargs["building_type_control"]
+            return result(*args)
+        monkeypatch.setattr(stage, name, step)
+
+    keep_mode("_build_control_frame", lambda *a: (controls_df, base_cols))
+    keep_mode("_resolve_cell_load_columns", lambda *a: [])
+    keep_mode("_add_aggregated_control_columns", lambda frame, *a: (frame, None))
+
+    def ownership_grid(context, frame, *args, **kwargs):
+        seen["ownership_grid_columns"] = set(frame.columns)
+        seen["ownership_grid_surroundings_on"] = kwargs["surroundings_on"]
+        return frame
+
+    monkeypatch.setattr(stage, "_inject_ownership_grid_columns", ownership_grid)
+    with pytest.raises(_Stop):
+        stage.execute(_context(_values(**{stage.KEY_BUILDING_TYPE_CONTROL: mode}), stage_path=tmp_path))
+
+    on = mode == "surroundings"
+    assert set(modes.values()) == {mode} and len(modes) == 3
+    assert seen["ownership_grid_surroundings_on"] is on
+    follow = seen["batches_kwargs"]["follow_cols"]
+    section = json.loads((tmp_path / stage.CENSUS_FILTERED_REPORT_FILE).read_text("utf-8"))[
+        "building_type_surroundings"]
+    if on:
+        assert len(follow) == 6 and set(follow) <= seen["ownership_grid_columns"] & set(base_cols)
+        assert section["enabled"] is True and section["report"]["share_tiers"]["own"]["cells"] == len(cells)
+    else:
+        assert not follow and section == {"enabled": False, "report": None}
+        assert not [c for c in seen["ownership_grid_columns"] if "surroundings" in c]
+
+
+@pytest.mark.parametrize("mode", ["own_dwelling", "surroundings"])
+def test_execute_draws_the_own_building_only_when_the_controls_count_the_surroundings(monkeypatch, tmp_path, mode):
+    # Without the drawn column the home placement would take the surroundings for the own building without a
+    # word (#927), so the call in execute() is pinned on the persons it hands on.
+    cells = fixture.make_cells()
+    for columns in cell_building_signals.BUILDING_COUNT_COLS.values():
+        cells = cells.assign(**{column: 1.0 for column in columns})
+    controls_df, _ = stage._build_control_frame(
+        "catalog", None, "mid", fixture.CONTROL_TIERS, False, [], fixture.IMPORTANCE_PROFILE,
+        building_type_control=mode)
+    _stub_execute_steps(
+        monkeypatch, tmp_path, [], tiers=fixture.CONTROL_TIERS, controls_source="catalog", cells=cells)
+    monkeypatch.setattr(stage, "_build_control_frame", lambda *a, **k: (controls_df, []))
+    monkeypatch.setattr(stage, "_resolve_cell_load_columns", lambda *a, **k: [])
+    monkeypatch.setattr(stage.solver_path_gate, "check_solver_paths", lambda *a, **k: (
+        pd.DataFrame(), {"conservation_loss_share": 0.0, "not_converged_share": 0.0}))
+    monkeypatch.setattr(stage, "_load_inkar_income_scale", lambda context: None)
+    monkeypatch.setattr(stage, "_join_cell_attributes_onto_merged_output", lambda *a: None)
+    monkeypatch.setattr(stage, "_load_donor_tables", lambda *a, **k: (None, None))
+    persons = pd.DataFrame({
+        "household_id": ["h1", "h1", "h2"], "ZENSUS100m": cells["ZENSUS100m"].iloc[0], "household_size": [2, 2, 1],
+        "housing_tenure": ["owner", "owner", "renter"]})
+    monkeypatch.setattr(stage, "_expand_donor_households_to_persons", lambda *a, **k: (
+        persons, None, False, {"placement": False}, None))
+    handed_on = {}
+
+    def income(context, frame, *args):
+        handed_on["persons"] = frame
+        raise _Stop
+
+    monkeypatch.setattr(stage, "_apply_kreis_income_control", income)
+    data_path = Path(__file__).resolve().parents[1] / "eqasim-data" / "data"
+    context = SimpleNamespace(
+        config=_context(_values(**{stage.KEY_BUILDING_TYPE_CONTROL: mode, "data_path": str(data_path),
+                                   stage.KEY_PLACEMENT_INCOME: False})).config,
+        set_info=lambda *a: None, path=lambda: str(tmp_path))
+    with pytest.raises(_Stop):
+        stage.execute(context)
+
+    report = json.loads((tmp_path / stage.CENSUS_FILTERED_REPORT_FILE).read_text("utf-8"))
+    if mode == "surroundings":
+        assert handed_on["persons"].groupby("household_id")["own_building_type"].nunique().tolist() == [1, 1]
+        assert sum(report[stage.OWN_BUILDING_TYPE_REPORT_KEY]["households_by_type"].values()) == 2
+    else:
+        pd.testing.assert_frame_equal(handed_on["persons"], persons)
+        assert stage.OWN_BUILDING_TYPE_REPORT_KEY not in report
+
+
+# --- execute: private households only (#938) --------------------------------------------------
+
+# The fixture cell with 105 persons in 30 households gets a home: 45 of its residents live outside households.
+_HOME_CELL, _OUTSIDE_PERSONS = "CRS3035RES100mN2900300E4400900", 45.0
+_HOME_KEEP = 60.0 / 105.0
+
+
+def _private_households_cells(tmp_path, *, with_outside_column=True, outside=_OUTSIDE_PERSONS):
+    """Write the fixture cells with single-year ages (employment grid) as a cell file; returns ``(cells, path)``."""
+    cells = fixture.make_cells()
+    years = {f"{sex}_AGE_{decade + year}": cells[f"{sex}_AGE_{band}_agg"] / 10
+             for sex in ("M", "F")
+             for decade, band in ((20, "20_29"), (30, "30_39"), (40, "40_49"), (50, "50_59"), (60, "60_69"),
+                                  (70, "70_79"), (80, "80_plus"))
+             for year in range(10)}
+    cells = pd.concat([cells, pd.DataFrame(years)], axis=1)
+    if with_outside_column:
+        cells[private_households.OUTSIDE_COLUMN] = np.where(cells["ZENSUS100m"] == _HOME_CELL, outside, 0.0)
+    path = tmp_path / "grid_100m.parquet"
+    cells.drop(columns="ZENSUS1km").rename(columns={"ZENSUS100m": "GITTER_ID_100m"}).to_parquet(path, index=False)
+    return cells, path
+
+
+def _run_execute_to_the_swap(monkeypatch, tmp_path, cells_path, private_only, seed_build=None):
+    """Run ``execute`` from the cell file to the household swap with the real cell load, control columns and
+    employment grid; returns what the purge, the batches and the swap were given and the 100 m control table."""
+    real = {name: getattr(stage, name) for name in ("_add_aggregated_control_columns", "_inject_employment_grid_columns")}
+    real_load = stage.mid.load_control_cells
+    controls_df, base_cols = stage._build_control_frame(
+        "catalog", None, "mid", fixture.CONTROL_TIERS, True, [], fixture.IMPORTANCE_PROFILE,
+        fine_teen_age_bands=True, family_controls="none")
+    seen = _stub_execute_steps(monkeypatch, tmp_path, [])
+    for name, step in real.items():
+        monkeypatch.setattr(stage, name, step)
+    if seed_build is not None:
+        monkeypatch.setattr(stage, "_build_populationsim_seed", seed_build)
+    monkeypatch.setattr(stage.mid, "load_control_cells", real_load)
+    monkeypatch.setattr(stage, "_build_control_frame", lambda *a, **k: (controls_df, base_cols))
+    monkeypatch.setattr(
+        stage, "_read_control_config",
+        lambda ctx, name: (fixture.CONTROL_TIERS, (), "catalog", True, False, (), set(), 30, None, "default", True))
+    monkeypatch.setattr(stage, "_read_stage_paths", lambda ctx: (
+        str(cells_path), "mid", None, str(tmp_path / "settings.yaml"), "logging", "popsimprep", "uv"))
+    pd.DataFrame({"ARS_kreis": ["03101", "03158"], "ERWERBSTAT_KURZ_STP__11_M": [130.0, 25.0],
+                  "ERWERBSTAT_KURZ_STP__11_W": [120.0, 24.0]}).to_parquet(tmp_path / "kreis_erwerbsstatus.parquet")
+
+    def batches(context, cells, *args, **kwargs):
+        seen["batch_cells"] = cells
+        return merge.MergeReport(combined=pd.DataFrame(), n_folders=1, n_loaded=1, n_missing=0,
+                                 missing_folders=[], n_rows=0, n_cells=0)
+
+    monkeypatch.setattr(stage, "_run_populationsim_batches", batches)
+    monkeypatch.setattr(stage.solver_path_gate, "check_solver_paths", lambda *a, **k: (
+        pd.DataFrame(), {"conservation_loss_share": 0.0, "not_converged_share": 0.0}))
+    monkeypatch.setattr(stage, "_load_inkar_income_scale", lambda context: None)
+
+    def vocational_targets(context, cells, kreis_table, *, enabled):
+        seen["vocational_step_residents"] = cells["POP_TOTAL_100m_adj"].sum()
+        return kreis_table
+
+    monkeypatch.setattr(stage, "_scale_vocational_targets_to_persons_from_15", vocational_targets)
+
+    def swap_households(combined, cells, *args, **kwargs):
+        seen["swap_cells"] = cells
+        raise _Stop
+
+    monkeypatch.setattr(stage.household_swap, "swap_households", swap_households)
+    with pytest.raises(_Stop):
+        stage.execute(_context(_values(**{
+            stage.KEY_PRIVATE_HOUSEHOLDS_ONLY: private_only, stage.KEY_FAMILY_CONTROLS: "none",
+            stage.KEY_HOUSEHOLD_SWAP: True, stage.KEY_KREIS_CONTROLS: str(tmp_path),
+            stage.KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE: stage.EMPLOYMENT_GRID_AGE_SHAPE_ZENSUS_2000S_2001,
+            "data_path": str(Path(__file__).resolve().parents[1] / "eqasim-data" / "data")}), stage_path=tmp_path))
+    seen["section"] = json.loads(
+        (tmp_path / stage.CENSUS_FILTERED_REPORT_FILE).read_text("utf-8"))["private_households"]
+    batch_cells = seen["batch_cells"]
+    seen["table"] = stage.mid.build_control_totals(
+        batch_cells, batch_cells[["ZENSUS100m", "ZENSUS1km"]], base_cols)["ZENSUS100m"].set_index("ZENSUS100m")
+    return seen
+
+
+def test_execute_builds_every_target_from_the_private_households_only(monkeypatch, tmp_path):
+    folders = {name: tmp_path / name for name in ("off", "on")}
+    for folder in folders.values():
+        folder.mkdir()
+    cells, path = _private_households_cells(tmp_path)
+    with monkeypatch.context() as patch:
+        patch.setattr(private_households, "to_private_households",
+                      lambda *a, **k: pytest.fail("the switch is off"))
+        off = _run_execute_to_the_swap(patch, folders["off"], path, False)
+    with monkeypatch.context() as patch:
+        on = _run_execute_to_the_swap(patch, folders["on"], path, True)
+
+    # Off: the cells of the file, value for value, and only the report section is new.
+    shared = [c for c in off["batch_cells"].columns if c in cells.columns]
+    assert private_households.OUTSIDE_COLUMN not in shared and len(shared) > 100
+    pd.testing.assert_frame_equal(off["batch_cells"][shared], cells[shared], check_exact=True, check_dtype=False)
+    assert off["section"] == {"enabled": False, "report": None}
+    csv_name = stage.RESIDENTS_OUTSIDE_HOUSEHOLDS_FILE
+    assert not (folders["off"] / csv_name).exists()
+
+    # On: the ages of the home cell are scaled in the 100 m control table, those of the other cells stay.
+    home = off["table"].index == _HOME_CELL
+    ages = [c for c in off["table"].columns if "_AGE_" in c]
+    assert len(ages) == 22
+    for column in ages:
+        base = column.removesuffix("_ZENSUS100m")
+        scaled = _HOME_KEEP * off["batch_cells"].loc[home, base].item()
+        assert on["batch_cells"].loc[home, base].item() == pytest.approx(scaled), column
+        assert abs(on["table"].loc[home, column].item() - scaled) < 1, column  # integerised within the 1 km square
+    # The first step after the region cut, the vocational Kreis targets, counts the private residents too.
+    assert on["vocational_step_residents"] == pytest.approx(off["vocational_step_residents"] - _OUTSIDE_PERSONS)
+    pd.testing.assert_frame_equal(
+        on["batch_cells"].loc[~home, ["M_AGE_40_49_agg", "POP_TOTAL_100m_adj"]],
+        off["batch_cells"].loc[~home, ["M_AGE_40_49_agg", "POP_TOTAL_100m_adj"]], check_exact=True)
+    # The employed persons keep the sum of the Kreis and move away from the home.
+    employed = [c for c in on["batch_cells"].columns if c.startswith("EMPLOYED_")]
+    kreis = off["batch_cells"][stage.mid._ARS_COLUMN].str[:5]
+    before, after = (run["batch_cells"][employed].sum(axis=1) for run in (off, on))
+    np.testing.assert_allclose(after.groupby(kreis).sum(), before.groupby(kreis).sum())
+    assert after[home].item() < 0.75 * before[home].item()
+    assert (after[~home & (kreis == "03101")] > before[~home & (kreis == "03101")]).all()
+    # The household sizes need exactly the private residents: the household controls follow the same cells.
+    sizes = [name for name, _, _ in control_spec._TIER1_HH_SIZE_ENTRIES]
+    needed = (on["batch_cells"][sizes].to_numpy() @ np.arange(1, 7)).sum()
+    assert needed == pytest.approx(on["batch_cells"]["POP_TOTAL_100m_adj"].sum())
+    pd.testing.assert_frame_equal(on["swap_cells"], on["batch_cells"], check_exact=True)
+
+    report = on["section"]["report"]
+    assert on["section"]["enabled"] is True
+    assert report["residents_outside_households"] == pytest.approx(_OUTSIDE_PERSONS)
+    assert report["household_sizes"]["aligned"] == 2 and report["household_sizes"]["not_aligned"] == []
+    table = pd.read_csv(folders["on"] / csv_name, dtype={"municipality_ars": str})
+    assert table["municipality_ars"].tolist() == ["031010000000", "031580000000"]
+    for column in ("residents", "residents_outside_households", "private_residents"):
+        assert table[column].sum() == pytest.approx(report[column]), column
+    assert table["households_moved_to_another_size"].sum() == pytest.approx(
+        report["household_sizes"]["households_moved"])
+
+    # The batches of the two runs are never mixed; the payload of a run without the key is the one before it existed.
+    assert stage.KEY_PRIVATE_HOUSEHOLDS_ONLY not in off["purge_kwargs"]["household_universes"]
+    assert on["purge_kwargs"]["household_universes"] == {
+        **off["purge_kwargs"]["household_universes"], stage.KEY_PRIVATE_HOUSEHOLDS_ONLY: True}
+
+
+@pytest.mark.parametrize("cell_file", [{"with_outside_column": False}, {"outside": 0.0}],
+                         ids=["column missing", "column empty"])
+def test_execute_refuses_a_cell_file_without_persons_outside_households_before_the_seed_build(
+        monkeypatch, tmp_path, cell_file):
+    # A file that already holds private residents only must not pass as a run with the switch on.
+    _, path = _private_households_cells(tmp_path, **cell_file)
+
+    def must_not_run(*args, **kwargs):
+        raise AssertionError("execute() built the seed although the cell file cannot be used")
+
+    with pytest.raises(ValueError) as caught:
+        _run_execute_to_the_swap(monkeypatch, tmp_path, path, True, seed_build=must_not_run)
+    for named in (str(path), stage.KEY_CELLS, stage.KEY_PRIVATE_HOUSEHOLDS_ONLY, private_households.OUTSIDE_COLUMN,
+                  "private residents only"):
+        assert named in str(caught.value), named
 
 
 def test_run_populationsim_batches_passes_the_move_to_run_popsim_mid(monkeypatch, tmp_path):
@@ -703,8 +998,9 @@ def test_run_populationsim_batches_passes_the_move_to_run_popsim_mid(monkeypatch
     stage._run_populationsim_batches(
         _context(_values()), pd.DataFrame(), [], pd.DataFrame(), pd.DataFrame(), pd.DataFrame(),
         tmp_path, "settings.yaml", logging_path, 10, "run_one", 1, None, False, None, None,
-        set(), {}, None, household_less_kwargs=move)
+        set(), {}, None, household_less_kwargs=move, follow_cols={"control": "source"})
     assert {key: captured[key] for key in move} == move
+    assert captured["follow_cols"] == {"control": "source"}
 
 
 # --- execute: the household swap -------------------------------------------------------------

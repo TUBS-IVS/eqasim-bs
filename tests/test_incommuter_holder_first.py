@@ -26,6 +26,10 @@ from tests.test_incommuter_stage_wiring import _execute
 DATA_PATH = str(Path(__file__).resolve().parents[1] / "eqasim-data" / "data")
 DERIVED = Path(DATA_PATH) / ft.KBA_SUBDIR
 SWITCH = "fleet_holder_first_incommuters_enabled"
+#: The choice of the kind of car by the commute has a test file of its own (test_incommuter_car_matching.py). It needs the
+#: holder, so both are switched off together.
+WITHOUT_CANDIDATES = {"fleet_car_matching_enabled": False}
+OFF = {SWITCH: False, **WITHOUT_CANDIDATES}
 RULE_FILE, TERMS_FILE = "srv2023_company_car_rule.json", "mid2023_company_car_commute_terms.json"
 #: The settings of the production runs that reach the draw.
 SETTINGS = {"household_margins": True, "powertrain_first": True, "euro_by_registration_year": True,
@@ -325,7 +329,7 @@ class _Context:
 
 
 def test_the_switch_requests_its_settings_and_the_places_only_where_it_acts():
-    off, on, without_marques = _Context(**{SWITCH: False}), _Context(), _Context(fleet_site_marques_enabled=False)
+    off, on, without_marques = _Context(**OFF), _Context(), _Context(fleet_site_marques_enabled=False)
     assert on.values[SWITCH] is True  # a new feature is on by default
     settings = {"fleet_site_marques_enabled", "fleet_site_marque_share", "fleet_area_age_enabled"}
     assert on.declared - off.declared == settings and not settings & off.declared
@@ -343,7 +347,7 @@ def test_a_missing_requirement_stops_the_build_of_the_stage_graph(change, keys):
     with pytest.raises(ValueError) as error:
         _Context(**change)
     assert all(key in str(error.value) for key in keys)
-    _Context(**change, **{SWITCH: False})
+    _Context(**change, **OFF)
 
 
 class _Drawn(Exception):
@@ -354,7 +358,7 @@ class _Drawn(Exception):
     ({}, (True, 1.0, True)),
     ({"fleet_site_marque_share": 0.5, "fleet_area_age_enabled": False}, (True, 0.5, False)),
     ({"fleet_site_marques_enabled": False}, (True, None, True)),
-    ({SWITCH: False}, (False, None, False))])
+    (OFF, (False, None, False))])
 def test_the_stage_passes_the_settings_and_the_sites_to_the_draw(tmp_path, monkeypatch, change, expected):
     received = {}
 
@@ -383,9 +387,9 @@ def test_the_token_names_the_tables_of_the_switch_only_while_it_is_active(tmp_pa
     shutil.copytree(DERIVED, derived)
 
     def files(**config):
-        return incommuters.validate(_Context(data_path=str(tmp_path), **config))["files"]
+        return incommuters.validate(_Context(data_path=str(tmp_path), **{**WITHOUT_CANDIDATES, **config}))["files"]
 
-    on, off = files(), files(**{SWITCH: False})
+    on, off = files(), files(**OFF)
     assert set(off) == {"vg250_ew", *ft.draw_paths(
         DATA_PATH, household_margins=True, powertrain_first=True, registered_ages=True)}
     assert on.keys() - off.keys() == {
@@ -405,7 +409,7 @@ def test_the_token_names_the_tables_of_the_switch_only_while_it_is_active(tmp_pa
         (derived / name).unlink()
         with pytest.raises(FileNotFoundError, match=builder):
             files()
-        assert files(**{SWITCH: False}) == off
+        assert files(**OFF) == off
         (derived / name).write_text(content, encoding="utf-8")
 
     # A missing table names the script that writes it.

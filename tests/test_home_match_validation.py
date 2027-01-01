@@ -46,6 +46,31 @@ def test_type_match_share_and_assortativity():
     assert m["type_match_share"] == 1.0      # all in matching type
     assert m["size_assortativity"] > 0.0     # bigger HH in bigger dwelling
     assert m["n_households"] == 4
+    # #927: the placement aims at the own building where the run drew one, so the share is measured on it.
+    own = placed.assign(own_building_type=["mehrfamilienhaus", *placed.building_type_3class[1:]])
+    assert v.home_match_metrics(own, bld)["type_match_share"] == 0.75
+
+
+@pytest.mark.parametrize("control", ["surroundings", "own_dwelling", None])
+def test_type_match_without_the_own_building_follows_the_building_type_control(control, caplog):
+    """In a "surroundings" run (#927) building_type_3class is the settlement block, not the own building:
+    a caller that knows the mode gets an error, one that does not gets a warning."""
+    placed = pd.DataFrame({"household_id": [1], "building_type_3class": ["ein_zweifamilienhaus"],
+                           "household_size": [2], "home_location_id": [10]})
+    bld = pd.DataFrame({"building_id": [10], "btype": ["efh_zfh"], "size": [100.0]})
+    key = "braunschweig.population.popsim.building_type_control"
+    if control == "surroundings":
+        with pytest.raises(ValueError, match="own_building_type") as caught:
+            v.home_match_metrics(placed, bld, building_type_control=control)
+        assert key in str(caught.value)
+        return
+    v.home_match_metrics(placed, bld, building_type_control=control)
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    if control is None:
+        assert len(warnings) == 1
+        assert "building_type_3class" in warnings[0] and "settlement block" in warnings[0] and key in warnings[0]
+    else:
+        assert not warnings
 
 
 # ---------------------------------------------------------------------------

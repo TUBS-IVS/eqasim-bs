@@ -345,6 +345,10 @@ def configure(context):
     loop_mode_rule.configure(context)
     if context.config("household_vehicle_sharing_enabled", False):
         context.config("parking_ev_exemption_enabled", True)
+        # Only with sharing on: the off path requests nothing new and keeps its cache identity. Checked here so
+        # that a value outside 0 to 1 fails before the pipeline runs.
+        household_vehicles.max_unresolved_share_text(context.config(
+            household_vehicles.KEY_MAX_UNRESOLVED_SHARE, household_vehicles.DEFAULT_MAX_UNRESOLVED_SHARE))
 
     # Zone-based parking costs (issue #249): the tariff model JSON and the braunschweigParking module the Java
     # car cost model reads. OFF declares nothing else and writes nothing.
@@ -501,6 +505,7 @@ def execute(context):
             Path(context.path()) / result,
             Path(context.path("matsim.runtime.eqasim")) / context.stage("matsim.runtime.eqasim"),
             bool(context.config(PARKING_KEY) and context.config("parking_ev_exemption_enabled")),
+            context.config(household_vehicles.KEY_MAX_UNRESOLVED_SHARE),
         )
     if loop_mode_rule.enabled(context):
         _select_loop_mode_rule(context, result)

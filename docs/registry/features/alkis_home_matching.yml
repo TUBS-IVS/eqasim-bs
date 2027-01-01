@@ -26,10 +26,12 @@ detail_doc: docs/features/building-potentials.md
 code_paths:
 - braunschweig/synthesis/locations/home_cell.py
 - braunschweig/synthesis/locations/building_typing.py
+- braunschweig/popsim/own_building_type.py
 evidence:
   tests:
   - tests/test_home_cell_typed.py
   - tests/test_building_typing.py
+  - tests/test_own_building_type.py
   - tests/test_residential_visit_weight_is_dwellings.py
   off_path_byte_identical:
     claimed: true
@@ -66,3 +68,8 @@ assessment:
   pending_reason: |
     ADR-0008 documents the design (ZGB-8 scope only, national generalisation explicitly out of scope); no owner verdict on realised type-match quality has been recorded.
   source: ADR-0008
+notes: |
+  With braunschweig.population.popsim.building_type_control surroundings (issue #927, ADR-0309, on in production)
+  the household attribute building_type_3class describes the settlement block. The PopulationSim stage then
+  draws own_building_type per household (braunschweig.popsim.own_building_type), and the placement and its
+  validation use that column (home_cell.household_type_column).

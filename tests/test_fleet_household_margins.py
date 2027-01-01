@@ -263,7 +263,7 @@ def _run_stage(stage, tmp_path, monkeypatch, **config):
     from tests.test_incommuter_stage_wiring import _execute
     # The draw per holder needs two of the switches; test_incommuter_holder_first.py covers it.
     return _execute(tmp_path, monkeypatch, enabled=False, vehicles_method="household",
-                    fleet_holder_first_incommuters_enabled=False, **config)
+                    fleet_holder_first_incommuters_enabled=False, fleet_car_matching_enabled=False, **config)
 
 
 @pytest.mark.parametrize("on", SWITCHES)
@@ -290,13 +290,14 @@ def _stage_context(stage, data_path, **config):
     if stage == "household":
         off = dict.fromkeys(["fleet_holder_enabled", "fleet_area_age_enabled", "fleet_hsn_tsn_attributes",
                              "fleet_home_parking_charging_enabled", "fleet_holder_first_enabled",
-                             "fleet_site_marques_enabled"], False)
+                             "fleet_site_marques_enabled", "fleet_car_matching_enabled"], False)
         context = ConfigContext({"data_path": str(data_path), "random_seed": 1, **off, **config})
         household.configure(context)
         return context
     from tests.test_incommuter_stage_wiring import _SWITCH, _context
     return _context(data_path, **{_SWITCH: False, "vehicles_method": "household",
-                                  "fleet_holder_first_incommuters_enabled": False, **config})
+                                  "fleet_holder_first_incommuters_enabled": False,
+                                  "fleet_car_matching_enabled": False, **config})
 
 
 @pytest.mark.parametrize("stage", ["household", "in-commuters"])

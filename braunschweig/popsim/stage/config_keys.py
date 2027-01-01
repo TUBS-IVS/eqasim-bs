@@ -234,12 +234,33 @@ KEY_SEED_RESOLVE_BINARY_SEX = "braunschweig.population.popsim.seed_resolve_binar
 # only; default ON in code, False reproduces the previous seed byte-identically.
 KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE = (
     "braunschweig.population.popsim.seed_resolve_tenure_building_type")
+# Give every donor person from 15 a vocational degree class before PopulationSim and scale the vocational Kreis
+# targets to all persons from 15 (issue #927; rule and ASSUMPTIONS: ``attributes.resolve_vocational_degree``,
+# ``mid.kreis_controls.scale_columns_to_persons``). Off (code default): ``bildung2`` codes 4, 9 and 206 are in
+# no vocational control while the census target counts those persons. Needs member completion, the "mid"
+# source, the catalog tier3 controls and kreis_batch_apportionment "universe".
+KEY_SEED_RESOLVE_VOCATIONAL_DEGREE = "braunschweig.population.popsim.seed_resolve_vocational_degree"
+SEED_RESOLVE_VOCATIONAL_DEGREE_DEFAULT = False
 # Rescale the per-100m building-type targets from census DWELLING counts to the cell's
 # household total before the 1 km integerisation (issue #647; rule in
 # ``braunschweig.popsim.building_type_targets``). Default ON in code, False keeps the
 # dwelling sums byte-identically.
 KEY_BUILDING_TYPE_TARGETS_TO_HOUSEHOLDS = (
     "braunschweig.population.popsim.building_type_targets_to_households")
+# What the 100 m building-type and tenure controls count (issue #927; the modes are owned by
+# braunschweig.popsim.control_spec.BUILDING_TYPE_CONTROL_MODES).
+#   "own_dwelling" (code default): the building type of the census dwellings of the cell in three classes, and
+#       owners and renters without a building type. Leaves every control table as before the key existed.
+#   "surroundings": every cell has ONE kind of surroundings, the one most of its buildings have, because MiD
+#       haustyp codes the settlement block and not the own building (rule, fallback tiers and ASSUMPTION:
+#       braunschweig.popsim.building_type_targets); owners and renters are controlled within it. The key switches
+#       every step that reads the building type of a cell together, and draws the own building of each household
+#       for the home placement after PopulationSim (braunschweig.popsim.own_building_type). Needs controls_source
+#       "catalog", the "mid" source with KEY_COMPLETE_MEMBERS and KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE (a known
+#       tenure of every household) and the ten building counts (*_Geb_*) in the 100 m cell file;
+#       KEY_BUILDING_TYPE_TARGETS_TO_HOUSEHOLDS has nothing to rescale then.
+KEY_BUILDING_TYPE_CONTROL = "braunschweig.population.popsim.building_type_control"
+BUILDING_TYPE_CONTROL_DEFAULT = "own_dwelling"
 # Warn bound of the work_time_class seed (issue #709, ADR-0219 decision 2, "Known limit (imputed times)"):
 # share in [0, 1] of the real MiD donors whose early, late or evening class the seed censors because the
 # trip build imputes a time of their legs (``mid.participation._classes_censored_by_imputed_times``; in practice
@@ -300,6 +321,28 @@ KEY_FAMILY_CONTROLS = "braunschweig.population.popsim.family_controls"
 MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS_DEFAULT = False
 HOUSEHOLD_LESS_CELL_MAX_PERSONS_DEFAULT = 20.0
 FAMILY_CONTROLS_DEFAULT = "zensus_family5"
+# Share of the one-adult target of households with a minor that moves to the multi-adult target
+# (issue #927; applied in braunschweig.popsim.minor_child_targets.per_cell_targets). Valid range:
+# 0 <= x < 1. A value above 0 needs family_controls "minor_child_1km". Default 0.0 in code. The
+# production value is set in configs/base_bs.yml; it is an ASSUMPTION, reasoned with its range in
+# docs/decisions/ADR-0309.
+KEY_LONE_PARENT_FURTHER_ADULT_SHARE = "braunschweig.population.popsim.lone_parent_further_adult_share"
+LONE_PARENT_FURTHER_ADULT_SHARE_DEFAULT = 0.0
+# Build every target from the residents of private households only (issue #938, decision
+# docs/decisions/ADR-0312; rule and ASSUMPTIONS: braunschweig.popsim.private_households). true | false.
+#   false (code default): the resident columns of the 100 m cell file are used as they are.
+#   true: right after the cells are loaded and cut to the model region, before any target is derived,
+#       - residents: the persons outside private households (care homes, dormitories; column
+#         private_households.OUTSIDE_COLUMN) leave the residents and every age column of their cell;
+#       - household sizes: the households of a cell stay, but shift between the sizes so that those of a
+#         municipality need exactly its private residents (one without a solution keeps its sizes and is
+#         named in the stage report).
+# Use true only with a cell file that holds ALL residents and the column of the persons outside. A file
+# that already holds private residents only (the 2025 grid) needs false: they would leave twice. true stops
+# the stage at a file without that column or without any person in it. The home placement and the control
+# validation read the same key, so that they compare with the same residents.
+KEY_PRIVATE_HOUSEHOLDS_ONLY = "braunschweig.population.popsim.private_households_only"
+PRIVATE_HOUSEHOLDS_ONLY_DEFAULT = False
 # Swap whole households between the 100 m cells of one batch, 1 km square and Kreis after
 # PopulationSim, so that the cells fit their 100 m targets better (rule, weights and self-check:
 # braunschweig.popsim.household_swap). true | false. Default false in code: the output is
@@ -1353,8 +1396,10 @@ def validate_kreis_consistency_keys(
 
 
 def validate_household_universe_keys(move_persons, max_persons, family_controls,
-                                     family_controls_modes) -> None:
-    """Reject an invalid value of the three #659 household-universe keys, naming the key.
+                                     family_controls_modes,
+                                     further_adult_share=LONE_PARENT_FURTHER_ADULT_SHARE_DEFAULT,
+                                     private_households_only=PRIVATE_HOUSEHOLDS_ONLY_DEFAULT) -> None:
+    """Reject an invalid value of the household-universe keys (#659, #927, #938), naming the key.
 
     ``family_controls_modes`` is the accepted set of ``family_controls`` (owned by
     ``braunschweig.popsim.control_spec.FAMILY_CONTROLS_MODES``; passed in because this module is a
@@ -1363,7 +1408,9 @@ def validate_household_universe_keys(move_persons, max_persons, family_controls,
     Raises:
         ValueError: ``move_persons_of_household_less_cells`` is not a bool,
             ``household_less_cell_max_persons`` is not a finite number > 0, or ``family_controls`` is not
-            one of its allowed strings.
+            one of its allowed strings, ``lone_parent_further_adult_share`` is not a number
+            0 <= x < 1, or it is above 0 without ``family_controls`` "minor_child_1km", or
+            ``private_households_only`` is not a bool.
     """
     if not isinstance(move_persons, bool):
         raise ValueError(f"{KEY_MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS} must be true or false, "
@@ -1375,3 +1422,81 @@ def validate_household_universe_keys(move_persons, max_persons, family_controls,
     if family_controls not in tuple(family_controls_modes):
         raise ValueError(f"{KEY_FAMILY_CONTROLS} must be one of {tuple(family_controls_modes)}, "
                          f"got {family_controls!r}")
+    if (isinstance(further_adult_share, bool) or not isinstance(further_adult_share, (int, float))
+            or not 0 <= further_adult_share < 1):
+        raise ValueError(f"{KEY_LONE_PARENT_FURTHER_ADULT_SHARE} must be a number 0 <= x < 1, "
+                         f"got {further_adult_share!r}")
+    if further_adult_share > 0 and family_controls != "minor_child_1km":
+        raise ValueError(f"{KEY_LONE_PARENT_FURTHER_ADULT_SHARE} is {further_adult_share!r} but "
+                         f"{KEY_FAMILY_CONTROLS} is {family_controls!r}: only the 'minor_child_1km' "
+                         "targets have the one-adult and multi-adult classes it moves between.")
+    if not isinstance(private_households_only, bool):
+        raise ValueError(f"{KEY_PRIVATE_HOUSEHOLDS_ONLY} must be true or false, "
+                         f"got {private_households_only!r}")
+
+
+def validate_seed_resolve_vocational_degree(enabled, *, complete_members, source_name, controls_source,
+                                            control_tiers, apportionment) -> None:
+    """Reject a non-boolean ``seed_resolve_vocational_degree``, or True in a run that cannot carry it.
+
+    Raises:
+        ValueError: the value is not a boolean, or it is True without member completion of the "mid" source
+            (the degrees are resolved on the completed donor persons), without the catalog tier3 controls or
+            without the universe apportionment (only then are the single-year age columns of the persons
+            from 15 loaded). The message names both keys.
+    """
+    key = KEY_SEED_RESOLVE_VOCATIONAL_DEGREE
+    if not isinstance(enabled, bool):
+        raise ValueError(f"{key} must be true or false, got {enabled!r}")
+    if not enabled:
+        return
+    for other, value, needed, fulfilled in (
+            (KEY_COMPLETE_MEMBERS, complete_members, "true", bool(complete_members)),
+            (KEY_SOURCE, source_name, "'mid'", source_name == "mid"),
+            (KEY_CONTROLS_SOURCE, controls_source, "'catalog'", controls_source == "catalog"),
+            (KEY_CONTROL_TIERS, control_tiers, "with 'tier3'", "tier3" in control_tiers),
+            (KEY_KREIS_BATCH_APPORTIONMENT, apportionment, "'universe'", apportionment == "universe")):
+        if not fulfilled:
+            raise ValueError(f"{key} is true and needs {other} {needed}, got {value!r}")
+
+
+def validate_building_type_control(mode, modes, *, controls_source, source_name) -> None:
+    """Reject an unknown ``building_type_control``, or "surroundings" in a run that cannot carry it.
+
+    ``modes`` is the accepted set (owned by ``braunschweig.popsim.control_spec.BUILDING_TYPE_CONTROL_MODES``;
+    passed in because this module is a leaf).
+
+    Raises:
+        ValueError: the value is not one of ``modes``, or it is "surroundings" while the controls come from
+            the hand-edited CSV or the seed source is not "mid" (only the MiD seed has ``haustyp``). The
+            message names both keys.
+    """
+    if mode not in tuple(modes):
+        raise ValueError(f"{KEY_BUILDING_TYPE_CONTROL} must be one of {tuple(modes)}, got {mode!r}")
+    if mode == BUILDING_TYPE_CONTROL_DEFAULT:
+        return
+    if controls_source != "catalog":
+        raise ValueError(f"{KEY_BUILDING_TYPE_CONTROL} is {mode!r} but {KEY_CONTROLS_SOURCE} is "
+                         f"{controls_source!r}: only the controls of the 'catalog' can count the surroundings.")
+    if source_name != "mid":
+        raise ValueError(f"{KEY_BUILDING_TYPE_CONTROL} is {mode!r} but {KEY_SOURCE} is {source_name!r}: the "
+                         "controls read the seed column haustyp, which only the 'mid' seed carries.")
+
+
+def validate_tenure_for_own_building(mode, *, complete_members, resolve_tenure_building_type) -> None:
+    """Reject ``building_type_control`` "surroundings" in a run whose donors keep an unknown tenure.
+
+    The own building of a household is drawn from its tenure after PopulationSim (``own_building_type``), which
+    refuses an unknown one. ``configure()`` calls this, so the run stops before the batches and not after them.
+
+    Raises:
+        ValueError: ``complete_members`` or ``resolve_tenure_building_type`` is off (the tenure is resolved on
+            the completed donor households). The message names both keys.
+    """
+    if mode == BUILDING_TYPE_CONTROL_DEFAULT:
+        return
+    for key, value in ((KEY_COMPLETE_MEMBERS, complete_members),
+                       (KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE, resolve_tenure_building_type)):
+        if not value:
+            raise ValueError(f"{KEY_BUILDING_TYPE_CONTROL} is {mode!r} but {key} is {value!r}: the own building of a "
+                             "household is drawn from its tenure, so every donor needs a resolved tenure. Set it true.")

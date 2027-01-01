@@ -221,7 +221,7 @@ def input_file_digests(*, strict: bool) -> dict:
     return {"vg250_ew": vg250_archive_digest(strict=strict), "regiostar": regiostar_sheet_digest()}
 
 
-def load_vg250_layer(layer: str, *, strict: bool = True) -> gpd.GeoDataFrame | None:
+def load_vg250_layer(layer: str, *, strict: bool = True, vg250_zip: Path | None = None) -> gpd.GeoDataFrame | None:
     """Read one VG250 layer (e.g. ``"vg250_gem"``, ``"vg250_krs"``) through
     the shared extract-once cache.
 
@@ -229,7 +229,18 @@ def load_vg250_layer(layer: str, *, strict: bool = True) -> gpd.GeoDataFrame | N
     contract. Returns ``None`` only when ``strict=False`` and the archive is
     absent; with ``strict=True`` (the default) a missing archive always
     raises, so callers that pass the default never see ``None``.
+
+    ``vg250_zip``: an explicit archive of the same edition and layout as
+    :data:`VG250_ZIP` (for callers that run outside a checkout carrying the
+    data, e.g. the results page builder). It is read in place, without the
+    cache, and must exist (always strict).
     """
+    if vg250_zip is not None:
+        vg250_zip = Path(vg250_zip)
+        if not vg250_zip.is_file():
+            raise FileNotFoundError(f"VG250 archive missing: {vg250_zip}.  Pass the path of "
+                                    f"vg250-ew_12-31.utm32s.gpkg.ebenen.zip.")
+        return gpd.read_file(f"/vsizip/{vg250_zip.as_posix()}/{VG250_INNER}", layer=layer)
     path = _resolve_vg250_gpkg(strict=strict)
     if path is None:
         return None
@@ -256,14 +267,21 @@ def load_kreise(homes_crs: Any) -> gpd.GeoDataFrame:
     return kreise
 
 
-def load_gemeinden(homes_crs: Any) -> gpd.GeoDataFrame:
+def load_gemeinden(homes_crs: Any, vg250_zip: Path | None = None, *, with_names: bool = False) -> gpd.GeoDataFrame:
     """Load ZGB-8 Gemeinde polygons keyed by 8-digit AGS (commune_id).
 
     VG250 ``ARS`` is 12 digits (Land(2) + RB(1) + Kreis(2) + VG(4) + Gem(3)).
     The 8-digit AGS used by the RegioStaR reference and downstream stages
     is ``ARS[0:5] + ARS[9:12]`` (Kreis prefix + 3-digit Gemeinde number).
+
+    ``vg250_zip``: read this archive instead of :data:`VG250_ZIP` (see
+    :func:`load_vg250_layer`). ``with_names``: add the column ``name``, the
+    VG250 ``GEN`` of the municipality (one name per ``commune_id``: VG250 can
+    hold several rows of one municipality, e.g. land and water parts, all
+    with the same ``GEN``; differing names raise). The default call returns
+    ``commune_id`` and ``geometry`` only, as before.
     """
-    vg = load_vg250_layer("vg250_gem", strict=True)
+    vg = load_vg250_layer("vg250_gem", strict=True, vg250_zip=vg250_zip)
     ars = vg["ARS"].astype(str).str.zfill(12)
     vg["commune_id"] = ars.str[:5] + ars.str[9:12]
     vg["ars5"] = vg["commune_id"].str[:5]
@@ -272,6 +290,12 @@ def load_gemeinden(homes_crs: Any) -> gpd.GeoDataFrame:
         .dissolve(by="commune_id", as_index=False)
         .to_crs(homes_crs)
     )
+    if with_names:
+        names = vg[vg["ars5"].isin(ZGB8)].groupby("commune_id")["GEN"].unique()
+        ambiguous = names[names.map(len) != 1]
+        if not ambiguous.empty:
+            raise ValueError(f"VG250 names several municipalities under one commune_id: {ambiguous.head().to_dict()}")
+        gem["name"] = gem["commune_id"].map(names.map(lambda values: str(values[0])))
     return gem
 
 

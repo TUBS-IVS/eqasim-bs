@@ -165,12 +165,23 @@ KPI_TOLERANCES: dict[str, tuple[str, float]] = {
 }
 
 
+def population_deviation_pct(total) -> float:
+    """Deviation of the expanded total from the people the run counts: the private residents of its census cells
+    (``config.PRIVATE_RESIDENTS``) or, without this number, all residents of the official table."""
+    from .config import PRIVATE_RESIDENTS
+    if PRIVATE_RESIDENTS is None:
+        return float(total["deviation_pct"])
+    return (float(total["synth_expanded"]) / PRIVATE_RESIDENTS - 1) * 100
+
+
 def regression_guard_status(report_json: dict, od_stats: dict) -> pd.DataFrame:
     """Compare current run against the configured tolerances.
 
-    Returns a DataFrame with columns: kpi, value, tolerance, status (ok/fail).
+    Returns a DataFrame with columns: kpi, value, tolerance, status (ok/fail). The total population
+    (:func:`population_deviation_pct`) is "not comparable" when the run counts other people than the official table and
+    their number is not known.
     """
-    from .config import MID_BASELINE
+    from .config import MID_BASELINE, PRIVATE_RESIDENTS, REPORT_NOTE
     pop_total = next(r for r in report_json["population"] if r["ars5"] == "TOTAL")
     summary = report_json["trip_summary"]
 
@@ -178,7 +189,7 @@ def regression_guard_status(report_json: dict, od_stats: dict) -> pd.DataFrame:
 
     rows = [
         {"kpi": "population_total_pct",
-         "value": abs(pop_total["deviation_pct"]),
+         "value": abs(population_deviation_pct(pop_total)),
          "tolerance": KPI_TOLERANCES["population_total_pct"][1]},
         {"kpi": "trips_per_person_pct",
          "value": abs(summary["trips_per_person"] / MID_BASELINE["trips_per_person"] - 1) * 100,
@@ -210,4 +221,9 @@ def regression_guard_status(report_json: dict, od_stats: dict) -> pd.DataFrame:
         np.where(df["value"] >= df["tolerance"], "ok", "fail"),
         np.where(df["value"] <= df["tolerance"], "ok", "fail"),
     )
+    total = df["kpi"] == "population_total_pct"
+    if PRIVATE_RESIDENTS is not None:
+        df.loc[total, "description"] = "ZGB-8 population vs private residents of its census cells (% deviation)"
+    elif REPORT_NOTE:
+        df.loc[total, "status"] = "not comparable"
     return df[["kpi", "description", "value", "tolerance", "status"]]

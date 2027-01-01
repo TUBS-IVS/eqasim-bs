@@ -1,0 +1,206 @@
+id: fleet-car-matching-2026-12-31
+date: '2026-12-31'
+repository:
+  commit: 8bf48cc048f37f2b21495a2d76fbb4507757372e
+  branch: feature/i929-fleet-car-matching
+  notes: |
+    The residents' arms off, on, on_again and on_80_rounds ran on this commit. Arm main ran on the code of origin/main,
+    commit c85866ad07ad24c036d974d03e601617c9321fce, which does not know the setting. The in-commuters' arms off and on, the
+    archive (checks 3 and 5) and SrV (check 6) ran on 1491d565a736ad12945c8b90995026baec0aa57e. The code they use does the same
+    in both commits.
+    This is the second measurement of the residents. The first one, on 1491d565a, took business trips for work, which the
+    factors of MiD do not (ADR-0310). It moved the ratios of check 4 by less than 0.5 %. Its tables are in the history of the artifact folder.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: |
+    Seed 1234 in every arm. fleet_car_matching_enabled is false in off and true in the arms named on, with
+    fleet_car_matching_rounds 40, and 80 in on_80_rounds. on_again repeats on for check 7. The settings of each arm are
+    those of replay_household_stage.py and replay_incommuter_fleet.py. SHA-256 of the input tables: input_sha256 in
+    summary.json. The first line of mid2023_cars_driven_to_work.csv has since got the drive type shares of MiD and
+    the diesel shares by holder; its rows are those of the run.
+sampling:
+  rate: 1.0
+  scope: 687548 household cars of the residents of Grossraum Braunschweig and 58312 cars of in-commuters
+  notes: |
+    The population of the run prod100_i748_joint_20261211b. Car kilometres of checks 3 and 5: the archived output of the
+    run prod100_cold_20261205.
+pipeline:
+  targets:
+  - braunschweig.synthesis.vehicles.cars.household
+  - braunschweig.synthesis.incommuters
+  notes: |
+    Residents: configure, validate and execute of the household stage on the stored results of its parents
+    (stored_results in summary.json), one process per arm. In-commuters: only the draw of the cars, on the stored agents.
+    The pipeline as a whole did not run.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: |
+    Replays of two steps at full size. This is a measurement, no validation claim. Check 3 and one part of check 7 failed.
+source: |
+  replay_household_stage.py and replay_incommuter_fleet.py for the arms, project_archive.py for checks 3 and 5,
+  check_srv.py for check 6, repeat_exchange.py for the repetition of check 7, then compare_car_matching.py. All are in the
+  artifact folder; test_compare_car_matching.py runs the checks on synthetic arms. The cars and the survey records stay
+  where they are; the tables hold aggregates only.
+environment: Linux, conda environment eqasim-brotli, Python 3.10.10, pandas 1.5.3, NumPy 1.23.5
+validation:
+- metric: 'Check 1: the switch off equals the code before'
+  reference: |
+    Arm main
+  result: |
+    Passed for residents and in-commuters: vehicles, vehicle types, report and requested stages are equal. The generator of
+    the in-commuter stage is in the same state after the draw.
+  artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/check_1.csv
+- metric: 'Check 2: every stratum keeps its cars'
+  reference: |
+    The cars before the exchange and arm off
+  result: |
+    Passed in on, on_again and on_80_rounds: no stratum has other cars after the exchange, and no car was lost or added.
+    Against arm off no stratum differs in its 43 car columns without parking and charging, and no car has another holder.
+  artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/check_2.csv
+- metric: 'Check 3: car kilometres of a day by kind of car'
+  reference: |
+    Archived kilometres of prod100_cold_20261205. Limits fixed before the run: diesel to petrol 1.35 to 1.75,
+    battery-electric to petrol at least 1.25, up to 4 years to 20 years and more at least 2.0
+  result: |
+    FAILED for diesel to petrol: 1.321. Passed for battery-electric to petrol (1.394) and for the ages (2.063). Before the
+    exchange the three ratios are 1.012, 0.995 and 1.055. The model owner accepted the failed part on 2026-12-31
+    (ADR-0310). The archive lacks the holder, the kind of house, the 5 km cell and the marque group, and its distances are
+    simulated ones. Work means the simulated activity work there, business trips included, because the archived files hold no
+    marker of the own workplace (archive.json, left_out).
+  artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/check_3.csv
+- metric: 'Check 4: house and household size'
+  reference: |
+    MiD 2023 relations, limits fixed before the run: at least 1.4 and at least 1.8
+  result: |
+    Passed. Battery-electric cars in one- and two-family against multi-family houses: 1.911. Vans and utilities, four persons
+    and more against one person: 2.272. The survey is the source of the factors, so this is no independent comparison.
+  artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/check_4.csv
+- metric: 'Check 5: car kilometres of residents in a car of the household'
+  reference: |
+    Archived kilometres of prod100_cold_20261205. Limit: at least 0.9
+  result: |
+    Passed: 92.2 %. With the former owner (the oldest adult) it is 84.1 % (archive.json). The archive has no holder, so all
+    cars count as private here. In the model a company car keeps its owner.
+  artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/check_5.csv
+- metric: 'Check 6: the exchange on the households of SrV 2023'
+  reference: |
+    SrV 2023, never an input: diesel to petrol, km per car and day, 1.83 +- 0.25, fixed before. Looked at once, after the
+    factors and the strength were fixed
+  result: |
+    Passed: exchange 1.66, survey 1.87 (1.86 over all cars), random order 1.12 (means of four samples; check_6_srv.json).
+    The exchange here uses the drive type only and the holder as stratum. This check ran on another computer, with Windows
+    and the conda environment eqasim, with the versions of Python, pandas and NumPy named under environment.
+  artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/check_6.csv
+- metric: 'Check 7: repeatable and enough rounds'
+  reference: |
+    Arm on_again and arm on_80_rounds. Limit: 80 rounds move no ratio of check 4 by more than 2 %
+  result: |
+    Same seed: passed, vehicles and vehicle types are equal. Ratio of the vans with 80 rounds: passed, change 0.29 %.
+    Battery-electric ratio: FAILED, change 2.25 %. In the first measurement it was the other way round, 2.14 % for the vans
+    and 0.21 % for the battery-electric cars. The repetition of the exchange alone with six seeds each (repeat_exchange.csv)
+    shows chance: the mean ratio of the vans moves by 0.2 % and the battery-electric one by 0.9 % from 40 to 80 rounds, while
+    single runs of 40 rounds differ with a standard deviation of 1.4 and 1.2 %. So a single pair of runs cannot keep a limit
+    of 2 % reliably. The comparison of the means was fixed before the repetition ran. A run of 80 rounds starts like the run
+    of 40 rounds with the same seed, so the two groups are not independent.
+  artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/check_7.csv
+- metric: 'Check 8: holder and owner of the in-commuter cars'
+  reference: |
+    Arms main and off
+  result: |
+    Passed: no car has another holder or owner.
+  artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/check_8.csv
+- metric: 'What the exchange did (no pass mark)'
+  reference: |
+    Arm on
+  result: |
+    4750 strata, 886 cars alone in theirs, 13828 motorhomes left out, 99.3 % of the cars at another place, 185602 cars with
+    a new owner, 29737 cars at a home of unknown kind of house, 0 main cars without a distance of their
+    person. 19563 persons have business trips but no trip to their own workplace; they count as not going to work
+    (household_report_on.json).
+  artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/report_counts.csv
+- metric: 'Diesel share by the day of the car (no pass mark)'
+  reference: |
+    Arm off
+  result: |
+    Off to on in %: working day above 100 km 31.5 to 52.0, working day up to 10 km 32.1 to 27.8, no trip 31.4 to 29.3.
+  artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/report_diesel_by_day.csv
+- metric: 'Drive types of the in-commuter cars (no pass mark)'
+  reference: |
+    The ten candidates of each commuter, and the cars driven to work over the same distance in MiD 2023 (national, all
+    holders; first line of mid2023_cars_driven_to_work.csv). No regional reference exists
+  result: |
+    Diesel: 30.8 % of the candidates, 45.5 % of the chosen cars (fleet_report_on.json, car_matching). By distance of the day
+    (under 50, 50 to 100, 100 to 150, 150 km and more) the model with the exchange has 26.2, 37.5, 47.9 and 47.0 % diesel,
+    MiD 23.9, 37.4, 48.7 and 49.0 %: the model is 2.3 points above MiD on short ways, about equal from 50 to 100 km, and 0.8 and
+    1.9 points below on longer ones. Without the exchange it is 8 to 18 points below MiD from 50 km on.
+    Battery-electric cars are fewer than in MiD: 3.7, 3.8 and 5.3 % from 50 km on, against 6.8, 7.3 and 7.2 % (under 50 km
+    the model has fewer than 30 of these cars, MiD 5.0 %). The lifts come from the same survey, so this is no independent
+    test of them. In MiD, hybrid cars have one share for both classes from 100 km on, because one of them is too thin, and
+    petrol takes the rest. The column of MiD was added after the run; it needs no arm.
+  artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/report_commuter_drive_types_by_way.csv
+- metric: 'Diesel share of the in-commuter cars by holder (no pass mark)'
+  reference: |
+    MiD 2023, cars driven to work, only cars whose holder is known (49 % of these cars; first line of
+    mid2023_cars_driven_to_work.csv, diesel_by_holder). National
+  result: |
+    The sum over all holders hides two errors that offset each other. From 100 to 150 km a day private cars have 46.2 % diesel
+    (MiD 51.0), company cars 62.8 % (MiD 52.0); from 150 km on 43.7 (52.1) and 57.6 % (54.8). So private cars get too few
+    diesels and company cars too many. The far company cells of MiD rest on about 100 and 90 households. The size of both gaps is
+    uncertain: the cars with a known holder have more diesels than all cars of the class. In both classes private and company
+    cars lie above the share of all cars (48.7 and 49.0 %), so these cars are at least 2 and 3 points higher. The gap of
+    the private cars is probably smaller than shown, that of the company cars larger. The direction stays. It is what lifts over
+    all holders do inside a given holder (ADR-0310, limits). compare_car_matching.py counts the model side in the arms off and
+    on by holder_type and twice the way to work, without rows under 30 cars, and takes the side of MiD from that first line.
+  artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/report_commuter_diesel_by_holder.csv
+- metric: 'Time and memory (no pass mark)'
+  reference: |
+    Arms main and off
+  result: |
+    Household stage in seconds: main 465, off 445, on 616, on_again 616, on_80_rounds 560, without the check
+    inside the arms with the exchange (33 to 77 s). Peak memory in GB: main 5.9, off 6.0, on 17.8. Arm on also holds that check and the
+    results of three more stored stages. In-commuter draw: 43 to 246 s and 0.3 to 1.45 GB.
+  artifact: docs/runs/artifacts/fleet-car-matching-2026-12-31/report_arms.csv
+artifacts:
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/archive.json
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/archive_by_day.csv
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/archive_kinds.csv
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/check_1.csv
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/check_2.csv
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/check_3.csv
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/check_4.csv
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/check_5.csv
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/check_6.csv
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/check_6_srv.json
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/check_7.csv
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/check_8.csv
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/check_srv.py
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/compare_car_matching.py
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/fleet_report_off.json
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/fleet_report_on.json
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/household_report_off.json
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/household_report_on.json
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/project_archive.py
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/repeat_exchange.csv
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/repeat_exchange.py
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/replay_household_stage.py
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/replay_incommuter_fleet.py
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/report_arms.csv
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/report_commuter_diesel_by_holder.csv
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/report_commuter_drive_types_by_way.csv
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/report_counts.csv
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/report_diesel_by_day.csv
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/report_shares_of_check_4.csv
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/summary.json
+- docs/runs/artifacts/fleet-car-matching-2026-12-31/test_compare_car_matching.py
+issues:
+- '#929'
+decisions:
+- ADR-0310
+notes: |
+  Limits of this measurement: one seed for the arms, one population, the earlier stages from the code of their run, two
+  steps of the pipeline only, and kilometres of an older run for checks 3 and 5. The limits of the checks were fixed in the
+  design before any run. The limits of the method are in ADR-0310.

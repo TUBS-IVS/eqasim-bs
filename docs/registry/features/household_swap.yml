@@ -64,15 +64,16 @@ validation:
   - popsim-swap-denoise-final-file-100pct-2026-12-23
   - popsim-cell-file-v8-100pct-2026-12-26
   - popsim-cell-file-v10-100pct-2026-12-30
-  - swap-age-weight-probe-2026-12-30
+  - popsim-cell-file-2022-100pct-2026-12-31
   - popsim-cell-file-tolerance-100pct-2026-12-31
+  - swap-age-weight-probe-2026-12-30
   metric: null
   note: 'The runs compare the cell fit with and without the swap against perturbed census values that are
     partly tied to the targets (figures and conditions: the manifests). They measure cell fit through PopulationSim.
-    The v8 control run stops before home placement (ADR-0298). The v10 control run compares two cell files and
-    goes on to the home placement. The probe of 2026-12-30 varies only the age weight of the swap and stops
-    before the home placement. The control run of 2026-12-31 compares the v8 file with a regional variant of
-    the household step and also goes on to the home placement.'
+    The v8 control run stops before home placement (ADR-0298). The control runs of v10, of CleanCensus 2022 and of
+    a regional variant of the household step (popsim-cell-file-tolerance-100pct-2026-12-31)
+    each compare a new cell file with v8 and go on to the home placement. The probe of 2026-12-30 varies only the age weight of the swap and stops
+    before the home placement.'
 assessment:
   status: pending
   by: null

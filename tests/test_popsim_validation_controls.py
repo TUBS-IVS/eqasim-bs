@@ -733,3 +733,134 @@ def test_family_controls_mode_shapes_the_household_registry(monkeypatch, tmp_pat
     geo = pd.DataFrame({"household_id": ["a", "b", "c"], "ars5": ["03101"] * 3})
     realized = control.realized(frames, geo).set_index("category")["synthetic_count"]
     assert realized.to_dict() == {none: 1, one_adult: 1, multi_adult: 1}
+
+
+# ---------------------------------------------------------------------------
+# 12. private_households_only (#938): targets of private households only
+# ---------------------------------------------------------------------------
+
+_OUTSIDE_RAW = "Pers_ausserhalb_HH_100m-Gitter"
+_SIZE_RAW = tuple(f"{k}_Groesse_des_privaten_Haushalts_100m-Gitter" for k in (
+    "1_Person", "2_Personen", "3_Personen", "4_Personen", "5_Personen", "6_Personen_und_mehr"))
+
+
+def _write_private_households_cells(path):
+    """Three cells of two Kreise of the region and one of Hannover (03241, outside the region).
+
+    Cell 2 is a care home: 120 residents, 118 outside private households. Residents 40 + 120 + 30 (+ 50 in
+    Hannover, 10 of them outside); private residents of the region 40 + 2 + 30 = 72. The home grid columns are
+    there too, so that the stage, the home placement and the validation can read the same file.
+    """
+    ages = [f"{sex}_AGE_{band}_agg" for sex in "MF" for band in ("0_9", "60_69", "80_plus")]
+    frame = pd.DataFrame({
+        "GITTER_ID_100m": [f"CRS3035RES100mN3233900E{4365800 + 100 * i}" for i in range(4)],
+        "RegionalSchlüssel_ARS": ["031010000000", "031010000000", "031020000000", "032410001001"],
+        "POP_TOTAL_100m_adj": [40., 120., 30., 50.],
+        _OUTSIDE_RAW: [0., 118., 0., 10.],
+        "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m-Gitter": [10.] * 4,
+        "Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m-Gitter_adj": [20., 1., 15., 20.],
+    })
+    for column, counts in zip(_SIZE_RAW, ([8., 1., 6., 8.], [8., 0., 6., 8.], [4., 0., 3., 4.],
+                                          [0.] * 4, [0.] * 4, [0.] * 4)):
+        frame[column] = counts
+    # Cell 1: 10 young persons; the care home holds only old ones.
+    for column, counts in zip(ages, ([10., 0., 5., 5.], [10., 20., 5., 5.], [0., 40., 5., 5.],
+                                     [10., 0., 5., 5.], [10., 20., 5., 5.], [0., 40., 5., 30.])):
+        frame[column] = counts
+    from braunschweig.popsim.control_spec import build_aggregation_map, controls_for_seed, full_catalog
+
+    for sources in build_aggregation_map(controls_for_seed(full_catalog(include_tiers=("tier2",)), "mid")).values():
+        for column in sources:
+            if column not in frame.columns:
+                frame[column] = 1.0
+    path.parent.mkdir(parents=True, exist_ok=True)
+    frame.to_parquet(path, index=False)
+    return path
+
+
+def _inputs(tmp_path, path, **kwargs):
+    return C.ValidationInputs(str(tmp_path), path, tmp_path / "unused_1km.parquet", **kwargs)
+
+
+def test_private_households_only_changes_the_targets_of_the_region_and_is_part_of_the_cache_key(tmp_path):
+    """Defect caught: a run fitted to private residents scored against all residents, or a cached frame of the
+    other switch state served again."""
+    path = _write_private_households_cells(tmp_path / "cells.parquet")
+    off, on = _inputs(tmp_path, path), _inputs(tmp_path, path, private_households_only=True)
+    assert off.private_households_only is False
+    C.clear_cells_cache()
+    try:
+        def male_age(inputs):
+            target = C.age_sex_target(inputs, sex="male")
+            return target[target["geo_id"] == "03101"].set_index("category")["target_share"].loc[["0-9", "60-69", "80+"]]
+
+        def sizes(inputs):
+            target = C.household_size_target(inputs)
+            return target.set_index(["geo_id", "category"])["target_share"]
+
+        everyone = C._load_cells(off)
+        age_off, sizes_off = male_age(off), sizes(off)
+        private = C._load_cells(on)
+        assert private is not everyone
+        age_on, sizes_on = male_age(on), sizes(on)
+        assert C._load_cells(on) is private
+        assert C._load_cells(off) is not private
+
+        # Kreis 03101, males, all residents: young 10, 60-69 30, 80+ 40 of 80. Private: the care home keeps
+        # 2 of 120 residents, so 10 + 0, 10 + 20/60, 0 + 40/60.
+        assert age_off.to_list() == pytest.approx([10 / 80, 30 / 80, 40 / 80])
+        assert age_on.to_list() == pytest.approx([10 / 21, (10 + 1 / 3) / 21, (2 / 3) / 21])
+        # Sizes: all residents keeps the file (9, 8, 4 of 21 households). Private: 72 - 30 = 42 persons of the
+        # municipality 03101 have to fit the same 21 households, more than the 37 needed before.
+        assert sizes_off["03101"].to_list() == pytest.approx([9 / 21, 8 / 21, 4 / 21, 0, 0, 0])
+        counts = private.loc[private["ars5"] == "03101", [c.replace("-", "_") for c in _SIZE_RAW]]
+        assert counts.sum(axis=1).to_list() == pytest.approx([20., 1.])  # households per cell stay
+        assert float((counts.to_numpy() * np.arange(1, 7)).sum()) == pytest.approx(42.0, abs=1e-2)
+        assert sizes_on["03101"].to_list() != pytest.approx(sizes_off["03101"].to_list())
+        # The cell outside the eight counties keeps all residents.
+        assert private.loc[private["ars5"] == "03241", "POP_TOTAL_100m_adj"].tolist() == [50.]
+        assert private.loc[private["ars5"] == "03241", "F_AGE_80_plus_agg"].tolist() == [30.]
+        assert everyone["POP_TOTAL_100m_adj"].tolist() == [40., 120., 30., 50.]
+    finally:
+        C.clear_cells_cache()
+
+
+def test_private_households_only_refuses_a_file_without_the_persons_outside(tmp_path):
+    path = _write_private_households_cells(tmp_path / "cells.parquet")
+    pd.read_parquet(path).drop(columns=[_OUTSIDE_RAW]).to_parquet(path, index=False)
+    C.clear_cells_cache()
+    try:
+        with pytest.raises(ValueError, match="private_households_only") as error:
+            C._load_cells(_inputs(tmp_path, path, private_households_only=True))
+        assert str(path) in str(error.value) and "Switch it off" in str(error.value)
+    finally:
+        C.clear_cells_cache()
+
+
+def test_stage_home_grid_and_validation_count_the_same_private_residents(tmp_path):
+    """One file, three readers (#938): a difference would move households back into the care homes."""
+    from braunschweig.data.cordon.network import ZGB_KREIS_PREFIXES
+    from braunschweig.popsim import control_spec, mid, private_households
+    from braunschweig.synthesis.locations import home_residuals
+
+    path = _write_private_households_cells(tmp_path / "cells.parquet")
+    size_cols = [name for name, _, _ in control_spec._TIER1_HH_SIZE_ENTRIES]
+
+    stage_cells = mid.load_control_cells(path, ["GITTER_ID_100m", "RegionalSchlussel_ARS", "POP_TOTAL_100m_adj",
+                                                private_households.OUTSIDE_COLUMN, *size_cols])
+    stage_cells = stage_cells[stage_cells["RegionalSchlussel_ARS"].str[:5].isin(ZGB_KREIS_PREFIXES)]
+    stage_total = private_households.to_private_households(
+        stage_cells, size_cols=size_cols)[0]["POP_TOTAL_100m_adj"].sum()
+
+    grid_total = home_residuals.read_grid(path, ["031010000000", "031020000000"],
+                                          private_households_only=True)["pop"].sum()
+    C.clear_cells_cache()
+    try:
+        cells = C._load_cells(_inputs(tmp_path, path, private_households_only=True))
+        validation_total = cells.loc[cells["ars5"].isin(ZGB_KREIS_PREFIXES), "POP_TOTAL_100m_adj"].sum()
+    finally:
+        C.clear_cells_cache()
+
+    assert stage_total == pytest.approx(72.0, abs=1e-6)
+    assert grid_total == pytest.approx(stage_total, abs=1e-6)
+    assert validation_total == pytest.approx(stage_total, abs=1e-6)

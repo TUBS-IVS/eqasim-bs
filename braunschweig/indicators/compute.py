@@ -72,6 +72,7 @@ from braunschweig.indicators import relations as _relations
 from braunschweig.indicators import structure as _structure
 from braunschweig.indicators import traffic as _traffic
 from braunschweig.indicators import traffic_events as _traffic_events
+from braunschweig.indicators import vehicle_events as _vehicle_events
 from braunschweig.indicators import walk_network as _walk_network
 from braunschweig.indicators import zones as _zones
 
@@ -106,6 +107,8 @@ DEFAULTS = {
     "indicators_mix_activity_types": ["work", "education", "shop"],
     "indicators_low_emission_technologies": ["electricity", "plug-in hybrid petrol/electricity"],
     "indicators_max_unassigned_share": 0.01,
+    "indicators_max_residents_without_home_share": 0.01,
+    "indicators_max_lost_driver_share": _vehicle_events.MAX_LOST_DRIVER_SHARE,
     "indicators_pt_detour_factor": 1.3,
     "indicators_jobs_radius_meters": 7500.0,
     "indicators_eu_su1_mode_classes": {
@@ -156,6 +159,9 @@ WALK_NETWORK_KEYS = (
     "indicators_pt_walk_network_max_snap_meters",
     "indicators_pt_walk_network_max_far_snap_share",
 )
+#: Read only for a run with shared household cars, and reported with its check (report block ``counts.c1``), so that the
+#: outputs of a run without them keep their content.
+LOST_DRIVER_KEY = "indicators_max_lost_driver_share"
 #: Without indicators_pt_walk_network_osm_path the walk network comes from <data_path>/<osm_network_path>,
 #: the OSM extract the pipeline builds the road network from; this is the default of that key in
 #: eqasim_common.data.osm.chunked (production sets it in configs/base_bs.yml).
@@ -208,14 +214,15 @@ def configure(context):
 
 def read_settings(context) -> dict:
     settings = {key[len("indicators_"):]: context.config(key) for key in DEFAULTS
-                if key not in SETTLEMENT_UNIT_KEYS and key not in WALK_NETWORK_KEYS}
+                if key not in SETTLEMENT_UNIT_KEYS and key not in WALK_NETWORK_KEYS and key != LOST_DRIVER_KEY}
     for key in ("pt_bus_access_meters", "pt_rail_access_meters", "proximity_threshold_meters",
                 "jobs_radius_meters", "pt_detour_factor"):
         if not isinstance(settings[key], (int, float)) or settings[key] <= 0:
             raise ValueError(f"indicators_{key} must be a positive number of metres, got {settings[key]!r}")
-    share = settings["max_unassigned_share"]
-    if not isinstance(share, (int, float)) or not 0.0 <= share <= 1.0:
-        raise ValueError(f"indicators_max_unassigned_share must lie in [0, 1], got {share!r}")
+    for key in ("max_unassigned_share", "max_residents_without_home_share"):
+        share = settings[key]
+        if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0.0 <= share <= 1.0:
+            raise ValueError(f"indicators_{key} must lie in [0, 1], got {share!r}")
     for key in ("modes", "proximity_activity_types", "mix_activity_types", "grid_group_dimensions"):
         if not isinstance(settings[key], (list, tuple)) or not settings[key]:
             raise ValueError(f"indicators_{key} must be a non-empty list, got {settings[key]!r}")
@@ -255,7 +262,7 @@ def event_indicators(archive, settings: dict, links: pd.DataFrame, link_zones: p
     if not (ts06_on or ts04_on):
         return rows, blocks
     started = time.monotonic()
-    scheduled = {vehicle for ids in schedule["routes"]["vehicle_ids"] for vehicle in ids}
+    scheduled = {vehicle for ids in schedule["routes"]["vehicle_ids"] for vehicle in ids} | schedule["next_day_vehicle_ids"]
     codes = _traffic_events.zone_codes(link_zones, zone_systems) if ts06_on else None
     offered, route_modes = None, None
     if ts04_on:
@@ -448,6 +455,25 @@ def _settlement_type_counts(label: str, zones: pd.DataFrame) -> dict:
     return counts
 
 
+def check_residents_have_homes(counts: dict, limit: float) -> None:
+    """Raises when more than ``limit`` of the persons without a subpopulation have no home in the archive.
+
+    A resident keeps the home activity when eqasim cuts the plan at the area border; the home of most
+    in-commuters lies beyond it and becomes an ``outside`` activity (78 % of them on prod100_cold_20261205, 4.5 % of all
+    residents and in-commuters). Many persons without both are thus the in-commuters of an archive that did not label
+    them (before ADR-0182), and would count as residents.
+
+    A test of a share, not of a person: it finds an archive whose in-commuters are unlabelled as a whole. It does not
+    find a few of them (below ``limit`` the homeless are left out and counted), nor those who keep a home in the cut
+    plan (22 % on that archive): in an archive that passes, they would count as residents."""
+    without, residents = counts["residents_without_home"], counts["residents"]
+    if without > limit * residents:
+        raise ValueError(f"{without} of {residents} persons without a subpopulation have no home activity (bound "
+                         f"indicators_max_residents_without_home_share={limit}); the archive probably holds in-commuters "
+                         "without the subpopulation 'incommuter' (runs before ADR-0182), so its residents cannot be told "
+                         "apart")
+
+
 def _check_unassigned(label: str, zones: pd.DataFrame, limit: float, counts: dict) -> None:
     unassigned = int((zones["gemeinde"] == _zones.UNASSIGNED).sum())
     share = unassigned / len(zones) if len(zones) else 0.0
@@ -524,6 +550,7 @@ def execute(context):
     if counts["residents_without_home"]:
         logger.warning("%s %d residents have no home and are left out of every per-resident indicator",
                        _LOG_TAG, counts["residents_without_home"])
+    check_residents_have_homes(counts, settings["max_residents_without_home_share"])
     residents = residents[residents["person"].isin(set(home["person"]))].reset_index(drop=True)
     home = home.set_index("person").loc[residents["person"]].reset_index()
     home_zones = assign(home["home_x"].to_numpy(), home["home_y"].to_numpy())
@@ -534,8 +561,22 @@ def execute(context):
                                  settlement["path"])
 
     trips, legs = _tables.read_trips(archive), _tables.read_legs(archive)
+    cut_counts = _behaviour.cut_trip_counts(trips, legs, set(residents["person"].astype(str)))
+    counts["residents_with_trip_across_border"] = int(_groups.cross_border_mask(residents).sum())
+    counts.update(cut_counts)
+    logger.info("%s trips cut at the area border (%d residents): %d of %d rows count as trips (%d of them of mode "
+                "outside); not counted: %d pieces between two crossings (their km and time are kept) and %d connectors "
+                "of mode outside; %.0f km and %.0f h of connector legs left out of distances and times", _LOG_TAG,
+                counts["residents_with_trip_across_border"], cut_counts["resident_trips_counted"],
+                cut_counts["resident_trip_rows"], cut_counts["resident_trips_of_mode_outside_counted"],
+                cut_counts["resident_trip_pieces_between_crossings"],
+                cut_counts["resident_outside_connectors_not_counted"], cut_counts["resident_outside_legs_km_left_out"],
+                cut_counts["resident_outside_legs_hours_left_out"])
     metrics = _behaviour.person_metrics(residents, trips, legs, settings["modes"])
     schedule = _tables.read_transit_schedule(archive)
+    counts["transit_departures"] = int(schedule["routes"]["n_departures"].sum())
+    counts["transit_next_day_copies_left_out"] = schedule["next_day_copies"]
+    counts["transit_next_day_suffix_without_original"] = schedule["next_day_suffix_without_original"]
     facilities = _tables.read_facilities(archive)
     stops = _structure.stop_service(schedule)
     workplaces = activities[activities["activity_type"] == "work"].drop_duplicates(["person", "facility_id"])
@@ -561,19 +602,25 @@ def execute(context):
         _walk_network.check_far_snap_share(walk_report["access"], walk["max_far_snap_share"], walk["osm_path"])
         structure_metrics["transit_access_network"] = access
     fleet = _tables.read_vehicle_fleet(archive)
-    execution = _traffic.reconcile_c1_events(archive, fleet=fleet, allow_legacy=True)
+    lost_driver_limit = context.config(LOST_DRIVER_KEY)
+    if isinstance(lost_driver_limit, bool) or not isinstance(lost_driver_limit, (int, float)) or not 0.0 <= lost_driver_limit <= 1.0:
+        raise ValueError(f"{LOST_DRIVER_KEY} must lie in [0, 1], got {lost_driver_limit!r}")
+    execution = _traffic.reconcile_c1_events(archive, fleet=fleet, allow_legacy=True,
+                                             max_lost_driver_share=lost_driver_limit)
     if execution is None:
         fleet_metrics = _traffic.fleet_person_metrics(
-            metrics["person"], metrics.get("trips_car", pd.Series(0, index=metrics.index)), fleet,
+            metrics["person"], metrics["person"].map(legs.loc[legs["mode"] == "car", "person"].value_counts()).fillna(0),
+            fleet,
             settings["low_emission_technologies"])
     else:
         expected = legs.loc[legs["mode"] == "car", "person"].value_counts()
-        observed = execution.legs["person"].value_counts()
+        # The legs table leaves out a drive that MATSim gave up in traffic.
+        observed = execution.legs.loc[execution.legs["exit_s"].notna(), "person"].value_counts()
         resident_ids = persons.loc[_groups.resident_mask(persons), "person"]
         difference = expected.sub(observed, fill_value=0).reindex(resident_ids, fill_value=0)
         if difference.ne(0).any():
             raise ValueError(f"C1 car legs minus traffic entries per resident: {difference[difference != 0].head()}")
-        counts["c1"] = execution.summary
+        counts["c1"] = dict(execution.summary, max_lost_driver_share=lost_driver_limit)
         fleet_metrics = _traffic.realized_fleet_person_metrics(
             metrics["person"], execution, settings["low_emission_technologies"])
 
@@ -628,6 +675,14 @@ def execute(context):
         *_eu_umi.su1_rows(person_frame, settings["eu_su1_mode_classes"], [*settings["modes"], "other"], scale,
                           zone_systems),
     ]
+    hour_rows, hour_counts = _behaviour.departure_hour_rows(
+        trips[_behaviour.counted_trips(trips)], pd.concat([residents[["person"]], home_zones], axis=1), settings["modes"], scale, zone_systems)
+    total_rows.extend(hour_rows)
+    counts.update(hour_counts)
+    logger.info("%s MB18: %d resident trips by departure hour, %d of them after 24:00 (last hour %d); %d trips of "
+                "residents whose home lies in no municipality are in no row", _LOG_TAG,
+                hour_counts["mb18_resident_trips"], hour_counts["mb18_departures_after_24h"],
+                hour_counts["mb18_last_hour"], hour_counts["mb18_trips_of_residents_outside_municipalities"])
     fleet_rows, fleet_counts = _eu_umi.su2_rows(
         fleet, pd.concat([residents[["person"]], home_zones], axis=1), scale, zone_systems)
     access_rows, access_counts = _eu_umi.ac1_rows(schedule, settings["eu_ac1_peak_windows_seconds"])

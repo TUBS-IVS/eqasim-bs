@@ -8,8 +8,8 @@ Pick the way you want to run the model and see which inputs it reads.
 
 | Way | Download | Apply | Request | Generate | Already in the repository |
 |---|---|---|---|---|---|
-| Production (MiD) (id `popsim_mid`) | 20 | 1 | 5 | 9 | 78 |
-| PopulationSim with open data (id `popsim_open`) | 20 | 1 | 3 | 9 | 63 |
+| Production (MiD) (id `popsim_mid`) | 20 | 1 | 6 | 9 | 80 |
+| PopulationSim with open data (id `popsim_open`) | 20 | 1 | 3 | 9 | 65 |
 | Simple IPF with open data (id `simple_ipf_open`) | 20 | 1 | 0 | 7 | 25 |
 
 The counts are for the full configuration of each way. The two open ways also need the tables that are built from the MiD package, so "open data" does not mean that no application is needed. With open data alone you can run the two small examples; they need no application and no request. The one of the simple IPF way is described in the [quick start](../../README.md#quick-start). The one of the PopulationSim way also needs the prepared census cells (section Generate) and the open 100 m population grid (section Download); its configuration is `configs/fixtures/config_smoke_popsim_open_mini.yml`.
@@ -181,11 +181,11 @@ Steps:
 #### ALKIS Hausumringe Niedersachsen (official building footprints)
 
 - **Needed for:** all three ways
-- **Licence:** dl-de/zero-2-0
+- **Licence:** CC BY 4.0
 
 Steps:
 
-1. Open the product page ALKIS Hausumringe of the Niedersachsen geodata portal (LGLN OpenGeoData.NI). The data are the official building outlines of the whole state, free of charge, licence dl-de/zero-2-0. The provider updates them every quarter. Page: <https://ni-lgln-opengeodata.hub.arcgis.com/pages/alkis-hausumringe>.
+1. Open the product page ALKIS Hausumringe of the Niedersachsen geodata portal (LGLN OpenGeoData.NI). The data are the official building outlines of the whole state, free of charge, licence CC BY 4.0. The provider updates them every quarter. Page: <https://ni-lgln-opengeodata.hub.arcgis.com/pages/alkis-hausumringe>.
 2. Download the Shapefile archive of the whole state (link Shapefile in the section Download, file name gebaeude-ni.zip, about 0.7 GB; the text of the page names a larger size, but the file served is smaller). Keep it zipped and keep the name: the script reads gebaeude-ni.shp inside the archive. Create the folder first if it is missing. The provider replaces this file under the same address with every quarterly update, so a later download holds other buildings than the recorded one: the file of 2026-12-24 (691 430 741 bytes) gives 947 791 buildings in the eight districts, the recorded one 943 668. Note the download day in your run record. File: <https://hausumringe-nie.s3.eu-de.cloud-object-storage.appdomain.cloud/gebaeude-ni.zip>. Place: `eqasim-data/data/braunschweig/buildings/gebaeude-ni.zip`.
 3. Run the prepare command. It keeps the buildings of the eight study districts (columns AGS, OI, GFK) and writes eqasim-data/data/braunschweig/preprocessed/alkis_buildings.parquet, the compact file that the pipeline reads; the archive itself is not read by the pipeline. For a smaller test area pass --prefix with fewer 5-digit district keys; the archive of the whole state is needed in any case. The run needs the project Python environment (geopandas, pyogrio), took about 10 minutes and used up to 9 GB of memory.
 
@@ -201,11 +201,11 @@ Then run: `python scripts/preprocess_alkis_landuse.py --skip-landuse`
 #### ALKIS land use of Niedersachsen (FS_LN_03)
 
 - **Needed for:** all three ways
-- **Licence:** dl-de/zero-2-0
+- **Licence:** CC BY 4.0
 
 Steps:
 
-1. Open the product page ALKIS Landnutzung of the Niedersachsen geodata portal (LGLN OpenGeoData.NI). The land-use data of the whole state are derived from ALKIS, free of charge, licence dl-de/zero-2-0, updated once a year. The file FS_LN_03 of this record is offered on this page, not on the page of the Basis-DLM. Page: <https://ni-lgln-opengeodata.hub.arcgis.com/pages/alkis-landnutzung>.
+1. Open the product page ALKIS Landnutzung of the Niedersachsen geodata portal (LGLN OpenGeoData.NI). The land-use data of the whole state are derived from ALKIS, free of charge, licence CC BY 4.0, updated once a year. The file FS_LN_03 of this record is offered on this page, not on the page of the Basis-DLM. Page: <https://ni-lgln-opengeodata.hub.arcgis.com/pages/alkis-landnutzung>.
 2. Download the GeoPackage archive of the edition 2026-01-01 (link GeoPackage, Aktueller Datensatz at the time of writing). About 1.2 GB zipped (the page names a larger size). Plan for about 5 GB of free disk space, because the script unpacks a GeoPackage of about 3 GB next to the archive; when an unpacked older edition still lies there, about 3 GB more. Keep the name FS_LN_03_NI_260101.zip. The provider keeps the earlier editions 250101 and 240101 on the same page. A newer edition has another name, but the name FS_LN_03_NI_260101.zip is fixed in scripts/preprocess_alkis_landuse.py (function preprocess_landuse), so rename the new file or change the script. The script unpacks the archive again when it is newer than the unpacked GeoPackage or holds one of another size. File: <https://landnutzung.s3.eu-de.cloud-object-storage.appdomain.cloud/FS_LN_03_NI_260101.zip>. Place: `eqasim-data/data/braunschweig/landuse/FS_LN_03_NI_260101.zip`.
 3. Get the file of the record vg250_ew first: the script clips the land use to the study districts with it.
 4. Run the prepare command. It keeps the polygons that touch the eight study districts and writes eqasim-data/data/braunschweig/preprocessed/landuse.parquet, the compact file that the pipeline reads. For a smaller test area pass --prefix with fewer 5-digit district keys; the archive of the whole state is needed in any case. The run took about 10 minutes; on 2026-12-25 it gave the same 470 458 areas as the recorded file, value by value, with the columns in another order.
@@ -224,12 +224,12 @@ Then run: `python scripts/preprocess_alkis_landuse.py --skip-alkis`
 **These steps are not tested yet.** the address of the tile index works (2026-12-25, about 5 200 tiles in the study area), but the tiles were not downloaded Source as recorded: https://opengeodata.lgln.niedersachsen.de (LoD2 tiles)
 
 - **Needed for:** all three ways
-- **Licence:** dl-de/zero-2-0
+- **Licence:** CC BY 4.0
 
 Steps:
 
 1. Build the ALKIS parquet first (record alkis_buildings): the script takes the area to fetch from its extent, and the heights are joined to the buildings by its column OI.
-2. Open the product page 3D-Gebaeudemodell (LoD2) of the Niedersachsen geodata portal (LGLN OpenGeoData.NI), free of charge, licence dl-de/zero-2-0. The data come as one zip archive (3D-Shape) per 1 km square. Nothing is downloaded by hand: the script reads the tile index of the provider (the link GeoJSON in the section Massendownload, about 23 MB) and fetches the tiles that touch the area itself. Page: <https://ni-lgln-opengeodata.hub.arcgis.com/pages/3d-geb-udemodell-lod2>.
+2. Open the product page 3D-Gebaeudemodell (LoD2) of the Niedersachsen geodata portal (LGLN OpenGeoData.NI), free of charge, licence CC BY 4.0. The data come as one zip archive (3D-Shape) per 1 km square. Nothing is downloaded by hand: the script reads the tile index of the provider (the link GeoJSON in the section Massendownload, about 23 MB) and fetches the tiles that touch the area itself. Page: <https://ni-lgln-opengeodata.hub.arcgis.com/pages/3d-geb-udemodell-lod2>.
 3. Run the prepare command. It needs an internet connection and downloads one archive for every 1 km square of the study area (many thousand; the script logs the number) into eqasim-data/data/braunschweig/lod2/tiles. The provider does not state the size of a tile. Existing tiles are skipped, so an interrupted run can be repeated. The script writes lod2_heights.meta.json next to the parquet with the number of tiles that could not be downloaded or read (n_failed; a damaged archive is deleted, so the next run fetches it again) and ends with an error as long as there are any; repeat the run until it is 0. While tiles fail, a parquet that is already there is kept. The pipeline reads only eqasim-data/data/braunschweig/preprocessed/lod2_heights.parquet, so the tile folder can be deleted afterwards. The provider corrects the building data from time to time, so a later run can give other heights than the recorded one.
 
 Then run: `python scripts/preprocess_lod2_heights.py`
@@ -589,7 +589,7 @@ TUBS-IVS sends these after a request.
 #### Building potentials, release 2025c (retail rule, corrected evidence set, refitted shift-place weights)
 
 - **Needed for:** Production (MiD)
-- **Licence:** Derived from supplier release 08 (ALKIS and OpenStreetMap), subject to supplier redistribution terms.
+- **Licence:** Derived from supplier release 08 (ALKIS, LGLN, CC BY 4.0, and OpenStreetMap, ODbL), subject to supplier redistribution terms.
 
 Steps:
 
@@ -653,7 +653,7 @@ Steps:
 #### Building-level activity potentials, redistribution release 08 (TUBS-IVS pipeline, October 2026)
 
 - **Needed for:** Production (MiD)
-- **Licence:** derived from dl-de/zero-2-0 (ALKIS, LGLN) + ODbL (OpenStreetMap)
+- **Licence:** derived from CC BY 4.0 (ALKIS, LGLN) + ODbL (OpenStreetMap)
 
 Steps:
 
@@ -665,6 +665,25 @@ Steps:
   - `eqasim-data/data/braunschweig/buildings/08_redistribution.gpkg`, 25.7 MiB, SHA-256 `84af5b19bb36646923c08d4fc98b92215cc189b920874c182e3cbcbfdbc0e67f`
 
 [Record](../registry/data/building_potentials_redistribution.yml)
+
+#### Greater Braunschweig 2025 private household grids and county targets
+
+- **Needed for:** Production (MiD)
+- **Licence:** several terms, one per source; read them in the record linked below
+
+Steps:
+
+1. Only for configs/overlays/bs_2025.yml; the census configurations do not read it. Request bs_2025_private_households, bundle 8354ed9ae5e3, from TUBS-IVS. State your institution, purpose and publication plans without posting personal contact details. Availability is subject to rights clearance. Page: <https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml>.
+2. Keep the two grids and the three files under kreis_controls together without re-encoding. Place: `eqasim-data/data/annual/bs-2025-8354ed9ae5e3`.
+
+- **Version used:** Private households on 31 December 2025, reviewed bundle 8354ed9ae5e3
+  - `eqasim-data/data/annual/bs-2025-8354ed9ae5e3/families_1km.parquet`, 138.8 KiB, SHA-256 `a4c46e3c47f32c21c2d93cb130dec0ae32f6fd2bf921adf86e8171c41130cbc2`
+  - `eqasim-data/data/annual/bs-2025-8354ed9ae5e3/kreis_controls/kreis_berufl_abschluss.parquet`, 7.7 KiB, SHA-256 `ce556dd7ce32307acf119b684eca6780d3becd078c03914fe08bc822545c2466`
+  - `eqasim-data/data/annual/bs-2025-8354ed9ae5e3/kreis_controls/kreis_erwerbsstatus.parquet`, 13.3 KiB, SHA-256 `90f9d9a74b412173dc40beecac8aac05599c6fe4b51a16777d6e53124eb9f62b`
+  - `eqasim-data/data/annual/bs-2025-8354ed9ae5e3/kreis_controls/kreis_schulabschluss.parquet`, 12.9 KiB, SHA-256 `84dd41d600f9c3a62bef70449475e98625c94d94ae76bef65dbb2201b88b63cf`
+  - `eqasim-data/data/annual/bs-2025-8354ed9ae5e3/private_100m.parquet`, 166.7 MiB, SHA-256 `b9e9997c50c879d04d9bbd4331ba5afd453b1161600ea117a5fc93ab98379b92`
+
+[Record](../registry/data/bs_2025_private_households.yml)
 
 ## Generate
 
@@ -746,27 +765,7 @@ Then run: `python scripts/build_fleet_type_codes.py`
 
 [Record](../registry/data/fleet_type_codes.yml)
 
-#### cleancensus Kreis control tables (employment, degrees)
-
-- **Needed for:** Production (MiD), PopulationSim with open data
-- **Licence:** dl-de/by-2-0 (source data)
-
-Steps:
-
-1. The tables are not offered for download: the releases of the repository cleancensus are empty. A person builds them with its district-table command (called Gemeinde controls in the README). It reads one census workbook and needs no raw grid data, so it is small compared with the cell files. Clone the repository and run uv sync in it (install uv from https://docs.astral.sh/uv/getting-started/installation/; Python 3.13 or newer). The district rows are copied from the published tables without change, so the version of the repository does not matter here; the same checkout as for the cell files is fine. Page: <https://github.com/TUBS-IVS/cleancensus>.
-2. Download the regional table Bildung und Erwerbstaetigkeit of the census 2022 from https://www.destatis.de/static/DE/zensus/gitterdaten/Regionaltabelle_Bildung_Erwerbstaetigkeit.xlsx (Destatis, about 28 MB, licence dl-de/by-2-0, no account; the page at the right describes it). The script tools/download_raw_data.sh does not fetch it. Save it in the cleancensus folder as data/raw/regionaltabellen/Regionaltabelle_Bildung_Erwerbstaetigkeit.xlsx; keep the name. Page: <https://github.com/TUBS-IVS/cleancensus/blob/main/docs/GEMEINDE_CONTROLS.md>.
-3. Run uv run cleancensus --config config_denoise.toml --gemeinde-controls in the cleancensus folder. The flag skips all grid stages; the config only gives the folders. It writes six files to data/outputs/gemeinde_controls/: three tables for the municipalities and the three kreis_* tables for the districts. Without --fill the district tables are exact. Run on 2026-12-25 with the main branch of that day: the three files are byte-identical to the recorded ones.
-4. Copy the three files kreis_erwerbsstatus.parquet, kreis_schulabschluss.parquet and kreis_berufl_abschluss.parquet unchanged into the folder of this record. The municipality files are not needed. Place: `eqasim-data/data/braunschweig/popsim/kreis_controls`.
-
-- **Version used:** CleanCensus district controls (census day 2022-05-15): the three parquet tables, dated 2026-06-22.
-  - `eqasim-data/data/braunschweig/popsim/kreis_controls/kreis_berufl_abschluss.parquet`, 85.4 KiB, SHA-256 `775f68f7036354fd4b69d3c05fca1fb3469ce1d290af3ad98e14f5ae109a1357`
-  - `eqasim-data/data/braunschweig/popsim/kreis_controls/kreis_erwerbsstatus.parquet`, 52.4 KiB, SHA-256 `434af57bd192994e6b497478f73b3df75a3ac617b6090c751bc26dc681703cbf`
-  - `eqasim-data/data/braunschweig/popsim/kreis_controls/kreis_schulabschluss.parquet`, 73.5 KiB, SHA-256 `581d0d48e55a651ddfdba3469f6729cb9afa3dbae2edf72cb98fd132f0df5f61`
-- **Steps checked on:** 2026-12-25
-
-[Record](../registry/data/cleancensus_kreis_controls.yml)
-
-#### cleancensus prepared Zensus 2022 grid, denoised (100 m + 1 km controls)
+#### CleanCensus 2022: prepared Zensus 2022 grid, denoised (100 m + 1 km controls)
 
 **These steps are not tested yet.** the build needs a large machine and the table 1000A-2027, which needs a log-in according to the cleancensus README Source as recorded: https://github.com/TUBS-IVS/cleancensus
 
@@ -776,18 +775,38 @@ Steps:
 
 Steps:
 
-1. The files are not offered for download: the releases of the repository are empty and the README offers only the build. A person builds them with the public repository cleancensus. The build needs a large machine (tens of GB of memory and of disk; see the section Run time and memory of the README). Clone the repository and check out the commit of the recorded build, git checkout 7541e8e8532b520697b7806deb039d410f641645. The main branch has moved on and writes later versions with other values and other file names. Page: <https://github.com/TUBS-IVS/cleancensus>.
+1. The files are not offered for download: the releases of the repository are empty and the README offers only the build. A person builds them with the public repository cleancensus. The build needs a large machine (tens of GB of memory and of disk; see the section Run time and memory of the README). Clone the repository and check out the commit of the recorded build, git checkout 6372e5590d5f4b3d034e264125108b1b55e41b38. The main branch can move on and write other values. Page: <https://github.com/TUBS-IVS/cleancensus>.
 2. Install uv (https://docs.astral.sh/uv/getting-started/installation/) and run uv sync in the repository (Python 3.13 or newer).
 3. Run bash tools/download_raw_data.sh (anonymous, about 0.6 GB: census archives of Destatis, municipal boundaries, RegioStaR), then python tools/verify_raw_data.py. The first stage also downloads the 480 grid tables from the z22data repository by itself.
 4. Export the table 1000A-2027 by hand: open it in the census database (log in only if the export is not offered without an account, see the field account), choose Anpassen, set the regional level to Gemeinden and download the CSV. The default export is by state and does not work. Save it in the cleancensus folder as data/raw/genesis/1000A-2027_bevoelkerung_alter_geschlecht_gemeinden.csv. Page: <https://ergebnisse.zensus2022.de/datenbank/online/table/1000A-2027>.
-5. Run uv run cleancensus --config config_denoise.toml --dry-run to see the plan, then uv run cleancensus --config config_denoise.toml. The config writes the version tag v8_midctrl_dn; the files appear in data/outputs/ of the cleancensus folder as zensus2022_grid_100m_de_v8_midctrl_dn.parquet and zensus2022_grid_1km_de_v8_midctrl_dn.parquet.
-6. Copy the two files into the cells folder and rename them: the 100 m file to zensus2022_grid_100m_de_v8_denoised.parquet and the 1 km file to zensus2022_grid_1km_de_v8_denoised.parquet. The pipeline reads these names. Compare size and checksum with the recorded version. Place: `eqasim-data/data/braunschweig/popsim/cells`.
+5. The build has two runs. First run uv run cleancensus --config config_v8.toml, which writes the reference with the version tag v8_midctrl_dn (add --dry-run to see the plan). Then run uv run cleancensus --config config_denoise.toml in the same folder, which writes the version tag v12_midctrl_dn. The files appear in data/outputs/ of the cleancensus folder as zensus2022_grid_100m_de_v12_midctrl_dn.parquet and zensus2022_grid_1km_de_v12_midctrl_dn.parquet. The recorded build read the v8 files of commit 7541e8e as its reference. These are the names of the recorded commit. On the main branch the profiles are called config_base_grids.toml and config_cleancensus_2022.toml, and the second run writes the names of the next step itself.
+6. Copy the two files into the cells folder and rename them: the 100 m file to cleancensus_2022_100m.parquet and the 1 km file to cleancensus_2022_1km.parquet. The pipeline reads these names. Compare size and checksum with the recorded version. Place: `eqasim-data/data/braunschweig/popsim/cells`.
 
-- **Version used:** CleanCensus cell grids version 8 (denoised), 100 m and 1 km, built on 2026-12-25 (census day 2022-05-15). Production reads them since ADR-0298; the reference run read the earlier build of 2026-06-16.
-  - `eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_v8_denoised.parquet`, 8.6 GiB, SHA-256 `b8136e6130fc22eaed1bc3ccb992728a6d6303a21ce1d8fbae11f5cf29d9d111`
-  - `eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_1km_de_v8_denoised.parquet`, 399.0 MiB, SHA-256 `7797abef6a2e4f8e6c0d3c0264240b340ed413955ac88d0c9db2a1ddc10aff05`
+- **Version used:** CleanCensus 2022 (upstream version v12), 100 m and 1 km, built on 2026-12-31 (census day 2022-05-15). The census scale overlays use them since ADR-0308, the reference run read the earlier build of 2026-06-16.
+  - `eqasim-data/data/braunschweig/popsim/cells/cleancensus_2022_100m.parquet`, 11.9 GiB, SHA-256 `00ee7b9cdf7fc4423ee058755be0c12bef6b3878ced6b8d045a31cc130129194`
+  - `eqasim-data/data/braunschweig/popsim/cells/cleancensus_2022_1km.parquet`, 399.0 MiB, SHA-256 `7797abef6a2e4f8e6c0d3c0264240b340ed413955ac88d0c9db2a1ddc10aff05`
 
 [Record](../registry/data/zensus2022_grid_cells.yml)
+
+#### cleancensus Kreis control tables (employment, degrees)
+
+- **Needed for:** Production (MiD), PopulationSim with open data
+- **Licence:** dl-de/by-2-0 (source data)
+
+Steps:
+
+1. The tables are not offered for download: the releases of the repository cleancensus are empty. A person builds them with its district-table command (called Gemeinde controls in the README). It reads one census workbook and needs no raw grid data, so it is small compared with the cell files. Clone the repository and run uv sync in it (install uv from https://docs.astral.sh/uv/getting-started/installation/; Python 3.13 or newer). The district rows are copied from the published tables without change, so the version of the repository does not matter here; the same checkout as for the cell files is fine. Page: <https://github.com/TUBS-IVS/cleancensus>.
+2. Download the regional table Bildung und Erwerbstaetigkeit of the census 2022 from https://www.destatis.de/static/DE/zensus/gitterdaten/Regionaltabelle_Bildung_Erwerbstaetigkeit.xlsx (Destatis, about 28 MB, licence dl-de/by-2-0, no account; the page at the right describes it). The script tools/download_raw_data.sh does not fetch it. Save it in the cleancensus folder as data/raw/regionaltabellen/Regionaltabelle_Bildung_Erwerbstaetigkeit.xlsx; keep the name. Page: <https://github.com/TUBS-IVS/cleancensus/blob/main/docs/GEMEINDE_CONTROLS.md>.
+3. In the cleancensus folder, run uv run cleancensus --config config_denoise.toml --gemeinde-controls if it is on the commit of the cell files (6372e55), or uv run cleancensus --config config_cleancensus_2022.toml --gemeinde-controls on the main branch, where the profile has this name. The flag skips all grid stages; the config only gives the folders. It writes six files to data/outputs/gemeinde_controls/: three tables for the municipalities and the three kreis_* tables for the districts. Without --fill the district tables are exact. Run on 2026-12-25 with the main branch of that day: the three files are byte-identical to the recorded ones.
+4. Copy the three files kreis_erwerbsstatus.parquet, kreis_schulabschluss.parquet and kreis_berufl_abschluss.parquet unchanged into the folder of this record. The municipality files are not needed. Place: `eqasim-data/data/braunschweig/popsim/kreis_controls`.
+
+- **Version used:** CleanCensus district controls (census day 2022-05-15): the three parquet tables, dated 2026-06-22.
+  - `eqasim-data/data/braunschweig/popsim/kreis_controls/kreis_berufl_abschluss.parquet`, 85.4 KiB, SHA-256 `775f68f7036354fd4b69d3c05fca1fb3469ce1d290af3ad98e14f5ae109a1357`
+  - `eqasim-data/data/braunschweig/popsim/kreis_controls/kreis_erwerbsstatus.parquet`, 52.4 KiB, SHA-256 `434af57bd192994e6b497478f73b3df75a3ac617b6090c751bc26dc681703cbf`
+  - `eqasim-data/data/braunschweig/popsim/kreis_controls/kreis_schulabschluss.parquet`, 73.5 KiB, SHA-256 `581d0d48e55a651ddfdba3469f6729cb9afa3dbae2edf72cb98fd132f0df5f61`
+- **Steps checked on:** 2026-12-25
+
+[Record](../registry/data/cleancensus_kreis_controls.yml)
 
 #### VRB tariff zones (Verkehrsverbund Region Braunschweig)
 
@@ -877,6 +896,7 @@ These files are committed. Nothing has to be downloaded.
 | [MiD 2023 B1 household car age contrasts by area and holder](../registry/data/mid2023_age_by_area_holder.yml) | all three ways | BMDV / infas, derived from mid2023_b1 | can be recomputed from your own MiD data |
 | [MiD household access to residential charging](../registry/data/mid2023_home_charging.yml) | all three ways | BMDV / infas, derived from mid2023_b1 | cannot be recomputed |
 | [MiD usual parking at home per household vehicle](../registry/data/mid2023_residential_parking.yml) | all three ways | BMDV / infas, derived from mid2023_b1 | cannot be recomputed |
+| [Kinds of cars by day distance, house and size of the household from MiD 2023](../registry/data/mid2023_car_household_factors.yml) | Production (MiD), PopulationSim with open data | BMDV / infas, derived in-repo | cannot be recomputed |
 | [MiD household car holder probabilities](../registry/data/mid2023_holder.yml) | all three ways | BMDV / infas, derived in-repo | cannot be recomputed |
 | [Sizes of private and company cars from MiD 2023](../registry/data/mid2023_segment_by_holder.yml) | Production (MiD), PopulationSim with open data | BMDV / infas, derived in-repo | can be recomputed from your own MiD data |
 | [Planning places and group equivalents for under-six childcare](../registry/data/kita_group_sizes.yml) | Production (MiD), PopulationSim with open data | City of Braunschweig | compiled from public sources |
@@ -933,6 +953,7 @@ These files are committed. Nothing has to be downloaded.
 | [Student origin-destination table T(home Kreis, university site) and its balance (four committed tables)](../registry/data/student_od_balance.yml) | Production (MiD), PopulationSim with open data | derived in-repo from the CHE origin table, the LSN site enrollment and the VG250 geometry | compiled from public sources |
 | [SrV 2023 split of the escort legs to a school between primary and other schools (committed aggregate)](../registry/data/srv2023_escort_school_level_shares.yml) | Production (MiD) | derived in-repo from the SrV 2023 Braunschweig + RGB scientific-use file (TU Dresden), trip table | cannot be recomputed |
 | [Pilot fit of the weight of shift places per work-time class (early, late, evening), with and without Wolfsburg and Salzgitter](../registry/data/shift_place_weights.yml) | Production (MiD) | derived in-repo from the SrV 2023 destination shares and the building potentials of release 2025c, the release production reads (since ... | cannot be recomputed |
+| [Tenure and household size of households in one/two-family houses and in apartment buildings (Zensus 2022)](../registry/data/zensus2022_household_profile_by_building_type.yml) | Production (MiD), PopulationSim with open data | derived in-repo from the Zensus 2022 100 m grid | compiled from public sources |
 | [Per-Kreis FINAL targets for the three education-by-age controls (0-5, 6-17, 18+), straight SrV conditional shares](../registry/data/target2026_education_by_age_by_kreis.yml) | Production (MiD), PopulationSim with open data | derived in-repo from the committed SrV 2023 education-by-age aggregate | cannot be recomputed |
 | [Blended per-Kreis FINAL target for the work_by_employment control (employment_status margin x SrV conditional work-trip rate, 14+)](../registry/data/target2026_work_by_employment_by_kreis.yml) | Production (MiD), PopulationSim with open data | derived in-repo from the committed blended employment_status target x the committed SrV 2023 work-by-employment aggregate | cannot be recomputed |
 | [Student level by home Kreis, sex and age group, with the share counted as employed](../registry/data/student_level_table.yml) | Production (MiD), PopulationSim with open data | derived in-repo from the student balance (student_od_balance), MiD 2023 age and sex cells, LSN-Online population aged 20 to 29 and Zensus ... | can be recomputed from your own MiD data |

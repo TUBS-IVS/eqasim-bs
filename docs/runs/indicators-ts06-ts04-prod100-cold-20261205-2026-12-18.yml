@@ -86,7 +86,9 @@ validation:
   notes: 'The synthetic population and the road volumes of this archive are not accepted as the status quo (runs
     indicators-prod100-cold-20261205-2026-12-10 and bast-count-comparison-prod100-2026-12-08: the A2 stations lie
     27 % to 60 % below the count), so through traffic is likely understated on the A2. TS04 capacities are type
-    defaults (Bus 70, Tram 180, Rail 400 places, no standing room), and the schedule-based transit engine has no
+    defaults (Bus 70, Tram 180, Rail 400 places, no standing room). CORRECTED 2026-12-25: the TS04 capacity-km count
+    708 next-day copies of departures; the values to quote are in run manifest
+    transit-next-day-copies-prod100-cold-20261205-2026-12-25. And the schedule-based transit engine has no
     capacity limit; the occupancy level is uncertain, the ratio between modes and runs is the usable part.'
 source: 'python driver.py --code ~/felix_emissions/r2-tiers/repo --output-path
   ~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim --municipalities

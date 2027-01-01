@@ -49,8 +49,9 @@ import argparse
 import contextlib
 import io
 import os
+from pathlib import Path
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable, List, Optional, Sequence
 
 
@@ -162,9 +163,11 @@ def production_popsim_flags() -> dict:
         ck.KEY_OWNERSHIP_GRID: "on",
         ck.KEY_FINE_TEEN_AGE_BANDS: "on",
         ck.KEY_FAMILY_CONTROLS: "minor_child_1km",
+        ck.KEY_BUILDING_TYPE_CONTROL: "surroundings",
         ck.KEY_KREIS_BATCH_APPORTIONMENT: "universe",
         ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS: False,
         ck.KEY_SCHOOL_AGE: True,
+        ck.KEY_PRIVATE_HOUSEHOLDS_ONLY: True,
         ck.KEY_PLACEMENT_INCOME: True,
         ck.KEY_INCOME_TILT: True,
         ck.KEY_PT_TICKET_KREIS_CONTROL: "on",
@@ -212,7 +215,7 @@ def census_cell_columns(flags: Optional[dict] = None) -> List[str]:
     (placement_income overrides it). ``flags`` replaces ``production_popsim_flags()`` (tests).
     """
     add_repo_root_to_path()
-    from braunschweig.popsim import control_spec, employment_grid, ownership_grid, school_age
+    from braunschweig.popsim import control_spec, employment_grid, ownership_grid, private_households, school_age
     from braunschweig.popsim.mid import control_cells
     from braunschweig.popsim.stage import _tenure_control_active, controls_builder, tilt_columns
     from braunschweig.popsim.stage import config_keys as ck
@@ -227,7 +230,10 @@ def census_cell_columns(flags: Optional[dict] = None) -> List[str]:
 
     columns = list(controls_builder.build_source_columns(
         controls_source=controls_source, seed=source, tiers=tiers,
-        fine_teen_age_bands=flags[ck.KEY_FINE_TEEN_AGE_BANDS] == "on", family_controls=flags[ck.KEY_FAMILY_CONTROLS]))
+        fine_teen_age_bands=flags[ck.KEY_FINE_TEEN_AGE_BANDS] == "on", family_controls=flags[ck.KEY_FAMILY_CONTROLS],
+        building_type_control=flags[ck.KEY_BUILDING_TYPE_CONTROL]))
+    if flags[ck.KEY_BUILDING_TYPE_CONTROL] != ck.BUILDING_TYPE_CONTROL_DEFAULT:
+        columns += controls_builder.surroundings_source_columns()
     if flags[ck.KEY_EMPLOYMENT_GRID] == "on":
         # the grid sums single-year ages from MIN_EMPLOYMENT_AGE up; the loader skips an absent year without a word
         columns += [f"{sex}_AGE_{year}" for sex in "MF"
@@ -246,6 +252,8 @@ def census_cell_columns(flags: Optional[dict] = None) -> List[str]:
         columns += [f"{sex}_AGE_{year}" for sex in "MF" for year in years]
     if flags[ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS] and _tenure_control_active(controls_source, source, tiers):
         columns.append(control_spec.OWNER_QUOTE_DWELLING_COLUMN)
+    if flags[ck.KEY_PRIVATE_HOUSEHOLDS_ONLY]:
+        columns.append(private_households.OUTSIDE_COLUMN)
     if flags[ck.KEY_INCOME_TILT] and not flags[ck.KEY_PLACEMENT_INCOME]:
         columns += [tilt_columns._TILT_RENT_COL, tilt_columns._TILT_QUOTE_COL, tilt_columns._TILT_HH_COL]
     columns += [*control_cells._EXTRA_CELL_COLUMNS, *cell_building_signals.HOME_SIGNAL_COLUMNS, CELL_ID_COLUMN]
@@ -263,7 +271,7 @@ def minor_child_square_columns() -> List[str]:
     return list(minor_child_targets.SQUARE_COLUMNS)
 
 
-def kreis_table_columns(table: str) -> List[str]:
+def kreis_table_columns(table: str, *, annual: bool = False) -> List[str]:
     """Columns production reads from one cleancensus Kreis table (H2a-c): the Kreis key and its topic's sources.
 
     The sources are the census columns of the tier-3 controls (``control_spec.tier3_controls``), plus, for the
@@ -271,7 +279,7 @@ def kreis_table_columns(table: str) -> List[str]:
     A source of a topic prefix that no table owns raises: the assignment would otherwise drop it silently.
     """
     add_repo_root_to_path()
-    from braunschweig.popsim import control_spec, employment_grid
+    from braunschweig.popsim import control_spec, employment_grid, school_age
     from braunschweig.popsim.mid import kreis_controls
     from braunschweig.popsim.stage import config_keys as ck
 
@@ -288,6 +296,12 @@ def kreis_table_columns(table: str) -> List[str]:
     columns = [KREIS_KEY_COLUMN, *(c for c in sources if c.startswith(_KREIS_TABLE_PREFIX[table]))]
     if table == "kreis_erwerbsstatus" and flags[ck.KEY_EMPLOYMENT_GRID] == "on":
         columns += [level_column for _sex, level_column in employment_grid._SEX]
+    if annual and table == "kreis_erwerbsstatus":
+        columns.append("annual_target_year")
+        columns.extend(f"annual_share_{sex}_{band}" for sex, _ in employment_grid._SEX
+                       for band, _, _ in employment_grid.AGE_GROUPS)
+    if annual and table == "kreis_schulabschluss":
+        columns.extend(control.name for control in school_age.controls())
     return list(dict.fromkeys(columns))
 
 
@@ -892,14 +906,33 @@ INPUTS: List[Input] = [
               "is missing.",
         optional=True,
     ),
+    Input(
+        name="B47 Kinds of cars by day, house and size of the household from MiD 2023",
+        rel_path="braunschweig/kba/derived/mid2023_car_household_factors.csv",
+        source="Committed with the repository (docs/registry/data/mid2023_car_household_factors.yml); regenerate with "
+               "python scripts/build_mid_car_household_factors.py from the local MiD B1 files.",
+        notes="Read for the exchange of finished cars between households, the file beside it for the cars of commuters from "
+              "outside (#929).",
+        optional=True,
+        companion_files=["mid2023_cars_driven_to_work.csv"],
+    ),
 
     # --- C: Preprocessed ALKIS / OSM parquets ---------------------
+    Input(
+        name="B46 Household profile by building type, Zensus 2022 (committed)",
+        rel_path="braunschweig/calibration/zensus2022_household_profile_by_building_type.csv",
+        source="Committed with the repository (docs/registry/data/zensus2022_household_profile_by_building_type.yml); "
+               "nothing to download.",
+        notes="Read by braunschweig.popsim.own_building_type while building_type_control is surroundings. Regenerate "
+              "with scripts/extract_zensus2022_household_profile_by_building_type.py from the national 100 m cell file.",
+        required_columns=["building_type", "attribute", "category", "share", "households", "cells"],
+    ),
     Input(
         name="C1  ALKIS buildings preprocessed parquet",
         generated=True,
         rel_path="braunschweig/preprocessed/alkis_buildings.parquet",
         source="Run python scripts/preprocess_alkis_landuse.py (raw input: ALKIS Hausumringe, braunschweig/buildings/gebaeude-ni.zip from https://ni-lgln-opengeodata.hub.arcgis.com/pages/alkis-hausumringe)",
-        notes="dl-de/zero-2-0 (LGLN). Read by braunschweig/data/alkis.py. OI is the key of the LoD2 height join; "
+        notes="CC BY 4.0 (LGLN). Read by braunschweig/data/alkis.py. OI is the key of the LoD2 height join; "
               "builds before OI was kept lack it and must be rebuilt.",
         required_columns=["AGS", "GFK", "OI", "geometry", "area_m2", "activity"],
     ),
@@ -908,7 +941,7 @@ INPUTS: List[Input] = [
         generated=True,
         rel_path="braunschweig/preprocessed/landuse.parquet",
         source="Run python scripts/preprocess_alkis_landuse.py (raw input: ALKIS Landnutzung, braunschweig/landuse/FS_LN_03_NI_*.zip from https://ni-lgln-opengeodata.hub.arcgis.com/pages/alkis-landnutzung)",
-        notes="dl-de/zero-2-0 (LGLN). Read by braunschweig/data/landuse.py.",
+        notes="CC BY 4.0 (LGLN). Read by braunschweig/data/landuse.py.",
     ),
     Input(
         name="C3  OSM POIs preprocessed parquet",
@@ -922,7 +955,7 @@ INPUTS: List[Input] = [
         generated=True,
         rel_path="braunschweig/preprocessed/lod2_heights.parquet",
         source="Run python scripts/preprocess_lod2_heights.py (downloads the LoD2 tiles from https://opengeodata.lgln.niedersachsen.de)",
-        notes="dl-de/zero-2-0 (LGLN). Read by braunschweig/data/buildings.py, which only warns without it: every "
+        notes="CC BY 4.0 (LGLN). Read by braunschweig/data/buildings.py, which only warns without it: every "
               "building then has no height for the building typing and the home placement. Needs the OI column in C1.",
         required_columns=["OI", "height_m"],
     ),
@@ -1256,8 +1289,8 @@ INPUTS: List[Input] = [
     # One entry per physical file. The columns are the ones production reads (column sources above); the files
     # are replaced from time to time, so a launch must refuse a missing, empty or incomplete one.
     Input(
-        name="H1a Zensus 2022 denoised 100 m cell file (cleancensus)",
-        rel_path="braunschweig/popsim/cells/zensus2022_grid_100m_de_v8_denoised.parquet",
+        name="H1a CleanCensus 2022, 100 m cell file",
+        rel_path="braunschweig/popsim/cells/cleancensus_2022_100m.parquet",
         source="Generated by the cleancensus repository (https://github.com/TUBS-IVS/cleancensus); see the data "
                "record zensus2022_grid_cells. Copy the file unchanged to this path.",
         notes="Config key braunschweig.population.popsim.cells_100m_path. Read by braunschweig.popsim.stage "
@@ -1269,8 +1302,8 @@ INPUTS: List[Input] = [
         column_source=census_cell_columns,
     ),
     Input(
-        name="H1b Zensus 2022 denoised 1 km square file (cleancensus)",
-        rel_path="braunschweig/popsim/cells/zensus2022_grid_1km_de_v8_denoised.parquet",
+        name="H1b CleanCensus 2022, 1 km square file",
+        rel_path="braunschweig/popsim/cells/cleancensus_2022_1km.parquet",
         source="Generated by the cleancensus repository (https://github.com/TUBS-IVS/cleancensus); see the data "
                "record zensus2022_grid_cells. Copy the file unchanged to this path.",
         notes="Config key braunschweig.population.popsim.cells_1km_path. Read by braunschweig.popsim.stage "
@@ -1664,6 +1697,8 @@ def _recorded_files(record: dict) -> List[dict]:
 
 def _is_file_of(inp: Input, recorded_path: str) -> bool:
     """Whether a path of a record (below ``eqasim-data/data/``) is the file of the entry or lies in its folder."""
+    if os.path.isabs(inp.rel_path):
+        return os.path.normcase(inp.rel_path) == os.path.normcase(os.path.abspath(recorded_path))
     path = recorded_path.removeprefix(RECORDED_PATH_PREFIX)
     if inp.glob:
         folder = inp.rel_path.rstrip("/") + "/"
@@ -1678,6 +1713,9 @@ def records_of(inp: Input, records: List[dict]) -> List[dict]:
     """
     by_path = [record for record in records
                if any(_is_file_of(inp, str(entry["path"])) for entry in _recorded_files(record))]
+    if os.path.isabs(inp.rel_path):
+        # A custom annual bundle must never inherit the census download instructions.
+        return by_path
     return by_path or [record for record in records
                        if str((record.get("verification") or {}).get("verifier_entry")) == entry_key(inp)]
 
@@ -1712,20 +1750,62 @@ def load_ways(pipeline: Optional[str] = None, run_nodes: Optional[set] = None):
         return {}, f"{type(error).__name__}: {error}"
 
 
-def pipeline_of(config_paths: List[str]) -> str:
-    """The workflow of a run config: one complete file, or a base and an overlay (``braunschweig.population.method``)."""
+def run_config(config_paths: List[str]) -> dict:
+    """Read the run settings from one complete file or a base and an overlay."""
     import yaml
     add_repo_root_to_path()
     from braunschweig.config_compose import deep_merge
-    from braunschweig.population.methods import DEFAULT_POPULATION_METHOD, is_valid_method
     merged: dict = {}
     for path in config_paths:
         with open(path, encoding="utf-8") as handle:
             merged, _ = deep_merge(merged, yaml.safe_load(handle) or {})
-    method = (merged.get("config") or {}).get("braunschweig.population.method", DEFAULT_POPULATION_METHOD)
+    return merged.get("config") or {}
+
+
+def pipeline_of(config: dict) -> str:
+    from braunschweig.population.methods import DEFAULT_POPULATION_METHOD, is_valid_method
+    method = config.get("braunschweig.population.method", DEFAULT_POPULATION_METHOD)
     if not is_valid_method(method):
         raise ValueError(f"unknown braunschweig.population.method {method!r}")
     return method
+
+
+def configured_cell_columns(config: dict) -> List[str]:
+    """``census_cell_columns`` with the run's own ``private_households_only``.
+
+    The 2025 grid holds residents of private households only and has no column of the persons outside them, which
+    the census runs need (ADR-0312).
+    """
+    add_repo_root_to_path()
+    from braunschweig.popsim.stage import config_keys as ck
+
+    key = ck.KEY_PRIVATE_HOUSEHOLDS_ONLY
+    return census_cell_columns({**production_popsim_flags(), key: config.get(key, ck.PRIVATE_HOUSEHOLDS_ONLY_DEFAULT)})
+
+
+def configured_input(inp: Input, config: dict) -> Input:
+    """Use the same prepared tables as the run, retaining the catalog's column checks."""
+    key = entry_key(inp)
+    prefix = "braunschweig.population.popsim."
+    if key in ("H1a", "H1b"):
+        path = config.get(prefix + ("cells_100m_path" if key == "H1a" else "cells_1km_path"))
+        if key == "H1a":
+            inp = replace(inp, column_source=lambda: configured_cell_columns(config))
+    elif key in ("H2a", "H2b", "H2c"):
+        directory = config.get(prefix + "kreis_controls_dir")
+        filename = os.path.basename(inp.rel_path)
+        path = directory and os.path.join(directory, filename)
+        if config.get(prefix + "regional_release"):
+            table = filename.removesuffix(".parquet")
+            inp = replace(inp, column_source=lambda: kreis_table_columns(table, annual=True))
+    else:
+        return inp
+    if not path or os.path.normpath(path) == os.path.normpath(os.path.join("eqasim-data/data", inp.rel_path)):
+        return inp
+    # These settings are relative to the run directory, not to --data-path.
+    return replace(inp, rel_path=os.path.abspath(path), name=inp.name.replace("CleanCensus 2022,", "Configured"),
+                   source="Install the prepared census bundle specified by this run configuration. "
+                          "See docs/population/DATA_LAYOUT.md#optional-annual-estimates.")
 
 
 def stages_of(config_paths: List[str]) -> set:
@@ -1801,7 +1881,9 @@ def version_rows(results: list, records: List[dict], data_path: str) -> List[str
             reason = "its data record holds no hash of this file" if own else "no data record names this entry"
             rows.append(f"  [NO RECORDED VERSION] {inp.name:<55} -> {inp.rel_path}  ({reason})")
         for entry in files:
-            status = distribution.version_status(distribution.local_path(str(entry["path"]), data_path), entry)
+            path = (Path(inp.rel_path) if os.path.isabs(inp.rel_path)
+                    else distribution.local_path(str(entry["path"]), data_path))
+            status = distribution.version_status(path, entry)
             tag = {"same": "[SAME VERSION]", "other_version": "[OTHER VERSION]",
                    "missing": "[NOT AT RECORDED PATH]"}[status]
             rows.append(f"  {tag} {inp.name:<55} -> {entry['path']}")
@@ -2061,11 +2143,13 @@ def main() -> int:
               "the checklist shows the source texts only.\n")
 
     pipeline, run_nodes = args.pipeline, None
+    config = {}
     what = f"the workflow {pipeline} reads" if pipeline else "some workflow needs"
     if args.config:
         config_name = " + ".join(args.config)
         try:
-            pipeline = pipeline_of(args.config)
+            config = run_config(args.config)
+            pipeline = pipeline_of(config)
             run_nodes = stages_of(args.config)
             what = f"the stages of {config_name} read ({pipeline})"
         except Exception as error:  # noqa: BLE001 - the strict list is the safe answer, and the line names it
@@ -2083,7 +2167,7 @@ def main() -> int:
 
     syn_results, matsim_results = [], []
     for inp in INPUTS:
-        r = check(inp, data_path)
+        r = check(configured_input(inp, config), data_path)
         (matsim_results if inp.matsim_only else syn_results).append(r)
 
     def render(title: str, rows):

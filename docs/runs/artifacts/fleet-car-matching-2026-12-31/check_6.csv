@@ -1,0 +1,2 @@
+check,item,value,limit,passed
+6,"SrV: km per car and day, diesel to petrol",1.6637,1.83 +- 0.25,True

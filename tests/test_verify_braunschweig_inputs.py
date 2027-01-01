@@ -333,8 +333,8 @@ def _write_columns(tmp_path, entry, columns, n_rows=1):
 def test_census_entries_are_blocking_generated_and_name_the_cleancensus_source():
     verify = _load_script()
     paths = {
-        "H1a": "braunschweig/popsim/cells/zensus2022_grid_100m_de_v8_denoised.parquet",
-        "H1b": "braunschweig/popsim/cells/zensus2022_grid_1km_de_v8_denoised.parquet",
+        "H1a": "braunschweig/popsim/cells/cleancensus_2022_100m.parquet",
+        "H1b": "braunschweig/popsim/cells/cleancensus_2022_1km.parquet",
         "H2a": "braunschweig/popsim/kreis_controls/kreis_erwerbsstatus.parquet",
         "H2b": "braunschweig/popsim/kreis_controls/kreis_schulabschluss.parquet",
         "H2c": "braunschweig/popsim/kreis_controls/kreis_berufl_abschluss.parquet",
@@ -406,6 +406,7 @@ def test_the_flags_the_column_sources_use_are_those_of_the_production_config():
     assert flags, "no flags"
     for key, value in flags.items():
         assert key in config and same(config[key], value), (key, config.get(key), value)
+    assert ck.KEY_BUILDING_TYPE_CONTROL in flags
     toggles = set(ck._KREIS_CONTROL_TOGGLE_KEY.values())
     assert not [key for key in toggles - set(flags) if key in config], "a toggle set in the config is not a flag"
     # the donor source is the stage default (not set in the config), as the column sources assume
@@ -441,7 +442,7 @@ def test_h1a_equals_what_the_stage_requests_plus_the_other_readers_of_the_file(t
     gives the columns the popsim stage reads; H1a adds only what the loader and the later stages read besides
     (``_EXTRA_CELL_COLUMNS``, the home matching signals, the residual-correction grid, the cell id). The income-tilt
     columns the resolver also asks for are not read in production: placement_income overrides the tilt."""
-    from braunschweig.popsim import control_spec, ownership_grid
+    from braunschweig.popsim import control_spec, ownership_grid, private_households
     from braunschweig.popsim.mid import control_cells
     from braunschweig.popsim.stage import _resolve_cell_load_columns, config_keys as ck, controls_builder, tilt_columns
     from braunschweig.synthesis.locations import cell_building_signals
@@ -450,13 +451,17 @@ def test_h1a_equals_what_the_stage_requests_plus_the_other_readers_of_the_file(t
     context, config, active, tier3_names = _production_stage_inputs()
     candidates = [f"{sex}_AGE_{year}" for sex in "MF" for year in range(controls_builder.SINGLE_YEAR_MAX_AGE + 1)]
     cells_path = tmp_path / "cells.parquet"
-    pd.DataFrame({c: [1.0] for c in [*candidates, *ownership_grid.DWELLING_INPUT_COLUMNS]}).to_parquet(cells_path)
+    present = [*candidates, *ownership_grid.DWELLING_INPUT_COLUMNS, *controls_builder.surroundings_source_columns(),
+               private_households.OUTSIDE_COLUMN]
+    pd.DataFrame({c: [1.0] for c in present}).to_parquet(cells_path)
     asked = _resolve_cell_load_columns(
         context, config[ck.KEY_CONTROLS_SOURCE], "mid", tuple(config[ck.KEY_CONTROL_TIERS].split(",")), [],
         True, cells_path, active, fine_teen_age_bands=True, ownership_grid_on=True,
         kreis_batch_apportionment=config[ck.KEY_KREIS_BATCH_APPORTIONMENT], tier3_control_names=tier3_names,
         tenure_owner_limited_to_dwellings=bool(config[ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS]),
-        family_controls=config[ck.KEY_FAMILY_CONTROLS])
+        family_controls=config[ck.KEY_FAMILY_CONTROLS],
+        building_type_control=config[ck.KEY_BUILDING_TYPE_CONTROL],
+        private_households_only=config[ck.KEY_PRIVATE_HOUSEHOLDS_ONLY])
     # the household total of the tilt is a control column of every run; rent and owner quote are tilt-only
     tilt = {tilt_columns._TILT_RENT_COL, tilt_columns._TILT_QUOTE_COL}
     assert tilt <= set(asked) and config[ck.KEY_PLACEMENT_INCOME] is True
@@ -464,6 +469,7 @@ def test_h1a_equals_what_the_stage_requests_plus_the_other_readers_of_the_file(t
                 | set(cell_building_signals.HOME_SIGNAL_COLUMNS) | {"GITTER_ID_100m"})
     # production has the owner limit off (the denoised cell file carries the correction, ADR-0293)
     assert control_spec.OWNER_QUOTE_DWELLING_COLUMN not in asked
+    assert private_households.OUTSIDE_COLUMN in asked  # production counts private households only (ADR-0312)
     assert set(_required(_entry(verify, "H1a"))) == expected
     # primary path of the owner rule: with the key on, the dwelling column is required
     on = verify.census_cell_columns({**verify.production_popsim_flags(), ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS: True})
@@ -472,6 +478,19 @@ def test_h1a_equals_what_the_stage_requests_plus_the_other_readers_of_the_file(t
     # an effective income tilt (placement_income off) makes its three columns required
     off = verify.census_cell_columns({**verify.production_popsim_flags(), ck.KEY_PLACEMENT_INCOME: False})
     assert tilt <= set(off) and not tilt & set(verify.census_cell_columns())
+
+
+def test_census_cell_columns_follow_the_building_type_control():
+    from braunschweig.popsim.stage import config_keys as ck, controls_builder
+    verify = _load_script()
+    surroundings = set(controls_builder.surroundings_source_columns())
+    # without the tier-2 controls no other reader asks for the tenure counts, so the mode alone requires them
+    flags = {**verify.production_popsim_flags(), ck.KEY_CONTROL_TIERS: "tier0"}
+    own = set(verify.census_cell_columns({**flags, ck.KEY_BUILDING_TYPE_CONTROL: "own_dwelling"}))
+    other = set(verify.census_cell_columns({**flags, ck.KEY_BUILDING_TYPE_CONTROL: "surroundings"}))
+    assert surroundings <= other
+    assert surroundings - own
+    assert other - own <= surroundings
 
 
 def test_census_cell_columns_do_not_require_the_report_only_building_totals():
@@ -785,6 +804,47 @@ def _run_main(verify, monkeypatch, capsys, inputs, *argv):
     return code, capsys.readouterr().out
 
 
+def test_full_sample_preflight_checks_only_the_configured_census_tables(tmp_path, monkeypatch, capsys):
+    from dataclasses import replace
+    from braunschweig.popsim import employment_grid, private_households, school_age
+    from braunschweig.popsim.prepared_cells import clean_col_name
+
+    verify = _load_script()
+    inputs = [_entry(verify, key) for key in ("H1a", "H1b", "H2a", "H2b", "H2c")]
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(verify, "stages_of", lambda paths: set())
+    monkeypatch.setattr(verify, "load_ways", lambda *args: ({}, ""))
+    args = ("--config", os.path.join(_REPO_ROOT, "configs/base_bs.yml"),
+            os.path.join(_REPO_ROOT, "configs/overlays/bs_2025.yml"))
+    cfg = verify.run_config(list(args[1:]))
+    bundle = tmp_path / "eqasim-data/data/annual" / cfg["braunschweig.population.popsim.regional_release"]
+    names = ["private_100m.parquet", "families_1km.parquet",
+             *("kreis_controls/" + os.path.basename(inp.rel_path) for inp in inputs[2:])]
+    employment = ["annual_target_year", *(f"annual_share_{sex}_{band}" for sex in ("M", "F")
+                                          for band, _, _ in employment_grid.AGE_GROUPS)]
+    school = [control.name for control in school_age.controls()]
+    for inp, name, extra in zip(inputs, names, [[], [], employment, school, []]):
+        # The 2025 grid holds private residents only, so it has no column of the persons outside private households.
+        columns = [c for c in _file_columns(inp) if clean_col_name(c) != private_households.OUTSIDE_COLUMN]
+        assert (len(columns) < len(_file_columns(inp))) is (verify.entry_key(inp) == "H1a")
+        _write_columns(bundle, replace(inp, rel_path=name), columns + extra)
+    code, output = _run_main(verify, monkeypatch, capsys, inputs, *args)
+    assert code == 0, output
+    assert "H1a Configured 100 m cell file" in output and "CleanCensus 2022" not in output
+    # A complete legacy table must never rescue a missing annual one.
+    _write_columns(tmp_path / "eqasim-data/data", inputs[0], _file_columns(inputs[0]))
+    (bundle / names[0]).unlink()
+    # Keep the original county columns but omit the annual employment and education data.
+    for index in (2, 3):
+        _write_columns(bundle, replace(inputs[index], rel_path=names[index]), _file_columns(inputs[index]))
+    code, output = _run_main(verify, monkeypatch, capsys, inputs, *args)
+    assert code == 1 and "private_100m.parquet" in output
+    sections = _sections(output)
+    assert set(sections) == {"H1a", "H2a", "H2b"}
+    assert all(column in output for column in employment + school)
+    assert all("on_request (data record bs_2025_private_households)" in block for block in sections.values())
+
+
 def _sections(output):
     """The text of each ``[ ] name`` block of the download checklist, by the first word of the name."""
     blocks = output.split("\n[ ] ")[1:]
@@ -875,7 +935,19 @@ def test_a_production_start_drops_exactly_these_entries_and_adds_exactly_these()
     added = {verify.entry_key(inp) for inp in verify.INPUTS if inp.optional and needed[inp.name]}
     assert dropped == {"A2", "A3", "B1b", "B4", "F9"}
     assert added == {"B21", "B22", "B23", "B24", "B27", "B33", "B34", "B35", "B36", "B37", "B41", "B42", "B43", "B44",
-                     "B45"}
+                     "B45", "B47"}
+
+
+def test_entries_that_share_a_key_have_one_data_record():
+    """Two branches that take the same free number merge without a conflict; each entry then names the record of the other, too."""
+    verify = _load_script()
+    records, _ = verify.load_records()
+    entries, datasets = {}, {}
+    for inp in verify.INPUTS:
+        key = verify.entry_key(inp)
+        entries.setdefault(key, []).append(inp.name)
+        datasets.setdefault(key, set()).update(record["dataset"] for record in verify.records_of(inp, records))
+    assert {key: names for key, names in entries.items() if len(names) > 1 and len(datasets[key]) > 1} == {}
 
 
 def test_a_missing_file_production_does_not_read_does_not_stop_the_run(tmp_path, monkeypatch, capsys):
@@ -907,7 +979,8 @@ def test_a_missing_file_production_does_not_read_does_not_stop_the_run(tmp_path,
 ])
 def test_the_workflow_comes_from_the_run_config_and_the_open_ones_ask_for_entd(configs, workflow):
     verify = _load_script()
-    assert verify.pipeline_of([os.path.join(_REPO_ROOT, path) for path in configs]) == workflow
+    config = verify.run_config([os.path.join(_REPO_ROOT, path) for path in configs])
+    assert verify.pipeline_of(config) == workflow
     records, _ = verify.load_records()
     ways, _ = verify.load_ways()
     entd = [inp for inp in verify.INPUTS if verify.entry_key(inp) == "A3"]
@@ -924,7 +997,7 @@ def test_the_stages_of_the_config_decide_and_not_its_workflow(config, freight):
     verify = _load_script()
     configs = [os.path.join(_REPO_ROOT, "configs", "fixtures", config)]
     records, _ = verify.load_records()
-    workflow = verify.pipeline_of(configs)
+    workflow = verify.pipeline_of(verify.run_config(configs))
     ways, problem = verify.load_ways(workflow, verify.stages_of(configs))
     assert problem == ""
 
@@ -1070,3 +1143,29 @@ def test_the_two_census_tables_of_the_simple_ipf_workflow_are_optional_entries_o
         (tmp_path / entry.rel_path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / entry.rel_path).write_bytes(b"PK")
         assert verify.check(entry, str(tmp_path))["status"] == "OK"
+
+
+def test_census_cell_columns_ask_for_the_persons_outside_households_only_with_the_switch():
+    from braunschweig.popsim import private_households
+    from braunschweig.popsim.stage import config_keys as ck
+
+    verify = _load_script()
+    flags = verify.production_popsim_flags()
+    assert flags[ck.KEY_PRIVATE_HOUSEHOLDS_ONLY] is True
+    on = verify.census_cell_columns(flags)
+    off = verify.census_cell_columns({**flags, ck.KEY_PRIVATE_HOUSEHOLDS_ONLY: False})
+    assert private_households.OUTSIDE_COLUMN not in off
+    assert sorted(set(on) - set(off)) == [private_households.OUTSIDE_COLUMN]
+
+
+@pytest.mark.parametrize("overlay, asked", [("test_1pct.yml", True), ("test_100pct.yml", True), ("bs_2025.yml", False)])
+def test_the_preflight_of_a_run_follows_the_runs_own_private_households_switch(overlay, asked):
+    """The 2025 grid holds private residents only and has no column of the others. With the switch of the census
+    runs the preflight would refuse a complete 2025 input (ADR-0312)."""
+    from braunschweig.popsim import private_households
+
+    verify = _load_script()
+    config = verify.run_config([os.path.join(_REPO_ROOT, "configs", "base_bs.yml"),
+                                os.path.join(_REPO_ROOT, "configs", "overlays", overlay)])
+    required = _required(verify.configured_input(_entry(verify, "H1a"), config))
+    assert (private_households.OUTSIDE_COLUMN in required) is asked

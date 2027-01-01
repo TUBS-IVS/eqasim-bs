@@ -9,7 +9,8 @@ description: 'THE population-method seam: upstream''s filtered census becomes th
   targets projected from 2022 employment and education rates in a separate configuration.
   Employment uses the cell county. Education uses the population-dominant county of
   each 1 km square, as in the Tier-3 crosswalk.
-  The base configuration still uses the census date.'
+  The base and three scale overlays use the census date. The bs_2025.yml overlay
+  selects bs_2025_private_households in place of both census inputs (ADR-0305).'
 lineage:
   type: overridden
   upstream: data.census.filtered
@@ -36,6 +37,8 @@ code:
 - braunschweig/popsim/household_less_cells.py
 - braunschweig/popsim/student_level.py
 - braunschweig/popsim/student_targets.py
+- braunschweig/popsim/own_building_type.py
+- braunschweig/popsim/private_households.py
 pipelines:
   popsim_mid: active
   popsim_open: active
@@ -48,6 +51,7 @@ resolves_to:
 inputs:
 - zensus2022_grid_cells
 - cleancensus_kreis_controls
+- bs_2025_private_households
 - mid2023_b1
 - srv2023_reference_tables
 - mid2023_cars_by_rs7_haustyp
@@ -62,9 +66,11 @@ inputs:
 - zensus2022_households_size
 - zensus2022_employment_age
 - blended_kreis_targets
+- zensus2022_household_profile_by_building_type
 input_pipelines:
   # popsim_open draws its donors from ENTD 2008 (braunschweig.population.popsim.source: entd).
   mid2023_b1: [popsim_mid]
+  bs_2025_private_households: [popsim_mid]
 features:
 - household_vehicle_sharing
 - mid_passenger_availability
@@ -94,6 +100,7 @@ features:
 decisions:
 - ADR-0293
 - ADR-0298
+- ADR-0308
 - ADR-0301
 - ADR-0070
 - ADR-0282
@@ -122,7 +129,13 @@ decisions:
 - ADR-0211
 - ADR-0214
 - ADR-0219
+- ADR-0309
+- ADR-0312
 notes: >-
+  PRIVATE HOUSEHOLDS ONLY (issue #938, ADR-0312; on in production): braunschweig.population.popsim.private_households_only
+  takes the residents outside private households out of the cells and aligns the household sizes, before any target
+  is derived (braunschweig.popsim.private_households). census_filtered_report.json has the section private_households in
+  every run; while on, the stage also writes residents_outside_households_by_municipality.csv.
   DONOR RESOLUTION ONCE (ADR-0192): donor household counts and donor person attributes with
   imputed codes are resolved once, before the seed, and inherited by the clones.
   Employment status and ticket type use the donor household's RegioStaR7 with age group.
@@ -338,3 +351,9 @@ notes: >-
   braunschweig.population.popsim.household_swap (value: configs/base_bs.yml, ADR-0293) exchanges the 100 m cells of whole households
   inside a batch, 1 km square and Kreis after the merge (braunschweig.popsim.household_swap); the report file
   census_filtered_report.json carries the section household_swap while the key is on.
+  CONTROL DEFINITIONS (#927, ADR-0309, on in production): the keys
+  braunschweig.population.popsim.building_type_control, .seed_resolve_vocational_degree and
+  .lone_parent_further_adult_share (meaning and valid values: braunschweig/popsim/stage/config_keys.py). With
+  building_type_control surroundings the stage also reads the building and dwelling counts of the cell file and
+  the profile table, and draws own_building_type per household after PopulationSim. The counts and fallback
+  rates of these steps are written to census_filtered_report.json.

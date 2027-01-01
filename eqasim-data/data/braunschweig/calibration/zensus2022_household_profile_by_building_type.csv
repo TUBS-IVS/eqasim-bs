@@ -1,0 +1,24 @@
+# Source: Zensus 2022 100 m grid of Germany (Statistische Aemter des Bundes und der Laender),
+#   cell file zensus2022_grid_100m_de_v8_denoised.parquet (local-only), read by
+#   scripts/extract_zensus2022_household_profile_by_building_type.py (definitions live there).
+# Cells: min_households=5, min_dwelling_share=0.999 (share of the dwellings of the cell in one group).
+# Share: of the category among the households of the building type; household_size 6 is six and more.
+# The columns households and cells describe the whole building type, not the category.
+# Modelled indicator, not an observed cross table: the grid does not cross building type with tenure or size.
+building_type,attribute,category,share,households,cells
+one_two_family,tenure,owner,0.811208,6471687,630538
+one_two_family,tenure,renter,0.188792,6471687,630538
+one_two_family,household_size,1,0.250863,6471687,630538
+one_two_family,household_size,2,0.378027,6471687,630538
+one_two_family,household_size,3,0.174070,6471687,630538
+one_two_family,household_size,4,0.142281,6471687,630538
+one_two_family,household_size,5,0.039759,6471687,630538
+one_two_family,household_size,6,0.014999,6471687,630538
+apartment,tenure,owner,0.111724,7310124,162405
+apartment,tenure,renter,0.888276,7310124,162405
+apartment,household_size,1,0.570219,7310124,162405
+apartment,household_size,2,0.248012,7310124,162405
+apartment,household_size,3,0.090961,7310124,162405
+apartment,household_size,4,0.057583,7310124,162405
+apartment,household_size,5,0.020765,7310124,162405
+apartment,household_size,6,0.012460,7310124,162405
