@@ -1,0 +1,62 @@
+dataset: driving_costs_2025
+title: Prices, consumption and upkeep of a car in 2025, the inputs of the cost of a car kilometre
+inventory_id: null
+provider: >-
+  Own compilation (issue #930) of published figures: BMWE price list (Pkw-EnVKV), BDEW, Cirrantic (reported by
+  ecomento), Destatis, German Mobility Panel, ADAC, Fraunhofer ISI and ICCT, the federal cost rates of transport
+  infrastructure planning, DAT Report 2026, BBE Automotive, Kihm and Vance, and Oeko-Institut.
+vintage: |
+  Prices of 2025. Consumption, upkeep rates and survey counts carry their own reference period in the column
+  reference_period of the table.
+geography: Germany (national averages and surveys; no regional price)
+crs: null
+roles:
+- reference_table
+- assumption_basis
+used_by: []
+acquisition:
+  method: committed
+  source: |
+    Compiled by hand; source, address, reference period and page of every value are in the table itself (columns
+    source, url, reference_period, note). The PDF sources (price list, mobility panel table 6-14, federal cost rates
+    table 6-8, DAT Report 2026, Kihm and Vance, Oeko-Institut) were compared against local text extracts on
+    1 January 2027; the web pages (BDEW, ecomento, Destatis, ADAC, Fraunhofer ISI) answered and showed their values
+    on the same day.
+  script: null
+  notes: |
+    Rows marked ASSUMPTION are choices of this project, not published values: the half share of E10, the home price
+    for an unknown charging place, the consumption of small diesel engines, the litres of autogas per litre of petrol,
+    the reference year and charging losses of the battery-electric consumption, the electricity of a plug-in hybrid
+    per electric km, the middle of the ranges of the plug-in hybrids, the mean upkeep, the costs of hydrogen and other
+    cars, and the loss of value by distance.
+    braunschweig.costs.driving_costs combines the rows into a cost per car.
+storage:
+  expected_path: eqasim-data/data/braunschweig/costs/driving_costs_2025.csv
+  committed: true
+  local_only: false
+  notes: Force-added (git add -f); ASCII, LF line endings, one row per key.
+verification:
+  verifier_entry: D21
+  notes: |
+    Listed as D21 (matsim_only, committed, optional) in scripts/verify_braunschweig_inputs.py. No pipeline stage
+    reads the table yet (issue #930). braunschweig.costs.driving_costs.read_table refuses a missing column or key, a key that
+    occurs twice and an impossible value; tests/test_driving_costs.py compares the cost per kind of car computed from
+    the committed table with a hand calculation.
+requirements:
+  synthesis: not_needed
+  matsim: optional
+  production: not_needed
+licensing:
+  license: >-
+    own compilation of single published figures (facts) with attribution to the publishers; no source document or
+    table is reproduced; the licences of the source publications were not verified
+  restricted: false
+  redistribution: allowed
+limitations: |
+  National averages at prices of 2025; prices of 2026 are higher. The consumption by engine size is from the fuel log
+  of spring 2023, the upkeep rates by kind of car from price state 2021 (only their proportions are used). The public
+  charging price has no stated reference period. The mean upkeep is an ASSUMPTION between sources that range from
+  0.056 to 0.109 EUR per km. The test of the employer paying the energy rests on a small survey (79 users).
+distribution:
+  route: provided
+  recompute: public_sources
