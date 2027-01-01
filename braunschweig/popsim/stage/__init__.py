@@ -294,6 +294,8 @@ from .config_keys import (  # noqa: F401  (re-exports)
     FAMILY_CONTROLS_DEFAULT,
     KEY_LONE_PARENT_FURTHER_ADULT_SHARE,
     LONE_PARENT_FURTHER_ADULT_SHARE_DEFAULT,
+    KEY_PRIVATE_HOUSEHOLDS_ONLY,
+    PRIVATE_HOUSEHOLDS_ONLY_DEFAULT,
     validate_household_universe_keys,
     KEY_HOUSEHOLD_SWAP,
     HOUSEHOLD_SWAP_DEFAULT,
@@ -675,6 +677,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.minor_child_targets",
     "braunschweig.popsim.ownership_grid",
     "braunschweig.popsim.placement_income",
+    # Imported inside _resolve_cell_load_columns and _keep_private_households (#938).
+    "braunschweig.popsim.private_households",
     "braunschweig.popsim.income_balance",
     "braunschweig.popsim.income_selection",
     # The student level table of A2 (ADR-0211): reader, schema and grid-group mapping.
@@ -2099,7 +2103,7 @@ def _household_less_person_columns(base_cols, *, fine_teen_age_bands: bool):
 
 
 class HouseholdUniverseSettings:
-    """The household-universe keys of a run (#659, #927), with the reports of their steps (Task B4).
+    """The household-universe keys of a run (#659, #927, #938), with the reports of their steps (Task B4).
 
     ``batch_reports`` (one move report per batch) is filled by ``mid.run_popsim_mid`` through the
     list passed by :meth:`run_popsim_mid_kwargs`; ``targets_report`` is the report of
@@ -2108,8 +2112,10 @@ class HouseholdUniverseSettings:
     """
 
     def __init__(self, move_persons: bool, max_persons: float, family_controls: str,
-                 further_adult_share: float = LONE_PARENT_FURTHER_ADULT_SHARE_DEFAULT):
+                 further_adult_share: float = LONE_PARENT_FURTHER_ADULT_SHARE_DEFAULT,
+                 private_households_only: bool = PRIVATE_HOUSEHOLDS_ONLY_DEFAULT):
         self.further_adult_share = further_adult_share
+        self.private_households_only = private_households_only
         self.move_persons = move_persons
         self.max_persons = max_persons
         self.family_controls = family_controls
@@ -2117,25 +2123,32 @@ class HouseholdUniverseSettings:
         self.targets_report = None
 
     def key_values(self) -> dict:
-        """``{config key: value used}`` of the keys (the signature)."""
-        return {
+        """``{config key: value used}`` of the keys (the signature).
+
+        ``private_households_only`` (#938) is an entry only while it is on, so every other run keeps
+        the signature, and the completed batches, it had before that key existed.
+        """
+        values = {
             KEY_MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS: self.move_persons,
             KEY_HOUSEHOLD_LESS_CELL_MAX_PERSONS: self.max_persons,
             KEY_FAMILY_CONTROLS: self.family_controls,
             KEY_LONE_PARENT_FURTHER_ADULT_SHARE: self.further_adult_share,
         }
+        if self.private_households_only:
+            values[KEY_PRIVATE_HOUSEHOLDS_ONLY] = True
+        return values
 
     def is_legacy(self) -> bool:
         """True when the keys leave the control tables as before #659 (move off, legacy family set, no
-        further-adult share)."""
+        further-adult share, all residents)."""
         return (not self.move_persons and self.family_controls == FAMILY_CONTROLS_DEFAULT
-                and self.further_adult_share == 0)
+                and self.further_adult_share == 0 and not self.private_households_only)
 
     def signature_payload(self):
         """Batch-signature entry: ``None`` at the legacy values (their signatures stay as they were).
 
-        Off legacy all these keys are part of it, also the bound while the move is off: a deliberate
-        over-invalidation in the safe direction, as for ``KreisConsistencySettings``.
+        Off legacy all entries of :meth:`key_values` are part of it, also the bound while the move is
+        off: a deliberate over-invalidation in the safe direction, as for ``KreisConsistencySettings``.
         """
         return None if self.is_legacy() else self.key_values()
 
@@ -2201,7 +2214,7 @@ class HouseholdUniverseSettings:
 
 
 def _configure_household_universe_keys(context) -> str:
-    """Declare the household-universe keys (#659, #927) with their legacy defaults in ``configure()`` and validate them.
+    """Declare the household-universe keys (#659, #927, #938) with their legacy defaults in ``configure()`` and validate them.
 
     With ``family_controls`` "minor_child_1km" the 1 km cell file key is declared too (read in
     ``execute()``). A bad value fails at DAG-build time, naming the key (ValueError).
@@ -2216,7 +2229,8 @@ def _configure_household_universe_keys(context) -> str:
                        MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS_DEFAULT),
         context.config(KEY_HOUSEHOLD_LESS_CELL_MAX_PERSONS, HOUSEHOLD_LESS_CELL_MAX_PERSONS_DEFAULT),
         family_controls, _cs.FAMILY_CONTROLS_MODES,
-        context.config(KEY_LONE_PARENT_FURTHER_ADULT_SHARE, LONE_PARENT_FURTHER_ADULT_SHARE_DEFAULT))
+        context.config(KEY_LONE_PARENT_FURTHER_ADULT_SHARE, LONE_PARENT_FURTHER_ADULT_SHARE_DEFAULT),
+        context.config(KEY_PRIVATE_HOUSEHOLDS_ONLY, PRIVATE_HOUSEHOLDS_ONLY_DEFAULT))
     if family_controls == _cs.FAMILY_CONTROLS_MINOR_CHILD_1KM:
         from braunschweig.population.config import KEY_CELLS_1KM
 
@@ -2261,7 +2275,7 @@ def _household_swap_enabled(value, source_name: str) -> bool:
 
 
 def _read_household_universe_config(context) -> HouseholdUniverseSettings:
-    """Read the household-universe keys (#659, #927) in ``execute()`` (one-argument ``context.config``; declared in configure)."""
+    """Read the household-universe keys (#659, #927, #938) in ``execute()`` (one-argument ``context.config``; declared in configure)."""
     from braunschweig.popsim import control_spec as _cs
 
     values = (
@@ -2270,8 +2284,10 @@ def _read_household_universe_config(context) -> HouseholdUniverseSettings:
         context.config(KEY_FAMILY_CONTROLS),
     )
     further_adult_share = context.config(KEY_LONE_PARENT_FURTHER_ADULT_SHARE)
-    validate_household_universe_keys(*values, _cs.FAMILY_CONTROLS_MODES, further_adult_share)
-    return HouseholdUniverseSettings(*values, further_adult_share)
+    private_households_only = context.config(KEY_PRIVATE_HOUSEHOLDS_ONLY)
+    validate_household_universe_keys(
+        *values, _cs.FAMILY_CONTROLS_MODES, further_adult_share, private_households_only)
+    return HouseholdUniverseSettings(*values, further_adult_share, private_households_only)
 
 
 def _add_minor_child_targets(cells: pd.DataFrame, cells_1km_path,
@@ -2380,7 +2396,8 @@ def _update_stage_report(context, key: str, entry) -> Path:
     """Set ``key`` to ``entry`` in ``<context.path()>/CENSUS_FILTERED_REPORT_FILE``, keeping the other keys.
 
     The stage report is ONE file with one top-level entry per step (``zgb_cell_filter``,
-    ``building_type_rescale``, ``building_type_surroundings`` and ``tenure_owner_limited_to_dwellings`` written by
+    ``private_households``, ``building_type_rescale``, ``building_type_surroundings`` and
+    ``tenure_owner_limited_to_dwellings`` written by
     ``_write_census_filtered_report``, ``kreis_input_consistency`` of #658); each writer replaces only
     its own entries, so the
     order in which they run does not matter. The four writers (``_write_census_filtered_report``,
@@ -2537,7 +2554,8 @@ def _resolve_cell_load_columns(context, controls_source, source_name: str, contr
         ownership_grid_on: bool = False, kreis_batch_apportionment: str = "population",
         tier3_control_names=(), tenure_owner_limited_to_dwellings: bool = False,
         family_controls: str = FAMILY_CONTROLS_DEFAULT,
-        building_type_control: str = BUILDING_TYPE_CONTROL_DEFAULT):
+        building_type_control: str = BUILDING_TYPE_CONTROL_DEFAULT,
+        private_households_only: bool = PRIVATE_HOUSEHOLDS_ONLY_DEFAULT):
     """Resolve the column set loaded from the prepared-cells parquet.
 
     ``family_controls`` (#659): passed to ``build_source_columns`` (the census family-type columns
@@ -2546,6 +2564,9 @@ def _resolve_cell_load_columns(context, controls_source, source_name: str, contr
     ``building_type_control`` (#927): "surroundings" adds the tenure, building and dwelling counts of
     ``controls_builder.surroundings_source_columns``. A cell file without one of them raises
     ``ValueError`` here (the loader would leave the column out without a word); the default adds nothing.
+
+    ``private_households_only`` (#938) adds the persons outside private households
+    (``private_households.OUTSIDE_COLUMN``), with the same refusal; off, it adds nothing.
 
     ``tenure_owner_limited_to_dwellings`` (issue #657): with the key on and a tenure control
     active (``_tenure_control_active``) the rooms-table dwelling column the owner limit reads
@@ -2569,7 +2590,8 @@ def _resolve_cell_load_columns(context, controls_source, source_name: str, contr
     Returns: ``load_cols`` (rebound by the employment-grid, ownership-grid,
     universe-denominator and income-tilt blocks, so the caller MUST reassign it).
     Mutates: nothing; reads only the parquet SCHEMA when the employment grid or
-    ownership grid control is on or the building-type controls count the surroundings.
+    ownership grid control is on, the building-type controls count the surroundings or
+    ``private_households_only`` is on.
     """
     source_cols_override = build_source_columns(
         controls_source=controls_source,
@@ -2639,6 +2661,14 @@ def _resolve_cell_load_columns(context, controls_source, source_name: str, contr
                 "building, dwelling and tenure counts.")
         load_cols = list(dict.fromkeys([*load_cols, *_surroundings_cols]))
 
+    if private_households_only:
+        from braunschweig.popsim import private_households as _ph
+
+        if _ph.OUTSIDE_COLUMN not in _cells_columns_available():
+            raise ValueError(_private_households_file_error(
+                cells_path, f"the file has no column {_ph.OUTSIDE_COLUMN}"))
+        load_cols = [*load_cols, _ph.OUTSIDE_COLUMN]
+
     # Participation-universe denominators (Plan B, issue #368): every ACTIVE person-level
     # REGISTRY entry with an age universe partitions the single-year census total of its
     # OWN [min_age, max_age] band (controls_builder.person_total_by_kreis_age_range /
@@ -2694,6 +2724,43 @@ def _resolve_cell_load_columns(context, controls_source, source_name: str, contr
         bool(context.config(KEY_INCOME_TILT)), list(load_cols)
     )
     return load_cols
+
+
+#: Per municipality what ``private_households_only`` (#938) changed; written into the stage folder while the key
+#: is on. Columns: ``private_households.by_municipality``.
+RESIDENTS_OUTSIDE_HOUSEHOLDS_FILE = "residents_outside_households_by_municipality.csv"
+
+
+def _private_households_file_error(cells_path, reason) -> str:
+    """The error text of a 100 m cell file that ``private_households_only`` cannot use."""
+    return (f"[popsim.stage] {KEY_PRIVATE_HOUSEHOLDS_ONLY} is on but the 100 m cell file {cells_path} ({KEY_CELLS}) "
+            f"cannot be used with it: {reason}. Switch it off for a file that holds private residents only.")
+
+
+def _keep_private_households(context, cells: pd.DataFrame, cells_path, *, enabled: bool):
+    """Take the persons outside private households out of the cells (``private_households_only``, #938).
+
+    Runs directly on the cells of the model region, so every later step reads the changed residents and
+    household sizes. Rule: ``private_households.to_private_households``.
+
+    Returns: ``(cells, report)``; off, the given cells and ``None``. The cells frame MUST be reassigned.
+    Raises: ``ValueError`` naming the cell file when its columns cannot be used.
+    Mutates: nothing in place; on, writes ``RESIDENTS_OUTSIDE_HOUSEHOLDS_FILE`` into ``context.path()``.
+    """
+    if not enabled:
+        return cells, None
+    from braunschweig.popsim import control_spec as _cs
+    from braunschweig.popsim import private_households as _ph
+
+    size_cols = [name for name, _, _ in _cs._TIER1_HH_SIZE_ENTRIES]
+    try:
+        private, report = _ph.to_private_households(cells, size_cols=size_cols)
+    except ValueError as error:
+        raise ValueError(_private_households_file_error(cells_path, error)) from error
+    path = Path(context.path()) / RESIDENTS_OUTSIDE_HOUSEHOLDS_FILE
+    _ph.by_municipality(cells, private, size_cols=size_cols).to_csv(path, index=False)
+    logger.info("[popsim.stage] residents outside private households per municipality written to %s", path)
+    return private, report
 
 
 def _add_aggregated_control_columns(cells: pd.DataFrame, controls_source, source_name: str, control_tiers,
@@ -2862,12 +2929,14 @@ def _limit_owner_targets_to_dwellings(cells: pd.DataFrame, controls_source, sour
 def _write_census_filtered_report(context, *, zgb_cell_filter: dict,
         building_type_enabled: bool, building_type_report, enabled: bool,
         min_households_outside: float, report, no_tenure_control_reason: str | None = None,
-        surroundings_report=None) -> dict:
+        surroundings_report=None, private_households_report=None) -> dict:
     """Write ``census_filtered_report.json`` (every step that drops, filters or replaces records).
 
-    The file always has four sections, written on every run:
+    The file always has these sections, written on every run:
 
     * ``zgb_cell_filter``: the cell counts of ``mid.filter_zgb_cells_with_report`` (given).
+    * ``private_households`` (#938): ``enabled`` and ``report`` (``private_households_report``, the one of
+      ``private_households.to_private_households``, or ``None`` when the cells keep all residents).
     * ``building_type_rescale`` (ADR-0198): ``enabled``, ``status`` (``disabled``, ``applied`` or
       ``no_building_type_control`` for key on without a building_type control) and ``report``
       (``building_type_report``, the count dict of the rescale, or ``None``).
@@ -2908,6 +2977,10 @@ def _write_census_filtered_report(context, *, zgb_cell_filter: dict,
     }
     sections = {
         "zgb_cell_filter": zgb_cell_filter,
+        "private_households": {
+            "enabled": private_households_report is not None,
+            "report": private_households_report,
+        },
         "building_type_rescale": {
             "enabled": bool(building_type_enabled),
             "status": building_type_status,
@@ -4806,10 +4879,14 @@ def execute(context) -> pd.DataFrame:
         tenure_owner_limited_to_dwellings=tenure_owner_limited,
         family_controls=household_universes.family_controls,
         building_type_control=building_type_control,
+        private_households_only=household_universes.private_households_only,
     )
 
     cells = mid.load_control_cells(cells_path, load_cols)
     cells, zgb_cell_filter_report = mid.filter_zgb_cells_with_report(cells, kreise)
+    # Before every step that reads a resident or household-size column (#938).
+    cells, private_households_report = _keep_private_households(
+        context, cells, cells_path, enabled=household_universes.private_households_only)
     kreis_table = _scale_vocational_targets_to_persons_from_15(
         context, cells, kreis_table, enabled=vocational_from_15)
     building_type_rescaled = bool(context.config(KEY_BUILDING_TYPE_TARGETS_TO_HOUSEHOLDS))
@@ -4844,7 +4921,7 @@ def execute(context) -> pd.DataFrame:
         no_tenure_control_reason=(
             _tenure_control_inactive_reason(controls_source, source_name, control_tiers)
             if tenure_owner_limited else None),
-        surroundings_report=surroundings_report)
+        surroundings_report=surroundings_report, private_households_report=private_households_report)
     cells = _inject_employment_grid_columns(
         context, cells, employment_grid_on, student_employment=student_employment)
     _update_stage_report(context, STUDENT_EMPLOYMENT_REPORT_KEY, student_employment.report())

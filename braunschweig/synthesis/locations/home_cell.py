@@ -66,6 +66,7 @@ from shapely.geometry import Point, box as _shapely_box
 from braunschweig import synpp_tokens
 from braunschweig.popsim import cells as _cells
 from braunschweig.popsim import prepared_cells as _prepared_cells
+from braunschweig.popsim import private_households as _private_households
 from braunschweig.popsim.cells import parse_inspire_id as _parse_inspire_id
 from braunschweig.popsim.prepared_cells import clean_col_name, load_prepared_cells
 from braunschweig.synthesis.locations import building_typing as bt
@@ -100,6 +101,10 @@ KEY_RESIDUAL_THRESHOLD = "braunschweig.population.popsim.household_less_cell_max
 # braunschweig.popsim.stage.config_keys, a test keeps the copies here equal.
 KEY_BUILDING_TYPE_CONTROL = "braunschweig.population.popsim.building_type_control"
 _DEFAULT_BUILDING_TYPE_CONTROL = "own_dwelling"
+# Residents of private households only (issue #938); owned like the key above, the name is shared with the
+# error texts of home_residuals.
+KEY_PRIVATE_HOUSEHOLDS_ONLY = home_residuals.KEY_PRIVATE_HOUSEHOLDS_ONLY
+_DEFAULT_PRIVATE_HOUSEHOLDS_ONLY = False
 
 # MiD ``building_type_3class`` label -> the matcher's 3-class building type.
 _BTYPE_MAP = {
@@ -1280,7 +1285,7 @@ def assign_homes_typed(
 
 
 #: Helper modules whose sources feed this stage's cache token (see :func:`validate`).
-_HELPER_MODULES = (bt, cbs, hm, _cells, _prepared_cells, home_residuals)
+_HELPER_MODULES = (bt, cbs, hm, _cells, _prepared_cells, home_residuals, _private_households)
 
 
 def validate(context):
@@ -1340,6 +1345,7 @@ def configure(context):
     move_persons = context.config(KEY_MOVE_PERSONS, False)
     context.config(KEY_RESIDUAL_THRESHOLD, 20.0)
     context.config(KEY_BUILDING_TYPE_CONTROL, _DEFAULT_BUILDING_TYPE_CONTROL)
+    context.config(KEY_PRIVATE_HOUSEHOLDS_ONLY, _DEFAULT_PRIVATE_HOUSEHOLDS_ONLY)
     recover = context.config(KEY_RECOVER_MFH, True)
     correct = not _residual_skip_reasons(residuals, mode, sampling_rate, move_persons)
     if correct or (mode == "typed" and recover):
@@ -1438,7 +1444,10 @@ def execute(context):
     # Keep the solver's control cells intact. Correct the final home points only.
     if correct:
         zones = context.stage("eqasim_common.data.spatial.iris")
-        grid = home_residuals.read_grid(cells_path, zones["commune_id"].unique())
+        private_only = bool(context.config(KEY_PRIVATE_HOUSEHOLDS_ONLY))
+        residual_report["private_households_only"] = private_only
+        grid = home_residuals.read_grid(cells_path, zones["commune_id"].unique(),
+                                        private_households_only=private_only, report=residual_report)
         result = home_residuals.relocate(
             result, df_sampled, buildings, grid, zones=zones,
             planning_points=planning_points,
@@ -1448,7 +1457,8 @@ def execute(context):
             random_seed=context.config("random_seed"),
             report=residual_report, long_move_m=float(context.config(KEY_LONG_MOVE_M)),
             cell_only_warn_share=float(context.config(KEY_CELL_ONLY_WARN_SHARE)),
-            threshold=context.config(KEY_RESIDUAL_THRESHOLD))
+            threshold=context.config(KEY_RESIDUAL_THRESHOLD),
+            few_targets_expected=private_only)
     # Top level: the first assignment. "residuals": the moves after it, or why there are none.
     (Path(context.path()) / "home_cell_report.json").write_text(
         json.dumps({**asdict(report), "residuals": residual_report}, indent=2, sort_keys=True), encoding="utf-8")

@@ -14,7 +14,8 @@ The targets follow the production values of configs/base_bs.yml by default, incl
 definitions of #927 (ADR-0309); a run made with other values needs the matching options
 (analysis_suite passes the run's own values). A run made before these definitions became the
 default needs --building-type-target-basis households (or dwellings), --no-vocational-from-15 and
---lone-parent-further-adult-share 0.
+--lone-parent-further-adult-share 0. A run from before 2027-01-01 (ADR-0312) and the 2025 model need
+--no-private-households-only.
 
 Output files (in --analysis-out or <source>/analysis/popsim_validation/):
     controls_long.csv       -- per-(control, geo, category) deviations
@@ -108,6 +109,11 @@ def _parse_args(argv):
              "'minor_child_1km', as in production); decides which family rows are scored as "
              "PopulationSim controls. Pass 'zensus_family5' for a run from before issue #659")
     ap.add_argument(
+        "--private-households-only", action=argparse.BooleanOptionalAction, default=True,
+        help="count the residents of private households only in the targets (default on, as in production, "
+             "ADR-0312); pass --no-private-households-only for a run with braunschweig.population.popsim."
+             "private_households_only off: a run from before 2027-01-01 or the 2025 model")
+    ap.add_argument(
         "--sampling-rate", type=_sampling_rate, default=1.0,
         help="the run's sampling_rate, above 0 and at most 1 (default 1.0, the full population); "
              "below 1 the cell yardstick is not computed, because it compares the households of "
@@ -185,7 +191,10 @@ def run(ns) -> dict:
     LOGGER.info("building_type target basis: %s", basis)
     tenure_limited = bool(ns.tenure_owner_limited_to_dwellings)
     LOGGER.info("tenure target: owner households limited to dwellings: %s", tenure_limited)
-    inputs = C.ValidationInputs(DATA_PATH, ns.cells_100m, ns.cells_1km, ns.kreis_controls_dir)
+    private_only = bool(ns.private_households_only)
+    LOGGER.info("targets count residents of private households only: %s", private_only)
+    inputs = C.ValidationInputs(DATA_PATH, ns.cells_100m, ns.cells_1km, ns.kreis_controls_dir,
+                                private_households_only=private_only)
     registry = C.build_registry(
         inputs, building_type_target_basis=basis,
         tenure_owner_limited_to_dwellings=tenure_limited,
@@ -196,7 +205,8 @@ def run(ns) -> dict:
     # Recorded only when a run uses them, so the outputs of every other run stay as they were.
     definitions = {key: value for key, value in (
         ("vocational_from_15", ns.vocational_from_15),
-        ("lone_parent_further_adult_share", ns.lone_parent_further_adult_share)) if value}
+        ("lone_parent_further_adult_share", ns.lone_parent_further_adult_share),
+        ("private_households_only", private_only)) if value}
     try:
         long = _annotate_target_basis(CV.evaluate_all(registry, frames, geo, inputs), basis)
     finally:
@@ -241,7 +251,7 @@ def run(ns) -> dict:
 
     yardstick_section = CY.write_cell_yardstick(
         frames.persons, frames.homes, inputs.cells_100m, out,
-        sampling_rate=ns.sampling_rate)
+        sampling_rate=ns.sampling_rate, private_households_only=private_only)
 
     md = [
         f"# Popsim control-fit validation - {label}", "",

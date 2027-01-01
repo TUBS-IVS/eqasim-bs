@@ -121,6 +121,8 @@ class ValidationInputs:
     cells_100m: Path
     cells_1km: Path
     kreis_controls_dir: Path | None = None
+    #: The run counted residents of private households only (#938).
+    private_households_only: bool = False
 
     def __fspath__(self):
         return str(self.root)
@@ -140,8 +142,8 @@ def _load_kreis_control_table(data_path: str) -> pd.DataFrame:
 # Every cells-based target loader below calls _load_cells; without the cache each call
 # re-read the national 100 m parquet. One entry at most, so a second data_path replaces
 # the first instead of holding two national frames. Key: (resolved parquet path,
-# mtime_ns, size), so a file rewritten in the same process is read again.
-_CELLS_CACHE: dict[tuple[str, int, int], pd.DataFrame] = {}
+# mtime_ns, size, private_households_only), so a file rewritten in the same process is read again.
+_CELLS_CACHE: dict[tuple[str, int, int, bool], pd.DataFrame] = {}
 
 
 def clear_cells_cache() -> None:
@@ -166,23 +168,25 @@ def _load_cells(data_path: str) -> pd.DataFrame:
     """
     parquet = (data_path.cells_100m if isinstance(data_path, ValidationInputs)
                else Path(data_path) / _PARQUET_SUBPATH)
+    private_only = isinstance(data_path, ValidationInputs) and data_path.private_households_only
     stat = parquet.stat()
-    key = (str(parquet.resolve()), stat.st_mtime_ns, stat.st_size)
+    key = (str(parquet.resolve()), stat.st_mtime_ns, stat.st_size, private_only)
     cached = _CELLS_CACHE.get(key)
     if cached is not None:
         LOGGER.info("[popsim_validation] prepared cells: reusing the in-process copy of %s", parquet)
         return cached
-    df = _read_and_clean_cells(parquet)
+    df = _read_and_clean_cells(parquet, private_households_only=private_only)
     _CELLS_CACHE.clear()
     _CELLS_CACHE[key] = df
     return df
 
 
-def _read_and_clean_cells(parquet: Path) -> pd.DataFrame:
+def _read_and_clean_cells(parquet: Path, *, private_households_only: bool = False) -> pd.DataFrame:
     """Read and clean the prepared 100 m cell parquet (uncached; see ``_load_cells``).
 
     Returns the cells frame with cleaned column names and ``ars5`` (5-digit
-    Kreis prefix) derived from the ``RegionalSchlussel_ARS`` column.
+    Kreis prefix) derived from the ``RegionalSchlussel_ARS`` column. With
+    ``private_households_only`` the cells of the region count private households only.
     """
     from braunschweig.popsim.prepared_cells import clean_col_name, add_aggregated_controls
     from braunschweig.popsim.control_spec import build_aggregation_map, full_catalog, controls_for_seed
@@ -202,6 +206,10 @@ def _read_and_clean_cells(parquet: Path) -> pd.DataFrame:
         )
         df["ars5"] = pd.NA
 
+    # Before anything is derived from resident or household-size columns (#938).
+    if private_households_only:
+        keep_private_households(df, parquet)
+
     # Add derived building_type_3class columns (sum of Gebaeudetyp sub-columns).
     catalog = full_catalog(include_tiers=("tier2",))
     agg_map = build_aggregation_map(controls_for_seed(catalog, "mid"))
@@ -209,6 +217,35 @@ def _read_and_clean_cells(parquet: Path) -> pd.DataFrame:
     # The derived building_type_* columns stay census DWELLING counts here; the household
     # rescale of issue #647 is applied by ``building_type_target`` on its own working frame.
     return df
+
+
+def keep_private_households(cells: pd.DataFrame, parquet: Path) -> None:
+    """Take the persons outside private households out of the cells of the region, in place (#938).
+
+    The rule of the PopulationSim stage (``private_households.to_private_households``) on the rows of the
+    counties ``ZGB_KREIS_PREFIXES``; the rest of the national frame keeps all residents. Only the changed
+    columns are rewritten, one at a time, so the national frame is never copied as a whole.
+    ``cells`` has cleaned column names and ``ars5``; the cell yardstick uses it too.
+    """
+    from braunschweig.data.cordon.network import ZGB_KREIS_PREFIXES
+    from braunschweig.popsim import control_spec, private_households
+
+    size_cols = [name for name, _, _ in control_spec._TIER1_HH_SIZE_ENTRIES]
+    in_region = cells["ars5"].isin(ZGB_KREIS_PREFIXES).to_numpy()
+    region = cells.loc[in_region]
+    try:
+        private, _ = private_households.to_private_households(region, size_cols=size_cols)
+    except ValueError as error:
+        raise ValueError(
+            f"[popsim_validation] private_households_only is on but the 100 m cell file {parquet} cannot be used "
+            f"with it: {error}. Switch it off for a file that holds private residents only.") from error
+    rows = np.flatnonzero(in_region)
+    for column in private.columns:
+        if private[column].equals(region[column]):
+            continue
+        values = cells[column].astype("float64")
+        values.iloc[rows] = private[column].to_numpy()
+        cells[column] = values
 
 
 def _building_type_household_targets(cells: pd.DataFrame, col_cat: dict) -> pd.DataFrame:

@@ -1,0 +1,122 @@
+{
+ "areas_solved": 60,
+ "areas_unknown": 0,
+ "cells_in_another_area_than_the_published_table": 0,
+ "replacement_solutions": 0,
+ "replacement_detail": {
+  "parents": 2624,
+  "parents_not_solved_as_one": 0,
+  "zones_rounded_alone": 0,
+  "single_calls_rounded": 0,
+  "parents_solved_at_second_attempt": 0,
+  "calls_not_solved": 0
+ },
+ "households": 558148,
+ "persons": 1129901,
+ "households_lost_or_doubled": {
+  "solver_to_stage": 0,
+  "split_in_the_stage_output": 0,
+  "stage_to_sample": 0,
+  "sample_to_homes": 0,
+  "without_a_home_point": 0
+ },
+ "persons_lost_or_doubled": {
+  "solver_to_stage": 0,
+  "stage_to_sample": 0,
+  "doubled_in_the_sample": 0,
+  "households_with_another_size": 0
+ },
+ "households_in_another_municipality": {
+  "sample": 0,
+  "homes": 0,
+  "home_points_more_than_100_m_outside": 0
+ },
+ "home_points_outside_the_municipality": {
+  "households": 312,
+  "largest_distance_m": 63.89763133968108
+ },
+ "cells_with_another_number_of_households": 0,
+ "persons_rounded_target": 1129473.0,
+ "swap_square_sums_changed": 0.0,
+ "swap_square_zones_changed": 0,
+ "swap_square_zones": 2391,
+ "swap_county_sums_changed": 0.0,
+ "swap_county_zones_changed": 0,
+ "swap_county_zones": 8,
+ "cells_with_homes_and_no_household": 92,
+ "persons_at_home_in_these_cells": 7320,
+ "notes": {
+  "cell_file": {
+   "cells_of_the_counties_that_are_not_modelled": 0,
+   "residents_of_these_cells": 0.0,
+   "cells_without_a_household_total_read_as_0": 0,
+   "cells_with_more_residents_of_homes_than_residents": 18
+  },
+  "missing_values_in_the_common_targets": 0,
+  "missing_values_in_the_own_targets": 0,
+  "persons_by_which_own_and_common_age_targets_differ_in_cells_without_homes": 0.0,
+  "households_by_which_own_and_common_tenure_targets_differ": 0.0,
+  "persons_in_no_age_band": 0,
+  "households_in_no_tenure_control": 0,
+  "mean_age_cells_without_a_person": 0,
+  "persons_per_household_cells_without_a_person": 0,
+  "cells_with_homes_and_households": 332,
+  "home_mean_age_cells_without_a_person": 213,
+  "home_persons_per_household_cells_without_a_person": 45,
+  "homes_outside_the_modelled_cells": {
+   "households": 838,
+   "persons": 1357
+  },
+  "fallbacks_logged_by_the_run": {
+   "logs": 1,
+   "warnings": 116,
+   "rates": {
+    "popsim.building_type_targets.surroundings.cells": [
+     174,
+     43121
+    ],
+    "popsim.building_type_targets.surroundings.households": [
+     506,
+     558157
+    ],
+    "popsim.seed.sex": [
+     880,
+     485709
+    ],
+    "popsim.seed.tenure": [
+     5320,
+     218097
+    ],
+    "popsim.seed.building_type": [
+     8322,
+     218097
+    ],
+    "popsim.seed.building_type_coarse_tier": [
+     1,
+     8322
+    ],
+    "popsim.seed.vocational_degree": [
+     39986,
+     417802
+    ],
+    "popsim.sub_balancing": [
+     2596,
+     2624
+    ],
+    "popsim.building_type_targets.cells": [
+     92,
+     43116
+    ],
+    "popsim.building_type_targets.households": [
+     269,
+     558148
+    ],
+    "popsim.own_building_type": [
+     269,
+     558148
+    ]
+   }
+  },
+  "households_without_persons_in_the_seed": 0
+ }
+}

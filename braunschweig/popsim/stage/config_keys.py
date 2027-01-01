@@ -328,6 +328,21 @@ FAMILY_CONTROLS_DEFAULT = "zensus_family5"
 # docs/decisions/ADR-0309.
 KEY_LONE_PARENT_FURTHER_ADULT_SHARE = "braunschweig.population.popsim.lone_parent_further_adult_share"
 LONE_PARENT_FURTHER_ADULT_SHARE_DEFAULT = 0.0
+# Build every target from the residents of private households only (issue #938, decision
+# docs/decisions/ADR-0312; rule and ASSUMPTIONS: braunschweig.popsim.private_households). true | false.
+#   false (code default): the resident columns of the 100 m cell file are used as they are.
+#   true: right after the cells are loaded and cut to the model region, before any target is derived,
+#       - residents: the persons outside private households (care homes, dormitories; column
+#         private_households.OUTSIDE_COLUMN) leave the residents and every age column of their cell;
+#       - household sizes: the households of a cell stay, but shift between the sizes so that those of a
+#         municipality need exactly its private residents (one without a solution keeps its sizes and is
+#         named in the stage report).
+# Use true only with a cell file that holds ALL residents and the column of the persons outside. A file
+# that already holds private residents only (the 2025 grid) needs false: they would leave twice. true stops
+# the stage at a file without that column or without any person in it. The home placement and the control
+# validation read the same key, so that they compare with the same residents.
+KEY_PRIVATE_HOUSEHOLDS_ONLY = "braunschweig.population.popsim.private_households_only"
+PRIVATE_HOUSEHOLDS_ONLY_DEFAULT = False
 # Swap whole households between the 100 m cells of one batch, 1 km square and Kreis after
 # PopulationSim, so that the cells fit their 100 m targets better (rule, weights and self-check:
 # braunschweig.popsim.household_swap). true | false. Default false in code: the output is
@@ -1382,8 +1397,9 @@ def validate_kreis_consistency_keys(
 
 def validate_household_universe_keys(move_persons, max_persons, family_controls,
                                      family_controls_modes,
-                                     further_adult_share=LONE_PARENT_FURTHER_ADULT_SHARE_DEFAULT) -> None:
-    """Reject an invalid value of the household-universe keys (#659, #927), naming the key.
+                                     further_adult_share=LONE_PARENT_FURTHER_ADULT_SHARE_DEFAULT,
+                                     private_households_only=PRIVATE_HOUSEHOLDS_ONLY_DEFAULT) -> None:
+    """Reject an invalid value of the household-universe keys (#659, #927, #938), naming the key.
 
     ``family_controls_modes`` is the accepted set of ``family_controls`` (owned by
     ``braunschweig.popsim.control_spec.FAMILY_CONTROLS_MODES``; passed in because this module is a
@@ -1393,7 +1409,8 @@ def validate_household_universe_keys(move_persons, max_persons, family_controls,
         ValueError: ``move_persons_of_household_less_cells`` is not a bool,
             ``household_less_cell_max_persons`` is not a finite number > 0, or ``family_controls`` is not
             one of its allowed strings, ``lone_parent_further_adult_share`` is not a number
-            0 <= x < 1, or it is above 0 without ``family_controls`` "minor_child_1km".
+            0 <= x < 1, or it is above 0 without ``family_controls`` "minor_child_1km", or
+            ``private_households_only`` is not a bool.
     """
     if not isinstance(move_persons, bool):
         raise ValueError(f"{KEY_MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS} must be true or false, "
@@ -1413,6 +1430,9 @@ def validate_household_universe_keys(move_persons, max_persons, family_controls,
         raise ValueError(f"{KEY_LONE_PARENT_FURTHER_ADULT_SHARE} is {further_adult_share!r} but "
                          f"{KEY_FAMILY_CONTROLS} is {family_controls!r}: only the 'minor_child_1km' "
                          "targets have the one-adult and multi-adult classes it moves between.")
+    if not isinstance(private_households_only, bool):
+        raise ValueError(f"{KEY_PRIVATE_HOUSEHOLDS_ONLY} must be true or false, "
+                         f"got {private_households_only!r}")
 
 
 def validate_seed_resolve_vocational_degree(enabled, *, complete_members, source_name, controls_source,

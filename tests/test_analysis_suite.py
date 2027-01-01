@@ -546,3 +546,24 @@ def test_popsim_analyses_receive_the_runs_control_definitions(tmp_path, monkeypa
     basis = "surroundings" if control == "surroundings" else "households"
     assert seen == [(basis, vocational, share)]
     assert [ns.building_type_control for ns in iq_calls] == [control]
+
+
+@pytest.mark.parametrize("private", [False, True])
+def test_popsim_validation_receives_the_runs_private_households_switch(tmp_path, monkeypatch, private):
+    """A run fitted to private residents only must not be validated against all residents (#938)."""
+    PV = pytest.importorskip("braunschweig.analysis.popsim_validation.run_popsim_control_validation")
+    from braunschweig.popsim.stage import config_keys
+
+    assert AS.KEY_PRIVATE_HOUSEHOLDS_ONLY == config_keys.KEY_PRIVATE_HOUSEHOLDS_ONLY
+    _write_min_output(tmp_path)
+    _install_pop_spy(monkeypatch, [])
+    seen = []
+    monkeypatch.setattr(PV, "run", lambda ns: seen.append(ns.private_households_only))
+    overrides = {AS.KEY_METHOD: "popsim_mid"}
+    if private:
+        overrides[AS.KEY_PRIVATE_HOUSEHOLDS_ONLY] = True
+    AS.execute(_execute_context(tmp_path, **overrides))
+    assert seen == [private]
+    # By hand the validation scores a production run, so its default is the production value (ADR-0312).
+    assert PV._parse_args(["--sim-cache", "x"]).private_households_only is True
+    assert PV._parse_args(["--sim-cache", "x", "--no-private-households-only"]).private_households_only is False

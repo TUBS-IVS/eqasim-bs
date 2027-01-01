@@ -18,7 +18,8 @@ import pytest
 from pandas.testing import assert_frame_equal
 
 from braunschweig.popsim import batch as popsim_batch
-from braunschweig.popsim import control_spec, mid, minor_child_targets, seed, seed_contract, sources, stage
+from braunschweig.popsim import (
+    control_spec, mid, minor_child_targets, private_households, seed, seed_contract, sources, stage)
 from braunschweig.popsim.sources.mid import MidSource
 from braunschweig.popsim.stage import config_keys, controls_builder
 from tests import popsim_control_build_fixture as fixture
@@ -274,6 +275,9 @@ class _ConfigureContext:
     (config_keys.KEY_MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS, "yes"),
     (config_keys.KEY_HOUSEHOLD_LESS_CELL_MAX_PERSONS, 0.0),
     (config_keys.KEY_HOUSEHOLD_LESS_CELL_MAX_PERSONS, float("inf")),
+    (config_keys.KEY_PRIVATE_HOUSEHOLDS_ONLY, "on"),
+    (config_keys.KEY_PRIVATE_HOUSEHOLDS_ONLY, 1),
+    (config_keys.KEY_PRIVATE_HOUSEHOLDS_ONLY, None),
 ])
 def test_invalid_family_controls_value_raises(key, value):
     with pytest.raises(ValueError, match=key.replace(".", r"\.")):
@@ -322,6 +326,21 @@ def test_entd_source_with_the_legacy_family_controls_is_accepted():
     stage._require_family_controls_source("zensus_family5", "entd")
     stage._require_family_controls_source("none", "entd")
     stage._require_family_controls_source("minor_child_1km", "mid")
+
+
+def test_private_households_only_loads_the_persons_outside_households(tmp_path):
+    """The switch (#938) adds one census column to the load set; off, the cell file is not even opened."""
+    path = tmp_path / "grid_100m.parquet"
+    fixture.make_cells().assign(**{private_households.OUTSIDE_COLUMN: 1.0}).to_parquet(path, index=False)
+
+    def load_columns(cells_path, **kwargs):
+        return stage._resolve_cell_load_columns(
+            _ConfigureContext({}), fixture.CONTROL_SOURCE, fixture.SEED_NAME, fixture.CONTROL_TIERS, [], False,
+            cells_path, [], **kwargs)
+
+    without_the_key = load_columns(None)
+    assert load_columns(None, private_households_only=False) == without_the_key
+    assert load_columns(path, private_households_only=True) == [*without_the_key, private_households.OUTSIDE_COLUMN]
 
 
 # --- the legacy seed and batch signature are those of the commit before #659 Part B ---------
@@ -374,6 +393,8 @@ def _legacy_signature(settings):
     ((False, 20.0, "none"), False),
     ((False, 20.0, "minor_child_1km"), False),
     ((False, 20.0, "minor_child_1km", 0.27), False),
+    ((False, 20.0, "zensus_family5", 0.0, False), True),
+    ((False, 20.0, "zensus_family5", 0.0, True), False),
 ])
 def test_legacy_keys_keep_the_seed_and_signature_of_the_base_commit(keys, legacy):
     seed_hh, signature, base_commit = _legacy_signature(stage.HouseholdUniverseSettings(*keys))

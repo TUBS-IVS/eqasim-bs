@@ -1,0 +1,15 @@
+,a,a2,b
+persons_unrounded_target,1130938.8429,1130938.8429,1111423.9709
+persons_rounded_target,1129473.0000,1129473.0000,1110013.0000
+lost_by_rounding,-1465.8429,-1465.8429,-1410.9709
+persons_needed_by_rounded_sizes,1118036.0000,1118036.0000,1110258.0000
+households,558148.0000,558148.0000,558148.0000
+households_in_a_size_class,557840.0000,557840.0000,557845.0000
+persons,1129901.0000,1129877.0000,1111423.0000
+persons_above_rounded_target,428.0000,404.0000,1410.0000
+percent_above_rounded_target,0.0379,0.0358,0.1270
+percent_off_unrounded_target,-0.0918,-0.0939,-0.0001
+cells_with_more_households_than_persons,1420.0000,1420.0000,1451.0000
+persons_missing_there_at_least,2655.0000,2655.0000,2706.0000
+deviation_there,4810.0000,4811.0000,4738.0000
+deviation_in_all_other_cells,-4382.0000,-4407.0000,-3328.0000

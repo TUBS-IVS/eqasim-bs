@@ -14,7 +14,7 @@
 </p>
 
 eqasim-bs is an agent-based transport model of the Braunschweig region in Germany. Based on census, survey and registration
-data, we generate a synthetic population of 1.13 million residents with their homes, workplaces, schools, cars and daily
+data, we generate a synthetic population of 1.1 million residents with their homes, workplaces, schools, cars and daily
 plans. Subsequently, one weekday of this population is simulated with [MATSim](https://matsim.org).
 
 > [!IMPORTANT]
@@ -82,6 +82,8 @@ interpreted as validation.
 
 The simulation run shown here used an earlier version of the harmonized cells. The values corrected since then, such as those of
 owners and buildings, are listed in the [description of cleancensus](https://github.com/TUBS-IVS/cleancensus#corrected-values).
+The run has 1.13 million residents, since it also placed the residents of care homes, dormitories and other shared accommodation in
+private households. Today, the population contains the residents of private households only ([decision and limits](docs/decisions/ADR-0312-population-of-private-households-behind-a-switch.md)).
 
 ### Optional annual census inputs
 
@@ -98,8 +100,8 @@ input for the MiD workflow. The figure illustrates the earlier pilot. In the rev
 keeps the remaining residents in the population balance, checks the regional geography and writes
 a run configuration with its own inputs, cache, working directory and output. It applies the 2022
 employment and education rates to the private population and uses census family proportions.
-The default includes all residents. Grid versions and population definitions can both affect
-comparisons between runs.
+The runs at the census date count private households only, too. What still differs between the two years
+is described in the [note on the comparison](docs/codebase/notes/comparing-the-census-date-with-2025.md).
 
 See [preparing an annual run](docs/population/DATA_LAYOUT.md#optional-annual-estimates) for the command,
 the treatment of households with children and the limits of the estimates.
