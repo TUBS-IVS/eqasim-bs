@@ -201,7 +201,7 @@ built from it (documented + reproducible, never restricted).
 | `zensus2022_grid_1km_de_v12_midctrl_dn.parquet` | `popsim/cells/cleancensus_2022_1km.parquet` | current 1 km file (ADR-0308); CleanCensus commit, profile and checksum: data record [`zensus2022_grid_cells`](../registry/data/zensus2022_grid_cells.yml) |
 | `zensus2022_grid_100m_de_v12_midctrl_dn.parquet` | `popsim/cells/cleancensus_2022_100m.parquet` | current 100 m file (ADR-0308), from the same build. It carries the owner correction itself, so `tenure_owner_limited_to_dwellings` must be off |
 | `zensus2022_grid_{1km,100m}_de_v8_midctrl_dn.parquet` | `popsim/cells/zensus2022_grid_{1km,100m}_de_v8_denoised.parquet` | *(superseded by ADR-0308)* previous files (ADR-0298), kept under their old names; owner limit off as well |
-| `zensus2022_grid_{1km,100m}_de_v6_midctrl_dn.parquet` | `popsim/cells/zensus2022_grid_{1km,100m}_de_v6_denoised.parquet` | *(superseded by ADR-0298)* previous files (ADR-0293), kept under their old names; owner limit off as well |
+| `zensus2022_grid_{1km,100m}_de_v6_midctrl_dn.parquet` | `popsim/cells/zensus2022_grid_{1km,100m}_de_v6_denoised.parquet` | *(superseded by ADR-0298)* previous files (ADR-0293), no longer on the run server (data record [`zensus2022_grid_cells`](../registry/data/zensus2022_grid_cells.yml)); owner limit off as well |
 | `zensus2022_grid_1km_de_v3_midctrl.parquet` | `popsim/cells/zensus2022_grid_1km_de_binned.parquet` | *(superseded 2026-12-24)* 1 km file before ADR-0293 (imported 2026-06-14), kept under its old name |
 | `zensus2022_grid_100m_de_v3_midctrl.parquet` | `popsim/cells/zensus2022_grid_100m_de_prepared.parquet` | *(superseded 2026-12-24)* 100 m file before ADR-0293 (imported 2026-06-14), kept under its old name; needs `tenure_owner_limited_to_dwellings` on |
 | `cells_100m_with_gender_backf_binneds_happyorphans_with_aggs_regiostar.parquet` | *(superseded)* | canonical 100m file before that (570 cols); replaced 2026-06-14 by v3_midctrl import above. |
@@ -236,7 +236,8 @@ declarative-controls wave wants it.)
   `config_mid_controls.toml` fits the same topics without these corrections and is not
   used. The large parquets are
   gitignored; **cleancensus is the source of record**. A new build gets its own
-  file name, the previous files stay in `popsim/cells/` (ADR-0293).
+  file name and replaces no previous file (ADR-0293). Which previous files are still in
+  `popsim/cells/` is in the data record.
 - **MiD 2023 raw:** BMDV / infas MiD 2023 B1 scientific-use file (Datensatzpaket),
   CSV variants. Licence: BMDV scientific-use — non-redistributable; local-only.
 
