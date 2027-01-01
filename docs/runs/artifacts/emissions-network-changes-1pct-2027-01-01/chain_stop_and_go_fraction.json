@@ -13,19 +13,23 @@
  "run_speeds": {
   "arrivals_on_lane_links": 9,
   "capped_arrivals_on_lane_links": 9,
+  "capped_drives_over_a_speed_rise_on_lane_links": 0,
   "link_entries": 1819288,
   "link_entries_in_speed_periods": 2471,
+  "link_entries_on_twins_with_the_road_type_of_their_link": 2471,
   "links_with_speed_changes": 418,
   "links_with_turn_lanes": 118,
   "meters_in_speed_periods": 249386.43832776631,
   "other_speeds_above_free_speed": 0,
-  "twin_links": 418
+  "tool_caps_high_average_speeds": true,
+  "twin_links": 418,
+  "twin_links_with_the_road_type_of_their_link": 418
  },
  "seconds": {
   "braunschweig.data.hbefa": 0.1,
-  "braunschweig.emissions.events": 170.0,
-  "braunschweig.emissions.inputs": 50.0,
-  "braunschweig.emissions.summary": 22.5
+  "braunschweig.emissions.events": 154.1,
+  "braunschweig.emissions.inputs": 37.3,
+  "braunschweig.emissions.summary": 20.6
  },
  "twin_links_folded": 286,
  "types_driving_without_emissions": 0,

@@ -1,10 +1,11 @@
 id: emissions-network-changes-1pct-2027-01-01
 date: '2027-01-01'
 repository:
-  commit: 8c930f731
+  commit: 28569ac8a
   branch: fix/emissions-network-files
-  notes: 'The first chain run (StopAndGoFraction) ran on the working tree that became this commit; the two
-    counter-checks ran on the commit. Run jar of the archive: i846_1pct_run.jar, sha256
+  notes: 'The chain run recorded below and the view with the real road types ran on this commit. The counter-check
+    without twin links ran on 8c930f731, before the review fixes of pull request 950; the chain run of that state wrote
+    byte-identical tool outputs (per link, per vehicle type, total). Run jar of the archive: i846_1pct_run.jar, sha256
     521e363dc5bf50a9f9dadb7585fd7b863cb384c5a242dd9edf2f4c1b0c373450, MATSim 2026.0-2026w12. No Java was written
     or built. MATSim source read in the sources jar of release 2026.0 and on matsim-libs main; the lines that
     decide (file name patterns, travel time, comparison with Link.getFreespeed()) checked with javap in the
@@ -62,6 +63,15 @@ validation:
     docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/compare.json'
   notes: 'It also shows that the tool does not use the change events it loads: they were loaded in both runs. How
     much the emissions differ is not stated: that needs real tables.'
+- metric: what the twin links change under AverageSpeed, with the real road types
+  reference: 'none -- AverageSpeed compares a drive with the table speeds of the road type, not with the free speed
+    (ADR-0209 E2)'
+  result: '349 of 418 twin links keep the road type of their link, because their road class has a lowest speed (173
+    secondary and 141 tertiary roads from 50 to 30 km/h are the largest groups); 1,751 of the 2,471 drives in speed
+    periods are on them. Under AverageSpeed these drives are priced as without the speed change.'
+  artifact: 'docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/view_with_real_road_types.py,
+    docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/view_with_real_road_types.json'
+  notes: 'View only, no Java and no table. Drives are not weighted by emissions.'
 features:
 - post_run_emissions
 artifacts:
@@ -73,6 +83,8 @@ artifacts:
 - docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/chain_without_twins.json
 - docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/compare.py
 - docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/compare.json
+- docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/view_with_real_road_types.py
+- docs/runs/artifacts/emissions-network-changes-1pct-2027-01-01/view_with_real_road_types.json
 issues: []
 decisions:
 - ADR-0209
