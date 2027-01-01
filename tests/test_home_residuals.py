@@ -361,6 +361,7 @@ def test_stage_hands_the_private_households_switch_to_the_residual_grid(tmp_path
     assert record.levelno == logging.INFO
     report = json.loads((tmp_path / "home_cell_report.json").read_text(encoding="utf-8"))["residuals"]
     assert report["private_households_only"] is True and report["targets"] == 0
+    assert report["residents_outside_private_households"] == {"residents": grid["pop"].sum(), "taken_out": 118.0, "cells": 1}
 
 
 @pytest.mark.parametrize("dx,dy", [(0, 50), (100, 50), (50, 0), (50, 100)])

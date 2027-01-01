@@ -1447,7 +1447,7 @@ def execute(context):
         private_only = bool(context.config(KEY_PRIVATE_HOUSEHOLDS_ONLY))
         residual_report["private_households_only"] = private_only
         grid = home_residuals.read_grid(cells_path, zones["commune_id"].unique(),
-                                        private_households_only=private_only)
+                                        private_households_only=private_only, report=residual_report)
         result = home_residuals.relocate(
             result, df_sampled, buildings, grid, zones=zones,
             planning_points=planning_points,

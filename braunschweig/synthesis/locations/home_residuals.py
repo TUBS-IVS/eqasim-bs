@@ -18,11 +18,12 @@ KEY_PRIVATE_HOUSEHOLDS_ONLY = "braunschweig.population.popsim.private_households
 OUTSIDE_COLUMN_RAW = "Pers_ausserhalb_HH_100m-Gitter"
 
 
-def read_grid(path, communes, *, private_households_only=False):
+def read_grid(path, communes, *, private_households_only=False, report=None):
     """Use the same adjusted counts and grid keys as the full population.
 
     With ``private_households_only`` (#938) ``pop`` counts the residents of private households only, as the
-    PopulationSim stage does. A file that cannot give them raises ``ValueError``.
+    PopulationSim stage does. A file that cannot give them raises ``ValueError``. ``report``, a dict, receives
+    how many residents were taken out (``residents_outside_private_households``).
     """
     columns = {
         "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m-Gitter": "dwellings",
@@ -40,7 +41,7 @@ def read_grid(path, communes, *, private_households_only=False):
     if grid.empty or not np.isfinite(grid["pop"]).all() or grid["pop"].lt(0).any():
         raise ValueError("Missing or invalid prepared population for home residuals")
     if private_households_only:
-        grid = _keep_private_residents(grid, path)
+        grid = _keep_private_residents(grid, path, {} if report is None else report)
     if grid.hh.isna().any():
         logger.warning("[home_residuals] No household count for %d/%d cells. "
                        "They cannot receive moves.", grid.hh.isna().sum(), len(grid))
@@ -52,8 +53,8 @@ def _private_households_file_error(path, reason):
             f"with it: {reason}. Switch it off for a file that holds private residents only.")
 
 
-def _keep_private_residents(grid, path):
-    """``grid`` with ``pop`` as the residents of private households and without the outside column."""
+def _keep_private_residents(grid, path, report):
+    """``grid`` with ``pop`` as the residents of private households and without the outside column; counts into ``report``."""
     outside = grid[OUTSIDE_COLUMN_RAW]
     try:
         private = private_households.private_residents(grid["pop"], outside)
@@ -63,8 +64,11 @@ def _keep_private_residents(grid, path):
         raise ValueError(_private_households_file_error(
             path, f"nobody in the {len(grid)} cells of the region lives outside private households, "
                   "so the file already holds private residents"))
-    logger.info("[home_residuals] %.0f of %.0f residents live outside private households and are not counted",
-                (grid["pop"] - private).sum(), grid["pop"].sum())
+    taken_out = grid["pop"] - private
+    report["residents_outside_private_households"] = counts = {
+        "residents": float(grid["pop"].sum()), "taken_out": float(taken_out.sum()), "cells": int(taken_out.gt(0).sum())}
+    logger.info("[home_residuals] %(taken_out).0f of %(residents).0f residents live outside private households and are not "
+                "counted (%(cells)d cells)", counts)
     return grid.drop(columns=OUTSIDE_COLUMN_RAW).assign(pop=private)
 
 

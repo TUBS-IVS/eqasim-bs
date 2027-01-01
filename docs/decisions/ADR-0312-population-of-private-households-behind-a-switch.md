@@ -54,7 +54,7 @@ Three full runs up to the home placement: the switch off, the switch off with an
 - Off, the control tables, the batch signature and the population are those of before; the step report gains a section. On, PopulationSim and everything downstream recompute.
 - On, the stage stops at a cell file without the column of the persons outside private households, or with nobody in it. This also refuses the 2025 grid, which already holds private residents only.
 - Both years describe the same population. What still differs, and what to settle before a 2025 run is judged, is in the [note on the comparison](../codebase/notes/comparing-the-census-date-with-2025.md).
-- The report of the step is the section `private_households` of `census_filtered_report.json`; `enabled` says whether the switch was on.
+- The report of the step is the section `private_households` of `census_filtered_report.json`; `enabled` says whether the switch was on. The home placement writes the residents it leaves out into the section `residuals` of `home_cell_report.json`.
 
 ## Outcome
 
