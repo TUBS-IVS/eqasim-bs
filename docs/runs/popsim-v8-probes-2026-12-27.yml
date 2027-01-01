@@ -14,8 +14,8 @@ configuration:
   overlays:
   - configs/overlays/test_100pct.yml
   notes: >-
-    Archived arms new_on (household swap on) and new_off (swap off) of popsim-cell-file-v8-100pct-2026-12-26,
-    random seed 1234, 750 cells per batch. Each probe changes one thing against them, as its entry says.
+    Archived arms new_on (household swap on) and new_off (swap off) of popsim-cell-file-v8-100pct-2026-12-26, random
+    seed 1234, 750 cells per batch. Each probe changes one thing against them, as its entry says.
 sampling:
   rate: 1.0
   scope: >-
@@ -27,16 +27,16 @@ pipeline:
   - braunschweig.popsim.stage
   - braunschweig.synthesis.locations.home_cell
   notes: >-
-    The home audit replayed the stages up to the home placement. The solver probes end after the household swap.
-    No trips, no MATSim.
+    The home audit replayed the stages up to the home placement. The solver probes end after the household swap. No
+    trips, no MATSim.
 classification:
 - ab_test
 status:
   execution: completed
   notes: >-
-    Result of all six: production stays as it was. Two questions were solved later in another way. ADR-0301 prevents
-    the surplus households, and ADR-0312 takes the private residents from CleanCensus instead of splitting the
-    residents of a cell by a share.
+    Result of all six: production stays as it was. Two questions were solved later. ADR-0301 prevents the surplus
+    households. ADR-0312 removes the residents outside private households from the cells, with the same share at every
+    age, and closes the gap in persons of the second entry by shifting households between the size classes.
 environment: run server (Linux, Python 3.10 for eqasim and 3.12 for PopulationSim) and a Windows workstation
 source: >-
   The separate records residence-v8-2026-12-27, popsim-joint-rounding-v8-inputs-2026-12-27,
@@ -67,8 +67,8 @@ validation:
     keeps the regional number of households per size leaves this gap, so PopulationSim was not run with the split.
   artifact: docs/runs/artifacts/popsim-v8-probes-2026-12-27/outside_balance.csv
   notes: >-
-    The split by age was proportional. ADR-0312 uses the private residents of CleanCensus instead. The persons that the
-    sizes need are in the record popsim-private-controls-2026-12-27 of the local branch.
+    The split by age was proportional, as it is in ADR-0312, and the sizes stayed unchanged, unlike there. The persons
+    that the sizes need are in the record popsim-private-controls-2026-12-27 of the local branch.
 - metric: Whole numbers of households and sizes rounded together (R1), ages as well (R2-fix)
   reference: The same batches with the rounding of each column on its own, unrounded v8 targets
   result: >-
@@ -77,35 +77,40 @@ validation:
     The plan asked for 0.25 percentage points less, or for 10 percent fewer missing residents in the 279 cells that v8
     occupies newly. Those go from 310.75 to 296.25 (R1) and 305.06 (R2-fix).
   artifact: docs/runs/artifacts/popsim-v8-probes-2026-12-27/rounding_pilot.csv
-  notes: Rejected. Better controls did not carry over to the population.
+  notes: >-
+    Rejected. Better controls did not carry over to the population. The cells with a broken sum are in h3_inputs.csv
+    (column mismatch), those of R2-fix in the record popsim-joint-rounding-v8-inputs-2026-12-27 of the local branch.
 - metric: Origin of the 57 households above the controls
   reference: Household counts of the controls (totals in popsim-household-margins-v8)
   result: >-
     All 57 lie in six cells of four 1 km squares. They arise when the weights of a square are brought back to its
-    stock in the last pass, so that whole shares already exceed the cell count before the rest is distributed. In
-    a recalculation of this pass alone, with the selected households of the squares held fixed and one condition
-    changed at a time, 54 remain with R1, 74 with R2-fix, 48 with 2,000 passes, 41 with a tiny lower bound on the
-    weights, 56 without the controls of the sizes, 29 without tenure, 28 without ages, 21 without employment and 19
-    without building types.
+    stock in the last pass, so that whole shares already exceed the cell count before the rest is distributed. In a
+    recalculation of this pass alone, with the selected households of the squares held fixed and one condition changed
+    at a time, 54 remain with R1, 74 with R2-fix, 48 with 2,000 passes, 41 with a tiny lower bound on the weights, 56
+    without the controls of the sizes, 29 without tenure, 28 without ages, 21 without employment and 19 without
+    building types.
   artifact: docs/runs/artifacts/popsim-v8-probes-2026-12-27/rounding_probe.csv
   notes: >-
-    The controls left out are in sensitivity.csv. None of the changes removes the surplus. An allocation that keeps both
-    counts does (ADR-0301, popsim-household-margins-v8). The recalculations are no new runs. In the full pilot runs of
-    the entry above, which select other households, the surplus of batch 000 fell from 40 to 29 (R1) and 19 (R2-fix).
+    The controls left out are in sensitivity.csv, the six cells in popsim-household-margins-v8. None of the changes
+    removes the surplus. An allocation that keeps both counts does (ADR-0301). The recalculations are no new runs. In
+    the full pilot runs of the entry above, which select other households, the surplus of batch 000 fell from 40 to 29
+    (R1) and 19 (R2-fix).
 - metric: Sizes moved within a square so that couples with a child find a large enough household (H3)
   reference: >-
     The same batches with exact household counts (B) and with R1 on top, mean of three swap seeds (1234, 1235, 1236)
   result: >-
-    At most one household per cell changes its size between two and five persons. The age controls stay, and a published
-    size may only move towards its published value. Size WAPE 9.618 (B), 9.575 (R1) and 9.651 percent (H3). Summed
-    absolute deviation of the residents from v8 6,677, 6,680 and 6,584 persons. Mean age error 2.019, 2.005 and 1.980
-    years. Places missing for couples with a child 563.79, 560.37 and 557.19. The controls of the 107 improved cells
-    gain 68.79 places over R1, and about 4 percent of them remain after the swap.
+    At most one household per cell changes its size between two and five persons. The age controls stay, and a
+    published size may only move towards its published value. Size WAPE 9.618 (B), 9.575 (R1) and 9.651 percent (H3).
+    Summed absolute deviation of the residents from v8 6,677, 6,680 and 6,584 persons. Mean age error 2.019, 2.005 and
+    1.980 years. Places missing for couples with a child 563.79, 560.37 and 557.19. The controls of the 107 improved
+    cells gain 68.79 places over R1, and about 4 percent of them remain after the swap.
   artifact: docs/runs/artifacts/popsim-v8-probes-2026-12-27/h3_seeds.csv
   notes: >-
-    Not adopted, because little of the change in the controls arrives in the population. The sizes fit the estimates of
-    v8 slightly worse than in B and R1 with each seed, and the published size counts slightly better (summed absolute
-    deviation 6,623 in B, 6,598 in R1 and 6,556 in H3, mean of the seeds).
+    Not adopted, because little of the change in the controls arrives in the population. The places gained in the
+    controls are in h3_paired.csv (R1, input, targeted), the share that remains is the difference of R1 and H3 in the
+    column targeted of h3_seeds.csv. The sizes fit the estimates of v8 slightly worse than in B and R1 with each seed,
+    and the published size counts slightly better (summed absolute deviation 6,623 in B, 6,598 in R1 and 6,556 in H3,
+    mean of the seeds).
 - metric: Household swap that prefers the 107 cells of H3 (H4)
   reference: The swap of production on the population of H3, mean of the same three seeds
   result: >-
@@ -121,6 +126,8 @@ artifacts:
 - docs/runs/artifacts/popsim-v8-probes-2026-12-27/rounding_probe.csv
 - docs/runs/artifacts/popsim-v8-probes-2026-12-27/sensitivity.csv
 - docs/runs/artifacts/popsim-v8-probes-2026-12-27/h3_seeds.csv
+- docs/runs/artifacts/popsim-v8-probes-2026-12-27/h3_paired.csv
+- docs/runs/artifacts/popsim-v8-probes-2026-12-27/h3_inputs.csv
 - docs/runs/artifacts/popsim-v8-probes-2026-12-27/h4_means.csv
 issues:
 - '#864'
