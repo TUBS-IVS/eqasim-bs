@@ -1323,6 +1323,13 @@ def test_real_attach_module_writes_the_district_attributes_of_the_fixture_releas
 
 # --------------------------------------------------------------------------- wrapper: validate
 
+class _ValidateContext:
+    """synpp ValidateContext stand-in: the wrapper reads the switch of the costs per car there."""
+
+    def config(self, name):
+        assert name == "driving_cost_per_car_enabled"
+        return False
+
 def test_validate_covers_the_attach_module_by_name():
     assert ATTACH_MODULE_NAME in POP._DEFERRED_HELPER_MODULE_NAMES
 
@@ -1336,9 +1343,9 @@ def test_validate_covers_the_zone_assignment_module_by_name():
 def test_validate_folds_a_present_deferred_module_into_the_token(monkeypatch):
     # braunschweig.parking.cost stands in for a present deferred helper module.
     monkeypatch.setattr(POP, "_DEFERRED_HELPER_MODULE_NAMES", ())
-    without = POP.validate(None)
+    without = POP.validate(_ValidateContext())
     monkeypatch.setattr(POP, "_DEFERRED_HELPER_MODULE_NAMES", ("braunschweig.parking.cost",))
-    with_module = POP.validate(None)
+    with_module = POP.validate(_ValidateContext())
 
     from braunschweig import synpp_tokens
     cost = importlib.import_module("braunschweig.parking.cost")
@@ -1359,7 +1366,7 @@ def test_validate_raises_when_a_present_deferred_module_cannot_be_hashed(monkeyp
 
     monkeypatch.setattr(inspect, "getsource", getsource)
     with pytest.raises(RuntimeError, match="braunschweig.parking.cost"):
-        POP.validate(None)
+        POP.validate(_ValidateContext())
 
 
 def test_validate_raises_when_a_deferred_module_is_absent(monkeypatch):
@@ -1369,7 +1376,7 @@ def test_validate_raises_when_a_deferred_module_is_absent(monkeypatch):
     absent = "braunschweig.parking.module_absent_for_the_token_test"
     monkeypatch.setattr(POP, "_DEFERRED_HELPER_MODULE_NAMES", (absent,))
     with pytest.raises(RuntimeError, match=absent):
-        POP.validate(None)
+        POP.validate(_ValidateContext())
 
 
 # --------------------------------------------------------------------------- pre-change literals

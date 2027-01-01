@@ -125,3 +125,6 @@ notes: >-
   the person attribute vehicles names for the mode car only the car where it is true; a missing value (in-commuters)
   counts as true. The writer logs how many cars it leaves out and raises for an owner without a main car. Every
   vehicle stays in the vehicles file. Without the column every owned car is listed, as before.
+  COST PER KILOMETRE (issue #930): with driving_cost_per_car_enabled (off), driving_cost_parts and
+  driving_cost_energy_factor shape the cost that this writer and the vehicles writer put on persons
+  (drivingCostPerKm) and cars (driving_cost_eur_per_km); rule: module braunschweig.costs.attach.

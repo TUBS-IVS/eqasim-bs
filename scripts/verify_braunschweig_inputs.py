@@ -1286,7 +1286,10 @@ INPUTS: List[Input] = [
         name="D21 Prices, consumption and upkeep of a car 2025 (committed)",
         rel_path="braunschweig/costs/driving_costs_2025.csv",
         source="Committed with the repository (docs/registry/data/driving_costs_2025.yml); nothing to download.",
-        notes="Cost of a car kilometre per car (braunschweig.costs.driving_costs, issue #930); read by no pipeline stage yet.",
+        notes=(
+            "Cost of a car kilometre per car (braunschweig.costs.driving_costs, issue #930); read by the MATSim "
+            "vehicles and population writers when driving_cost_per_car_enabled is true."
+        ),
         matsim_only=True,
         optional=True,
     ),

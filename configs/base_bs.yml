@@ -1340,6 +1340,17 @@ config:
   # E-plate holder, so its owner is exempt from the street fee where a zone grants an EV exemption (ev_free_minutes
   # of the tariff table). Boolean; false writes no parkingEvExempt attribute and reproduces the v2 prices.
   parking_ev_exemption_enabled: true
+
+  # --- Cost of a car kilometre per car (issue #930) ---
+  # true: the plans carry the person attribute drivingCostPerKm and the vehicles file the attribute
+  # driving_cost_eur_per_km, both in EUR per km at prices of 2025 (braunschweig.costs, table
+  # costs/driving_costs_2025.csv, Data Registry driving_costs_2025). Needs the household fleet with
+  # fleet_model_enabled. false: neither file changes. Off until the owner decides to switch it on.
+  driving_cost_per_car_enabled: false
+  # What the cost holds: energy, energy_upkeep or energy_upkeep_depreciation. Without effect while the switch is off.
+  driving_cost_parts: energy_upkeep
+  # Factor above 0 on all energy prices, no unit, for price scenarios; 1.0 keeps the prices of 2025.
+  driving_cost_energy_factor: 1.0
   # ASSUMPTION T1: a terminal stay pays until the fee window of the arrival day ends. The only
   # supported value; the preparation stage and the Java ParkingConfigGroup reject others.
   parking_terminal_stay_rule: until_fee_end
