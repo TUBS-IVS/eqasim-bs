@@ -31,6 +31,10 @@ The Markdown files in this directory (`2026-06-06_100pct_run_monitor.md`,
 `2026-06-11_popsim_bugfix_wave.md`, `2026-06-22_1pct_allfeat_full_smoke_findings.md`)
 are per-run monitor/finding artifacts referenced by the manifests.
 
+A manifest keeps the path of the overlay it ran with, also when the overlay left the working tree after the
+experiment was decided: [`finished-experiments.md`](../codebase/notes/finished-experiments.md) says in which commit
+it is.
+
 ## Run artifacts on the run server (snapshot 2026-06-28, read-only discovery)
 
 Authoritative run artifacts live on the Linux run server under

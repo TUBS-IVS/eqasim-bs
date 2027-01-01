@@ -7,7 +7,8 @@ configuration:
   base: configs/base_bs.yml
   overlays:
   - configs/overlays/escort_reuse_5pct.yml
-  notes: 'felix ~/wt-escort @ 5f10f25 (PR #260); upstream cached, 10 stages re-run, 44 min'
+  notes: 'felix ~/wt-escort @ 5f10f25 (PR #260); upstream cached, 10 stages re-run, 44 min.
+    Overlay removed on 2027-01-01 (docs/codebase/notes/finished-experiments.md).'
 sampling:
   rate: 5% (~56k persons; popsim skipped via copied batches)
   scope: ZGB-8

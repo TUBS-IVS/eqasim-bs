@@ -1,0 +1,112 @@
+id: popsim-v8-probes-2026-12-27
+date: '2026-12-27'
+repository:
+  commit: 9e01df0d5351e7eb9a3635c4f525d9b68745a615
+  branch: feature/synth-v8-evidence
+  notes: >-
+    Collective record of six probes on the population of cell file v8. They ran on the archive of the control run
+    (c0fe8a3b8), whose code and settings equal those of the commit above, which is on main. None of them changed
+    production and none of their code is on main. The branch holds the separate records and the code of the first
+    three entries below. It exists locally and was never pushed. The other three were scripts without a branch.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: >-
+    Archived arms new_on (household swap on) and new_off (swap off) of popsim-cell-file-v8-100pct-2026-12-26,
+    random seed 1234, 750 cells per batch. Each probe changes one thing against them, as its entry says.
+sampling:
+  rate: 1.0
+  scope: >-
+    Region (43,598 cells, 60 batches) for the audits and the counts of the controls. Pilot for the solver probes:
+    batches 000, 013, 028 and 032 with the same 2,893 cells and 54,103 households in the controls. The trace of the
+    surplus households uses batches 000, 019, 033 and 052.
+pipeline:
+  targets:
+  - braunschweig.popsim.stage
+  - braunschweig.synthesis.locations.home_cell
+  notes: >-
+    The home audit replayed the stages up to the home placement. The solver probes end after the household swap.
+    No trips, no MATSim.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: >-
+    Result of all six: production stays as it was. Two questions were solved later in another way. ADR-0301 prevents
+    the surplus households, and ADR-0312 takes the private residents from CleanCensus instead of splitting the
+    residents of a cell by a share.
+environment: run server (Linux, Python 3.10 for eqasim and 3.12 for PopulationSim) and a Windows workstation
+source: >-
+  The separate records residence-v8-2026-12-27, popsim-joint-rounding-v8-inputs-2026-12-27,
+  popsim-private-controls-2026-12-27, residence-shadow-2026-12-27 and popsim-residence-s07-2026-12-27 on the local
+  branch, and the written results of the last probes (H3, H4 and the trace), read on 2027-01-01. Their run folders on
+  the server (s00_residence_1036, s07_rounding_20261227, v8_household_trace_20261227, h3_v8_20261227, h4_v8_20261227)
+  belong to the clean-up of 2027-01-01.
+validation:
+- metric: Residents per 100 m cell, stage by stage up to the home address
+  reference: >-
+    Harmonised residents of v8 in the 424 cells where CleanCensus estimates residents outside private households. In
+    92 of them the controls hold no household, the other 332 are mixed.
+  result: >-
+    The 332 mixed cells end with 13,855 residents against 22,626. The 92 cells without households are empty after the
+    swap and end with 7,329 against 7,534, because the home placement moves 5,179 whole private households into them
+    (median distance 635 m, at most 9,033 m). Against the published residents of all 43,598 cells the summed absolute
+    deviation is 87,483 after the swap, 96,625 at the first home and 82,307 at the final home.
+  notes: >-
+    Fit to the cells only. Private households fill the places of residents of homes. A cell without a published value
+    counts as zero here, and persons outside the 43,598 cells count as excess.
+- metric: Residents by kind of household against the persons the household sizes need
+  reference: Residents outside private households per cell, split from v8 by age share (scenario A)
+  result: >-
+    1,130,939 harmonised residents are 1,111,395 in private households, 19,515 outside and 29 unresolved. The six
+    household sizes need at least 1,119,303 persons, 7,908 more than the private residents. Any reallocation that
+    keeps the regional number of households per size leaves this gap, so PopulationSim was not run with the split.
+  notes: The split by age was proportional. ADR-0312 uses the private residents of CleanCensus instead.
+- metric: Whole numbers of households and sizes rounded together (R1), ages as well (R2-fix)
+  reference: The same batches with the rounding of each column on its own, unrounded v8 targets
+  result: >-
+    Separate rounding breaks the sum of the six sizes in 18,136 cells. Both variants repair all of them in the
+    controls. In the population after the swap the size WAPE goes from 9.591 to 9.541 percent (R1) and 9.560 (R2-fix).
+    The plan asked for 0.25 percentage points less, or for 10 percent fewer missing residents in the 279 cells that v8
+    occupies newly. Those go from 310.75 to 296.25 (R1) and 305.06 (R2-fix).
+  notes: Rejected. Better controls did not carry over to the population.
+- metric: Origin of the 57 households above the controls
+  reference: Household counts of the controls (totals in popsim-household-margins-v8)
+  result: >-
+    All 57 lie in six cells of four 1 km squares. They arise when the weights of a square are brought back to its
+    stock in the last pass, so that whole shares already exceed the cell count before the rest is distributed. With
+    the households of the squares held fixed and one condition changed at a time, 54 remain with R1, 74 with R2-fix,
+    48 with 2,000 passes, 41 with a tiny lower bound on the weights, 29 without the tenure controls, 19 without the
+    building types and 56 without the sizes.
+  notes: >-
+    None of the tested changes removes the surplus. An allocation that keeps both counts does (ADR-0301,
+    popsim-household-margins-v8).
+- metric: Sizes moved within a square so that couples with a child find a large enough household (H3)
+  reference: >-
+    The same batches with exact household counts (B) and with R1 on top, mean of three swap seeds (1234, 1235, 1236)
+  result: >-
+    At most one household per cell changes its size between two and five persons. The age controls stay, and a published
+    size may only move towards its published value. Size WAPE 9.618 (B), 9.575 (R1) and 9.651 percent (H3). Summed
+    absolute deviation of the residents from v8 6,677, 6,680 and 6,584 persons. Mean age error 2.019, 2.005 and 1.980
+    years. Places missing for couples with a child 563.79, 560.37 and 557.19. The controls of the 107 improved cells
+    gain 68.79 places over R1, and about 4 percent of them remain after the swap.
+  notes: Not adopted. With each of the three seeds the household sizes fit slightly worse than in B and R1.
+- metric: Household swap that prefers the 107 cells of H3 (H4)
+  reference: The swap of production on the population of H3, mean of the same three seeds
+  result: >-
+    With a tolerance of 0.25 in the swap objective the missing places go from 45.26 to 44.92 in the 107 cells and from
+    511.93 to 512.48 in the other 2,786 cells. With a tolerance of 1.00 they go to 44.33 and 514.44. Size WAPE 9.6505
+    percent before, 9.6482 and 9.6486 after.
+  notes: Rejected. The loss in the other cells is larger than the gain.
+issues:
+- '#864'
+decisions:
+- ADR-0204
+- ADR-0278
+- ADR-0298
+- ADR-0301
+- ADR-0312
+notes: >-
+  One draw of PopulationSim per arm. The swap seeds test the swap alone. All targets are estimates of CleanCensus v8,
+  so a smaller error is a better fit to them and no validation.
