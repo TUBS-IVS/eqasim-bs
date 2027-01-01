@@ -4014,15 +4014,15 @@ def _pt_check(context):
 
     latest_arrival_s = connections.latest_arrival_s(context)  # ADR-0185, #573; None when the check is off
 
-    def mask(trips, legs, tasks):
+    def probe(tasks):
+        trips, legs = router(tasks)
         return connections.connection_mask(trips, legs, inside_stop_ids=all_stop_ids, walk_max_m=walk_max_m,
                                            task_ids=tasks["identifier"].astype(str),
                                            latest_arrival_s=latest_arrival_s, label="incommuter pt check")
 
     bound_s = _time_bound_s(context)
     return _pt_connections.PtCheck(
-        probe=_pt_connections.probe_from(router, mask),
-        shift_window_s=float(context.config(_pt_connections.KEY_SHIFT_WINDOW_S)),
+        probe=probe, shift_window_s=float(context.config(_pt_connections.KEY_SHIFT_WINDOW_S)),
         shift_step_s=float(context.config(_pt_connections.KEY_SHIFT_STEP_S)), bound_s=bound_s,
         warn_share=float(context.config(_pt_connections.KEY_WARN_SHARE)),
         station_candidates=int(context.config(_pt_connections.KEY_STATION_CANDIDATES)), prefetch=router.prefetched)

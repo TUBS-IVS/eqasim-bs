@@ -195,15 +195,15 @@ def _pt_check(context) -> _pt_connections.PtCheck:
 
     latest_arrival_s = connections.latest_arrival_s(context)  # ADR-0185, #573; None when the check is off
 
-    def mask(trips, legs, tasks):
+    def probe(tasks):
+        trips, legs = router(tasks)
         return connections.connection_mask(trips, legs, inside_stop_ids=all_stop_ids, walk_max_m=walk_max_m,
                                            task_ids=tasks["identifier"].astype(str),
                                            latest_arrival_s=latest_arrival_s, label="outside tour pt check")
 
     bound_s, day_end_shift = _day_end_bound_s(context)
     return _pt_connections.PtCheck(
-        probe=_incommuter_pt_connections.probe_from(router, mask),
-        shift_window_s=float(context.config(_config_keys.KEY_PT_SHIFT_WINDOW_S)),
+        probe=probe, shift_window_s=float(context.config(_config_keys.KEY_PT_SHIFT_WINDOW_S)),
         shift_step_s=float(context.config(_config_keys.KEY_PT_SHIFT_STEP_S)), bound_s=bound_s,
         warn_share=float(context.config(_config_keys.KEY_PT_NO_CONNECTION_WARN_SHARE)),
         day_end_shift=day_end_shift, prefetch=router.prefetched)

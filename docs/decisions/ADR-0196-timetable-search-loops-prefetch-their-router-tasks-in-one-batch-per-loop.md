@@ -11,13 +11,14 @@
   CSV writer of the Java tool puts the header in front of the first row. `route_batch` could not read them and
   stopped with `EmptyDataError`. It now reads a file of zero bytes as a table without rows. Found by a 1 % run in
   which one pt stay was left in the search for an earlier return.
-- **Amended 2027-01-01 (owner), replaces decision 2:** the strict check judges only the calls at the planned times,
-  which cover everybody: for the portal stays one call per direction, for the in-commuters and the outside tours the
-  first call. They show whether the router works. Every later call asks for those who are left without a connection:
-  the superset of a search loop and its rounds, the station re-draw and the rounds of the pt re-balancing. In a
-  small sample this can be one person. No route at all is then a normal outcome, logged at WARNING, and the person
-  goes on in the chain of the stage (car, lift or kept). Before, such a call stopped the run as broken. A run that
-  went through before is not changed.
+- **Amended 2027-01-01 (owner), replaces decision 2:** the strict check judges the calls of a stage only until one of
+  them has found a route, which shows that the router works. That is the first call, with everybody at the planned
+  times (for the portal stays their ways out). Every later call asks for those who are left: the ways back of the
+  portal stays whose way out is connected, the superset of a search loop and its rounds, the station re-draw and the
+  rounds of the pt re-balancing. In a small sample this can be one person. No route at all is then a normal outcome,
+  logged at WARNING, and the person goes on in the chain of the stage (car, lift or kept). Before, such a call stopped
+  the run as broken. `PrefetchRouter` holds the rule for all four stages. A run that went through before is not
+  changed.
 
 ## Context
 

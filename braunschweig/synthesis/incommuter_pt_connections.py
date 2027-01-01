@@ -95,23 +95,6 @@ def prefetch_scope(prefetch: Prefetch | None, tasks: pd.DataFrame):
     return prefetch(tasks)
 
 
-def probe_from(router, mask) -> Probe:
-    """The probe of a timetable check: ``mask(*router(tasks), tasks)``, for the in-commuters and the outside tours.
-
-    Only the FIRST call, which covers every checked trip at its planned time, treats a batch in which no task gets a route
-    as a broken router (``route_batch`` raises). The later calls ask for the few travellers that are left, for whom no
-    route at all is a normal outcome: their tasks count as not connected and the chain goes on (PR #505 review, ADR-0196).
-    """
-    calls = {"n": 0}
-
-    def probe(tasks):
-        trips, legs = router(tasks, allow_no_route_at_all=calls["n"] > 0)
-        calls["n"] += 1
-        return mask(trips, legs, tasks)
-
-    return probe
-
-
 def validate_station_candidates(value) -> int:
     """``KEY_STATION_CANDIDATES`` as an int: an integral number >= 1 (1 = no station re-draw), else ValueError.
 

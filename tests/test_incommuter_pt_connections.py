@@ -347,21 +347,6 @@ class _PtCheckContext:
         return str(self.tmp_path)
 
 
-def test_only_the_first_probe_treats_a_batch_without_any_route_as_a_broken_run():
-    # PR #505 review: the first probe covers every checked trip, so no route at all there means a broken router; the
-    # later batches may legitimately find no route for the one or two travellers that are left.
-    calls = []
-
-    def router(tasks, allow_no_route_at_all=False):
-        calls.append(allow_no_route_at_all)
-        return "trips", "legs"
-
-    probe = P.probe_from(router, lambda trips, legs, tasks: pd.Series(dtype=bool))
-    for _ in range(3):
-        probe(pd.DataFrame({"identifier": ["0"]}))
-    assert calls == [False, True, True]
-
-
 def test_the_search_goes_on_when_the_last_in_commuters_have_no_route_at_all(tmp_path, monkeypatch):
     # After the first call the shifts, the other stations and the rounds of the re-balancing ask for the few days that are
     # left. Without any route these drive instead; before, they stopped the run as broken.

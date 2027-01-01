@@ -686,24 +686,35 @@ def test_a_pt_stay_without_any_connection_is_kept_counted_and_warned(caplog):
                for r in caplog.records)
 
 
-@pytest.mark.parametrize("returns", [True, False], ids=["with a return", "day ends outside"])
-def test_the_last_pt_stay_without_a_route_in_any_direction_becomes_a_lift(returns):
-    # The calls at the planned times cover every pt stay. The walks over the departure grid ask for the stays that are left,
-    # here one without any route; before, they stopped the run as broken (ADR-0196).
+@pytest.mark.parametrize("out, back, actions", [
+    ({1, 2}, {1}, {"gate_found": 1, "tour_to_car_passenger_lift": 1}),
+    ({1}, {1}, {"gate_found": 1, "tour_to_car_passenger_lift": 1}),
+    ({1}, {1, None}, {"gate_found": 1, "tour_to_car_passenger_lift": 1}),
+    ({1, 2}, set(), {"tour_to_car": 1, "tour_to_car_passenger_lift": 1}),
+    ({2}, set(), {"tour_to_car": 1, "tour_to_car_passenger_lift": 1})],
+    ids=["no way back", "no route", "no route, day ends outside", "nobody has a way back", "one way out is all"])
+def test_the_last_pt_stays_without_a_route_go_on_to_a_car_or_a_lift(out, back, actions):
+    # ``out`` and ``back``: the persons whose way out and way back have a route, at every departure. Only the first call, for
+    # the ways out of every stay, can find a broken router. The ways back and both walks over the departure grid ask for
+    # fewer stays; without any route these calls stopped the run (ADR-0196). Person 1 has a car, person 2 has none.
     fixture = _fixture()
     fixture["trips"]["mode"] = "pt"
-    if not returns:
-        fixture["trips"] = fixture["trips"].iloc[:3]
-    fixture["df_home"] = gpd.GeoDataFrame({"household_id": [10, 20]}, geometry=[Point(25000.0, 25000.0), Point(24000.0, 25000.0)],
-                                          crs=CRS)
-    fake = FakeRouter(["hbf"], answer=lambda key: None if 24000.0 in (key[0], key[2]) else ("pt", 1, ["hbf", "hbf"]))
-    fixture["router"] = PrefetchRouter(fake, label="test")
+    if None in back:
+        fixture["trips"] = fixture["trips"].iloc[:3]             # the day of person 2 ends outside
+    home_x = {25000.0: 1, 24000.0: 2}
+    fixture["df_home"] = gpd.GeoDataFrame({"household_id": [10, 20]}, geometry=[Point(x, 20000.0) for x in home_x], crs=CRS)
+
+    def answer(key):  # key = (origin x, origin y, destination x, destination y, departure)
+        served = home_x[key[0]] in out if key[1] == 20000.0 else home_x[key[2]] in back
+        return ("pt", 1, ["hbf", "hbf"]) if served else None
+
+    fixture["router"] = PrefetchRouter(FakeRouter(["hbf"], answer=answer), label="test")
     fixture["gate_settings"].update(shift_return_earlier=True, no_connection_last_resort="car_passenger")
     report = stage.build_portal_trips(**fixture)["report"]
-    assert report["no_connection_actions"] == {"gate_found": 1, "tour_to_car_passenger_lift": 1}
+    assert report["no_connection_actions"] == actions
 
 
-def test_a_timetable_without_any_route_at_the_planned_times_is_a_broken_run():
+def test_a_timetable_without_any_way_out_is_a_broken_run():
     fixture = _fixture()
     fixture["router"] = PrefetchRouter(FakeRouter(["hbf"], answer=lambda key: None), label="test")
     with pytest.raises(ValueError, match="no trips row at all"):

@@ -50,26 +50,25 @@ def test_a_task_outside_the_prefetch_is_routed_and_counted_as_fallback(caplog):
     assert fake.calls == 2 and fake.batches == [10, 3]
     assert cached.fallback_tasks == 3 and cached.fallback_calls == 1
     assert any(r.levelno == logging.WARNING and "fallback" in r.getMessage() for r in caplog.records)
-    # the fallback call judges no-route over the whole request, so the narrow batch is routed leniently
-    assert fake.kwargs[1] == {"allow_no_route_at_all": True}
+    assert fake.kwargs[1] == {"allow_no_route_at_all": True}   # the prefetch has found a route, so the router works
 
 
-def test_no_route_at_all_is_a_broken_run_for_a_direct_request_only():
-    """The 'no route at all = broken run' rule judges a direct request as a whole. A prefetched superset and the rounds
-    inside its block ask for those who are left without a connection, so it does not judge them (ADR-0196 decision 2)."""
+def test_no_route_at_all_is_a_broken_run_until_a_call_has_found_one():
+    """One route shows that the router works. Until then a call in which nobody gets a route is a broken run; from then on
+    it is a normal outcome, because the later calls ask for those who are left (ADR-0196 decision 2)."""
     fake = FakeRouter(answer=lambda key: None if key[4] > 0 else "walk")
     cached = PrefetchRouter(fake, label="test")
     with pytest.raises(ValueError, match="no trips row at all"):
-        cached(_tasks("a", 3, offset=10.0))                     # direct, nothing cached: strict
-    with cached.prefetched(_tasks("a", 3, offset=30.0)):        # superset without any route: tolerated
-        assert cached(_tasks("b", 3, offset=30.0))[0].empty     # round answered from it: tolerated
-        assert cached(_tasks("x", 3, offset=50.0))[0].empty     # round outside the superset (fallback): tolerated
+        cached(_tasks("a", 3, offset=10.0))
     with pytest.raises(ValueError, match="no trips row at all"):
-        cached(_tasks("c", 3, offset=30.0))                     # direct, all cached: strict
-    # one route is enough, also when the other tasks are new and have none
-    cached(_tasks("w", 1, offset=0.0))                          # departure 0: a route
-    trips, _ = cached(pd.concat([_tasks("w", 1, offset=0.0), _tasks("n", 3, offset=40.0)], ignore_index=True))
+        cached.prefetch(_tasks("a", 3, offset=10.0))
+    trips, _ = cached(_tasks("w", 2))                           # departures 0 and 3600: only the first has a route
     assert trips["identifier"].tolist() == ["w0"]
+    assert cached(_tasks("a", 3, offset=10.0))[0].empty         # a direct call
+    with cached.prefetched(_tasks("b", 3, offset=30.0)):        # the superset of a search loop
+        assert cached(_tasks("c", 3, offset=30.0))[0].empty     # a round answered from it
+        assert cached(_tasks("d", 3, offset=50.0))[0].empty     # a round outside of it
+    assert [k["allow_no_route_at_all"] for k in fake.kwargs] == [False] * 3 + [True] * 3
 
 
 def test_a_later_batch_without_any_route_keeps_the_earlier_answers(monkeypatch, tmp_path):
@@ -84,8 +83,8 @@ def test_a_later_batch_without_any_route_keeps_the_earlier_answers(monkeypatch, 
                 handle.write(frame.to_csv(index=False) if len(frame) else "")
 
     monkeypatch.setattr(connections.eqasim, "run", java)
-    router = PrefetchRouter(functools.partial(connections.route_batch, None, config_path="c", threads=1,
-                                              work_dir=str(tmp_path)), label="test")
+    route = functools.partial(connections.route_batch, None, config_path="c", threads=1, work_dir=str(tmp_path))
+    router = PrefetchRouter(route, label="test")
 
     def connected(tasks):
         trips, legs = router(tasks)
@@ -99,5 +98,5 @@ def test_a_later_batch_without_any_route_keeps_the_earlier_answers(monkeypatch, 
         assert connected(left) == [False, False]
     assert connected(planned) == [True, True]
     assert router.calls == 2
-    with pytest.raises(ValueError, match="no trips row at all"):  # a direct request without any route is a broken run
-        router(_tasks("y", 2, offset=9000.0))
+    with pytest.raises(ValueError, match="no trips row at all"):  # the first call of a router: a broken run
+        PrefetchRouter(route, label="test")(left)
