@@ -27,7 +27,8 @@ cost of a car kilometer depends on the car. Without it, one value applies to eve
 
 The cost contains the energy and the upkeep, which comprises maintenance, repair, tires and lubricants. Since these
 expenses grow with each kilometer, drivers pay them directly. The loss of value is not included, as it mostly depends on
-age and is hardly perceived. All prices are those of [[n:price_year]].
+age and is hardly perceived. The prices of fuel and of electricity at
+home are those of [[n:price_year]].
 
 The energy cost results from the price and the consumption of the drive type and engine size. For electric cars, it also
 depends on whether they mainly charge at home. The upkeep averages [[n:upkeep_mean]] EUR per kilometer over all cars

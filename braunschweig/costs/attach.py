@@ -52,6 +52,10 @@ COST_COLUMN = "driving_cost_eur_per_km"
 #: ASSUMPTION: upper bound of a plausible cost per kilometre, EUR per km, the same as the check of eqasim-java-bs.
 MAXIMUM_EUR_KM = 1.0
 
+#: A larger share of the residents who may choose the car on the mean of all residents' cars is a warning (issue #930). None is
+#: expected: whoever may choose the car lives in a household that has one.
+WARN_MEAN_SHARE_OF_CAR_CHOOSERS = 0.02
+
 _SOURCES = ("own_car", "household_mean", "residents_mean")
 
 
@@ -125,7 +129,7 @@ def attach_driving_cost(persons: pd.DataFrame, vehicles: pd.DataFrame, *, report
     """A copy of ``persons`` with ``driving_cost_eur_per_km`` for every person (rule: module docstring).
 
     ``vehicles`` is the merged frame of :func:`add_vehicle_costs`, before it is reduced to one car per owner. Read from
-    ``persons``: ``person_id``, ``household_id``, ``has_license`` and, where present, ``subpopulation``. A ``report``
+    ``persons``: ``person_id``, ``household_id``, ``has_license``, ``car_availability`` and, where present, ``subpopulation``. A ``report``
     dictionary receives, per group of persons, the number that took each source.
     """
     if persons["person_id"].duplicated().any() or persons["household_id"].isna().any():
@@ -158,14 +162,19 @@ def attach_driving_cost(persons: pd.DataFrame, vehicles: pd.DataFrame, *, report
     source = np.select([own.notna(), of_household.notna()], _SOURCES[:2], default=_SOURCES[2])
     may_drive = resident.copy()
     may_drive[resident] = licence.astype(bool)
-    for name, label, members in (("residents_who_may_drive", "residents who may drive", may_drive),
-                                 ("residents", "all residents", resident),
-                                 ("from_outside", "persons from outside", ~resident)):
+    # The rule of BraunschweigModeAvailability in eqasim-java-bs: a licence and a car that is not out of reach.
+    may_choose = may_drive & persons["car_availability"].ne("none")
+    for name, label, members, bound in (
+            ("residents_who_may_choose_the_car", "residents who may choose the car", may_choose,
+             WARN_MEAN_SHARE_OF_CAR_CHOOSERS),
+            ("residents_who_may_drive", "residents who may drive", may_drive, driving_costs.WARN_SHARE),
+            ("residents", "all residents", resident, driving_costs.WARN_SHARE),
+            ("from_outside", "persons from outside", ~resident, driving_costs.WARN_SHARE)):
         of_group = source[members.to_numpy(dtype=bool)]
         total = len(of_group)
         counts = {key: int((of_group == key).sum()) for key in _SOURCES}
         shares = {key: 100.0 * value / total if total else 0.0 for key, value in counts.items()}
-        log = LOG.warning if shares["residents_mean"] > 100.0 * driving_costs.WARN_SHARE else LOG.info
+        log = LOG.warning if shares["residents_mean"] > 100.0 * bound else LOG.info
         log("%s cost of the person, %s: own car %d/%d (%.1f%%), mean of the household %d/%d (%.1f%%), mean of the "
             "residents' cars %d/%d (%.1f%%)", _TAG, label, counts["own_car"], total, shares["own_car"],
             counts["household_mean"], total, shares["household_mean"], counts["residents_mean"], total,

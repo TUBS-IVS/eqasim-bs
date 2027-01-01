@@ -38,8 +38,8 @@ def _vehicle(owner, vehicle_id, powertrain="", displacement_ccm=np.nan, main=Tru
             "main_charging_location": charging, "owner_main_car": main}
 
 
-#: Household 1: person 1 owns two cars (drives the electric one), person 2 has only a routing car. Household 2: person 3
-#: has no car, and no licence. Household 3: person 4 owns one car.
+#: Household 1: person 1 owns two cars (drives the electric one), person 2 has only a routing car and no licence.
+#: Household 2: person 3 has a licence, but the household has no car. Household 3: person 4 owns one car.
 RESIDENT_CARS = [
     _vehicle(1, "1:car:0", "petrol", 1498, main=False),
     _vehicle(1, "1:car:1", "bev", 0, charging="home_station"),
@@ -56,7 +56,8 @@ def _stages(resident_cars):
               for key in ("persons", "activities", "trips")}
     locations = pd.concat([day["locations"] for day in days], ignore_index=True)
     frames["persons"]["household_id"] = [1, 1, 2, 3]
-    frames["persons"]["has_license"] = [True, True, False, True]
+    frames["persons"]["has_license"] = [True, False, True, True]
+    frames["persons"]["car_availability"] = ["all", "all", "none", "all"]
     commuter, student = _one_day(SVB_ID, "incommuter"), _one_day(STUDENT_ID, "student_incommuter")
     commuter["vehicles"] = pd.DataFrame([_vehicle(SVB_ID, f"{SVB_ID}:car", "diesel")])
     student["vehicles"] = pd.DataFrame([_vehicle(STUDENT_ID, f"{STUDENT_ID}:car")])
@@ -132,7 +133,8 @@ def test_every_person_and_every_car_carries_the_cost_of_2025(tmp_path):
 
     counts = population_context.info["driving_costs"]
     assert counts["persons"] == {
-        "residents_who_may_drive": {"persons": 3, "own_car": 2, "household_mean": 1, "residents_mean": 0},
+        "residents_who_may_choose_the_car": {"persons": 2, "own_car": 2, "household_mean": 0, "residents_mean": 0},
+        "residents_who_may_drive": {"persons": 3, "own_car": 2, "household_mean": 0, "residents_mean": 1},
         "residents": {"persons": 4, "own_car": 2, "household_mean": 1, "residents_mean": 1},
         "from_outside": {"persons": 2, "own_car": 1, "household_mean": 0, "residents_mean": 1},
     }

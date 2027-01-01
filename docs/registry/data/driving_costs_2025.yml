@@ -59,7 +59,7 @@ limitations: |
   National averages at prices of 2025; prices of 2026 are higher. The consumption by engine size is from the fuel log
   of spring 2023, the upkeep rates by kind of car from price state 2021 (only their proportions are used). The public
   charging price has no stated reference period. The mean upkeep is an ASSUMPTION between sources that range from
-  0.056 to 0.109 EUR per km. The test of the employer paying the energy rests on a small survey (79 users).
+  0.056 to 0.109 EUR per km. The share of employers who pay the energy rests on a small survey (79 users).
 distribution:
   route: provided
   recompute: public_sources

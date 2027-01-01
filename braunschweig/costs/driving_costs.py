@@ -250,8 +250,8 @@ def cost_per_km(cars: pd.DataFrame, table: dict[str, float], random_seed: int, *
     }
     if report is not None:
         report.update(counts)
-    _log_rate("drive type known (fallback: routing cars without a cost)", counts["routing_cars_without_cost"],
-              counts["cars"])
+    LOG.info("[driving_costs] %d of %d cars priced; %d routing cars have no drive type and no cost", counts["priced"],
+             counts["cars"], counts["routing_cars_without_cost"])
     _log_rate("engine size (fallback: mean of the drive type)", counts["engine_size_mean_of_drive_type"],
               int(sized.sum()))
     _log_rate("charging place (fallback: home)", counts["charging_place_assumed_home"], int(plug.sum()))

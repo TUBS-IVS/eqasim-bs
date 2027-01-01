@@ -47,7 +47,9 @@ All are assumptions; none is validated. The rows of the table marked `ASSUMPTION
 - The middle of the ranges of consumption and electric share of plug-in hybrids.
 - A plug-in hybrid uses as much electricity per electric kilometre as a battery-electric car, and the consumption of the battery-electric cars includes charging losses.
 - Small diesel engines consume like the next larger class.
-- Autogas: the litres that replace one litre of petrol.
+- Autogas: the litres that replace one litre of petrol. Every car of the drive type gas is priced as an autogas car, natural gas included.
+- A plug-in hybrid burns petrol, also where its engine is a diesel.
+- Charging at the employer costs the public price.
 - A hybrid without a plug costs like a car of its fuel, and petrol where the fuel is unknown. Hydrogen and other cars cost like petrol cars of unknown engine size.
 - An unknown engine size gives the mean of the drive type. A car without a known holder is private.
 - The loss of value by distance (sensitivity runs only).

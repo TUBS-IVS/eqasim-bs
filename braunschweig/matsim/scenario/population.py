@@ -95,7 +95,7 @@ _HELPER_MODULES = (base, _day_view, _incommuter_merge_base, _free_draw_options, 
 #: decides which zone, resident zone and free-parking value every plan element carries, and
 #: ``braunschweig.parking.zones`` supplies its point-in-polygon test (``assign_zones``), so both shape
 #: the CONTENT of the parking attributes written here. Hashed unconditionally, like the module
-#: objects above: a token must not depend on a flag.
+#: objects above: the code part of a token must not depend on a flag.
 #: ``braunschweig.popsim.closure_dwell`` and ``data.hts.hts`` are imported by ``plan_validation`` (hashed above for
 #: the end of the simulated day the day-end margin uses, eqasim-bs#465).
 _DEFERRED_HELPER_MODULE_NAMES = (
