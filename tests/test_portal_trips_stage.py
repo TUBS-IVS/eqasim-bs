@@ -10,12 +10,14 @@ import pandas as pd
 import pytest
 from shapely.geometry import LineString, Point, box
 
+from braunschweig.data.transit.router_cache import PrefetchRouter
 from braunschweig.data.transit.schedule import RouteInfo, Schedule
 from braunschweig.synthesis.portal_trips import anchors as anchors_stage
 from braunschweig.synthesis.portal_trips import classification
 from braunschweig.synthesis.portal_trips import config_keys as keys
 from braunschweig.synthesis.portal_trips import stage, trips_final
 from braunschweig.synthesis.portal_trips.rewrite import PORTAL_LEG_COLUMN
+from tests.pt_router_fake import FakeRouter
 
 CRS = "EPSG:25832"
 
@@ -682,6 +684,30 @@ def test_a_pt_stay_without_any_connection_is_kept_counted_and_warned(caplog):
     assert out["anchors"]["gate_id"].tolist() == ["gate_e", "hbf"]   # the kept stay takes its directional exit stop
     assert any(r.levelname == "WARNING" and "without a timetable-aware gate 1/1" in r.getMessage()
                for r in caplog.records)
+
+
+@pytest.mark.parametrize("returns", [True, False], ids=["with a return", "day ends outside"])
+def test_the_last_pt_stay_without_a_route_in_any_direction_becomes_a_lift(returns):
+    # The calls at the planned times cover every pt stay. The walks over the departure grid ask for the stays that are left,
+    # here one without any route; before, they stopped the run as broken (ADR-0196).
+    fixture = _fixture()
+    fixture["trips"]["mode"] = "pt"
+    if not returns:
+        fixture["trips"] = fixture["trips"].iloc[:3]
+    fixture["df_home"] = gpd.GeoDataFrame({"household_id": [10, 20]}, geometry=[Point(25000.0, 25000.0), Point(24000.0, 25000.0)],
+                                          crs=CRS)
+    fake = FakeRouter(["hbf"], answer=lambda key: None if 24000.0 in (key[0], key[2]) else ("pt", 1, ["hbf", "hbf"]))
+    fixture["router"] = PrefetchRouter(fake, label="test")
+    fixture["gate_settings"].update(shift_return_earlier=True, no_connection_last_resort="car_passenger")
+    report = stage.build_portal_trips(**fixture)["report"]
+    assert report["no_connection_actions"] == {"gate_found": 1, "tour_to_car_passenger_lift": 1}
+
+
+def test_a_timetable_without_any_route_at_the_planned_times_is_a_broken_run():
+    fixture = _fixture()
+    fixture["router"] = PrefetchRouter(FakeRouter(["hbf"], answer=lambda key: None), label="test")
+    with pytest.raises(ValueError, match="no trips row at all"):
+        stage.build_portal_trips(**fixture)
 
 
 def test_one_connected_and_one_tour_switched_pt_stay_are_counted_separately():

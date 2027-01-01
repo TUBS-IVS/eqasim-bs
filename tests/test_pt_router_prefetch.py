@@ -234,8 +234,7 @@ def test_a_return_shift_freed_by_the_next_stays_outbound_shift_is_in_the_portal_
 
         out = nc.resolve_no_connection(
             stays, trips, _modes(2), availability, _gates([None, None]), probe, fallback_gates=_fallback(2),
-            prefetch=(lambda p, o, r: router.prefetched(tasks(p, o, r), allow_no_route_at_all=True))
-            if prefetch else None, **KW)
+            prefetch=(lambda p, o, r: router.prefetched(tasks(p, o, r))) if prefetch else None, **KW)
         return out, fake, router
 
     direct, direct_fake, _ = run(prefetch=False)

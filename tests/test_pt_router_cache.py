@@ -54,28 +54,27 @@ def test_a_task_outside_the_prefetch_is_routed_and_counted_as_fallback(caplog):
     assert fake.kwargs[1] == {"allow_no_route_at_all": True}
 
 
-def test_no_route_at_all_is_strict_over_the_whole_request_outside_a_block_only():
-    """The 'no route at all = broken run' rule judges the superset and the caller's whole request (ADR-0196
-    decision 2), never a narrowed round inside a prefetched block."""
+def test_no_route_at_all_is_a_broken_run_for_a_direct_request_only():
+    """The 'no route at all = broken run' rule judges a direct request as a whole. A prefetched superset and the rounds
+    inside its block ask for those who are left without a connection, so it does not judge them (ADR-0196 decision 2)."""
     fake = FakeRouter(answer=lambda key: None if key[4] > 0 else "walk")
     cached = PrefetchRouter(fake, label="test")
     with pytest.raises(ValueError, match="no trips row at all"):
-        cached.prefetch(_tasks("a", 3, offset=10.0))           # superset without any route: strict
-    cached.prefetch(_tasks("a", 3, offset=20.0), allow_no_route_at_all=True)
-    with cached.prefetched(_tasks("a", 3, offset=30.0), allow_no_route_at_all=True):
-        trips, _ = cached(_tasks("b", 3, offset=30.0))          # narrowed round, all cached, no route: tolerated
-        assert trips.empty
+        cached(_tasks("a", 3, offset=10.0))                     # direct, nothing cached: strict
+    with cached.prefetched(_tasks("a", 3, offset=30.0)):        # superset without any route: tolerated
+        assert cached(_tasks("b", 3, offset=30.0))[0].empty     # round answered from it: tolerated
+        assert cached(_tasks("x", 3, offset=50.0))[0].empty     # round outside the superset (fallback): tolerated
     with pytest.raises(ValueError, match="no trips row at all"):
-        cached(_tasks("c", 3, offset=20.0))                     # outside a block, all cached, no route: strict
-    # a superset whose new part has no route but whose cached part has one is not broken (judged as a whole)
-    cached.prefetch(_tasks("w", 1, offset=0.0))                 # departure 0: a route
-    cached.prefetch(pd.concat([_tasks("w", 1, offset=0.0), _tasks("n", 3, offset=40.0)], ignore_index=True))
-    assert fake.kwargs[-1] == {"allow_no_route_at_all": True}
+        cached(_tasks("c", 3, offset=30.0))                     # direct, all cached: strict
+    # one route is enough, also when the other tasks are new and have none
+    cached(_tasks("w", 1, offset=0.0))                          # departure 0: a route
+    trips, _ = cached(pd.concat([_tasks("w", 1, offset=0.0), _tasks("n", 3, offset=40.0)], ignore_index=True))
+    assert trips["identifier"].tolist() == ["w0"]
 
 
 def test_a_later_batch_without_any_route_keeps_the_earlier_answers(monkeypatch, tmp_path):
-    """The last stay of a search may have no way back at any departure asked for. The Java tool then leaves files of zero
-    bytes; the search goes on with "no connection", because the way out has a route, and the earlier answers stay."""
+    """The last stay of a search may have no route at any departure asked for. The Java tool then leaves files of zero
+    bytes; the search goes on with "no connection", and the earlier answers stay."""
     def java(_context, _command, arguments):
         args = dict(zip(arguments[::2], arguments[1::2]))
         trips, legs = FakeRouter(answer=lambda key: None if key[4] >= 7200.0 else ("pt", 1, ["s1", "s2"]))(
@@ -93,12 +92,12 @@ def test_a_later_batch_without_any_route_keeps_the_earlier_answers(monkeypatch, 
         return connections.connection_mask(trips, legs, inside_stop_ids={"s1", "s2"}, walk_max_m=5000.0,
                                            task_ids=tasks["identifier"], latest_arrival_s=104400.0).tolist()
 
-    way_out = _tasks("a", 2)                                     # departures 0 and 3600: both have a route
-    way_back = _tasks("z", 2, offset=7200.0)                     # no route at any departure
-    assert connected(way_out) == [True, True]
-    with router.prefetched(pd.concat([way_out, way_back], ignore_index=True)):  # strict, as the portal stage asks
-        assert connected(way_back) == [False, False]
-    assert connected(way_out) == [True, True]
+    planned = _tasks("a", 2)                                     # departures 0 and 3600: both have a route
+    left = _tasks("z", 2, offset=7200.0)                         # no route at any departure
+    assert connected(planned) == [True, True]
+    with router.prefetched(left):
+        assert connected(left) == [False, False]
+    assert connected(planned) == [True, True]
     assert router.calls == 2
-    with pytest.raises(ValueError, match="no trips row at all"):  # a batch without any route is a broken run
-        router.prefetch(_tasks("y", 2, offset=9000.0))
+    with pytest.raises(ValueError, match="no trips row at all"):  # a direct request without any route is a broken run
+        router(_tasks("y", 2, offset=9000.0))

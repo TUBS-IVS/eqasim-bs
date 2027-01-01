@@ -45,9 +45,10 @@ def task_keys(tasks: pd.DataFrame) -> list[tuple]:
 class PrefetchRouter:
     """A ``Router`` (tasks -> ``(trips, legs)``) that answers from a content-keyed cache of routed tasks.
 
-    ``router`` is the real router (in the stages ``functools.partial(route_batch, ...)``); keyword arguments of a
-    call (``allow_no_route_at_all``) are passed to it unchanged whenever it is called. ``label`` names the stage in
-    the log lines. ``calls`` counts the calls of the real router (= JVM starts in production).
+    ``router`` is the real router (in the stages ``functools.partial(route_batch, ...)``). Keyword arguments of a direct
+    call (``allow_no_route_at_all``) are passed to it; a prefetch and the calls inside its block always allow that no task
+    gets a route. ``label`` names the stage in the log lines. ``calls`` counts the calls of the real router (= JVM starts
+    in production).
     """
 
     def __init__(self, router: Router, *, label: str):
@@ -98,28 +99,19 @@ class PrefetchRouter:
                 columns=["identifier"])
         return self._trips_frame, self._legs_frame
 
-    def prefetch(self, tasks: pd.DataFrame, **kwargs) -> int:
+    def prefetch(self, tasks: pd.DataFrame) -> int:
         """Route every task of ``tasks`` whose key is not cached yet in ONE real call; return the number routed.
 
         The identifiers of ``tasks`` are not used (duplicates allowed): the superset is keyed by content.
 
-        The "no route at all = broken run" check (unless ``allow_no_route_at_all``) judges the WHOLE superset,
-        cached tasks included (ADR-0196 decision 2): when part of it is cached, the real router routes only the new
-        part leniently and the check runs here over all of it."""
+        A superset without any route is a normal outcome, no broken run (ADR-0196 decision 2): a search loop asks only for
+        those whom the call at the planned times has left without a connection, in a small sample perhaps one person.
+        That first call covers everybody and stays strict."""
         missing = [c for c in TASK_COLUMNS if c not in tasks.columns]
         if missing:
             raise ValueError(f"[pt-router cache] {self.label}: prefetch tasks lack columns {missing}")
         before_calls, before_routed = self.calls, self.routed
-        keys = task_keys(tasks)
-        if not any(key in self._ids for key in keys):
-            self._route_new(keys, tasks, **kwargs)
-        else:
-            self._route_new(keys, tasks, **dict(kwargs, allow_no_route_at_all=True))
-            if len(tasks) and not kwargs.get("allow_no_route_at_all", False):
-                routed_ids = set(self._frames()[0]["identifier"].astype(str))
-                if not any(self._ids[key] in routed_ids for key in keys):
-                    raise ValueError(f"route_batch: router output has missing {len(set(keys))} of {len(set(keys))} "
-                                     f"prefetched tasks, i.e. no trips row at all; the run is broken ({self.label})")
+        self._route_new(task_keys(tasks), tasks, allow_no_route_at_all=True)
         n_routed = self.routed - before_routed
         self.prefetch_calls += self.calls - before_calls
         logger.info("[pt-router cache] %s: prefetch of %d task(s), %d distinct new, routed in %d router call(s)",
@@ -127,14 +119,14 @@ class PrefetchRouter:
         return n_routed
 
     @contextlib.contextmanager
-    def prefetched(self, tasks: pd.DataFrame, **kwargs):
+    def prefetched(self, tasks: pd.DataFrame):
         """Prefetch ``tasks``, then run the block; a task the block asks that is not cached is a counted fallback.
 
         On exit one line logs the answers from the cache and the fallbacks (WARNING when there is any fallback:
         the superset of the loop missed a task, so a JVM start was spent that the prefetch should have saved)."""
         if self._in_block:
             raise RuntimeError(f"[pt-router cache] {self.label}: prefetched blocks do not nest")
-        self.prefetch(tasks, **kwargs)
+        self.prefetch(tasks)
         self._in_block = True
         self._block = {"hits": 0, "fallback": 0, "fallback_calls": 0}
         try:
@@ -164,6 +156,8 @@ class PrefetchRouter:
             if (~np.isfinite(values)).any():
                 # the real router raises for these before Java starts; let it do so with its own message
                 return self._router(tasks, **kwargs)
+        if self._in_block:
+            kwargs = dict(kwargs, allow_no_route_at_all=True)  # a round of a search loop, like its superset
         keys = task_keys(tasks)
         n_cached = sum(1 for key in keys if key in self._ids)
         n_new = len({key for key in keys if key not in self._ids})
@@ -189,11 +183,9 @@ class PrefetchRouter:
         trips_all, legs_all = self._frames()
         trips, legs = _relabel(request, trips_all), _relabel(request, legs_all)
         if n_cached and len(tasks) and trips.empty and not kwargs.get("allow_no_route_at_all", False):
-            # route_batch's strict check, over the whole request (ADR-0196 decision 2: inside a prefetched block the
-            # loop's narrowed rounds are not checked; this applies to requests outside a block only)
-            if not self._in_block:
-                raise ValueError(f"route_batch: router output has missing {len(tasks)} of {len(tasks)} tasks, i.e. "
-                                 f"no trips row at all; the run is broken ({self.label}, answered from the cache)")
+            # route_batch's strict check, over the whole request (the real router has seen the new tasks only)
+            raise ValueError(f"route_batch: router output has missing {len(tasks)} of {len(tasks)} tasks, i.e. "
+                             f"no trips row at all; the run is broken ({self.label}, answered from the cache)")
         return trips, legs
 
 
