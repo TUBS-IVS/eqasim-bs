@@ -10,7 +10,8 @@ description: >-
   A final pass can cross the 1 km target while keeping each square within its
   original absolute error. The solver cell remains unchanged.
   With braunschweig.population.popsim.private_households_only (ADR-0312; off by
-  default, run pending) the adjusted population counts private residents only.
+  default: run recorded, off until the owner decides,
+  popsim-private-households-100pct-2027-01-01) the adjusted population counts private residents only.
 stages:
 - synthesis.population.spatial.home.locations
 pipelines:
@@ -68,7 +69,7 @@ evidence:
       The Zensus 100m grid parquet (eqasim-data/data/braunschweig/popsim/cells/cleancensus_2022_100m.parquet) is NOT committed -- no cells/ subdirectory exists under eqasim-data/data/braunschweig/popsim/.
 validation:
   state: unvalidated
-  runs: [home-residuals-2026-12-21]
+  runs: [home-residuals-2026-12-21, popsim-private-households-100pct-2027-01-01]
   metric: null
   note: No scalar KPI currently attributed to a recorded run.
 assessment:

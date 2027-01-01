@@ -1,0 +1,55 @@
+31.12. 22:58:55 queue starts, load 13.67 16.02 16.71, 81 GB of memory and 131 GB of disk free
+31.12. 22:58:55 commit 9fe2dc5787a7f02602812380918edfdb7b53cbd9 in all runs
+31.12. 22:58:55 sha256 preregistration.yml a1db920d74767f1659447b120013f994d3b349dd82cae3ecf408c662ea816ff5
+31.12. 22:58:55 sha256 measure_run.py 1925fe875d08353d7d9e4de58ca820aa3d19529e96f8b1c55bbab53d0b01cd57
+31.12. 22:58:55 sha256 limits.py 254d9deff8c75525d7889300957ab9d3dba26b7846e077c1c773168c84c1a15e
+31.12. 22:58:55 sha256 judge.py d5fc4a222d9ca0f8ea62e487d87fcbe030c0f736757e45fbb3d60830b2b59851
+31.12. 22:58:55 sha256 check_targets.py d9d8511a9a616a3a685b164bb24bc8f081c856cb256303869e189f9e8ed4b572
+31.12. 22:58:55 sha256 surroundings_columns.py 102f604041e627bd43af2c61dca1d54766a8004b6084014f9aca0bace8ccfaaa
+31.12. 22:58:55 sha256 export_exact_targets.py 0874fe45c8c6f8c4c341f80004e0483ea46decd5cbbeaa4a9812e2a26d6d9f12
+31.12. 22:58:55 sha256 official_65plus_by_county.csv 8c117de3e6a2c760accdff3d1d74fe74b6cd0c8dd33cf06534f8ccfc8a63d30e
+31.12. 22:58:55 sha256 targets.sh 1c5f236e1af8b5ae8a19b62b6bf8fa698bb8fa0d53f36e2ebacc6ba13cf2c7b1
+31.12. 22:58:55 sha256 setup_run.sh f2cc5ba46e1846acbb92d7be8b7700237b33a00220600416eee8d87489bdaaec
+31.12. 22:58:55 sha256 common.sh b9c4168382959a156f0b0e405b29e481745d656b0ee2ad1b8ce5a3b72fb3575c
+31.12. 22:58:55 sha256 run_three_arms.sh fde0d0bacd07445251766a9985a2a7f5aac01f56a7dab205a8f9c39ab6e87985
+31.12. 22:58:55 sha256 isolated_run.py 3e2ffd4beb857bc1f8319f1556595711193723f0cbad21c9746dc4c079324ca8
+31.12. 22:58:55 sha256 source_a.yml 8973473a54f52f4bf7f55f5924ba0ff1b21246fc195a259673eb2f9e4cd4105c
+31.12. 22:58:55 sha256 source_a2.yml d94dccdad762e6de7ca768257d470517808077f82b6c3b25e83675a2f9e5a5ca
+31.12. 22:58:55 sha256 source_b.yml e5d30b6a38e209c9ec8ec93dc9cf74da0a047dfdc1f2c3d3c2b77658615811fa
+31.12. 22:58:55 sha256 targets.parquet 2479c0057c606c483c492f2dde7a9e6c9ce2ef48889c9a823ff07f2dca7d7520
+31.12. 23:00:10 sha256 cleancensus_2022_100m.parquet 00ee7b9cdf7fc4423ee058755be0c12bef6b3878ced6b8d045a31cc130129194
+31.12. 23:00:10 sha256 cleancensus_2022_1km.parquet 7797abef6a2e4f8e6c0d3c0264240b340ed413955ac88d0c9db2a1ddc10aff05
+31.12. 23:23:41 stages before PopulationSim of the targets run of a copied into a
+31.12. 23:23:42 stages before PopulationSim of the targets run of a2 copied into a2
+31.12. 23:23:43 stages before PopulationSim of the targets run of a copied into b
+31.12. 23:24:44 exact targets of a: sha256 598e6c11873b99cc68d1ac5c390fa947924d255cbbb7b91ddee53cc3097ca31b
+31.12. 23:24:45 exact targets of a2: sha256 598e6c11873b99cc68d1ac5c390fa947924d255cbbb7b91ddee53cc3097ca31b
+31.12. 23:24:46 exact targets of b: sha256 98ef9b59aa509221f3905e7f004a6ee2099d771eb61739130e960425bd2d0dd4
+31.12. 23:24:50 targets: age targets of b: 424 cells with another number of persons, 19514.9 persons less than a
+31.12. 23:24:50 targets: 43598 cells, 250 columns, a and a2 identical
+31.12. 23:24:50 stopped after the target check as asked
+31.12. 23:45:33 queue starts, load 15.91 18.45 19.80, 54 GB of memory and 117 GB of disk free
+31.12. 23:45:34 commit 9fe2dc5787a7f02602812380918edfdb7b53cbd9 in all runs, scripts and preregistration.yml unchanged since the first start
+31.12. 23:45:35 exact targets of a: sha256 598e6c11873b99cc68d1ac5c390fa947924d255cbbb7b91ddee53cc3097ca31b
+31.12. 23:45:35 exact targets of a2: sha256 598e6c11873b99cc68d1ac5c390fa947924d255cbbb7b91ddee53cc3097ca31b
+31.12. 23:45:36 exact targets of b: sha256 98ef9b59aa509221f3905e7f004a6ee2099d771eb61739130e960425bd2d0dd4
+31.12. 23:45:39 targets: age targets of b: 424 cells with another number of persons, 19514.9 persons less than a
+31.12. 23:45:39 targets: 43598 cells, 250 columns, a and a2 identical
+31.12. 23:46:19 a environment differs: conda brotli-1.1.1-h505cf86_0 missing; conda brotli-bin-1.1.1-h9908984_0 missing; conda libbrotlicommon-1.1.1-h39a168f_0 missing; conda libbrotlidec-1.1.1-ha411449_0 missing; conda libbrotlienc-1.1.1-h018ffa1_0 missing; pip brotli 1.2.1 wanted, 1.1.0 installed; pip brotlicffi 1.2.1.0 wanted, 1.2.0.1 installed.  # secret-scan: allow
+31.12. 23:46:19 a stale: braunschweig.popsim.stage braunschweig.synthesis.locations.home_cell synthesis.population.sampled 
+31.12. 23:46:20 launch a, attempt 1, 83 GB of memory and 117 GB of disk free, budget 8 cores and 34G
+31.12. 23:56:43 a2 environment differs: conda brotli-1.1.1-h505cf86_0 missing; conda brotli-bin-1.1.1-h9908984_0 missing; conda libbrotlicommon-1.1.1-h39a168f_0 missing; conda libbrotlidec-1.1.1-ha411449_0 missing; conda libbrotlienc-1.1.1-h018ffa1_0 missing; pip brotli 1.2.1 wanted, 1.1.0 installed; pip brotlicffi 1.2.1.0 wanted, 1.2.0.1 installed.  # secret-scan: allow
+31.12. 23:56:43 a2 stale: braunschweig.popsim.stage braunschweig.synthesis.locations.home_cell synthesis.population.sampled 
+31.12. 23:56:44 launch a2, attempt 1, 55 GB of memory and 114 GB of disk free, budget 8 cores and 34G
+01.01. 00:07:09 b environment differs: conda brotli-1.1.1-h505cf86_0 missing; conda brotli-bin-1.1.1-h9908984_0 missing; conda libbrotlicommon-1.1.1-h39a168f_0 missing; conda libbrotlidec-1.1.1-ha411449_0 missing; conda libbrotlienc-1.1.1-h018ffa1_0 missing; pip brotli 1.2.1 wanted, 1.1.0 installed; pip brotlicffi 1.2.1.0 wanted, 1.2.0.1 installed.  # secret-scan: allow
+01.01. 00:07:10 b stale: braunschweig.popsim.stage braunschweig.synthesis.locations.home_cell synthesis.population.sampled 
+01.01. 00:07:11 launch b, attempt 1, 48 GB of memory and 107 GB of disk free, budget 8 cores and 34G
+01.01. 01:58:00 run a done, 8,3G of disk
+01.01. 02:07:44 run a2 done, 8,3G of disk
+01.01. 02:07:44 measuring a
+01.01. 02:09:50 measuring a2
+01.01. 02:12:00 sha256 limits.csv 37cad8b8f2589692ed3c9c827e16de7715e32397f165527c0e8d15cd638f60c6
+01.01. 02:14:27 run b done, 8,3G of disk
+01.01. 02:14:27 measuring b
+01.01. 02:16:30 VERDICT: rules missed: [2]; the switch stays off and the person responsible for the project decides
+01.01. 02:16:37 all done

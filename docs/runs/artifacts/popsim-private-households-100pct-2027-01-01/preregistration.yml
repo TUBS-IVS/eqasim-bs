@@ -1,7 +1,7 @@
 id: popsim-private-households-100pct-2027-01-01
 date: '2027-01-01'
 repository:
-  commit: unknown  # README step 4 writes the commit of the three runs here, before the first start
+  commit: 9fe2dc5787a7f02602812380918edfdb7b53cbd9
   branch: feature/i938-popsim-private-households
   notes: >-
     PRE-REGISTRATION: this file, with the 16 rules below, and the scripts were written before any batch of the three runs was solved. The

@@ -34,6 +34,17 @@ first start. It waits, stops and resumes as described in the head of `run_three_
 | `official_65plus.py`, `official_65plus_by_county.csv` | persons from 65 in private households, census table 1000A-3082 (data record `zensus2022_age_sex_size`) |
 | `common.sh`, `setup_run.sh`, `targets.sh`, `run_three_arms.sh` | settings, setup, exact targets, queue |
 | `rehearse_queue.sh` | rehearsal of the queue with stand-ins: `bash rehearse_queue.sh NEW_FOLDER CHECKOUT` |
+| `verdict.txt`, `rules.csv`, `limits.csv`, `spread.csv` | result: the 16 rules and the verdict, limits of run b, sums and spread of all measures |
+| `by_area_ARM.csv`, `older_by_county_ARM.csv`, `checks_ARM.json`, `donors_ARM.csv` | result per run |
+| `stage_reports.json`, `queue.txt`, `cells_sha256.txt`, `scripts_sha256.txt`, `source_ARM.yml` | stage reports, queue log, checksums of cell files and scripts, server overlays |
+| `persons_total.py`, `persons_total.csv` | exploratory, written after the verdict: why the persons differ from their rounded target |
+| `reported_region.py`, `reported_region.csv` | reported, not judged: region sums of `reported_ARM.csv` |
+| `compare_inputs.py`, `compare_off_on.txt` | inputs of PopulationSim with the switch on against off |
+| `input_files_base_and_off.txt` | one hash list of the inputs built by the base commit and with the switch off (byte-identical) |
+| `lead_checks.txt` | checks of the cell files and inputs around the queue |
+
+What the runs showed is in the [run record](../../popsim-private-households-100pct-2027-01-01.yml). `reported_ARM.csv` and the table per
+municipality stay on the run server, because three municipalities have fewer than four households.
 
 The spread and the limit are computed in `braunschweig/analysis/popsim_validation/run_spread.py`, tested with `judge.py` and `limits.py` in `tests/test_popsim_run_spread.py`.
 

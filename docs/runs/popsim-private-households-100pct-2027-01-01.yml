@@ -1,0 +1,267 @@
+id: popsim-private-households-100pct-2027-01-01
+date: '2027-01-01'
+repository:
+  commit: 9fe2dc5787a7f02602812380918edfdb7b53cbd9
+  branch: feature/i938-popsim-private-households
+  notes: >-
+    All three runs ran this commit (queue.txt). With the switch off it changes nothing in the inputs of PopulationSim: the 722 input
+    files built by the base commit f9a35de08 and by the branch at 771761f78 with the switch off are byte-identical
+    (input_files_base_and_off.txt is the one list of both). braunschweig/popsim has no change between 771761f78 and the commit of the
+    runs.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - Server overlays source_a.yml, source_a2.yml and source_b.yml, written by setup_run.sh
+  notes: >-
+    Three runs from the same commit with the same cell file (CleanCensus 2022, data record zensus2022_grid_cells), the same region,
+    750 cells per batch, household swap and preserved household counts. Run a has random_seed 1234 and
+    braunschweig.population.popsim.private_households_only false, run a2 random_seed 4321 and false, run b random_seed 1234 and true.
+    The cell files were identical to cells_sha256.txt before the full start and after the verdict (lead_checks.txt).
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8 population, one draw per run
+pipeline:
+  targets:
+  - braunschweig.synthesis.locations.home_cell
+  notes: PopulationSim, household swap, income balance and home placement. No trips, no MATSim.
+classification:
+- ab_test
+- production_candidate
+status:
+  execution: completed
+  notes: >-
+    Times in CET (queue.txt). The full queue started on 2026-12-31 at 23:45 (an earlier start at 22:58 stopped after the target check,
+    as asked). Run a was launched at 23:46 and done at 01:58, run a2 at 23:56 and done at 02:07, run b at 00:07 and done at 02:14 on
+    2027-01-01. limits.csv was written from runs a and a2 and its checksum logged at 02:12; run b was measured from 02:14. The rules
+    were fixed before the start (preregistration.yml, checksum in queue.txt; its execution field predates the results). VERDICT:
+    15 of the 16 rules hold and rule 2 is missed, so by the fixed rule the switch stays off and the person responsible for the
+    project decides. No second run.
+environment: >-
+  run server (Linux, 64 cores, 94 GB), conda eqasim (Python 3.10). Its brotli packages differ from the snapshot of the commit (five
+  conda packages missing, two pip versions differ); the gate ran with --allow-environment-mismatch and the queue logged the
+  difference.
+validation:
+- metric: Solver areas and replacement solutions (rule 1)
+  reference: All 60 areas solved, no replacement solution when the weights were made whole numbers
+  result: >-
+    In all three runs 60 of 60 areas solved, 0 replacement solutions; all 2,624 parents were solved as one. Holds.
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/checks_b.json
+- metric: Households per 100 m cell and persons of the region against the rounded targets (rule 2)
+  reference: >-
+    The run's own rounded targets. Households of every cell equal, persons of the region at most 0.1 percent off (the limit is an
+    ASSUMPTION)
+  result: >-
+    MISSED. Cells with another number of households than the target: 0 in a and b. Persons in run b: 1,111,423 against a rounded
+    target of 1,110,013, 0.127 percent above, limit 0.1 percent. Run a: 0.038 percent.
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/rules.csv
+- metric: Why rule 2 was missed (found AFTER the verdict, exploratory, changes nothing in the verdict)
+  reference: >-
+    The unrounded age targets of the run, the rounded age targets, the persons needed by the rounded household sizes and the finished
+    population
+  result: >-
+    Rounding per 1 km square makes the rounded target of run b 1,411 persons lower than the unrounded private residents
+    (1,111,423.97 against 1,110,013). Against the unrounded residents run b is off by about one person (-0.0001 percent), run a by
+    -0.092 percent; that the difference of run b is this small is a coincidence of two effects that cancel. In 1,451 cells of run b
+    (1,420 in run a) the rounded targets have more households than persons. Every household has at least one person, so these targets
+    cannot be met there; both runs hold more persons than the target in these cells (a +4,810, b +4,738; the unavoidable minimum is
+    2,655 and 2,706). All other cells are below their target (a -4,382, b -3,328). In run a they make up for most of the surplus: its
+    rounded household sizes need 1,118,036 persons, about 11,400 fewer than its ages (1,129,473). In run b sizes (1,110,258) and
+    ages (1,110,013) nearly fit together, and the other cells make up for less.
+  notes: The reading of the last two sentences is an interpretation of these sums; no separate run tested it.
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/persons_total.csv
+- metric: Households and persons from PopulationSim to the homes (rule 3)
+  reference: Nothing lost or doubled, every household stays in its municipality
+  result: >-
+    0 households and 0 persons lost or doubled, 0 households in another municipality, in all three runs. 312 households have a home
+    point outside their municipality, at most 63.9 m away (allowed 100 m, ASSUMPTION). Holds.
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/checks_b.json
+- metric: Sums per 1 km square and county through the household swap (rule 4)
+  reference: The same solved batches before the swap
+  result: 0 sums changed, 2,391 squares and 8 counties, in all three runs. Holds.
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/checks_b.json
+- metric: Persons at home in cells with residents of homes and no private household (rule 5)
+  reference: At most 100 persons in run b, in 92 cells (the limit is an ASSUMPTION)
+  result: 7,320 persons in run a (7,337 in a2), 5 in run b. Holds.
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/rules.csv
+- metric: Age, persons, mean age, household sizes and tenure per 100 m cell (rules 6 to 11)
+  reference: >-
+    Rules 6 and 7 the exact targets of run a in cells without residents of homes, rules 8 and 9 the published Zensus 2022 values,
+    rule 10 the published counts in 38,327 cells, rule 11 the common targets. Limit: run a plus the largest of 3 spreads, the
+    difference between a and a2 and 1 percent of run a
+  result: >-
+    All hold (run a, limit, run b; then b minus a against three spreads). Age bands 18.8348, 19.0231, 18.3060 percent (-0.529
+    points, 3 spreads 0.137, larger). Persons 5.5341, 5.5936, 5.1253 percent (-0.409, 0.060, larger). Mean age 2.5000, 2.5425,
+    2.4056 years (-0.0943 years, 0.0425, larger). Persons per household 3.6845, 3.7574, 3.4428 percent (-0.242, 0.073, larger).
+    Published sizes 32.4222, 32.7464, 32.0175 percent (-0.405, 0.103, larger). Owners and renters 4.8602, 4.9158, 4.8722 percent
+    (+0.012, 0.056): slightly HIGHER in b, within three spreads and within the limit.
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/limits.csv
+- metric: Employed persons per 100 m cell (rule 12)
+  reference: Each run's own targets in cells without residents of homes, limit as for rules 6 to 11
+  result: >-
+    All hold, and every change is larger than three spreads (run a, limit, run b; b minus a in points, 3 spreads). All ages
+    15.2011, 15.3531, 14.6511 percent (-0.550, 0.120). 16-29 18.8025, 19.1052, 18.3207 (-0.482, 0.303). 30-39 13.9979, 14.2228,
+    13.5683 (-0.430, 0.225). 40-49 14.1301, 14.3812, 13.7916 (-0.338, 0.251). 50-59 10.8634, 11.0480, 10.5327 (-0.331, 0.185). 60
+    and more 23.6815, 24.1027, 21.8239 (-1.858, 0.421).
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/limits.csv
+- metric: 19 groups of county controls in the solved areas before the household swap (rule 13)
+  reference: >-
+    Each run's own targets. Limit: run a plus the largest of 3 spreads, the difference between a and a2 and 0.1 percentage points
+    (ASSUMPTION)
+  result: >-
+    All 19 hold (run a, limit, run b in percent; b minus a in points, 3 spreads). Lower in b by more than three spreads, 11 groups:
+    vocational degree 0.1618, 0.2618, 0.1184 (-0.043, 0.015); education band 0.3643, 0.4643, 0.3122 (-0.052, 0.042); employed
+    0.3701, 0.4701, 0.2797 (-0.090, 0.018); employment status 0.3174, 0.4174, 0.2834 (-0.034, 0.022); escort participation 0.1554,
+    0.2554, 0.0735 (-0.082, 0.014); leisure participation 0.1495, 0.2495, 0.0719 (-0.078, 0.011); public transport ticket group
+    0.2934, 0.3934, 0.2623 (-0.031, 0.022); school degree 0.3702, 0.4702, 0.2698 (-0.100, 0.020); trip class 0.1668, 0.2668, 0.0959
+    (-0.071, 0.018); work by employment 0.2173, 0.3173, 0.1841 (-0.033, 0.014); work time class 0.1748, 0.2748, 0.1467 (-0.028,
+    0.019). Lower within three spreads, 5 groups: economic status 0.1854, 0.2854, 0.1794 (-0.006, 0.026); e-bike 0.0507, 0.1507,
+    0.0483 (-0.002, 0.027); own work by status 0.4993, 0.5993, 0.4668 (-0.032, 0.048); season ticket of students 0.5484, 0.6636,
+    0.5019 (-0.046, 0.115); work trips of students 0.5041, 0.6046, 0.4345 (-0.070, 0.100). Slightly HIGHER in b, within three
+    spreads and within the limit, 3 groups: number of bicycles 0.1885, 0.2885, 0.1910 (+0.003, 0.056); number of cars 0.1310,
+    0.2310, 0.1321 (+0.001, 0.020); school age 0.5308, 0.6308, 0.5316 (+0.001, 0.057).
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/limits.csv
+- metric: Mean age, persons per household and published sizes at the home address (rule 14)
+  reference: The references of rules 8 to 10, cell of the home point, limit as for rules 6 to 11
+  result: >-
+    All hold, every change is larger than three spreads (run a, limit, run b; b minus a, 3 spreads). Mean age 2.5208, 2.5625,
+    2.4101 years (-0.1107, 0.0417). Persons per household 3.9177, 4.0018, 3.4904 percent (-0.427, 0.084 points). Published sizes
+    33.3841, 33.7179, 32.6795 percent (-0.705, 0.104 points).
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/limits.csv
+- metric: Persons from 65 per county (rule 15)
+  reference: >-
+    Official persons in private households, census table 1000A-3082; absolute differences summed over the eight counties, at most
+    half of run a
+  result: >-
+    9,185 persons in run a (8,836 in a2), limit 4,592.5, run b 2,843. Holds. In run a all counties lie above the official number; in
+    run b four lie above (+83 to +375) and four below (-87 to -906). No spread was computed for this measure.
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/older_by_county_b.csv
+- metric: Persons per cell at the home address against the private residents, all 43,598 cells (rule 16)
+  reference: Private residents of the cell file; better than run a by more than 3 spreads
+  result: >-
+    6.5165 percent in run a, limit 6.4577, run b 5.8257 percent (-0.691 points, 3 spreads 0.059, larger). Holds.
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/limits.csv
+- metric: Spread between the two equal runs a and a2
+  reference: 3 spreads in percent of the value of run a
+  result: >-
+    For the measures of rules 6 to 12 between 0.317 and 1.979 percent (column three_spreads_percent_of_first). Per municipality,
+    median and 95th percentile of the absolute difference between a and a2: persons 5 and 18.2, persons from 65 9 and 45.65,
+    one-person households 2 and 17.1. Of the judged measures with a spread, one differs between a and a2 by more than three spreads:
+    the county group school age (rule 13; error 3,541.9 and 3,991.9 persons, difference 450.0, three spreads 377.7). There a draw
+    common to the region shows.
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/spread.csv
+- metric: Residents and household sizes changed by the switch in run b (reported, not judged)
+  reference: The cells of the cell file before the switch
+  result: >-
+    424 cells changed, 0 cells limited. Residents 1,130,938.8, outside private households 19,514.9, private 1,111,424.0. All 120
+    municipalities aligned, 4,155.6 households moved between size classes; the persons needed by the sizes go from 1,119,303.2 to
+    1,111,395.4.
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/stage_reports.json
+- metric: Inputs of PopulationSim with the switch on against off, before the runs (reported, not judged)
+  reference: The assembled batch folders with the switch off
+  result: >-
+    Household totals, tenure and surroundings, households with minors and the ages in the squares without residents of homes are
+    unchanged; persons in all age targets 1,129,473 off and 1,110,013 on. ONE CHECK FAILS: the size classes do not add up to the
+    same number in every cell with the switch on as off (557,840 households in a size class off, 557,845 on, of 558,148). Each size
+    class is rounded on its own. The households per cell that rule 2 compares are the total column, which is unchanged.
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/compare_off_on.txt
+- metric: Home residual correction (reported, not judged)
+  reference: Run a
+  result: >-
+    Target cells 93 in a and 3 in b, households moved 5,302 and 4. With the switch on the number of target cells also counts cells
+    with a fraction of one private resident. Share of the moved persons placed on the cell itself, without a site: 0.666 in a, 1.0 in b (above
+    the warn threshold 0.7, on 4 households).
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/stage_reports.json
+- metric: Fallback rates of the seed and building draws (reported, not judged)
+  reference: Run a
+  result: >-
+    Own-building draw 269 of 558,148 households in all three runs. Seed completion in a, a2, b: sex 880, 887, 880 of 485,709;
+    vocational degree 39,986 of 417,802, 39,989 of 417,605, 39,986 of 417,802; tenure 5,320 and building type 8,322 of 218,097 in
+    all three. 116 warnings in each run.
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/checks_b.json
+- metric: Household sizes against the run's own targets and cells with residents of homes and households (reported, not judged)
+  reference: Each run's own targets
+  result: >-
+    a, a2, b in percent. Household sizes 12.860, 12.846, 12.245. In the 332 cells with residents of homes and households: persons
+    29.905, 29.742, 5.542; household sizes 29.618, 28.997, 10.505.
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/reported_region.csv
+- metric: Composition of the population (reported, not judged)
+  reference: Run a and a2
+  result: >-
+    a, a2, b. Persons 1,129,901, 1,129,877, 1,111,423. Households of size 1: 237,266, 237,274, 243,547; size 2: 176,152, 176,164,
+    175,924; size 3: 70,452, 70,435, 68,559; size 4: 50,315, 50,308, 47,753; size 5: 16,063, 16,064, 14,851; 6 and more: 7,900,
+    7,903, 7,514. Women from 65: 143,497, 142,944, 137,771; from 75: 75,459, 75,318, 70,709. Men from 65: 113,724, 113,928,
+    109,332; from 75: 52,811, 53,189, 49,668. Home outside the own cell: 8,318, 8,328, 3,174 households and 12,370, 12,362, 5,079
+    persons.
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/reported_region.csv
+- metric: Donors (reported, not judged)
+  reference: Run a and a2
+  result: >-
+    a, a2, b, region rows. Distinct donors 122,127, 122,236, 121,745. Effective number of donors 21,260, 21,082, 22,061. Households
+    from donors with more than 20 copies 27.72, 27.91, 27.80 percent; with a donor from other surroundings 3.31, 3.39, 3.36
+    percent; with a member for whom somebody else answered 8.87, 8.86, 8.56 percent.
+  artifact: docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/donors_b.csv
+artifacts:
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/README.md
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/by_area_a.csv
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/by_area_a2.csv
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/by_area_b.csv
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/cells_sha256.txt
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/check_targets.py
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/checks_a.json
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/checks_a2.json
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/checks_b.json
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/common.sh
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/compare_inputs.py
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/compare_off_on.txt
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/donors_a.csv
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/donors_a2.csv
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/donors_b.csv
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/input_files_base_and_off.txt
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/judge.py
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/lead_checks.txt
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/limits.csv
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/limits.py
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/measure_run.py
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/official_65plus.py
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/official_65plus_by_county.csv
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/older_by_county_a.csv
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/older_by_county_a2.csv
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/older_by_county_b.csv
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/persons_total.csv
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/persons_total.py
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/preregistration.yml
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/queue.txt
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/rehearse_queue.sh
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/reported_region.csv
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/reported_region.py
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/rules.csv
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/run_three_arms.sh
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/scripts_sha256.txt
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/setup_run.sh
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/source_a.yml
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/source_a2.yml
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/source_b.yml
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/spread.csv
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/stage_reports.json
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/targets.sh
+- docs/runs/artifacts/popsim-private-households-100pct-2027-01-01/verdict.txt
+notes: >-
+  Evaluation. The limits of 0.1 percent (rule 2) and of 100 persons (rule 5) are ASSUMPTIONS too, although the preregistration does
+  not mark them. Left out at the home address in a, a2, b: 213, 213, 212 cells without a person for the mean age and 45 in each for
+  the household size; 838, 836, 840 households (1,357, 1,337, 1,291 persons) whose home point lies in none of the modelled cells
+  (notes in checks_*.json). reported_ARM.csv and the table per municipality stay on the run server, because three municipalities have
+  fewer than four households. LIMITS OF THE EVIDENCE: one pair of equal runs; the run ends at the home, without trips, cars or
+  traffic; nothing is compared with observed behaviour; the official number of persons from 65 is the only independent reference and
+  enters no target. A fit closer to a controlled target is by construction. The published counts are perturbed for confidentiality,
+  so a smaller deviation does not prove closeness to the truth.
+source: >-
+  setup_run.sh, targets.sh and run_three_arms.sh on the run server; measure_run.py, limits.py and judge.py; after the verdict
+  persons_total.py and reported_region.py. compare_inputs.py made compare_off_on.txt before the runs. The checksums of the scripts
+  fixed before the start are in scripts_sha256.txt (of the files with LF line endings). queue.txt is queue.log with a marker for the
+  secret scan on the three lines with package versions. Only aggregate outputs are included.
+issues:
+- '#938'
+decisions:
+- ADR-0312
+- ADR-0305
+- ADR-0307

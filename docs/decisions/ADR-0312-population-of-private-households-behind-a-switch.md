@@ -12,7 +12,7 @@ The 100 m census cells count every resident, including those of care homes, dorm
 
 One switch, `braunschweig.population.popsim.private_households_only`, default `false`. With `true` the stage changes the cells before any target is derived. The switch has two parts:
 
-1. **Residents.** The share of residents outside private households leaves every resident column of a cell, the same share at every age and for both sexes. This is the resident rule of the 2025 input, chosen so that both years are built alike. The census publishes no sex per cell for these residents.
+1. **Residents.** The share of residents outside private households leaves every resident column of a cell, the same share at every age and for both sexes. This is the resident rule of the 2025 input, chosen so that both years are built alike. The census publishes no sex per cell for these residents. [ADR-0307](ADR-0307-annual-county-targets-use-rates-of-private-households.md) rejects an equal share at every age for the rates of a whole county; here the share applies inside a 100 m cell, so the age structure of the cells with residents of homes stays in.
 2. **Household sizes.** The households of a cell stay and shift between the size classes, so that the households of a municipality need exactly its private residents (`braunschweig.popsim.private_households.to_private_households`). Part 1 alone is not enough: the published household sizes need more persons than live in private households, so size and person targets would contradict each other.
 
 The size alignment differs from the base year of the 2025 input in two points, both on purpose. It reweights the classes of every cell directly, instead of aligning the municipal sums and passing them to the cells through household membership by age. And the class "6 and more" counts as 6 persons, instead of a municipal mean above 6, because no donor household holds more (ADR-0059).
@@ -53,4 +53,4 @@ Three full runs up to the home placement: the switch off, the switch off with an
 
 ## Outcome
 
-The runs are recorded in `docs/runs/popsim-private-households-100pct-2027-01-01.yml` when they are finished.
+All three runs finished and are recorded in the [run record](../runs/popsim-private-households-100pct-2027-01-01.yml). With the switch on, the solver, the homes and the swap stayed sound, no judged measure per cell or per county group got worse beyond its limit, and both aims, the persons from 65 and the persons at their home cell, were reached. The rule on the persons of the region against their rounded target was missed; the record holds an exploratory explanation found after the verdict, which does not change it. By the fixed rule the switch stays off until the owner decides.
