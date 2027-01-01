@@ -13,7 +13,7 @@ configuration:
     Set both braunschweig.population.popsim.cells_*_path settings to the two
     complete regional extracts below and use the 100 m file for --reference.
     Use the original census kreis_controls/ and the data root containing the
-    three reference CSVs. The bundle 4e5d85539410 includes the CleanCensus
+    three reference CSVs. The bundle 6c55035969aa includes the CleanCensus
     receipt, factor evidence, student table and five file digests in configs/releases/bs-2025.json.
     Use --employment-sources with the archived June counts from table 13111-06-02-4.
     acht_kreise_2022-06-30.csv SHA-256 b74f8bb574fedd57d9a50f5d1800ac4e430de2fed8014fb53f149a04954443c1

@@ -1,7 +1,7 @@
 # Full-region model year 2025. Keep year selection separate from the census scale overlays.
 # Derived from CleanCensus 2022 and dated regional observations (ADR-0305).
 # The release digest binds the inputs, batch work directory and cache to the same bundle.
-working_directory: eqasim-data/cache_bs_100pct_2025_4e5d85539410
+working_directory: eqasim-data/cache_bs_100pct_2025_6c55035969aa
 
 run:
   - synthesis.output
@@ -21,16 +21,16 @@ run:
 
 config:
   sampling_rate: 1.0
-  output_path: eqasim-data/output_bs_100pct_2025_4e5d85539410
-  analysis_working_directory: eqasim-data/cache_bs_100pct_2025_4e5d85539410
-  output_prefix: braunschweig_100pct_2025_4e5d85539410_
+  output_path: eqasim-data/output_bs_100pct_2025_6c55035969aa
+  analysis_working_directory: eqasim-data/cache_bs_100pct_2025_6c55035969aa
+  output_prefix: braunschweig_100pct_2025_6c55035969aa_
   # Regional private-household estimate. Keep this bundle and its cache isolated.
-  braunschweig.population.popsim.regional_release: bs-2025-4e5d85539410
-  braunschweig.population.popsim.cells_100m_path: eqasim-data/data/annual/bs-2025-4e5d85539410/private_100m.parquet
-  braunschweig.population.popsim.cells_1km_path: eqasim-data/data/annual/bs-2025-4e5d85539410/families_1km.parquet
-  braunschweig.population.popsim.kreis_controls_dir: eqasim-data/data/annual/bs-2025-4e5d85539410/kreis_controls
+  braunschweig.population.popsim.regional_release: bs-2025-6c55035969aa
+  braunschweig.population.popsim.cells_100m_path: eqasim-data/data/annual/bs-2025-6c55035969aa/private_100m.parquet
+  braunschweig.population.popsim.cells_1km_path: eqasim-data/data/annual/bs-2025-6c55035969aa/families_1km.parquet
+  braunschweig.population.popsim.kreis_controls_dir: eqasim-data/data/annual/bs-2025-6c55035969aa/kreis_controls
   matsim_last_iteration: 0
-  braunschweig.population.popsim.work_dir: eqasim-data/popsim_work_bs_2025_4e5d85539410
+  braunschweig.population.popsim.work_dir: eqasim-data/popsim_work_bs_2025_6c55035969aa
   braunschweig.population.popsim.max_cells: 750
   braunschweig.population.popsim.num_workers: "auto"
   # This grid already holds residents of private households only, so the rule of the census runs must not act again (ADR-0312).
