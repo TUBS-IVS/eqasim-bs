@@ -749,6 +749,32 @@ def test_a_tour_between_the_municipalities_and_the_border_counts_as_near_it(tmp_
     assert out.groupby("person_id")["mode"].agg(set).to_dict() == {1: {"car_passenger"}, 2: {"car"}, 3: {"car"}}
 
 
+def test_a_rail_gate_stays_one_for_the_household_cars_when_the_timetable_check_finds_no_train():
+    # Two households with a car. Both persons drive to a shop, go from there to a gate and on to a cafe, and drive home.
+    # Person 1 takes the train at the gate, person 2 gets a lift over the road. No train runs that day.
+    from braunschweig.synthesis.outside_tour_modes import pt_connections
+
+    area = box(0.0, 0.0, 10000.0, 10000.0)
+    purposes = ["home", "shop", "outside", "other", "home"]
+    places = [(5000.0, 5000.0), (6000.0, 5000.0), (9900.0, 5000.0), (6000.0, 6000.0), (5000.0, 5000.0)]
+    modes = {1: ["car", "pt", "pt", "car"], 2: ["car", "car_passenger", "car_passenger", "car"]}
+    trips = pd.DataFrame([
+        {"person_id": person, "trip_index": index, "preceding_purpose": purposes[index],
+         "following_purpose": purposes[index + 1], "mode": mode, "portal_leg": index in (1, 2),
+         "departure_time": (8 + 2 * index) * 3600.0, "arrival_time": (8.5 + 2 * index) * 3600.0}
+        for person in modes for index, mode in enumerate(modes[person])])
+    locations = gpd.GeoDataFrame([{"person_id": person, "activity_index": index} for person in modes for index in range(5)],
+                                 geometry=[Point(*place) for _ in modes for place in places], crs=CRS)
+    persons = pd.DataFrame({"person_id": [1, 2], "household_id": [10, 20], "number_of_cars": 1, "age": 40, "has_license": True,
+                            "car_availability": "all", "bicycle_availability": "all", "car_passenger_availability": "all"})
+    out, report = stage.remode_outside_tours(
+        trips=trips, locations=locations, persons=persons, polygon=area, table=_table(), min_share=0.01, warn_share=0.9,
+        seed=7, last_resort="car_passenger", shared_cars_max_tour_length=11, municipality_polygon=area,
+        pt_check=pt_connections.PtCheck(probe=lambda tasks: pd.Series(False, index=tasks["identifier"].astype(str))))
+    assert out.groupby("person_id")["mode"].agg(list).to_dict() == {1: ["car_passenger"] * 4, 2: ["car"] * 4}
+    assert report["household_cars"]["tours_lifted_car_at_rail_gate"] == 1
+
+
 @pytest.mark.parametrize("moved", [False, True])
 def test_the_cars_are_given_out_at_the_times_at_which_the_days_are_written(moved, tmp_path, monkeypatch, caplog):
     # Person 2 is back at 18:30, person 3 leaves at 19:00 and is back at 29:45. The population writer moves that day

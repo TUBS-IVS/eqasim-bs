@@ -30,7 +30,7 @@ PLAIN_CAR_TYPE = "default_car"
 ROUTING_SUFFIX = ":routing"
 #: Column of the vehicles table with the holder of a car (private, company or other).
 HOLDER_COLUMN = "holder_type"
-#: Column of the vehicles table that says whether a car is the one its owner drives (since ADR-0310).
+#: Column of the vehicles table that says whether a car is the one its owner drives (ADR-0303).
 MAIN_CAR_COLUMN = "owner_main_car"
 #: Drive type of the kilometres on a routing car, which has none.
 ROUTING_CAR = "routing_car"
@@ -198,9 +198,8 @@ def car_use(archive: Path, prefix: str) -> dict:
       own cars of a class, divided by ALL own cars of residents of the class, used or not (``None`` for an age class
       without a car; routing cars are no cars of a household and have no such figure);
     * ``mode_shares`` of the residents' trips by ``main_mode``, and ``mode_shares_by_holder`` and
-      ``mode_shares_by_drive`` by the main car of the person (``no_own_car`` for a person who owns none): the one that
-      the fleet stage names in ``owner_main_car``. In an older table without this column it is the first company car, else
-      the first own car in the order of the table.
+      ``mode_shares_by_drive`` by the main car of the person (``no_own_car`` for a person who owns none), the one in the
+      plans: the car with ``owner_main_car``, in a table without this column the first own car in its order.
 
     The two figures by holder are ``None`` for a vehicles table without ``holder_type``. A missing file, an unknown
     car of a resident or an incomplete own car raises ``ValueError``.
@@ -240,10 +239,8 @@ def car_use(archive: Path, prefix: str) -> dict:
 
     modes = sorted(trips["main_mode"].unique())
     holder = HOLDER_COLUMN in own
-    if MAIN_CAR_COLUMN in own:
-        ranked = own.sort_values(MAIN_CAR_COLUMN, ascending=False, kind="stable")
-    else:  # the rule of the fleet stage before it named the car (cars.household._owner_main_car)
-        ranked = own.sort_values(HOLDER_COLUMN, key=lambda column: column.ne("company"), kind="stable") if holder else own
+    # the car that the population writer keeps (driven_vehicles, then the first row per owner)
+    ranked = own.sort_values(MAIN_CAR_COLUMN, ascending=False, kind="stable") if MAIN_CAR_COLUMN in own else own
     main_car = ranked.drop_duplicates("owner_id").set_index("owner_id")
     return {
         "drivers": int(drivers),

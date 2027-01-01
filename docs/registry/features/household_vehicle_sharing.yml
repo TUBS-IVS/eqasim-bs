@@ -16,8 +16,9 @@ description: |
   (#846). A car that leaves the area with its driver comes back where the driver does.
   braunschweig.analysis.household_car_use reports from a finished run how the household cars are used.
   Three limits of 0.1 % (assumptions, ADR-0311): household_vehicle_max_unresolved_share stops the run when more households
-  stay without a lawful car use. The analysis suite warns when more drivers never got a car (braunschweig.analysis.stuck_agents).
-  indicators_max_lost_driver_share stops the indicators when more drivers were affected by persons whom MATSim gave up.
+  stay without a lawful car use. analysis_household_car_warn_share makes the analysis suite warn when more drivers had a
+  drive that never got its car or never parked it (braunschweig.analysis.stuck_agents). indicators_max_lost_driver_share
+  stops the indicators when more drivers were affected by persons whom MATSim gave up.
   Decisions: ADR-0241 (the cars and their use by several drivers), ADR-0311 (the full region, on by default).
 stages:
 - braunschweig.analysis.analysis_suite

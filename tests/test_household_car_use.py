@@ -99,19 +99,18 @@ def test_the_report_reproduces_the_hand_computed_use_of_the_cars(tmp_path):
     assert result["km_per_day_by_age"] == {"0-4": 0.0, "5-9": 0.0, "10-14": 30.0, "15-19": None, "20+": 6.0}
     assert result["km_per_day_by_holder"] == {"company": 15.0, "private": 3.0}
     assert result["mode_shares"] == pytest.approx({"car": 10 / 12, "walk": 2 / 12})
-    # The main car is the company car, also where it is listed second (5: the petrol car); 2 and 4 own none.
-    assert result["mode_shares_by_holder"] == {"company": pytest.approx({"car": 4 / 6, "walk": 2 / 6}),
-                                               "private": {"car": 1.0, "walk": 0.0},
-                                               "no_own_car": {"car": 1.0, "walk": 0.0}}
-    assert result["mode_shares_by_drive"] == {"bev": {"car": 0.5, "walk": 0.5}, "petrol": {"car": 1.0, "walk": 0.0},
-                                              "no_own_car": {"car": 1.0, "walk": 0.0}}
+    # Person 5 owns two cars. This table does not name the main car, so it is the first one, the diesel car; 2 and 4 own none.
+    only_car, half = {"car": 1.0, "walk": 0.0}, {"car": 0.5, "walk": 0.5}
+    assert result["mode_shares_by_holder"] == {"company": half, "private": only_car, "no_own_car": only_car}
+    assert result["mode_shares_by_drive"] == {"bev": half, "diesel": only_car, "petrol": only_car, "no_own_car": only_car}
 
-    # Since the fleet names the driven car, its choice counts: here person 5 drives the diesel car.
+    # A table that names the company car as the one that person 5 drives.
     table = pd.read_csv(archive / f"{PREFIX}vehicles.csv", sep=";")
-    table.assign(owner_main_car=table["vehicle_id"].ne("5:car:1")).to_csv(archive / f"{PREFIX}vehicles.csv", sep=";", index=False)
+    table.assign(owner_main_car=table["vehicle_id"].ne("5:car:0")).to_csv(archive / f"{PREFIX}vehicles.csv", sep=";", index=False)
     named = household_car_use.car_use(archive, PREFIX)
-    assert named["mode_shares_by_drive"]["diesel"] == {"car": 1.0, "walk": 0.0}
-    assert named["mode_shares_by_holder"]["company"] == {"car": 0.5, "walk": 0.5}
+    assert named["mode_shares_by_holder"] == {"company": pytest.approx({"car": 4 / 6, "walk": 2 / 6}),
+                                              "private": only_car, "no_own_car": only_car}
+    assert named["mode_shares_by_drive"] == {"bev": half, "petrol": only_car, "no_own_car": only_car}
     assert named["km_per_day_by_drive"] == result["km_per_day_by_drive"]
 
     _write_households(archive, marked=False)
