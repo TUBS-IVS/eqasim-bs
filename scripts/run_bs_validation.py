@@ -23,6 +23,9 @@ from typing import Optional
 
 import yaml
 
+from braunschweig.analysis.synpp_cache import find_cached_stage
+
+LOG = logging.getLogger("run_bs_validation")
 
 # The canonical overlays own their output paths and prefixes. The 10 % rate
 # has no overlay and keeps the original validation layout.
@@ -42,33 +45,61 @@ REPORT_NOTES = {
     "2025": "This run describes residents of private households on 31 December 2025. The population references of this "
             "report count all residents at the census date, so a deviation also holds the change of year and population.",
     "census": "This run describes residents of private households. The population references of this report count all "
-              "residents, so the run has fewer persons, above all among the oldest (ADR-0312). Its total is judged against the "
-              "residents of private households in its census cells.",
-    "unknown": "It is unknown whom this run counts, because its cache holds no report of the PopulationSim stage. The "
-               "population references of this report count all residents, a run since ADR-0312 only those of private households.",
+              "residents, so the run has fewer persons, above all among the oldest (ADR-0312). The summary card and the "
+              "regression guard judge its total against the residents of private households in its census cells. The tables "
+              "and maps show the difference to all residents.",
+    "unknown": "It is unknown whom this run counts, because its cache does not lead to the report of its PopulationSim stage. "
+               "The population references of this report count all residents, a run since ADR-0312 only those of private "
+               "households.",
 }
-#: Report of the PopulationSim stage in the cache of a run; its section private_households says whom the run counts.
-STAGE_REPORTS = "braunschweig.popsim.stage__*.cache/census_filtered_report.json"
+
+
+def population_report(cache_dir: Path) -> Path:
+    """Report of the PopulationSim stage that the output files of the run were computed from; LookupError without one.
+
+    A cache can hold several variants of this stage (shared cache, changed settings), so the age of a report says nothing.
+    The index of the cache names the stages that each stage was computed from, and the way leads back from the output.
+    """
+    output, reason = find_cached_stage(cache_dir, "synthesis.output")
+    if output is None:
+        raise LookupError(reason)
+    index = json.loads((cache_dir / "pipeline.json").read_text(encoding="utf-8"))
+    pending, behind = [output.stem], set()
+    while pending:
+        stage = pending.pop()
+        if stage not in behind:
+            behind.add(stage)
+            pending.extend(index.get(stage, {}).get("dependencies", ()))
+    reports = [cache_dir / f"{stage}.cache" / "census_filtered_report.json" for stage in sorted(behind)
+               if stage.startswith("braunschweig.popsim.stage__")]
+    if len(reports) != 1 or not reports[0].is_file():
+        raise LookupError(f"{output.stem} leads to {[str(path) for path in reports]}, expected one existing report")
+    return reports[0]
 
 
 def population_basis(rate_pct: int, layout: str, cache_dir: Path) -> tuple[str, Optional[float]]:
     """(note, private residents) for ``config.REPORT_NOTE`` and ``config.PRIVATE_RESIDENTS``, read from the run itself.
 
     The folders keep their names over the years, so the settings of this checkout can differ from those of the run.
-    A report without the section is from before ADR-0312: that run counts all residents, like the references.
+    The section private_households of the stage report says whom the run counts. A report without it is from before
+    ADR-0312: that run counts all residents, like the references.
     """
     if layout == "2025":
         return REPORT_NOTES["2025"], None
     if layout == "legacy" or rate_pct not in CANONICAL_RATES:
         return "", None
-    reports = sorted(cache_dir.glob(STAGE_REPORTS), key=lambda path: path.stat().st_mtime)
-    if not reports:
-        logging.getLogger("run_bs_validation").warning("no %s in %s: unknown whom the run counts", STAGE_REPORTS, cache_dir)
+    try:
+        path = population_report(cache_dir)
+    except (LookupError, OSError) as reason:
+        LOG.warning("unknown whom the run counts: %s", reason)
         return REPORT_NOTES["unknown"], None
-    section = json.loads(reports[-1].read_text(encoding="utf-8")).get("private_households") or {}
+    section = json.loads(path.read_text(encoding="utf-8")).get("private_households") or {}
     if not section.get("enabled"):
+        LOG.info("the run counts all residents (%s)", path)
         return "", None
-    return REPORT_NOTES["census"], float(section["report"]["private_residents"])
+    private_residents = float(section["report"]["private_residents"])
+    LOG.info("the run counts private households only, reference of its total: %s residents (%s)", f"{private_residents:,.0f}", path)
+    return REPORT_NOTES["census"], private_residents
 
 
 def rate_layout(rate_pct: int, repo: Path, layout: str = "auto") -> tuple[Path, Path, str]:
@@ -134,7 +165,6 @@ def main() -> int:
 
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s [%(levelname)s] %(message)s")
-    log = logging.getLogger("run_bs_validation")
 
     # Refuse if any of the harness submodules has already been imported in
     # this process (would have captured stale OUTPUT_DIR / PREFIX values).
@@ -155,7 +185,7 @@ def main() -> int:
         )
 
     out = _patch_config(args.rate, args.layout)
-    log.info("Running validation for rate=%d%% (layout %s) on %s", args.rate, args.layout, out)
+    LOG.info("Running validation for rate=%d%% (layout %s) on %s", args.rate, args.layout, out)
 
     # Now safe to import the submodules — they capture the patched config.
     from scripts.validate_bs_10pct import plots, report
@@ -163,15 +193,15 @@ def main() -> int:
 
     out_dir = args.out or (OUTPUT_DIR / "validation")
     out_dir.mkdir(parents=True, exist_ok=True)
-    log.info("Writing report to %s", out_dir)
+    LOG.info("Writing report to %s", out_dir)
 
-    log.info("Rendering plots ...")
+    LOG.info("Rendering plots ...")
     plot_files = plots.render_all(out_dir)
-    log.info("Rendered %d plots", len(plot_files))
+    LOG.info("Rendered %d plots", len(plot_files))
 
-    log.info("Building HTML ...")
+    LOG.info("Building HTML ...")
     html_path = report.build_report(plot_files, out_dir)
-    log.info("HTML written: %s", html_path)
+    LOG.info("HTML written: %s", html_path)
 
     log.info("Writing JSON summary ...")
     json_path = report.write_json_summary(out_dir)

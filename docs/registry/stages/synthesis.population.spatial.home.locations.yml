@@ -43,4 +43,5 @@ notes: >-
   key residuals describes the moves after them (households, persons, distances, sites, errors
   before and after) or lists every reason why the correction was skipped.
   With braunschweig.population.popsim.private_households_only (ADR-0312, on in production) the residual correction counts
-  the residents of private households only, and the residuals report names the value used (private_households_only).
+  the residents of private households only, and the residuals report names the value used (private_households_only). Its
+  section residents_outside_private_households counts the residents of the grid, those taken out and the cells concerned.
