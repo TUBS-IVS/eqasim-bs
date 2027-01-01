@@ -56,6 +56,9 @@ MAXIMUM_EUR_KM = 1.0
 #: expected: whoever may choose the car lives in a household that has one.
 WARN_MEAN_SHARE_OF_CAR_CHOOSERS = 0.02
 
+#: Type of the routing cars, the only cars that may have no drive type.
+ROUTING_CAR_TYPE = "default_car"
+
 _SOURCES = ("own_car", "household_mean", "residents_mean")
 
 
@@ -104,7 +107,7 @@ def add_vehicle_costs(context, vehicles: pd.DataFrame, resident_owner_ids, *, re
     """``vehicles`` (merged, with the commuters) with ``driving_cost_eur_per_km``; NaN for a vehicle without a cost.
 
     Both writer stages call this, with the keys :func:`configure_driving_costs` declared. Raises if no car of
-    ``resident_owner_ids`` has a cost. A ``report`` dictionary receives the counts of ``driving_costs.cost_per_km``.
+    ``resident_owner_ids`` has a cost, or if a car that is no routing car has none. A ``report`` dictionary receives the counts of ``driving_costs.cost_per_km``.
     """
     is_car = (vehicles["mode"] == "car").to_numpy()
     counts: dict = {}
@@ -118,6 +121,11 @@ def add_vehicle_costs(context, vehicles: pd.DataFrame, resident_owner_ids, *, re
     resident = result["owner_id"].isin(resident_owner_ids).to_numpy()
     if not (resident & ~np.isnan(values)).any():
         raise _no_resident_cost(int((resident & is_car).sum()))
+    defective = is_car & np.isnan(values) & result["type_id"].ne(ROUTING_CAR_TYPE).to_numpy()
+    if defective.any():
+        raise ValueError(f"{_TAG} {int(defective.sum())} fleet cars have no drive type (column powertrain) and so no cost; only "
+                         f"routing cars (type_id {ROUTING_CAR_TYPE}) may lack it. First: "
+                         f"{result.loc[defective, 'vehicle_id'].head(5).tolist()}")
     priced = result[result[COST_COLUMN].notna()]
     _require_possible(priced[COST_COLUMN], priced["vehicle_id"], "priced cars")
     if report is not None:

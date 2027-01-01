@@ -159,6 +159,15 @@ def test_a_fleet_without_drive_types_stops_instead_of_writing_zeros(tmp_path):
             _run(stage, tmp_path, True, legacy)
 
 
+def test_a_fleet_car_without_a_drive_type_is_no_routing_car(tmp_path):
+    """Its owner would get the mean of the household, and the log would count the car as a routing car."""
+    cars = [dict(car, powertrain="", type_id="car_petrol_small") if car["vehicle_id"] == "1:car:1" else car
+            for car in RESIDENT_CARS]
+    for stage in (POP, VEH):
+        with pytest.raises(ValueError, match="1:car:1"):
+            _run(stage, tmp_path, True, cars)
+
+
 @pytest.mark.parametrize("key, value", [(attach.KEY_ENABLED, "false"), (attach.KEY_PARTS, "fuel"),
                                         (attach.KEY_ENERGY_FACTOR, 0.0), (attach.KEY_ENERGY_FACTOR, True)])
 @pytest.mark.parametrize("stage", [POP, VEH])

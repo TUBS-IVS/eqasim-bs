@@ -5,7 +5,8 @@ repository:
   branch: feature/i930-driving-costs
   notes: >-
     Java: eqasim-java-bs 1a6c8b510 (branch feature/i930-driving-costs). Both arms and all quick passes use this code. Later
-    commits of the branch change a log line, a warning, the place of the keys in the base configuration and records. Reference
+    commits of the branch change log lines, a warning, a check, the place of the keys in the base configuration and records, and
+    switch the costs per car on by default (the model owner's decision after this measurement). Reference
     of check 1: the run household-cars-new-population-2027-01-01 (47c435ad9 with 311f1a747), whose pipeline code equals that of
     origin/main f2baf647e.
 configuration:
