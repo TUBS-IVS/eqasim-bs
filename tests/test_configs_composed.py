@@ -17,7 +17,7 @@ BASE = REPO_ROOT / "configs" / "base_bs.yml"
 OVERLAYS = REPO_ROOT / "configs" / "overlays"
 
 ALL_OVERLAYS = ["test.yml", "test_matsim.yml", "test_1pct.yml", "test_25pct.yml",
-                "test_100pct.yml", "escort_reuse_5pct.yml", "test_household_sharing.yml"]
+                "test_100pct.yml", "test_household_sharing.yml"]
 SCALE_OVERLAYS = ["test_1pct.yml", "test_25pct.yml", "test_100pct.yml"]
 
 # Every feature flag the base must switch ON for every scale (drift guard).
@@ -37,6 +37,7 @@ FEATURE_FLAGS_ON = [
     "fleet_gemeinde_bev_composition_tilt",
     "fleet_holder_enabled",
     "household_vehicle_sharing_enabled",  # code default False: ON only through base_bs.yml (ADR-0311)
+    "driving_cost_per_car_enabled",  # code default False: ON only through base_bs.yml (ADR-0313)
     "fleet_area_age_enabled",
     "fleet_variant_age_power_enabled",
     "fleet_model_age_matching_enabled",

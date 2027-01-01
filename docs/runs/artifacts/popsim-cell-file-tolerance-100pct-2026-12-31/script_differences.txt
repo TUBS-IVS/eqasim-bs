@@ -1,0 +1,121 @@
+===== setup_run.sh of 2026-12-30 against setup_run.sh
+2,4c2,6
+< # Run directory of the PopulationSim control run for the cell file v10. Same commit, configuration, seed and donor pool as
+< # run popsim-bs4-v8-2026-12-28; only the 100 m cell file differs (the 1 km files of v8 and v10 are byte-identical).
+< # Nothing outside the run folder is changed, apart from two git worktrees that the shared checkouts register.
+---
+> # Run directory of the PopulationSim control run for the tolerance variant of the household step (pre-test of 2026-12-31).
+> # Same commit, configuration, seed and donor pool as run popsim-bs4-v8-2026-12-28 and as the control run of 2026-12-30; only
+> # the 100 m cell file differs. It holds the 43,660 cells of the region (build_candidate.py); the 1 km file is the one the run
+> # of 2026-12-30 read (byte-identical to v8). Nothing outside the run folder is changed, apart from two git worktrees that the
+> # shared checkouts register.
+6c8
+< R=$HOME/runs/popsim_cells_v10_20261230; P=$HOME/miniforge3/envs/eqasim/bin/python; T=$R/isolated_run.py; export PATH=$HOME/.local/bin:$PATH
+---
+> R=$HOME/runs/popsim_cells_tol_20261231; O=$HOME/runs/popsim_cells_v10_20261230; P=$HOME/miniforge3/envs/eqasim/bin/python; T=$R/isolated_run.py; export PATH=$HOME/.local/bin:$PATH
+8,12c10,14
+< V8=$HOME/runs/v8_bs4_20261228/eqasim-bs/eqasim-data/v8-bs4-on/cache; N=$HOME/runs/cleancensus_v10_20261230/repo/data/outputs
+< A=$R/v10_on
+< mkdir -p "$R/cells"
+< for s in 100m 1km; do [ -f "$R/cells/zensus2022_grid_${s}_de_v10_denoised.parquet" ] || cp -l "$N/zensus2022_grid_${s}_de_v10_midctrl_dn.parquet" "$R/cells/zensus2022_grid_${s}_de_v10_denoised.parquet"; done
+< cat > "$R/source_v10_on.yml" <<YML
+---
+> V8=$HOME/runs/v8_bs4_20261228/eqasim-bs/eqasim-data/v8-bs4-on/cache
+> A=$R/tol_on
+> [ -f "$R/cells/region_100m_tol.parquet" ] || { echo "no candidate file"; exit 1; }
+> [ -f "$O/cells/zensus2022_grid_1km_de_v10_denoised.parquet" ] || { echo "no 1 km file"; exit 1; }
+> cat > "$R/source_tol_on.yml" <<YML
+27,28c29,30
+<   $K.cells_100m_path: $R/cells/zensus2022_grid_100m_de_v10_denoised.parquet
+<   $K.cells_1km_path: $R/cells/zensus2022_grid_1km_de_v10_denoised.parquet
+---
+>   $K.cells_100m_path: $R/cells/region_100m_tol.parquet
+>   $K.cells_1km_path: $O/cells/zensus2022_grid_1km_de_v10_denoised.parquet
+33,35c35,37
+< "$P" "$T" setup "$A" --bs $BS --java $JAVA > "$R/setup_v10_on.log" 2>&1 || { tail -8 "$R/setup_v10_on.log"; exit 1; }
+< "$P" "$T" overlay "$A" --from "$R/source_v10_on.yml" > "$R/overlay_v10_on.log" 2>&1 || { tail -8 "$R/overlay_v10_on.log"; exit 1; }
+< (cd "$A/eqasim-bs/environments/populationsim" && uv sync --frozen) > "$R/uv_popsim_v10_on.log" 2>&1 || { tail -8 "$R/uv_popsim_v10_on.log"; exit 1; }
+---
+> "$P" "$T" setup "$A" --bs $BS --java $JAVA > "$R/setup_tol_on.log" 2>&1 || { tail -8 "$R/setup_tol_on.log"; exit 1; }
+> "$P" "$T" overlay "$A" --from "$R/source_tol_on.yml" > "$R/overlay_tol_on.log" 2>&1 || { tail -8 "$R/overlay_tol_on.log"; exit 1; }
+> (cd "$A/eqasim-bs/environments/populationsim" && uv sync --frozen) > "$R/uv_popsim_tol_on.log" 2>&1 || { tail -8 "$R/uv_popsim_tol_on.log"; exit 1; }
+===== targets.sh of 2026-12-30 against targets.sh
+4c4
+< R=$HOME/runs/popsim_cells_v10_20261230; P=$HOME/miniforge3/envs/eqasim/bin/python
+---
+> R=$HOME/runs/popsim_cells_tol_20261231; P=$HOME/miniforge3/envs/eqasim/bin/python
+8,9c8,9
+< [ -f "$X/cache/pipeline.json" ] || cp -a "$R"/v10_on/cache/{pipeline.json,braunschweig.data.*,braunschweig.popsim.completed_donor*,data.spatial.*,eqasim_common.*} "$X/cache/"
+< "$P" - "$R/source_v10_on.yml" "$X" "$3" "$4" <<'PY'
+---
+> [ -f "$X/cache/pipeline.json" ] || cp -a "$R"/tol_on/cache/{pipeline.json,braunschweig.data.*,braunschweig.popsim.completed_donor*,data.spatial.*,eqasim_common.*} "$X/cache/"
+> "$P" - "$R/source_tol_on.yml" "$X" "$3" "$4" <<'PY'
+===== run_v10.sh of 2026-12-30 against run_tol.sh
+2,5c2,7
+< # Control run for the cell file v10: PopulationSim up to the home placement, then the evaluation against the v8 run.
+< # Lowest priority. Below 8 GB of free memory it stops only its own run and goes on when memory is free again (solved batches
+< # are kept). Stops at the first other error; progress: queue.log, end: queue.exit.
+< R=$HOME/runs/popsim_cells_v10_20261230; P=$HOME/miniforge3/envs/eqasim/bin/python; T=$R/isolated_run.py; a=v10_on
+---
+> # Control run for the tolerance variant of the household step: PopulationSim up to the home placement, then the evaluation
+> # against the v8 run. Lowest priority. It starts only when memory and disk allow (another control run and a nationwide build
+> # share the server today). Below 8 GB of free memory it stops only its own run and goes on when memory is free again (solved
+> # batches are kept). Below 5 GB of free disk it stops its own run for good and removes the checkpoint files of its unsolved
+> # batches, so that the other runs keep their room. Stops at the first other error; progress: queue.log, end: queue.exit.
+> R=$HOME/runs/popsim_cells_tol_20261231; P=$HOME/miniforge3/envs/eqasim/bin/python; T=$R/isolated_run.py; a=tol_on
+12a15
+> disk_gb() { df -BG --output=avail "$R" | tail -1 | tr -dc '0-9'; }
+13a17
+> wait_disk() { local told=0; while [ "$(disk_gb)" -lt "$1" ]; do [ $told = 0 ] && say "only $(disk_gb) GB of disk free, waiting for $1 GB"; told=1; sleep 60; done; }
+15c19
+< guard() {  # $1 session id: waits until the session has ended; returns 9 if it was stopped for lack of memory
+---
+> guard() {  # $1 session id: waits until the session has ended; returns 9 if it was stopped for lack of memory, 8 for lack of disk
+19a24,27
+>     if [ "$(disk_gb)" -lt 5 ]; then
+>       say "only $(disk_gb) GB of disk free, session $1 is stopped"; pkill -TERM -s "$1"; sleep 20; pkill -KILL -s "$1"; sleep 5
+>       find "$R/$a/eqasim-bs/eqasim-data/popsim_work_allfeat_opt" -name pipeline.h5 -delete; say "checkpoint files of the own unsolved batches removed, $(disk_gb) GB of disk free"; return 8
+>     fi
+24,27c32,35
+< rm -f "$R/queue.exit"; say "queue starts, load $(cut -d' ' -f1-3 /proc/loadavg), $(free_gb) GB free"
+< (cd "$R" && sha256sum preregistration.yml evaluate_arms.py small_cells_population.py make_off_arm.py compare_cell_files.py districts_large_households.py export_exact_targets.py setup_run.sh targets.sh run_v10.sh) | while read -r h f; do say "sha256 $f $h"; done
+< [ -f "$R/exact_targets_v10_on.parquet" ] || stop "no exact targets of v10"
+< [ -e "$R/exact_targets_v10_off.parquet" ] || ln -s "$R/exact_targets_v10_on.parquet" "$R/exact_targets_v10_off.parquet"
+---
+> rm -f "$R/queue.exit"; say "queue starts, load $(cut -d' ' -f1-3 /proc/loadavg), $(free_gb) GB free, $(disk_gb) GB of disk free"
+> (cd "$R" && sha256sum preregistration.yml evaluate_arms.py small_cells_population.py make_off_arm.py compare_cell_files.py districts_large_households.py export_exact_targets.py judge.py compare_batch_inputs.py build_candidate.py setup_run.sh targets.sh run_tol.sh cells/region_100m_tol.parquet exact_targets_tol_on.parquet) | while read -r h f; do say "sha256 $f $h"; done
+> [ -f "$R/exact_targets_tol_on.parquet" ] || stop "no exact targets of the candidate"
+> [ -e "$R/exact_targets_tol_off.parquet" ] || ln -s "$R/exact_targets_tol_on.parquet" "$R/exact_targets_tol_off.parquet"
+30c38
+<   wait_memory 34
+---
+>   wait_memory 34; wait_disk 16
+32c40
+<   export EQASIM_MEM_BUDGET=$(budget); say "launch $a, attempt $try, $(free_gb) GB free, budget $EQASIM_MEM_BUDGET"
+---
+>   export EQASIM_MEM_BUDGET=$(budget); say "launch $a, attempt $try, $(free_gb) GB free, budget $EQASIM_MEM_BUDGET, $(disk_gb) GB of disk free"
+35c43,45
+<   guard "$pid"; [ $? = 9 ] && continue
+---
+>   guard "$pid"; rc=$?
+>   [ $rc = 9 ] && continue
+>   [ $rc = 8 ] && stop "disk nearly full, own run stopped"
+42c52
+< "$P" -B "$R/make_off_arm.py" "$R" v10_on v10_off > "$R/eval/off_v10.log" 2>&1 || stop "rebuild of the state before the swap failed"
+---
+> "$P" -B "$R/make_off_arm.py" "$R" tol_on tol_off > "$R/eval/off_tol.log" 2>&1 || stop "rebuild of the state before the swap failed"
+44,47c54,57
+< "$P" -B "$R/evaluate_arms.py" "$R" "$R/eval" "$C/zensus2022_grid_100m_de_prepared.parquet" v8_off v8_on v10_off v10_on > "$R/eval/arms.log" 2>&1 & p1=$!
+< "$P" -B "$R/small_cells_population.py" "$R" "$C/zensus2022_grid_100m_de_v8_denoised.parquet" "$C/zensus2022_grid_1km_de_v8_denoised.parquet" v8_off v8_on v10_off v10_on > "$R/eval/small_cells_population.txt" 2> "$R/eval/small_cells.err" & p2=$!
+< "$P" -B "$R/compare_cell_files.py" "$R/eval/compare" "$HOME/runs/v8_verified_margins_20261227/targets.parquet" v8 "$V8/cache" "$R/exact_targets_v8_on.parquet" v10 "$R/$a/cache" "$R/exact_targets_v10_on.parquet" > "$R/eval/compare.log" 2>&1 & p3=$!
+< (cd "$R/cells" && sha256sum zensus2022_grid_*.parquet) > "$R/cells_sha256.txt" 2>&1 & p4=$!
+---
+> "$P" -B "$R/evaluate_arms.py" "$R" "$R/eval" "$C/zensus2022_grid_100m_de_prepared.parquet" v8_off v8_on tol_off tol_on > "$R/eval/arms.log" 2>&1 & p1=$!
+> "$P" -B "$R/small_cells_population.py" "$R" "$C/zensus2022_grid_100m_de_v8_denoised.parquet" "$C/zensus2022_grid_1km_de_v8_denoised.parquet" v8_off v8_on tol_off tol_on > "$R/eval/small_cells_population.txt" 2> "$R/eval/small_cells.err" & p2=$!
+> "$P" -B "$R/compare_cell_files.py" "$R/eval/compare" "$HOME/runs/v8_verified_margins_20261227/targets.parquet" v8 "$V8/cache" "$R/exact_targets_v8_on.parquet" tol "$R/$a/cache" "$R/exact_targets_tol_on.parquet" > "$R/eval/compare.log" 2>&1 & p3=$!
+> (cd "$R/cells" && sha256sum *.parquet) > "$R/cells_sha256.txt" 2>&1 & p4=$!
+===== judge.py of 2026-12-30 against judge.py
+81c81
+< print("DECISION:", "v10 becomes the production file" if table.passed.all() else "production stays on v8")
+---
+> print("DECISION:", "the candidate passes all ten conditions" if table.passed.all() else "production stays on v8")

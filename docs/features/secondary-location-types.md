@@ -182,8 +182,8 @@ record was a local, gitignored spec.
      combined scorer's distance-deviation term, which can still select a
      distant in-area or external-escape candidate over a nonexistent
      type-specific one nearby. Whether this leaves locally thin categories
-     under-served in practice is a measurement question, not yet answered —
-     it is in scope for the pending A/B run (see Validation).
+     under-served in practice is an open measurement question. The record of
+     the A/B run (see Validation) does not report it.
      Separately, and pre-existing (not part of this feature): the legacy
      `carla`-to-RDA problem-level fallback on the underlying candidate-search
      frame is unchanged by this feature and continues to apply uniformly
@@ -278,24 +278,13 @@ record was a local, gitignored spec.
   line (`_srv_location_draw_summary_lines`) — both exist simultaneously per
   Mechanics point 1 and are expected to diverge somewhat, since they answer
   different questions. Reading the two numbers side by side is a manual step
-  today; a computed side-by-side comparison is out of scope for this feature
-  and, if wanted, belongs with the pending A/B run (see below).
-- **A/B on realised (placed) output** — no dedicated committed OFF overlay
-  exists for this feature, matching the escort family's precedent (the
-  escort A/B runs toggled the flag on a scratch copy of
-  `configs/overlays/escort_reuse_5pct.yml` rather than committing a second
-  overlay file, see run manifest `docs/runs/escort-AB-5pct-2026-08-11.yml`). To reproduce the
-  same recipe for this feature: compose `configs/base_bs.yml` +
-  `configs/overlays/escort_reuse_5pct.yml` (or an equivalent 5% reuse
-  overlay) twice, once as committed (`secondary_srv_location_types: true`)
-  and once with a local, uncommitted copy overriding it to `false`, and
-  compare the realized `location_category` shares and per-category median
-  placed distances against the pinned SrV reference plus the OFF run's
-  undifferentiated `pot_leisure`/`pot_other` placements. **A/B run: PENDING**
-  — no server run has been executed for this feature yet; do not read any
-  number in this document as a validated realised-output result until that
-  run exists and is recorded as a run manifest in `docs/runs/`.
-- **Expected, intended result change** (by construction, not yet measured):
+  today; a computed side-by-side comparison is out of scope for this feature.
+- **A/B on realised (placed) output**: run on 2026-08-12 with 5 % of the population, once with and once without
+  the flag. Results and their reading: run record `docs/runs/srv262-AB-5pct-2026-08-12.yml` (coherence of the draw
+  and change of the destinations, no validation of behaviour). To repeat it, compose `configs/base_bs.yml` with an
+  overlay of the wanted sample twice, as committed (`secondary_srv_location_types: true`) and with a local copy that
+  sets it to `false`. Overlays of finished experiments: `docs/codebase/notes/finished-experiments.md`.
+- **Expected, intended result change** (by construction; the run record above holds the measured shift):
   the `leisure_outdoor` share of leisure placements
   (`srv2023_secondary_type_shares.csv`) moves from generic buildings to
   green/open-space landuse candidates; errand placements split across the
@@ -306,8 +295,7 @@ record was a local, gitignored spec.
 
 - ~~**Excursion boundary-clip diagnostic**: inert under the flag.~~ **Done in
   this branch** — restored per drawn placement category via the `_distance_label`
-  carry-through (Mechanics point 7); no follow-up issue needed. The pending A/B
-  run is the first opportunity to read the per-category clip shares on real data.
+  carry-through (Mechanics point 7); no follow-up issue needed.
 - **Option B** (partly done by ADR-0190): the errand categories now use the
   delivered `potential_errands`; per-category leisure columns (e.g.
   `value_sports`) are carried but not yet used.
@@ -318,7 +306,8 @@ record was a local, gitignored spec.
   rows already pinned here) is still open and tracked under #242.
 - `leisure_visit` legs (~21% of leisure under SrV) still have no
   out-of-area candidate — inherited unchanged from the pre-existing
-  residential-only visit pool (issue #127); worth a backlog note if long
-  visit distances clip in the pending A/B run.
+  residential-only visit pool (issue #127); worth a backlog note, because
+  long visit distances do end at the edge of the region (share in
+  `docs/runs/srv262-AB-5pct-2026-08-12.yml`).
 - #241 (MiD `W_ZWECK` 14-16/99 explicit mapping gap) stays a separate,
   independently validated PR, as decided in the design record.

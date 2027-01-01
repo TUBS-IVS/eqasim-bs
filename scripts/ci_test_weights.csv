@@ -470,7 +470,6 @@ tests/test_popsim_gap_columns.py,1393,575
 tests/test_popsim_geo_ids.py,663,433
 tests/test_popsim_handoff.py,29,17
 tests/test_popsim_handoff_progress.py,4,2
-tests/test_popsim_household_arm_scripts.py,907,212
 tests/test_popsim_household_counts_resolved_once.py,1034,737
 tests/test_popsim_household_less_cells.py,227,182
 tests/test_popsim_household_universe_keys.py,1578,740
@@ -478,7 +477,6 @@ tests/test_popsim_importance_profile.py,16,9
 tests/test_popsim_income_kreis_control.py,212,156
 tests/test_popsim_income_spatial_tilt.py,183,151
 tests/test_popsim_income_unified.py,419,314
-tests/test_popsim_input_arm_scripts.py,3301,1610
 tests/test_popsim_input_consistency.py,240,212
 tests/test_popsim_input_consistency_guard.py,8454,5325
 tests/test_popsim_integerizer_feasibility.py,40,11
@@ -489,7 +487,6 @@ tests/test_popsim_matched_fallback.py,2868,2431
 tests/test_popsim_member_completion.py,147,105
 tests/test_popsim_member_completion_integration.py,801,643
 tests/test_popsim_merge.py,110,39
-tests/test_popsim_method_arm_scripts.py,1179,814
 tests/test_popsim_mid.py,1055,479
 tests/test_popsim_mid_separator.py,63,21
 tests/test_popsim_minor_child_targets.py,174,150
@@ -529,7 +526,6 @@ tests/test_popsim_stage_source.py,6,6
 tests/test_popsim_stage_validate_token.py,956,464
 tests/test_popsim_stratum.py,92,67
 tests/test_popsim_student_level.py,303,146
-tests/test_popsim_tenure_arm_scripts.py,1746,1081
 tests/test_popsim_tenure_keys.py,242,297
 tests/test_popsim_tenure_targets.py,55,42
 tests/test_popsim_tier3_controls.py,10,9

@@ -85,6 +85,8 @@ config:
   braunschweig.regular_locations.enabled: false
   # Holder of a car before the car (issue #910) off: it needs that register for the workplaces of the household.
   fleet_holder_first_enabled: false
+  # Cost of a car kilometre per car (issue #930): on in configs/base_bs.yml, off here to keep this fixture as it was.
+  driving_cost_per_car_enabled: false
   fleet_site_marques_enabled: false
   fleet_car_matching_enabled: false
   secondary_building_potentials: false

@@ -1285,6 +1285,16 @@ INPUTS: List[Input] = [
         ),
         matsim_only=True,
     ),
+    Input(
+        name="D21 Prices, consumption and upkeep of a car 2025 (committed)",
+        rel_path="braunschweig/costs/driving_costs_2025.csv",
+        source="Committed with the repository (docs/registry/data/driving_costs_2025.yml); nothing to download.",
+        notes=(
+            "Cost of a car kilometre per car (braunschweig.costs.driving_costs, issue #930); read by the MATSim "
+            "vehicles and population writers when driving_cost_per_car_enabled is true."
+        ),
+        matsim_only=True,
+    ),
     # --- H: prepared census cell files and Kreis control tables (cleancensus), issue #686 --------------------
     # One entry per physical file. The columns are the ones production reads (column sources above); the files
     # are replaced from time to time, so a launch must refuse a missing, empty or incomplete one.

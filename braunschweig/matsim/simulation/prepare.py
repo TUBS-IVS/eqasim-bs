@@ -33,13 +33,14 @@ from pathlib import Path
 import matsim.runtime.eqasim as eqasim
 import matsim.simulation.prepare as delegate
 from braunschweig import synpp_tokens
+from braunschweig.costs import switch as cost_switch
 from braunschweig.data.transit import cut_schedule, schedule as transit_schedule
 from braunschweig.data.vrb import fare_config_xml, fare_model_export, line_scopes
 from braunschweig.matsim import config_modules, initial_mode_choice
 from braunschweig.matsim.scenario import (osm_lane_movements, osm_road_attributes, osm_road_conditions,
                                          osm_road_runtime, osm_road_source)
-from braunschweig.matsim.simulation import (cordon_subpopulation, frozen_pt_walk_lift, household_vehicles,
-                                           loop_mode_rule, mode_choice_reach, plan_check)
+from braunschweig.matsim.simulation import (cordon_subpopulation, driving_costs, frozen_pt_walk_lift,
+                                           household_vehicles, loop_mode_rule, mode_choice_reach, plan_check)
 from braunschweig.parking import tariff_export
 
 log = logging.getLogger(__name__)
@@ -59,11 +60,12 @@ GTFS_STAGE = "matsim.scenario.supply.gtfs"
 #: and the hub-name file that prepare passes to the cutter (#574). ``transit_schedule`` parses both cut timetables in
 #: ``_verify_cut_timetable_matches_stage``, so its reader decides whether the two cuts count as equal.
 #: ``loop_mode_rule`` selects the same-facility leisure trip constraint in the final config before the mode choice
-#: (#679).
+#: (#679). ``driving_costs`` writes the module of the costs per car before that mode choice, and ``cost_switch`` holds
+#: its switch (#930).
 _HELPER_MODULES = (delegate, eqasim, fare_config_xml, fare_model_export, line_scopes, tariff_export,
                    config_modules, plan_check, frozen_pt_walk_lift, initial_mode_choice, cordon_subpopulation,
                    cut_schedule, transit_schedule, loop_mode_rule, household_vehicles, osm_lane_movements,
-                   osm_road_attributes, osm_road_conditions, osm_road_runtime, osm_road_source)
+                   osm_road_attributes, osm_road_conditions, osm_road_runtime, osm_road_source, driving_costs, cost_switch)
 
 #: A collapsed pt trip (its pt leg shortened by the cut) is walked when the kept stop sequence cannot serve it (eqasim
 #: cutter, #574, ADR-0186). ASSUMPTION: a walked share above 5 % of one collapsed case is worth a warning; it is a
@@ -350,6 +352,12 @@ def configure(context):
         household_vehicles.max_unresolved_share_text(context.config(
             household_vehicles.KEY_MAX_UNRESOLVED_SHARE, household_vehicles.DEFAULT_MAX_UNRESOLVED_SHARE))
 
+    # Cost of a car kilometre per car (#930), the switch of the writer stages: the shift of the car constant is declared
+    # only when it is on and checked here so that a bad value fails before the pipeline runs.
+    if cost_switch.configure_switch(context):
+        driving_costs.car_constant_shift_text(context.config(
+            driving_costs.KEY_CAR_CONSTANT_SHIFT, driving_costs.DEFAULT_CAR_CONSTANT_SHIFT))
+
     # Zone-based parking costs (issue #249): the tariff model JSON and the braunschweigParking module the Java
     # car cost model reads. OFF declares nothing else and writes nothing.
     context.config(PARKING_KEY, False)
@@ -498,6 +506,13 @@ def execute(context):
     # mode choice below (its own config is a copy of the final one) and the MATSim loop both read it; off: the jar
     # is not opened and the config keeps its bytes. It edits tripConstraints, the reach settings edit the tour
     # settings, so the order between the two only keeps every jar check before every edit.
+    # The costs per car go into the FINAL config here (#930), so the initial mode choice, which copies it, uses them.
+    if context.config(cost_switch.KEY_ENABLED):
+        driving_costs.apply(
+            Path(context.path()) / result,
+            Path(context.path("matsim.runtime.eqasim")) / context.stage("matsim.runtime.eqasim"),
+            context.config(driving_costs.KEY_CAR_CONSTANT_SHIFT),
+        )
     if context.config("household_vehicle_sharing_enabled"):
         if not initial_enabled:
             raise ValueError("Household vehicle sharing requires initial mode choice")

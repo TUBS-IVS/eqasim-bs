@@ -10,6 +10,7 @@ lineage:
 code:
 - matsim/scenario/vehicles.py
 - braunschweig/matsim/scenario/vehicles.py
+- braunschweig/costs/attach.py
 pipelines:
   popsim_mid: active
   popsim_open: active
@@ -18,3 +19,11 @@ production: true
 resolves_to:
   popsim_mid: braunschweig.matsim.scenario.vehicles
   popsim_open: braunschweig.matsim.scenario.vehicles
+features:
+- driving_cost_per_car
+decisions:
+- ADR-0313
+notes: >-
+  COST PER KILOMETRE (issue #930): with driving_cost_per_car_enabled every priced car carries the vehicle attribute
+  driving_cost_eur_per_km (java.lang.Double), computed after the commuter and student cars are merged, the same value
+  as in the population writer (driving_cost_parts, driving_cost_energy_factor; module braunschweig.costs.attach).
