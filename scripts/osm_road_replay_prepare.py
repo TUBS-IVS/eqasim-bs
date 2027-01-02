@@ -37,6 +37,17 @@ def parameter(config, group, key):
     return item
 
 
+def mode_parameter_file(config, archive):
+    """The file with the mode parameters that the archived config names, if any.
+
+    Archives before ADR-0318 name none; their replay uses the values built into the jar.
+    """
+    named = config.find("module[@name='eqasim']/param[@name='modeParametersPath']")
+    if named is None or named.get("value") in (None, "", "null"):
+        return {}
+    return {("eqasim", "modeParametersPath"): archive / named.get("value")}
+
+
 def bind(context):
     archive = Path(context.config("osm_replay_archive")).resolve(strict=True)
     output = archive / "matsim_output"
@@ -51,6 +62,7 @@ def bind(context):
         if (config.find(f"module[@name='{group}']") is not None
                 and parameter(config, group, "enabled").get("value") == "true"):
             files[group, key] = archive / parameter(config, group, key).attrib["value"]
+    files.update(mode_parameter_file(config, archive))
     expected = {
         ("eqasim", "sampleSize"): "1.0", ("global", "randomSeed"): "1234",
         ("qsim", "removeStuckVehicles"): "false", ("qsim", "stuckTime"): "10.0",
