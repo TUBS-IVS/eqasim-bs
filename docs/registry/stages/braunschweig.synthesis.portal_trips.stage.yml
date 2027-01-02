@@ -44,9 +44,11 @@ pipelines:
 production: true
 inputs: []
 features:
+- central_model_parameters
 - portal_trips
 - shift_days
 decisions:
+- ADR-0318
 - ADR-0141
 - ADR-0027
 - ADR-0104

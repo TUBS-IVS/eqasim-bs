@@ -15,7 +15,8 @@ The constants, the values of time and the cost coefficient of the mode choice we
 4. The values of the simulation travel as `--config:` options to the Java step that adapts the MATSim config. This is before the plans are routed, because walking and cycling speeds are among them. The stage compares the final config with the file and stops when a value did not arrive. An older jar is refused before the preparation starts, by the methods it lacks: while the file holds the values built into the jar, the comparison could not tell them apart.
 5. Freight agents are rerouted at the replanning share of the residents. Java had the same number twice.
 6. With `model_parameters_path: null` the values built into the jar apply, as before.
-7. The switch `mode_choice: true` is refused together with the file. That mode choice runs before the config names the file and would use the values built into the jar.
+7. The checks of public transport connections (border trips, outside tours and commuters from outside) walk as the simulation does, with the speed and detour factor of the file (owner's decision of 2027-01-02). They had a speed of their own, 1.2 m/s, copied from a default that our Java adapter replaces by 1.25 m/s. Only these two values, not the file as a whole, make the day plans be computed again, so a step of the calibration leaves them as they are. Effect: run manifest `docs/runs/one-walking-speed-prod100-2027-01-02.yml`.
+8. The switch `mode_choice: true` is refused together with the file. That mode choice runs before the config names the file and would use the values built into the jar.
 
 ## What stays elsewhere
 
@@ -33,10 +34,9 @@ The constants, the values of time and the cost coefficient of the mode choice we
 ## Consequences
 
 - The sources show that no value is estimated or calibrated for the region. Times, costs, speeds and the time lost at crossings come from a model for Paris, four constants were changed by hand for Bavaria.
-- A change of the file writes the scenario again and everything after it, but no population.
+- A change of the file writes the scenario again and everything after it, but no population. A change of the walking values also computes the day plans at the border again.
 - The cost coefficient also weighs parking options. The key `parking_option_price_beta_u_per_eur` has to match it, which is now checked at the start instead of when MATSim starts.
 - `driving_cost_car_constant_shift_u` still works. Calibration should change `car.alpha_u` instead and leave the shift at 0, otherwise the constant of the car has two places.
-- Open: the check of rail connections at the region's border uses a walking speed of its own (`WALK_TELEPORTED_SPEED_M_S` in `braunschweig/data/transit/connections.py`, 1.2 m/s). The simulation walks at 1.25 m/s. Joining them would change results, so this is left for a decision.
 - Open: the number of working days by which monthly parking tickets are divided (21, ASSUMPTION) is written into Java and the Python reference of the parking costs.
 
 ## Evidence

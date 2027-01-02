@@ -73,9 +73,11 @@ resolves_to:
 inputs:
 - srv2023_mode_by_distance_band
 features:
+- central_model_parameters
 - outside_tour_modes
 - household_vehicle_sharing
 decisions:
+- ADR-0318
 - ADR-0145
 - ADR-0141
 - ADR-0159

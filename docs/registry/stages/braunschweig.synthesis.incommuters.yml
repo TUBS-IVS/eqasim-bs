@@ -87,6 +87,7 @@ inputs:
 - mid2023_car_household_factors
 - fleet_site_marques
 features:
+- central_model_parameters
 - cordon_mode_balancer
 - einpendler_injection
 - fleet_realism_upgrade
@@ -104,6 +105,7 @@ features:
 - incommuter_gate_time_network
 - incommuter_home_choice
 decisions:
+- ADR-0318
 - ADR-0028
 - ADR-0029
 - ADR-0063
