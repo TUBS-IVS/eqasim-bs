@@ -1,7 +1,7 @@
 # ADR-0315 · 2027-01-02 · The reference income of the cost term comes from the region
 
 - **Status:** accepted (2027-01-02, the model owner asked for a regional value). Not validated.
-- **Related:** issue [#23](https://github.com/TUBS-IVS/eqasim-bs/issues/23) (calibration of the mode choice), ADR-0313 (cost of a car kilometre), ADR-0314 (population of 2025). Code: `referenceHouseholdIncome_MU` in `BraunschweigModeParameters` of eqasim-java-bs. Measurement: run manifest `docs/runs/cost-reference-income-2027-01-02.yml`.
+- **Related:** issue [#23](https://github.com/TUBS-IVS/eqasim-bs/issues/23) (calibration of the mode choice), ADR-0313 (cost of a car kilometre), ADR-0314 (population of 2025). The value stands in `configs/model_parameters.yml` ([ADR-0318](ADR-0318-one-file-holds-the-values-of-the-mode-choice-and-the-simulation.md)) and as default in `BraunschweigModeParameters` of eqasim-java-bs. Measurement: run manifest `docs/runs/cost-reference-income-2027-01-02.yml`.
 
 ## Context
 
