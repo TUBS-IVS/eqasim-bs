@@ -12,7 +12,8 @@ description: >-
   emissions_vehicle_km_by_type.csv (issue 837: whole-network vehicle-km per vehicle type, sample and scaled,
   with its group, HBEFA category and class) and
   emissions_summary_report.json (the tables plus archive, sha256 and Case of each HBEFA table, settings,
-  sample size, fallback share by vehicle-km, excluded types). Totals come from the tool's per-vehicle-type
+  sample size, fallback share by vehicle-km, excluded types; run_speeds: for a run with speed changes or turn lanes the
+  counts of the speed comparison and the cap the tool used, ADR-0209 E3). Totals come from the tool's per-vehicle-type
   file, which has no cut at 24:00; nothing is scaled again. Vehicle-km per vehicle type are measured from
   the events (full link length per entered-link event). Vehicle groups: primary (fleet type answered by
   the detailed table), fallback (fleet type answered below it), average_table_by_choice (default_car,

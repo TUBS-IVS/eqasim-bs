@@ -34,6 +34,7 @@ code_paths:
 - braunschweig/emissions/vehicle_type_rules.csv
 - braunschweig/emissions/technology_names.csv
 - braunschweig/emissions/road_types.py
+- braunschweig/emissions/run_speeds.py
 - braunschweig/emissions/osm_hbefa_road_classes.csv
 - braunschweig/emissions/road_type_proof.py
 - braunschweig/emissions/osm_hbefa_parity_proof.json
@@ -49,6 +50,7 @@ code_paths:
 evidence:
   tests:
   - tests/test_emissions_stages.py::test_the_chain_builds_the_view_runs_the_tool_and_summarises
+  - tests/test_emissions_stages.py::test_a_run_with_speed_changes_and_turn_lanes_is_priced_with_the_speeds_of_the_run
   - tests/test_emissions_stages.py::test_a_fleet_type_below_the_detailed_table_stops_the_chain_before_the_tool
   - tests/test_emissions_stages.py::test_a_jar_with_another_road_type_mapping_stops_before_the_tool
   - tests/test_emissions_totals.py::test_the_fallback_share_weights_the_fleet_types_by_their_vehicle_km
@@ -89,6 +91,7 @@ validation:
   - emissions-events-named-pipe-1pct-2026-12-04
   - emissions-events-averagespeed-prod100-cold-20261205-2026-12-25
   - bast-count-comparison-prod100-2026-12-08
+  - emissions-network-changes-1pct-2027-01-01
   metric: null
   note: |
     The first run listed is a wiring proof on the MATSim sample tables (altered values): it shows that the
@@ -102,7 +105,8 @@ validation:
     stage writes the tool's file unfiltered (owner decision 2026-12-04, issue #692).
     bast-count-comparison-prod100-2026-12-08 compares the daily link volumes behind the emissions with BASt
     2024 counts per station (rule of #693, per-station verdicts, no overall verdict; the verdicts are in the
-    manifest). It checks volumes only, never an emission value. No run on real HBEFA tables exists.
+    manifest). It checks volumes only, never an emission value. emissions-network-changes-1pct-2027-01-01 is a
+    wiring proof on the sample tables for a run with speed changes, turn lanes and shared cars (ADR-0209 E1 to E3). No run on real HBEFA tables exists.
 assessment:
   status: pending
   by: null

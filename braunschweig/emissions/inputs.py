@@ -26,8 +26,14 @@ size of the events file), so a new simulation under the same ``output_path`` re-
 In an invocation that also runs the simulation the archive does not exist at validation time;
 the next invocation then re-runs the chain once.
 
+A run with network change events or turn lanes: ``view/`` carries the speeds of the run
+(``braunschweig.emissions.run_speeds``) and the stage streams the events once. ``speed_period_links`` maps the
+twin links of the view to the links of the run; a reader of per-link results has to apply it. The counts
+under ``road_types`` in the report include the twin links, ``view.links`` does not.
+
 Returns ``{"view_path", "report_path", "archive", "archive_sample_size", "lookups", "settings",
-"tables"}``; both paths are relative to the stage directory. ``archive_sample_size`` is the rate
+"tables", "speed_period_links", "run_speeds"}``; both paths are relative to the stage directory.
+``archive_sample_size`` is the rate
 the archived simulation ran with (:func:`archive_sample_size`), which the events stage compares
 with ``sampling_rate`` before it lets the tool scale anything.
 """
@@ -44,7 +50,9 @@ from pathlib import Path
 from braunschweig import synpp_tokens
 from braunschweig.analysis import matsim_archive as _matsim_archive
 from braunschweig.emissions import road_types as _road_types
+from braunschweig.emissions import run_speeds as _run_speeds
 from braunschweig.emissions import table_keys as _table_keys
+from braunschweig.emissions import vehicle_km as _vehicle_km
 from braunschweig.emissions import vehicle_types as _vehicle_types
 from braunschweig.emissions import view as _view
 
@@ -70,7 +78,9 @@ DEFAULT_LOOKUP_BEHAVIOR = "tryDetailedThenTechnologyAverageThenAverageTable"
 KEY_CONSISTENCY_CHECK = "emissions_table_consistency_check"
 DEFAULT_CONSISTENCY_CHECK = "consistent"
 CONSISTENCY_CHECKS = ("allCombinations", "consistent", "none")
-#: ``handleHighAverageSpeeds``: false stops the tool on an average speed above the freespeed.
+#: Whether an average speed above the free speed is accepted and capped. False stops the chain on it, except for
+#: the two expected cases on links with turn lanes (``braunschweig.emissions.run_speeds``), which are always capped.
+#: The chain checks it before the Java run when the run has speed changes or turn lanes; else the tool stops on it.
 KEY_HANDLE_HIGH_SPEEDS = "emissions_handle_high_average_speeds"
 DEFAULT_HANDLE_HIGH_SPEEDS = False
 #: Network modes of the vehicles that emit; a link none of them may use cannot matter.
@@ -90,7 +100,7 @@ KEY_COORDINATE_SYSTEM = "emissions_coordinate_system"
 DEFAULT_COORDINATE_SYSTEM = "EPSG:25832"
 
 #: Own-package helpers whose source shapes this stage's output (hashed by validate()).
-_HELPER_MODULES = (_matsim_archive, _road_types, _table_keys, _vehicle_types, _view)
+_HELPER_MODULES = (_matsim_archive, _road_types, _run_speeds, _table_keys, _vehicle_km, _vehicle_types, _view)
 #: Import closure of the helpers (ADR-0136).
 _DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.emissions.hbefa_tables",)
 
@@ -255,6 +265,7 @@ def execute(context):
             "events": view_report.events_link_mode,
         },
         "road_types": tagger.report(),
+        "run_speeds": view_report.run_speeds,
         "lookups": lookups,
     }
     report_path = os.path.join(context.path(), REPORT_FILE_NAME)
@@ -272,4 +283,6 @@ def execute(context):
         "lookups": lookups,
         "settings": settings,
         "tables": report["tables"],
+        "speed_period_links": view_report.speed_period_links,
+        "run_speeds": view_report.run_speeds,
     }

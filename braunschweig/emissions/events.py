@@ -16,6 +16,9 @@ What the tool does, measured on the pinned jar (wiring test of 2026-11-26, issue
   written by the Python port of ``OsmHbefaMapping``. Before the tool runs the stage checks that
   the jar holds the ``OsmHbefaMapping`` the port was proven equal to
   (``braunschweig.emissions.road_type_proof``) and refuses any other jar;
+* for a run that changed free speeds the tool's per-link files name the twin links of the view
+  (``braunschweig.emissions.run_speeds``); the result names ``emissions_per_link_of_the_run.csv``, where
+  they are added to the links of the run. ``emissions_per_link_per_m.csv`` stays as the tool wrote it;
 * the raster cannot be switched off, only coarsened. With the tool's own default of 100 m an
   8 GB heap ran out on a 1 % archive, 1000 m finished; the grid size is therefore a config key
   whose default is the size that is proven to run. The heap is ``java_memory``.
@@ -32,6 +35,7 @@ import time
 
 from braunschweig import synpp_tokens
 from braunschweig.emissions import road_type_proof as _road_type_proof
+from braunschweig.emissions import run_speeds as _run_speeds
 import matsim.runtime.eqasim as eqasim
 import matsim.runtime.java as java
 
@@ -60,6 +64,9 @@ TOTAL_FILE_NAME = "emissions_total.csv"
 PER_VEHICLE_TYPE_FILE_NAME = "emissions_per_vehicle_type.csv"
 PER_NETWORK_MODE_FILE_NAME = "emissions_per_network_mode.csv"
 PER_LINK_FILE_NAME = "emissions_per_link.csv"
+#: The per-link file with the twin links of the view added to their links of the run, written and named in the
+#: result instead of the tool's file when the run changed free speeds (``braunschweig.emissions.run_speeds``).
+RUN_LINKS_FILE_NAME = "emissions_per_link_of_the_run.csv"
 REQUIRED_OUTPUTS = {
     "total": TOTAL_FILE_NAME,
     "per_vehicle_type": PER_VEHICLE_TYPE_FILE_NAME,
@@ -69,7 +76,7 @@ REQUIRED_OUTPUTS = {
 
 #: ``eqasim`` and ``java`` are declared stages this stage runs as libraries (``eqasim.run``,
 #: ``java.run``): the DAG edge covers their output, not this code (ADR-0194).
-_HELPER_MODULES = (eqasim, java, _road_type_proof)
+_HELPER_MODULES = (eqasim, java, _road_type_proof, _run_speeds)
 _DEFERRED_HELPER_MODULE_NAMES = ("matsim.runtime.process_watchdog",)
 #: Stage modules the closure walk reaches through the hashed ``matsim.runtime.eqasim`` helper but
 #: whose code this stage never runs (read by scripts/audit_synpp_helper_hash.py, ADR-0136).
@@ -148,6 +155,15 @@ def execute(context):
         if not os.path.isfile(path) or os.path.getsize(path) == 0:
             raise RuntimeError(f"{_LOG_TAG} the tool finished without writing {file_name} into {stage_dir}")
         sizes[file_name] = os.path.getsize(path)
+    files = dict(REQUIRED_OUTPUTS)
+    twins = inputs["speed_period_links"]
+    folded = 0
+    if twins:
+        folded = _run_speeds.fold_per_link(
+            os.path.join(stage_dir, PER_LINK_FILE_NAME), os.path.join(stage_dir, RUN_LINKS_FILE_NAME), twins)
+        files["per_link"] = RUN_LINKS_FILE_NAME
+        logger.info("%s added %d twin links with emissions (of %d in the view) to their links: %s",
+                    _LOG_TAG, folded, len(twins), RUN_LINKS_FILE_NAME)
     report = {
         "stage": __name__,
         "tool": TOOL_CLASS,
@@ -157,6 +173,8 @@ def execute(context):
         "runtime_seconds": runtime_seconds,
         "road_type_proof": road_type_proof,
         "output_size_bytes": sizes,
+        "per_link_file": files["per_link"],
+        "twin_links_folded": folded,
         "note": "Every output is already multiplied by 1 / sample size. emissions_total.csv, the "
                 "per-link files and the grids end at 24:00; the per-vehicle-type file does not.",
     }
@@ -164,7 +182,7 @@ def execute(context):
         json.dump(report, handle, indent=2, sort_keys=True)
     logger.info("%s tool finished in %.0f s; outputs %s", _LOG_TAG, runtime_seconds, sizes)
     return {
-        "files": dict(REQUIRED_OUTPUTS),
+        "files": files,
         "report_path": REPORT_FILE_NAME,
         "sample_size": sample_size,
         "grid_size_meters": grid_size,
