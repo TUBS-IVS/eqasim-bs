@@ -1,0 +1,100 @@
+# The numbers of the mode choice and of the simulation that eqasim-java-bs reads, in one place (ADR-0318).
+#
+# The preparation stage checks this file, hands the values to Java and compares what arrived. Change a value here,
+# never in Java. A variant is a copy of this file named by the config key model_parameters_path. The checks are in
+# braunschweig/matsim/simulation/model_parameters.py: every name has to be present, with its unit, a status and a
+# source that is defined under "sources".
+#
+# status: transferred = taken over from another model and never tested here
+#         provisional = set by hand, no reason recorded
+#         derived     = computed from data of this model
+#         technical   = controls the calculation and describes no behaviour
+#         calibrated  = fitted to an observed reference; the source names the run manifest
+# No value is calibrated for the region yet (issue #23).
+#
+# Not in this file: values with an own place in configs/base_bs.yml (parking, fares, driving costs, household cars,
+# longest tour of the mode choice, rerouting of in-commuters, threads) and values that no production run uses
+# (motorcycle, on-demand transport, the fares of Munich, the general car rate and the parking ring).
+
+# Utility of a trip = constant + times + cost. "utils" is the unit of the utility. Names are those of
+# BraunschweigModeParameters in eqasim-java-bs.
+mode_choice:
+  # --- Cost, for car and public transport ---
+  # Cost term = betaCost_u_MU x cost x (distance / reference distance) ^ lambdaCostEuclideanDistance
+  #             x (household income / reference income) ^ lambdaCostIncome.
+  # The key parking_option_price_beta_u_per_eur of configs/base_bs.yml has to be the magnitude of betaCost_u_MU.
+  betaCost_u_MU: {value: -0.310998, unit: utils per EUR, status: transferred, source: paris}
+  lambdaCostEuclideanDistance: {value: -0.257501, unit: exponent, status: transferred, source: paris}
+  referenceEuclideanDistance_km: {value: 4.4, unit: km, status: transferred, source: paris}
+  lambdaCostIncome: {value: -0.8169, unit: exponent, status: transferred, source: zurich}
+  # Monthly household income at which the income factor is 1. Depends on lambdaCostIncome: derive it again with it.
+  referenceHouseholdIncome_MU: {value: 3220.0, unit: EUR per month, status: derived, source: reference_income}
+
+  # Walking to and from the car, the lift or the stop, for all three.
+  betaAccessTime_u_min: {value: -0.031239, unit: utils per minute, status: transferred, source: paris}
+
+  # --- Car as driver ---
+  car.alpha_u: {value: 0.4, unit: utils, status: provisional, source: bavaria}
+  car.betaTravelTime_u_min: {value: -0.042431, unit: utils per minute, status: transferred, source: paris}
+  # Added to every car trip. Keep the search time at 0: if one is counted, it comes from the parking zones.
+  car.constantParkingSearchPenalty_min: {value: 0.0, unit: minutes, status: technical, source: unused}
+  car.additionalAccessEgressWalkTime_min: {value: 0.0, unit: minutes, status: technical, source: unused}
+
+  # --- Car as passenger ---
+  carPassenger.alpha_u: {value: -1.4, unit: utils, status: provisional, source: bavaria}
+  carPassenger.betaInVehicleTravelTime_u_min: {value: -0.069976, unit: utils per minute, status: transferred, source: paris}
+  # Added for persons with a driving licence.
+  carPassenger.betaDrivingPermit_u: {value: -0.835542, unit: utils, status: transferred, source: paris}
+
+  # --- Public transport ---
+  # The constant of reference: the other constants count relative to it, so keep it at 0.
+  pt.alpha_u: {value: 0.0, unit: utils, status: technical, source: reference_mode}
+  pt.betaInVehicleTime_u_min: {value: -0.025501, unit: utils per minute, status: transferred, source: paris}
+  pt.betaWaitingTime_u_min: {value: -0.021801, unit: utils per minute, status: transferred, source: paris}
+  # Per change of vehicle.
+  pt.betaLineSwitch_u: {value: -0.417658, unit: utils, status: transferred, source: paris}
+  # Added for persons with a driving licence.
+  braunschweigPt.betaDrivingPermit_u: {value: -0.531426, unit: utils, status: transferred, source: paris}
+  # Added for connections by bus only, without tram or train.
+  braunschweigPt.onlyBus_u: {value: -1.416309, unit: utils, status: transferred, source: paris}
+
+  # --- Bicycle ---
+  bike.alpha_u: {value: -0.5, unit: utils, status: provisional, source: bavaria}
+  bike.betaTravelTime_u_min: {value: -0.093485, unit: utils per minute, status: transferred, source: paris}
+  # Per year of age above 18.
+  bike.betaAgeOver18_u_a: {value: 0.0, unit: utils per year, status: technical, source: unused}
+
+  # --- Walking ---
+  walk.alpha_u: {value: 1.8, unit: utils, status: provisional, source: bavaria}
+  walk.betaTravelTime_u_min: {value: -0.162285, unit: utils per minute, status: transferred, source: paris}
+
+simulation:
+  # Walking and cycling are not simulated on the network: time = straight line x detour factor / speed.
+  walk_speed_km_h: {value: 4.5, unit: km per hour, status: transferred, source: paris_speeds}
+  walk_detour_factor: {value: 1.3, unit: ratio, status: transferred, source: paris_speeds}
+  bicycle_speed_km_h: {value: 15.0, unit: km per hour, status: transferred, source: paris_speeds}
+  bicycle_detour_factor: {value: 1.3, unit: ratio, status: transferred, source: paris_speeds}
+  # Time a car loses at a crossing.
+  crossing_penalty_s: {value: 4.2, unit: seconds, status: transferred, source: paris_crossing}
+
+  # Share of the residents that chooses modes anew in an iteration. Freight is rerouted at the same rate.
+  replanning_share: {value: 0.05, unit: share, status: technical, source: eqasim}
+
+  # The run stops when the mean share of every mode over the last termination_smoothing_iterations differs by at most
+  # termination_threshold from the same mean termination_horizon_iterations earlier. Both lengths have to be even.
+  # Stable shares say nothing about whether they match observed behavior.
+  termination_horizon_iterations: {value: 10, unit: iterations, status: technical, source: eqasim}
+  termination_smoothing_iterations: {value: 20, unit: iterations, status: technical, source: eqasim}
+  termination_threshold: {value: 0.001, unit: share, status: technical, source: eqasim}
+  termination_minimum_iterations: {value: 0, unit: iterations, status: technical, source: eqasim}
+
+sources:
+  paris: Model for Paris in eqasim-java, version of 2024-10-10 (commit 64864b44f). The data of its estimation are not named there.
+  paris_crossing: Model for Paris in eqasim-java, 2024-09-30 (commit d4a55d9e4). The code calls it a result of calibration and names no data.
+  zurich: Model for Zurich in eqasim-java (ZurichModeParameters.buildFrom6Feb2020, lambdaCostHouseholdIncome).
+  bavaria: First version for Bavaria in eqasim-java, 2025-03-14 (commit e8ebc668b), changed there against Paris without a stated reason.
+  paris_speeds: Model for Paris in eqasim-java (RunAdaptConfig at commit 64864b44f), no source stated there.
+  reference_income: ADR-0315 and docs/runs/cost-reference-income-2027-01-02.yml.
+  reference_mode: Only differences between constants matter, so one of them is fixed.
+  eqasim: Default of eqasim-java.
+  unused: The term is switched off with the value 0.

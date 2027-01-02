@@ -9,8 +9,8 @@ description: |
   The writer stages compute a cost per car from drive type, engine size, holder and charging place, and write it to the
   vehicles and, as the cost of the own or the household's car, to every person. The preparation stage switches on the
   module braunschweigDrivingCosts, with which the car cost models of eqasim-java-bs read the value of the person and add
-  carConstantShift_u to the constant of the car. That shift stays 0.0 and exists for the calibration and for trials: no
-  shift is fitted, so until the calibration of issue 23 the share of car trips is somewhat higher, and mode shares of
+  carConstantShift_u to the constant of the car. That shift stays 0.0 and exists for trials only, because calibration
+  changes the constant itself (ADR-0318). No shift is fitted, so until the calibration of issue 23 the share of car trips is somewhat higher, and mode shares of
   runs with the switch on are no result to interpret. Settings: driving_cost_per_car_enabled, driving_cost_parts,
   driving_cost_energy_factor, driving_cost_car_constant_shift_u. Needs the household fleet with fleet_model_enabled.
   Inputs: data record driving_costs_2025. Rule, assumptions and limits: ADR-0313.

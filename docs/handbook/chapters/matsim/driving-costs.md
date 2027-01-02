@@ -10,7 +10,7 @@ data:
 settings:
   driving_cost_parts: Which parts of the cost of a car are counted per kilometer.
   driving_cost_energy_factor: A factor on all energy prices for price scenarios.
-  driving_cost_car_constant_shift_u: A value added to the constant of the car, which stays zero and serves the calibration and trials.
+  driving_cost_car_constant_shift_u: A value added to the constant of the car, which stays zero and serves trials only.
 code:
 - braunschweig/costs/driving_costs.py
 - braunschweig/costs/attach.py

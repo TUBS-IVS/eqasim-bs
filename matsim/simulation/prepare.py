@@ -231,7 +231,7 @@ def population_routing_arguments(context, matsim_threads, config_name=None):
     return arguments
 
 
-def execute(context, *, prepare_routing_config=None, clean_enriched_road_modes=False):
+def execute(context, *, prepare_routing_config=None, clean_enriched_road_modes=False, adapt_config_arguments=()):
     # MATSim-phase thread count: explicit override or the global processes count.
     matsim_threads = context.config("matsim_threads") or context.config("processes")
     # Fail before the long preparation when the large-site access cannot run.
@@ -338,7 +338,8 @@ def execute(context, *, prepare_routing_config=None, clean_enriched_road_modes=F
     eqasim.run(context, adapter, [
         "--input-path", "generic_config.xml",
         "--output-path", "%sconfig.xml" % context.config("output_prefix"),
-        "--prefix", context.config("output_prefix")
+        "--prefix", context.config("output_prefix"),
+        *adapt_config_arguments
     ])
     assert os.path.exists("%s/%sconfig.xml" % (context.path(), context.config("output_prefix")))
 

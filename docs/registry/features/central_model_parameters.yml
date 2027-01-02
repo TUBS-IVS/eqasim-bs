@@ -1,0 +1,64 @@
+feature: central_model_parameters
+title: One file for the values of the mode choice and the simulation (#23)
+plain_title: All values of the mode choice in one place
+plain_text: >-
+  The values that decide how people choose between car, public transport, bicycle and walking stand in one file, each
+  with its unit and origin. They can be changed without touching the program.
+area: matsim
+description: |
+  The preparation stage reads the file that model_parameters_path names, checks that every value is present with its
+  unit, status and source, passes the values of the simulation to the Java step that adapts the MATSim config, and writes
+  the values of the mode choice to <prefix>mode_parameters.yml beside the config, which both the initial mode choice and
+  the simulation read. It refuses a jar that does not take the values over and stops when a value did not arrive. matsim.output copies the file into the
+  archive. Values and sources: configs/model_parameters.yml. Rule and limits: ADR-0318.
+stages:
+- matsim.simulation.prepare
+- matsim.output
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: active
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - model_parameters_path
+introduced:
+  issue: 23
+  pr: null
+  adr: ADR-0318
+detail_doc: null
+code_paths:
+- configs/model_parameters.yml
+- braunschweig/matsim/simulation/model_parameters.py
+- braunschweig/matsim/simulation/prepare.py
+- matsim/simulation/prepare.py
+- matsim/output.py
+evidence:
+  tests:
+  - tests/test_model_parameters.py
+  off_path_byte_identical:
+    claimed: true
+    test: tests/test_model_parameters.py::test_the_values_reach_the_config_step_and_the_initial_mode_choice
+    note: |
+      Without a file the preparation passes no option and leaves the config as it is. With the file of production the
+      mode choice gives the same trips, see the run manifest.
+  fallback_rate:
+    instrumented: true
+    log_marker: "[model parameters]"
+    note: There is no fallback. A missing value or one that did not arrive in the config stops the run.
+  reference:
+    kind: none
+    note: The feature moves values. Whether they fit the region is the question of issue 23.
+validation:
+  state: unvalidated
+  runs:
+  - central-model-parameters-1pct-2027-01-02
+  metric: null
+  note: The run manifest shows that the move changes nothing. It says nothing about observed behaviour.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: The owner asked for the feature and has not assessed the result.
+  source: ADR-0318

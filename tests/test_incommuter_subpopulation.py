@@ -360,7 +360,7 @@ def test_prepare_writes_the_incommuter_strategies_into_the_final_config(tmp_path
                    CS.KEY_REROUTE_WEIGHT: 0.1, "braunschweig.frozen_pt_walk_lift.enabled": False,
                    R.KEY_LOOP_ISOLATE: False, R.KEY_LOOP_MAX_TOUR_LENGTH: 11,
                    "household_vehicle_sharing_enabled": False,
-                   "driving_cost_per_car_enabled": False,
+                   "driving_cost_per_car_enabled": False, "model_parameters_path": None,
                    "matsim_qsim_link_dynamics": "FIFO", "matsim_qsim_traffic_dynamics": "queue",
                    "matsim_separate_travel_times": False,
                    R.KEY_INITIAL_ISOLATE: True, R.KEY_INITIAL_MAX_TOUR_LENGTH: 13, LOOP_KEY: False}
@@ -399,7 +399,7 @@ def test_prepare_leaves_the_config_alone_without_the_cordon(monkeypatch):
                    "braunschweig.frozen_pt_walk_lift.enabled": False,
                    R.KEY_LOOP_ISOLATE: False, R.KEY_LOOP_MAX_TOUR_LENGTH: 11,
                    "household_vehicle_sharing_enabled": False,
-                   "driving_cost_per_car_enabled": False,
+                   "driving_cost_per_car_enabled": False, "model_parameters_path": None,
                    "matsim_qsim_link_dynamics": "FIFO", "matsim_qsim_traffic_dynamics": "queue",
                    "matsim_separate_travel_times": False,
                    R.KEY_INITIAL_ISOLATE: True, R.KEY_INITIAL_MAX_TOUR_LENGTH: 13, LOOP_KEY: False}

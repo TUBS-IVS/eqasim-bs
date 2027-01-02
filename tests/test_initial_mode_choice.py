@@ -331,7 +331,7 @@ def test_execute_runs_the_mode_choice_after_the_parking_inputs_and_before_the_pl
                    "braunschweig.frozen_pt_walk_lift.enabled": False,
                    R.KEY_LOOP_ISOLATE: False, R.KEY_LOOP_MAX_TOUR_LENGTH: 11,
                    "household_vehicle_sharing_enabled": False,
-                   "driving_cost_per_car_enabled": False,
+                   "driving_cost_per_car_enabled": False, "model_parameters_path": None,
                    "matsim_qsim_link_dynamics": "FIFO", "matsim_qsim_traffic_dynamics": "queue",
                    "matsim_separate_travel_times": False,
                    R.KEY_INITIAL_ISOLATE: True, R.KEY_INITIAL_MAX_TOUR_LENGTH: 13, LOOP_KEY: False}
