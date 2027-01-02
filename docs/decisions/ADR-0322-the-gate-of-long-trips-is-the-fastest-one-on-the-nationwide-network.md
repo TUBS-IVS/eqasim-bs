@@ -25,6 +25,7 @@ A straight line does not know that a motorway is faster than a primary road. Lon
 
 - **Free flow.** Jams do not influence the gate. A commuter always takes the same gate on the way there and back.
 - **One gate per pair of places.** All persons of one Gemeinde with the same workplace area take the same gate. Real drivers spread over more roads.
+- **Two places for one home.** The Gemeinde drawn for the gate is used for nothing else. The length of the commute, which decides who comes on a day and which survey person is copied, still starts at the centre of the home Kreis.
 - **Main roads only.** The network has motorways, trunk and primary roads. Places are joined to the nearest node of a trunk or primary road with both directions. The way to this node is not counted.
 - **Students from outside** who live beyond the ring still take the nearest gate by straight line. The group is small.
 - **No through traffic.** Cars that only cross the region are still missing (#966).
