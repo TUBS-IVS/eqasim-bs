@@ -222,6 +222,77 @@ def write_plans(archive: Path) -> None:
         '<?xml version="1.0" encoding="utf-8"?>\n<population>\n\n' + "".join(persons) + "</population>\n")
 
 
+_ROAD_CONFIG = """\t<module name="network" >
+\t\t<!-- a comment as MATSim writes it -->
+\t\t<param name="inputCRS" value="null" />
+\t\t<param name="inputChangeEventsFile" value="run_network_changes.xml.gz" />
+\t\t<param name="inputNetworkFile" value="run_network.xml.gz" />
+\t\t<param name="laneDefinitionsFile" value="run_lanes.xml.gz" />
+\t\t<param name="timeVariantNetwork" value="true" />
+\t</module>
+\t<module name="qsim" >
+\t\t<param name="useLanes" value="true" />
+\t</module>
+"""
+
+_CHANGE_EVENTS = """<?xml version="1.0" encoding="UTF-8"?>
+<networkChangeEvents xmlns="http://www.matsim.org/files/dtd">
+
+\t<networkChangeEvent startTime="22:00:00">
+\t\t<link refId="1"/>
+\t\t<freespeed type="{change_type}" value="8.333333333333334"/>
+\t</networkChangeEvent>
+
+\t<networkChangeEvent startTime="30:00:00">
+\t\t<link refId="1"/>
+\t\t<freespeed type="absolute" value="13.9"/>
+\t</networkChangeEvent>
+
+</networkChangeEvents>
+"""
+
+_LANES = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<laneDefinitions xmlns="http://www.matsim.org/files/dtd">
+    <lanesToLinkAssignment linkIdRef="{lane_link}">
+        <lane id="2.0"><startsAt meterFromLinkEnd="500.0"/></lane>
+        <lane id="2.1"><startsAt meterFromLinkEnd="60.0"/></lane>
+    </lanesToLinkAssignment>
+</laneDefinitions>
+"""
+
+#: (enter time, link, vehicle, leave time, ends by parking). Link 1 is limited to 30 km/h from 22:00 (79200 s) on,
+#: link 2 has turn lanes. The simulation takes the speed at the ENTRY: the second drive keeps 50 km/h.
+ROAD_CHANGE_DRIVES = [
+    (100.0, "1", "v_petrol", 180.0, False),
+    (79199.0, "1", "v_truck", 79272.0, False),
+    (79200.0, "1", "v_default", 79320.0, False),
+    # Parks on the link with turn lanes: it leaves at the end of the first lane, 500 m "in" 1 s.
+    (79320.0, "2", "v_default", 79320.0, True),
+]
+
+
+def write_road_changes(archive: Path, *, drives=ROAD_CHANGE_DRIVES, change_type: str = "absolute",
+                       lane_link: str = "2") -> None:
+    """Turn ``archive`` into one of a run with a night speed limit on link 1 and turn lanes on link 2.
+
+    The config names the run's INPUT files, as a real ``output_config.xml`` does; the archive holds MATSim's
+    own copies ``output_change_events`` and ``output_lanes``.
+    """
+    config = archive / "output_config.xml"
+    config.write_text(config.read_text(encoding="utf-8").replace("</config>", _ROAD_CONFIG + "</config>"),
+                      encoding="utf-8")
+    _gz(archive / "output_change_events.xml.gz", _CHANGE_EVENTS.format(change_type=change_type))
+    _gz(archive / "output_lanes.xml.gz", _LANES.format(lane_link=lane_link))
+    events = []
+    for entered, link, vehicle, left, parks in drives:
+        events.append((entered, f'type="entered link" link="{link}" vehicle="{vehicle}"  '))
+        events.append((left, f'type="vehicle leaves traffic" person="p" link="{link}" vehicle="{vehicle}" '
+                             'networkMode="car" relativePosition="1.0"  ' if parks else
+                       f'type="left link" link="{link}" vehicle="{vehicle}"  '))
+    _gz(archive / "output_events.xml.gz", '<?xml version="1.0" encoding="utf-8"?>\n<events version="1.0">\n' + "".join(
+        f'\t<event time="{time}" {rest}/>\n' for time, rest in sorted(events, key=lambda row: row[0])) + "</events>\n")
+
+
 def write_archive(output_path: Path, *, with_diesel: bool = False, sample_size: float | None = 0.1,
                   handover: bool = False) -> Path:
     """Write ``<output_path>/matsim_output`` and return it.

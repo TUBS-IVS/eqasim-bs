@@ -67,6 +67,23 @@ LIMITATION: the model network's free speeds are not legal speed limits everywher
 band comes from the clamp on many links. How this interacts with the computation method
 `StopAndGoFraction` is untested.
 
+## Speeds of the run
+
+A run may lower the free speed of a link for part of the day (30 km/h at night) and may give links turn
+lanes. The emissions contrib compares the average speed of a drive with one free speed per link and knows
+no time of day. The view therefore holds such a link once more for every other speed (a twin link), and a
+drive is priced on the twin when the vehicle entered the link in that period. Results are reported on the
+links of the run. For a run with speed changes or turn lanes every drive is compared with its free speed
+before the calculation starts; an unexplained excess stops the chain.
+
+LIMITATION: how much a twin corrects depends on the computation method. `StopAndGoFraction` uses its free
+speed; `AverageSpeed` knows only the road type, which often stays that of the faster road. The input stage
+counts these cases and warns (ADR-0209 E2).
+
+ASSUMPTION: a vehicle that parks on a link with turn lanes is priced at free flow on the whole link,
+because the simulation ends its drive at the end of the link's first lane. Reasons and rejected
+alternatives: ADR-0209 E1 to E3.
+
 ## Pre-check and fallback
 
 The tool has no lookup counter and stops at the first key it cannot find. The input stage
@@ -92,7 +109,7 @@ reports the same fallback weighted by vehicle-km.
 | `emissions_by_vehicle_group.csv` | `total_kg` per pollutant and vehicle group, `unit_total`, with the group's scaled vehicle-km |
 | `emissions_by_vehicle_class.csv` | `total_kg` per pollutant and vehicle class (`car`, `heavy_truck`, `unclassified`), `unit_total`, the class's own scaled vehicle-km, `gram_per_vehicle_km` over them, `unit_per_vehicle_km` (issue 837) |
 | `emissions_vehicle_km_by_type.csv` | whole-network vehicle-km per vehicle type (sample and scaled), with its group, HBEFA category and class (issue 837) |
-| `emissions_summary_report.json` | both tables, archive, sha256 and `Case` of each HBEFA table, settings, sample size, fallback share, excluded types |
+| `emissions_summary_report.json` | both tables, archive, sha256 and `Case` of each HBEFA table, settings, sample size, fallback share, excluded types; for a run with speed changes or turn lanes `run_speeds`: the counts of the speed comparison and the cap the tool used |
 | `emissions_per_link_cordon_corrected.csv`, `emissions_per_vehicle_type_cordon_corrected.csv` | the tool's per-link and per-vehicle-type files without the cordon cold starts (only with the correction on; the indicators read these) |
 | `cordon_cold_starts_report.json` | cordon departures by class, lookup levels, subtracted amount per pollutant and group with units, route and 24:00 counts, negative link values |
 

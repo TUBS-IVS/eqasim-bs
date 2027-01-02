@@ -61,6 +61,7 @@ _HELPER_MODULES = (_domain, _home_exposure, _groups, _tables, _matsim_archive, _
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.emissions.hbefa_tables",
     "braunschweig.emissions.road_types",
+    "braunschweig.emissions.run_speeds",
     "braunschweig.emissions.table_keys",
     "braunschweig.emissions.vehicle_types",
     "braunschweig.emissions.vehicle_km",

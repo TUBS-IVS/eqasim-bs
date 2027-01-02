@@ -1,0 +1,52 @@
+[
+ {
+  "label": "base",
+  "iteration": 10,
+  "car_legs": 18152,
+  "share_without_value_in_the_table": 0.6571,
+  "share_with_the_time_of_their_own_drive": 0.0017,
+  "driven_minus_planned": {
+   "all": {
+    "car_legs": 18152,
+    "median_s": 590.6,
+    "mean_s": 998.8,
+    "p10_s": 93.6,
+    "p90_s": 2345.3,
+    "driven_to_planned": 2.425
+   },
+   "routed_in_this_iteration": {
+    "car_legs": 925,
+    "median_s": 579.4,
+    "mean_s": 886.4,
+    "p10_s": 86.0,
+    "p90_s": 2082.7,
+    "driven_to_planned": 2.059
+   }
+  }
+ },
+ {
+  "label": "new",
+  "iteration": 10,
+  "car_legs": 18122,
+  "share_without_value_in_the_table": 0.0,
+  "share_with_the_time_of_their_own_drive": 1.0,
+  "driven_minus_planned": {
+   "all": {
+    "car_legs": 18122,
+    "median_s": 259.6,
+    "mean_s": 625.2,
+    "p10_s": 11.5,
+    "p90_s": 1638.9,
+    "driven_to_planned": 1.656
+   },
+   "routed_in_this_iteration": {
+    "car_legs": 922,
+    "median_s": 207.1,
+    "mean_s": 479.5,
+    "p10_s": 10.5,
+    "p90_s": 1270.1,
+    "driven_to_planned": 1.44
+   }
+  }
+ }
+]

@@ -177,6 +177,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.bbsr.regiostar",
     "braunschweig.emissions.hbefa_tables",
     "braunschweig.emissions.road_types",
+    "braunschweig.emissions.run_speeds",
     "braunschweig.emissions.table_keys",
     "braunschweig.emissions.vehicle_types",
     "braunschweig.emissions.vehicle_km",
