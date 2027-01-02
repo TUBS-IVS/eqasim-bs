@@ -2,15 +2,16 @@ feature: planned_car_times_with_crossing_penalty
 title: Planned car times contain the time lost at crossings (#772)
 plain_title: Planned car trips include the time lost at crossings
 plain_text: >-
-  A car loses a few seconds at every crossing in the simulation. Route choice and mode choice now plan with the same
-  seconds, so that a planned car trip is not faster than any car can drive.
+  A car loses time at every crossing in the simulation. Route choice and mode choice plan with the same time, so that a
+  planned car trip is not faster than any car can drive. Today this time is part of the speed of every road.
 area: matsim
 description: |
   In eqasim-java-bs the router reads link travel times that are never below the empty link in the simulation, with the
   penalty crossing_penalty_s of configs/model_parameters.yml. The commuters and students from outside depart by times of
   the same rule (braunschweig.data.cordon.network_times). With a parameter file, as in production, the
-  preparation stage refuses an older jar. Without one it warns. It also refuses the Berlin speed model of the SUMO roads
-  together with a penalty above 0. Rule, limits and rejected options: ADR-0320.
+  preparation stage refuses an older jar. Without one it warns. In production the penalty is 0, because the
+  speeds of the SUMO roads contain the delay (ADR-0321); the rule acts with a penalty above 0. The preparation and the
+  commuter stages refuse a run that counts the delay twice or not at all. Rule, limits and rejected options: ADR-0320.
 stages:
 - matsim.simulation.prepare
 - braunschweig.synthesis.incommuters
@@ -33,6 +34,7 @@ code_paths:
 - braunschweig/data/cordon/network_times.py
 - braunschweig/matsim/simulation/model_parameters.py
 - braunschweig/matsim/simulation/prepare.py
+- braunschweig/matsim/scenario/sumo_config.py
 - braunschweig/synthesis/incommuters.py
 - braunschweig/synthesis/student_incommuters.py
 evidence:

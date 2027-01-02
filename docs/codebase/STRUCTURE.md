@@ -25,7 +25,7 @@ python scripts/run_synpp.py configs/fixtures/config_local_braunschweig.yml      
 # Composed production / all-features runs (config-composition cleanup, #230):
 # a fixed base + a per-scale overlay, deep-merged and persisted as
 # <working_directory>/.merged_config.yml (see configs/base_bs.yml header).
-python scripts/run_synpp.py configs/base_bs.yml configs/overlays/test_25pct.yml
+python scripts/run_synpp.py configs/base_bs.yml my_25pct.yml   # a copy of configs/overlays/test_25pct.yml with the SUMO entries
 ```
 
 synpp reads a YAML config that declares the requested terminal stages under

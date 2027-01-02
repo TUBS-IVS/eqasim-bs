@@ -353,7 +353,8 @@ def configure(context):
     initial_mode_choice.configure(context)
     # The values of the mode choice and the simulation from one file (ADR-0318), checked here.
     parameters = model_parameters.configure(context)
-    _configure_one_crossing_delay(context)
+    sumo_config.configure_one_junction_delay(
+        context, model_parameters.crossing_penalty_s(context.config(model_parameters.KEY_PATH)))
     # Same-facility leisure trips only walk or bicycle in the mode choice (#679, ADR-0207); off declares only the key.
     loop_mode_rule.configure(context)
     # Overtaking of trucks, queue growth and travel times per mode in the MATSim run (#829, ADR-0319).
@@ -447,18 +448,6 @@ def _check_parking_parameters(snapshot_date, terminal_stay_rule, minimum_stay_mi
         else:
             fix = f"use the ISO form, e.g. {example!r}"
         raise ValueError(f"parking_tariff_snapshot_date: {error}; {fix}") from error
-
-
-def _configure_one_crossing_delay(context):
-    """Refuse the Berlin speed model of the SUMO network together with the crossing penalty: it lowers the speed of a link
-    for the delay at its junction, so the delay would count twice (ADR-0320)."""
-    if context.config(sumo_config.BUILDER_KEY, sumo_config.PT2MATSIM) != sumo_config.SUMO:
-        return
-    penalty_s = model_parameters.crossing_penalty_s(context.config(model_parameters.KEY_PATH))
-    if context.config(sumo_config.PARAMS_KEY, "berlin") == "berlin" and penalty_s > 0.0:
-        raise ValueError(f"{sumo_config.PARAMS_KEY}: berlin already lowers the speeds for the delay at junctions, but every "
-                         f"crossing also costs {penalty_s:g} s: set crossing_penalty_s to 0 in a copy of the file that "
-                         f"{model_parameters.KEY_PATH} names, or use {sumo_config.PARAMS_KEY}: native")
 
 
 def execute(context):

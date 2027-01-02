@@ -1,23 +1,24 @@
 # Building SUMO roads with mapped transit
 
-The [base configuration](../../../configs/base_bs.yml) uses pt2matsim for road construction,
-with directed OSM corrections enabled. This works without SUMO. To use SUMO for roads,
-keep the existing GTFS inputs, service date, eqasim-java-bs checkout and pt2matsim 22.3.
+The [base configuration](../../../configs/base_bs.yml) builds the roads with SUMO and the Berlin models
+([ADR-0321](../../decisions/ADR-0321-production-builds-its-roads-with-sumo-and-the-berlin-models.md)), with directed OSM
+corrections enabled. Every run needs the tools of this note and a local overlay that names them. `road_network_builder:
+pt2matsim` works without SUMO. It needs a copy of `configs/model_parameters.yml` with `crossing_penalty_s` above 0.
 Both paths use pt2matsim to map the timetable onto one MATSim network in EPSG:25832.
 The simulation and its schedule-based transit engine remain in MATSim.
 
 | Road builder | OSM enrichment | SUMO parameters | HBS | Use |
 |---|---|---|---|---|
-| `pt2matsim` | true | ignored | ignored | Production default |
+| `pt2matsim` | true | ignored | ignored | Roads without SUMO, production until 2 January 2027 |
 | `pt2matsim` | false | ignored | ignored | Legacy control |
 | `sumo` | true | `native` | false | Isolate the import and rule changes |
-| `sumo` | true | `berlin` | true | Apply the Berlin predictors and the HBS reduction |
+| `sumo` | true | `berlin` | true | Production |
 
-The Berlin speeds contain the delay at junctions. A scenario on these roads therefore needs a copy of
-`configs/model_parameters.yml` with `crossing_penalty_s` 0, named by `model_parameters_path`. Otherwise the
-preparation stops, because the delay would count twice
+The Berlin speeds contain the delay at junctions, so `crossing_penalty_s` of `configs/model_parameters.yml` is 0. The
+other rows of the table need a copy of that file with a penalty above 0, named by `model_parameters_path`. The
+preparation and the stages of the commuters from outside stop when the delay would count twice or not at all
 ([ADR-0320](../../decisions/ADR-0320-planned-car-times-contain-the-time-lost-at-crossings.md)). A build of the network
-alone does not need it.
+alone needs neither.
 
 HBS can be toggled independently for either SUMO option. SUMO without enrichment is
 rejected because directed access, movements and speed changes depend on that evidence.
@@ -150,7 +151,7 @@ preparation and cutter derive accessible links from the corresponding filtered M
 routing graphs. A prohibited turn can disconnect a branch that still looks connected
 by node alone. Check the remaining component after the cut before comparing routes.
 
-## Prepare the optional tools
+## Prepare the tools
 
 Use the project Python environment, JDK 25 and `netconvert` from SUMO 1.25.0. Version 1.24.0
 converts small extracts but crashed with a segmentation fault on the full cordon OSM, on
@@ -190,13 +191,12 @@ a native run. HBS is provided by the MATSim application.
 Copy `configs/overlays/network_only.yml` for a supply-only build, or the desired
 scale overlay for a full scenario. See [Running the model](../../USAGE.md#running-the-model)
 for how the overlay and base configuration combine.
-For SUMO, add these entries under the copy's existing `config`
+Add these entries under the copy's existing `config`
 mapping and adapt the file locations to the installation. Paths are resolved from the
 launch directory. Give the run its own working directory and output location.
 
 ```yaml
 config:
-  road_network_builder: sumo
   sumo_type_files:
     - /opt/sumo/data/typemap/osmNetconvert.typ.xml
     - /opt/sumo/data/typemap/osmNetconvertUrbanDe.typ.xml
@@ -210,8 +210,7 @@ config:
 
 The network-only overlay already targets `matsim.scenario.supply.processed`. Launch with
 `python scripts/run_synpp.py configs/base_bs.yml path/to/local-overlay.yml`.
-Use the regular run targets to cover scenario preparation, freight and QSim, with the parameter file
-described above.
+Use the regular run targets to cover scenario preparation, freight and QSim.
 The selected executable, typemaps, JARs and Java source contribute to the stage's cache key.
 
 ## Inspect the result

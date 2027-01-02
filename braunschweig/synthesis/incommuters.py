@@ -3278,6 +3278,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.transit.router_cache",
     "braunschweig.data.transit.schedule",
     "braunschweig.matsim.config_modules",
+    "braunschweig.matsim.scenario.sumo_config",
     "braunschweig.matsim.simulation.mode_choice_reach",
     "braunschweig.matsim.simulation.model_parameters",
     "braunschweig.matsim.simulation.plan_check",
@@ -3683,9 +3684,12 @@ def configure_gate_time(context):
     max_unresolved = context.config(KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE, DEFAULT_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE)
     if not 0.0 <= float(max_unresolved) <= 1.0:
         raise ValueError(f"{KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE} must be in [0, 1], got {max_unresolved}")
+    from braunschweig.matsim.scenario import sumo_config  # noqa: PLC0415
     from braunschweig.matsim.simulation import model_parameters  # noqa: PLC0415
     # Volatile: only the crossing penalty in the file counts here, and it enters validate() by its value.
     context.config(model_parameters.KEY_PATH, model_parameters.DEFAULT_PATH, volatile=True)
+    # Here as well, because a run of the synthesis alone does not contain the preparation of the simulation.
+    sumo_config.configure_one_junction_delay(context, gate_time_crossing_penalty_s(context))
     context.stage("matsim.scenario.supply.processed")
     # The region (union of the municipalities): the region and ring speeds of the workplace and home access gaps, and
     # the selection's extent.

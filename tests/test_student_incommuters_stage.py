@@ -80,6 +80,7 @@ def test_raise_when_flag_explicit_on_but_parent_off():
 class _RecordingCtx(Ctx):
     """Context stub that records configure()'s stage() dependency declarations."""
     def __init__(self):
+        self.defaults = {}
         super().__init__({})
         self.staged = []
 
@@ -87,8 +88,9 @@ class _RecordingCtx(Ctx):
         # configure() only needs SOME value per key; return the default when given,
         # else a harmless placeholder so no KeyError aborts the recording.
         if default is not si._SENTINEL:
+            self.defaults[key] = default
             return default
-        return {"cordon_enabled": True}.get(key, 0)
+        return self.defaults.get(key, {"cordon_enabled": True}.get(key, 0))
 
     def stage(self, descriptor, **kwargs):
         self.staged.append((descriptor, kwargs))
@@ -119,18 +121,10 @@ def test_configure_declares_germany_population_keys():
     data-less CI still catches a re-regression of the missing declaration."""
     requested: list[str] = []
 
-    class _ConfigRecordingCtx(Ctx):
-        def __init__(self):
-            super().__init__({})
-
+    class _ConfigRecordingCtx(_RecordingCtx):
         def config(self, key, default=si._SENTINEL, **kwargs):
             requested.append(key)
-            if default is not si._SENTINEL:
-                return default
-            return {"cordon_enabled": True}.get(key, 0)
-
-        def stage(self, descriptor, **kwargs):
-            pass
+            return super().config(key, default, **kwargs)
 
     si.configure(_ConfigRecordingCtx())
     assert "germany.population_path" in requested, requested

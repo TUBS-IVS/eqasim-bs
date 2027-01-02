@@ -25,7 +25,7 @@ TYPE_FILES_KEY = "sumo_type_files"
 CLASSPATH_KEY = "sumo_matsim_classpath"
 MINIMUM_VERSION_KEY = "sumo_minimum_version"
 # netconvert 1.24.0 crashes on the full cordon OSM, 1.25.0 converts the same file
-# (docs/codebase/notes/sumo-road-network.md "Prepare the optional tools").
+# (docs/codebase/notes/sumo-road-network.md "Prepare the tools").
 DEFAULT_MINIMUM_VERSION = "1.25.0"
 _VERSION = re.compile(r"\d+\.\d+\.\d+")
 _VERSION_TIMEOUT_SECONDS = 60
@@ -61,6 +61,23 @@ def configure(context):
         context.config(MINIMUM_VERSION_KEY, DEFAULT_MINIMUM_VERSION)
         context.config(TYPE_FILES_KEY, None)
         context.config(CLASSPATH_KEY, None)
+
+
+def configure_one_junction_delay(context, crossing_penalty_s):
+    """Raise ValueError unless the delay at junctions is counted once: in the speeds of the network, which the Berlin model
+    lowers for it, or in the crossing penalty (seconds) of the simulation and the plans (ADR-0320, ADR-0321).
+
+    Every stage that plans or drives car trips calls it while it is configured, so that a run stops before its first stage.
+    """
+    in_speeds = (context.config(BUILDER_KEY, PT2MATSIM) == SUMO and context.config(PARAMS_KEY, "berlin") == "berlin")
+    if not in_speeds and crossing_penalty_s == 0.0:
+        raise ValueError("the speeds of this road network do not contain the delay at junctions and crossing_penalty_s is 0: "
+                         "set crossing_penalty_s above 0 in a copy of the file that model_parameters_path names, or use "
+                         f"{BUILDER_KEY}: sumo with {PARAMS_KEY}: berlin")
+    if in_speeds and crossing_penalty_s > 0.0:
+        raise ValueError(f"{PARAMS_KEY}: berlin already lowers the speeds for the delay at junctions, but every crossing also "
+                         f"costs {crossing_penalty_s:g} s: set crossing_penalty_s to 0 in a copy of the file that "
+                         f"model_parameters_path names, or use {PARAMS_KEY}: native")
 
 
 def settings(context) -> SumoSettings | None:

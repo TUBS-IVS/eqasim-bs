@@ -76,9 +76,10 @@ simulation:
   bicycle_speed_km_h: {value: 15.0, unit: km per hour, status: transferred, source: paris_speeds}
   bicycle_detour_factor: {value: 1.3, unit: ratio, status: transferred, source: paris_speeds}
   # Time a car loses at a crossing, in the simulation and in the plans (ADR-0320). A change of it computes the day plans
-  # of the commuters from outside again. It has to be 0 with road_network_builder: sumo and sumo_network_params: berlin,
-  # whose speeds contain the delay. sumo_network_params alone does nothing.
-  crossing_penalty_s: {value: 4.2, unit: seconds, status: transferred, source: paris_crossing}
+  # of the commuters from outside again. It is 0 because the speeds of the road network contain the delay at junctions
+  # (ADR-0321). With road_network_builder: pt2matsim use a copy of this file with 4.2, the value of eqasim for Paris
+  # (2024-09-30, commit d4a55d9e4; the code calls it a result of calibration and names no data).
+  crossing_penalty_s: {value: 0.0, unit: seconds, status: technical, source: junction_speeds}
 
   # Share of the residents that chooses modes anew in an iteration. Freight is rerouted at the same rate.
   replanning_share: {value: 0.05, unit: share, status: technical, source: eqasim}
@@ -93,7 +94,7 @@ simulation:
 
 sources:
   paris: Model for Paris in eqasim-java, version of 2024-10-10 (commit 64864b44f). The data of its estimation are not named there.
-  paris_crossing: Model for Paris in eqasim-java, 2024-09-30 (commit d4a55d9e4). The code calls it a result of calibration and names no data.
+  junction_speeds: The Berlin speed model of the road network lowers the speed of a link for the delay at its junction (ADR-0258, ADR-0321).
   zurich: Model for Zurich in eqasim-java (ZurichModeParameters.buildFrom6Feb2020, lambdaCostHouseholdIncome).
   bavaria: First version for Bavaria in eqasim-java, 2025-03-14 (commit e8ebc668b), changed there against Paris without a stated reason.
   paris_speeds: Model for Paris in eqasim-java (RunAdaptConfig at commit 64864b44f), no source stated there.

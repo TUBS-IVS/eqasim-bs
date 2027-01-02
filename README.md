@@ -226,7 +226,7 @@ survey.
 |---|---|---|
 | **Result** | 1 % of the residents with their homes, destinations and trips | All residents with their cars and daily plans, simulated weekday and dashboards |
 | **Input data** | 25 public files with 1.2 GB | 36 data sets, one of them on application and six on request (one of these only for 2025) |
-| **Programs** | Python environment, `git`, `osmconvert` | Additionally JDK 25, Maven, `osmosis`, `uv` and eqasim-java-bs |
+| **Programs** | Python environment, `git`, `osmconvert` | Additionally JDK 25, Maven, `osmosis`, `uv`, SUMO 1.25.0 or newer and eqasim-java-bs |
 | **Run time** | 34 min | 34 h for the simulation alone |
 
 Both run times were measured on the run server with 64 cores and 94 GB of memory.
@@ -246,6 +246,8 @@ python scripts/run_tests.py --check                           # "errors": [] mea
 
 The whole model additionally requires JDK 25, Maven, `osmosis`, `osmconvert` and `uv` on the PATH (details:
 [Requirements](docs/USAGE.md#requirements)).
+The roads are built with SUMO, whose files a run finds through a local overlay
+([set-up](docs/codebase/notes/sumo-road-network.md#prepare-the-tools)).
 PopulationSim has an environment of its own, which is installed once:
 
 ```bash
@@ -315,7 +317,7 @@ once without repeating the simulated weekday. Therefore, an overlay of its own i
 cp configs/overlays/test_1pct.yml my_run.yml
 ```
 
-The following lines are changed in `my_run.yml`, whereas all others remain:
+The following lines are changed or added in `my_run.yml`, whereas all others remain:
 
 ```yaml
 working_directory: eqasim-data/cache_my_run               # finished stages, from which an interrupted run continues
@@ -324,14 +326,19 @@ config:
   output_path: eqasim-data/output_my_run
   analysis_working_directory: eqasim-data/cache_my_run    # the same folder as working_directory
   matsim_last_iteration: 150                              # upper limit, the run ends earlier if the mode shares are stable
+  sumo_type_files: [...]                                  # two files of the SUMO installation
+  sumo_matsim_classpath: [...]                            # five JAR files that build the roads
 ```
+
+The set-up note shows [both lists with their paths](docs/codebase/notes/sumo-road-network.md#select-the-builder). They belong into this one
+overlay, because a run takes only one.
 
 ```bash
 python scripts/run_synpp.py configs/base_bs.yml my_run.yml
 ```
 
 We recommend 1 % of the residents for the first run, since it covers the chain from the raw data to the dashboards. For the end of 2025, the overlay
-[bs_2025.yml](configs/overlays/bs_2025.yml) is used. It reads the
+[bs_2025.yml](configs/overlays/bs_2025.yml) is copied instead and gets the same lines. It reads the
 [package of five tables](docs/population/DATA_LAYOUT.md#optional-annual-estimates) that is requested in step 3.
 
 <p align="center">
@@ -366,6 +373,8 @@ up. With the limit, the run reduced the share of Java to 68 GiB and finished.
   to it, since Maven prefers this variable.
 - **The run asks for `uv sync --frozen`.** The environment of PopulationSim is missing or older than its lock file. The command of step 1
   installs it again.
+- **The run stops before the first stage and names `netconvert`, `sumo_type_files` or `sumo_matsim_classpath`.** SUMO is missing, older than
+  1.25.0, or its files are not in the overlay of step 5.
 - **More stages than expected are computed again.** `python scripts/explain_stale_stages.py configs/base_bs.yml my_run.yml --working-directory
   eqasim-data/cache_my_run` names the reason for every stage and computes nothing.
 - **Other programs share the machine.** The variables `EQASIM_CPU_BUDGET` and `EQASIM_MEM_BUDGET`, e.g. `60G`, limit the cores and the memory of
