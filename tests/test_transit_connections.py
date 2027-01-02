@@ -4,6 +4,7 @@ import pytest
 
 from braunschweig.data.transit import connections
 from braunschweig.matsim.scenario import day_end_margin
+from braunschweig.matsim.simulation import model_parameters
 from braunschweig.popsim.plan_validation import MAX_PLAN_TIME_SECONDS
 
 INSIDE = {"s_in_a", "s_in_b"}
@@ -253,9 +254,56 @@ def test_route_batch_rejects_nan_coordinates_before_java(monkeypatch, tmp_path):
     assert run.calls == []
 
 
+#: Walking speed (m/s) and detour factor.
+WALK = (1.25, 1.3)
+
+
+class _WalkContext:
+    def __init__(self, path):
+        self.path, self.volatile = path, {}
+
+    def config(self, key, default=None, volatile=False):
+        self.volatile[key] = volatile
+        return self.path if key == model_parameters.KEY_PATH else default
+
+
+def _walk_values(path):
+    """What the router config says about walking."""
+    import xml.etree.ElementTree as ET
+    return {p.get("name"): p.get("value") for p in ET.parse(path).getroot().iter("param")
+            if p.get("name") in ("teleportedModeSpeed", "beelineDistanceFactor")}
+
+
+def test_the_router_walks_as_the_simulation(tmp_path):
+    production = _WalkContext("configs/model_parameters.yml")
+    assert connections.walk_teleportation(production) == connections.walk_teleportation(_WalkContext(None)) == WALK
+    parameters = model_parameters.load("configs/model_parameters.yml")
+    options = model_parameters.adapt_arguments(parameters)
+    connections.write_router_config(str(tmp_path / "c.xml"), network_path="n", schedule_path="s", vehicles_path="v",
+                                    walk=connections.walk_teleportation(production))
+    prefix = "--config:routing.teleportedModeParameters[mode=walk]."
+    assert _walk_values(tmp_path / "c.xml") == {name: options[options.index(prefix + name) + 1]
+                                                for name in ("teleportedModeSpeed", "beelineDistanceFactor")}
+
+
+def test_only_the_walking_values_of_the_file_compute_the_day_plans_again(tmp_path):
+    text = (model_parameters.REPOSITORY / "configs/model_parameters.yml").read_text(encoding="utf-8")
+    tokens = {}
+    for name, old, new in (("same", "", ""), ("constant", "walk.alpha_u: {value: 1.8", "walk.alpha_u: {value: 1.7"),
+                           ("speed", "walk_speed_km_h: {value: 4.5", "walk_speed_km_h: {value: 5.0")):
+        assert old in text
+        (tmp_path / f"{name}.yml").write_text(text.replace(old, new) if old else text, encoding="utf-8")
+        tokens[name] = connections.walk_token(_WalkContext(str(tmp_path / f"{name}.yml")))
+    assert tokens["same"] == tokens["constant"] == {"speed_m_s": 1.25, "detour_factor": 1.3}
+    assert tokens["speed"] != tokens["same"]
+    context = _WalkContext(None)
+    connections.configure(context)
+    assert context.volatile[model_parameters.KEY_PATH] is True
+
+
 def test_write_router_config(tmp_path):
     path = connections.write_router_config(str(tmp_path / "c.xml"), network_path="net.xml.gz",
-                                           schedule_path="sched.xml.gz", vehicles_path="veh.xml.gz")
+                                           schedule_path="sched.xml.gz", vehicles_path="veh.xml.gz", walk=WALK)
     text = (tmp_path / "c.xml").read_text(encoding="utf-8")
     assert path == str(tmp_path / "c.xml")
     assert 'name="useTransit" value="true"' in text
@@ -271,7 +319,7 @@ def test_write_router_config_sets_the_qsim_values_the_eqasim_injector_requires(t
 
     from braunschweig.popsim.plan_validation import MAX_PLAN_TIME_SECONDS
     connections.write_router_config(str(tmp_path / "c.xml"), network_path="n.xml", schedule_path="s.xml",
-                                    vehicles_path="v.xml")
+                                    vehicles_path="v.xml", walk=WALK)
     root = ET.parse(tmp_path / "c.xml").getroot()
     qsim = [m for m in root.iter("module") if m.get("name") == "qsim"]
     assert len(qsim) == 1
@@ -284,7 +332,7 @@ def test_write_router_config_sets_the_qsim_values_the_eqasim_injector_requires(t
 def test_write_router_config_escapes_xml_attribute_values(tmp_path):
     import xml.etree.ElementTree as ET
     connections.write_router_config(str(tmp_path / "c.xml"), network_path='a&b "net".xml',
-                                    schedule_path="s<1>.xml", vehicles_path="v.xml")
+                                    schedule_path="s<1>.xml", vehicles_path="v.xml", walk=WALK)
     root = ET.parse(tmp_path / "c.xml").getroot()  # raises ParseError if unescaped
     values = {p.get("name"): p.get("value") for p in root.iter("param")}
     assert values["inputNetworkFile"] == 'a&b "net".xml'

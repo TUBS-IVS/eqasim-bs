@@ -73,9 +73,11 @@ resolves_to:
 inputs:
 - srv2023_mode_by_distance_band
 features:
+- central_model_parameters
 - outside_tour_modes
 - household_vehicle_sharing
 decisions:
+- ADR-0318
 - ADR-0145
 - ADR-0141
 - ADR-0159
@@ -96,7 +98,8 @@ notes: >-
   matsim.scenario.supply.processed (pre-cut network and schedule), matsim.scenario.supply.gtfs (transit
   vehicles), the eqasim jar and the Java runtime (matsim.runtime.eqasim, matsim.runtime.java); keys
   pt_shift_window_s (7200), pt_shift_step_s (1800), pt_no_connection_warn_share (0.05), last_resort
-  (car_passenger | keep) and the day-end margin keys; the router work files go to the stage directory.
+  (car_passenger | keep), the day-end margin keys and model_parameters_path (only its walking speed and detour factor count,
+  ADR-0318); the router work files go to the stage directory.
   Stage inputs: synthesis.population.trips.final (the day after the portal rewrite),
   synthesis.population.spatial.locations (realised activity locations), synthesis.population.enriched (the
   availability flags), data.spatial.municipalities (cordon polygon) and the committed SrV table

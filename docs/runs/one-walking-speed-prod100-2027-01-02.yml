@@ -1,0 +1,56 @@
+id: one-walking-speed-prod100-2027-01-02
+date: '2027-01-02'
+repository:
+  commit: d9f2b6d6c197e6e6598e2cfd281cd4a922cae972
+  branch: fix/i23-one-walking-speed
+  notes: 'Java: a build of eqasim-java-bs 99c9bd87db35e4282028657128ea3027366fe369. The router does not depend on that change.'
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Questions, road network and timetables of the run prod100_i748_joint_20261211b. Walking speed 1.2 m/s, the value before, against
+    1.25 m/s, the value of the simulation. Detour factor 1.3 in both.
+sampling:
+  rate: 1.0
+  scope: ZGB-8 with its border trips, outside tours and commuters from outside
+  notes: >-
+    The last router batch that each stage left in its folder, so questions that were answered in an earlier batch of a stage are
+    missing. Of the 77,377 questions of the outside tours, a random sample of 15,000 (seed 1234).
+pipeline:
+  targets:
+  - braunschweig.synthesis.portal_trips.stage
+  - synthesis.population.trips.simulated
+  - braunschweig.synthesis.incommuters
+  - braunschweig.synthesis.student_incommuters
+  notes: >-
+    The stages did not run. compare_speeds.py starts their router and applies their connection rule, simplified: every stop of the
+    timetable counts as inside, and a day is judged at its asked departure, not at the shifted ones the stages try next.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: How many days get another mode is not known from this comparison. The next full run shows it.
+environment: 'Windows 11, conda environment of the repository (Python 3.10.10), JDK 25.0.4, 6 threads'
+validation:
+- metric: Questions whose answer changes with the speed
+  reference: the same questions at 1.2 m/s
+  result: >-
+    Outside tours 104 of 15,000 (0.7 %), 89 lose and 15 gain a connection. Commuters from outside 4 of 1,138 and students 3 of 999,
+    all lose it. Border trips 1 of 1,214 gains one. Connected at 1.2 m/s are 8,303, 626, 579 and 326.
+  artifact: docs/runs/artifacts/one-walking-speed-prod100-2027-01-02/connections.json
+- metric: Why a faster walk loses connections
+  reference: SwissRailRaptor.calcRoute of MATSim
+  result: >-
+    The router gives no route when the walk from door to door costs less than the best connection. With the faster walk that is
+    more often the case. The simulation uses the same router with 1.25 m/s, so it gives no route for these either.
+  artifact: docs/runs/artifacts/one-walking-speed-prod100-2027-01-02/compare_speeds.py
+features:
+  note: Effect of the walking speed of central_model_parameters on the checks of public transport connections.
+artifacts:
+- docs/runs/artifacts/one-walking-speed-prod100-2027-01-02/connections.json
+- docs/runs/artifacts/one-walking-speed-prod100-2027-01-02/compare_speeds.py
+issues:
+- '#23'
+decisions:
+- ADR-0318
+source: >-
+  python compare_speeds.py <folder> <java> <jar> connections.json. The folder holds copies of the files of the run named above.

@@ -150,6 +150,17 @@ def test_the_fixture_configurations_with_another_ring_switch_the_home_choice_off
     assert config[_SWITCH] is False
 
 
+def test_the_walking_values_of_the_connection_check_enter_the_cache_token(tmp_path, monkeypatch):
+    from braunschweig import synpp_tokens
+    from braunschweig.synthesis import incommuters
+
+    monkeypatch.setattr(synpp_tokens, "input_file_sha256", lambda *_args: "archive")
+    check = "braunschweig.incommuters.pt_connection_check.enabled"
+    token = incommuters.validate(_context(tmp_path, **{_SWITCH: False, check: True, "processes": 1}))
+    assert token["walking"] == {"speed_m_s": 1.25, "detour_factor": 1.3}
+    assert "walking" not in incommuters.validate(_context(tmp_path, **{_SWITCH: False, check: False}))
+
+
 def test_weight_table_enters_the_cache_token(tmp_path, monkeypatch):
     from braunschweig import synpp_tokens
     from braunschweig.synthesis import incommuters

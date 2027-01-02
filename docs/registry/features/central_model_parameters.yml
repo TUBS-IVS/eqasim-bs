@@ -10,10 +10,15 @@ description: |
   unit, status and source, passes the values of the simulation to the Java step that adapts the MATSim config, and writes
   the values of the mode choice to <prefix>mode_parameters.yml beside the config, which both the initial mode choice and
   the simulation read. It refuses a jar that does not take the values over and stops when a value did not arrive. matsim.output copies the file into the
-  archive. Values and sources: configs/model_parameters.yml. Rule and limits: ADR-0318.
+  archive. The checks of public transport connections read the walking speed and detour factor from the same file. Values
+  and sources: configs/model_parameters.yml. Rule and limits: ADR-0318.
 stages:
 - matsim.simulation.prepare
 - matsim.output
+- braunschweig.synthesis.portal_trips.stage
+- synthesis.population.trips.simulated
+- braunschweig.synthesis.incommuters
+- braunschweig.synthesis.student_incommuters
 pipelines:
   popsim_mid: active
   popsim_open: active
@@ -32,17 +37,20 @@ code_paths:
 - configs/model_parameters.yml
 - braunschweig/matsim/simulation/model_parameters.py
 - braunschweig/matsim/simulation/prepare.py
+- braunschweig/data/transit/connections.py
 - matsim/simulation/prepare.py
 - matsim/output.py
 evidence:
   tests:
   - tests/test_model_parameters.py
+  - tests/test_transit_connections.py
   off_path_byte_identical:
-    claimed: true
+    claimed: false
     test: tests/test_model_parameters.py::test_the_values_reach_the_config_step_and_the_initial_mode_choice
     note: |
-      Without a file the preparation passes no option and leaves the config as it is. With the file of production the
-      mode choice gives the same trips, see the run manifest.
+      Holds for the preparation stage only. Without a file it passes no option and leaves the config as it is, and with the
+      file of production the mode choice gives the same trips (central-model-parameters-1pct-2027-01-02). The checks of
+      public transport connections have no off path: without a file they walk at the 1.25 m/s of the jar, no longer at 1.2.
   fallback_rate:
     instrumented: true
     log_marker: "[model parameters]"
@@ -54,8 +62,11 @@ validation:
   state: unvalidated
   runs:
   - central-model-parameters-1pct-2027-01-02
+  - one-walking-speed-prod100-2027-01-02
   metric: null
-  note: The run manifest shows that the move changes nothing. It says nothing about observed behaviour.
+  note: >-
+    central-model-parameters-1pct-2027-01-02 shows that moving the values changes nothing, one-walking-speed-prod100-2027-01-02
+    the effect of the common walking speed on the connection checks. Neither says anything about observed behaviour.
 assessment:
   status: pending
   by: null

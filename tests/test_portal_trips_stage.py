@@ -110,9 +110,12 @@ def test_thin_stages_declare_the_core_stage():
 
 
 def test_validate_token_is_a_stable_structured_token():
-    token = stage.validate(None)
-    assert token == stage.validate(None)
+    on = _RecordingConfigureContext({keys.KEY_ENABLED: True})
+    token = stage.validate(on)
+    assert token == stage.validate(on)
     assert token["format"] == 2 and token["modules"]
+    assert token["walking"] == {"speed_m_s": 1.25, "detour_factor": 1.3}
+    assert "walking" not in stage.validate(_RecordingConfigureContext({keys.KEY_ENABLED: False}))
 
 
 def test_execute_off_passes_the_trips_frame_through_unchanged():
@@ -875,7 +878,7 @@ def test_execute_routes_on_the_cut_timetable_and_reads_both_schedules(tmp_path, 
             "n_stops_pre_cut": 4, "n_stops_kept": 2, "n_hub_stops": 1, "mode": "kept-stops"},
     }
     values = _gate_values()
-    values.update({"matsim_threads": None, "processes": 3, "braunschweig.transit_connections.latest_arrival_check": True,
+    values.update({"matsim_threads": None, "processes": 3, "braunschweig.transit_connections.latest_arrival_check": True, "model_parameters_path": None,
                    "braunschweig.day_end_margin.enabled": True, "braunschweig.day_end_margin.last_arrival_margin_s": 3600.0})
 
     class _Context:

@@ -333,7 +333,7 @@ class _PtCheckContext:
         self.tmp_path = tmp_path
         self.values = {"matsim_threads": 1, "processes": 1, P.KEY_SHIFT_WINDOW_S: 0.0, P.KEY_SHIFT_STEP_S: 1800.0,
                        P.KEY_WARN_SHARE: 0.05, P.KEY_STATION_CANDIDATES: 1,
-                       "braunschweig.transit_connections.latest_arrival_check": True,
+                       "braunschweig.transit_connections.latest_arrival_check": True, "model_parameters_path": None,
                        "braunschweig.day_end_margin.enabled": True,
                        "braunschweig.day_end_margin.last_arrival_margin_s": 3600.0, **values}
 
@@ -394,3 +394,6 @@ def test_pt_check_passes_the_latest_arrival_bound_and_its_label_to_the_connectio
     incommuters._pt_check(_PtCheckContext(tmp_path, **{connections.KEY_LATEST_ARRIVAL_CHECK: False})).probe(tasks)
     assert [(k["latest_arrival_s"], k["label"]) for k in seen] == [(29 * H, "incommuter pt check"),
                                                                    (None, "incommuter pt check")]
+    router_config = (tmp_path / "incommuter_pt_router_config.xml").read_text(encoding="utf-8")
+    assert 'name="teleportedModeSpeed" value="1.25"' in router_config  # the router walks as the simulation (ADR-0318)
+    assert 'name="beelineDistanceFactor" value="1.3"' in router_config

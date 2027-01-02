@@ -3236,6 +3236,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.transit.schedule",
     "braunschweig.matsim.config_modules",
     "braunschweig.matsim.simulation.mode_choice_reach",
+    "braunschweig.matsim.simulation.model_parameters",
     "braunschweig.matsim.simulation.plan_check",
     "braunschweig.matsim.simulation.plan_check_limits",
     "braunschweig.popsim.plan_validation",
@@ -3359,6 +3360,9 @@ def validate(context):
     token["files"] = {"vg250_ew": (synpp_tokens.input_file_sha256(
         os.path.join(context.config("data_path"), context.config("germany.population_path")),
         "VG250 archive") if reads_vg250 else None)}
+    if context.config("cordon_enabled") and context.config(_pt_connections.KEY_ENABLED):
+        from braunschweig.data.transit import connections  # noqa: PLC0415
+        token["walking"] = connections.walk_token(context)
     if bool(context.config("cordon_enabled")) and _site_floor_shares_on(context):
         floor_paths = _floor_table_paths(context)
         _read_site_floor_shares(floor_paths)
@@ -4002,7 +4006,7 @@ def _pt_check(context):
     config_path = connections.write_router_config(
         os.path.join(context.path(), "incommuter_pt_router_config.xml"),
         network_path=os.path.join(supply_dir, supply["network_path"]), schedule_path=schedule_path,
-        vehicles_path=vehicles_path)
+        vehicles_path=vehicles_path, walk=connections.walk_teleportation(context))
     from braunschweig.data.transit.router_cache import PrefetchRouter  # noqa: PLC0415
     # ADR-0196: one router start per shift loop; the loop's rounds are answered from the prefetched superset.
     router = PrefetchRouter(functools.partial(

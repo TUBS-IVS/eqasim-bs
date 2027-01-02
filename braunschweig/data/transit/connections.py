@@ -48,6 +48,7 @@ import pandas as pd
 import matsim.runtime.eqasim as eqasim
 import matsim.runtime.java as java
 from braunschweig.matsim.scenario import day_end_margin
+from braunschweig.matsim.simulation import model_parameters
 from braunschweig.popsim.plan_validation import MAX_PLAN_TIME_SECONDS
 
 logger = logging.getLogger(__name__)
@@ -85,11 +86,6 @@ DEFAULT_LATEST_ARRIVAL_CHECK = True
 #: ``functools.partial(route_batch, context, config_path=..., threads=..., work_dir=...)``.
 Router = Callable[[pd.DataFrame], tuple[pd.DataFrame, pd.DataFrame]]
 
-#: Walk teleportation parameters copied from ``org.eqasim.core.scenario.config.GenerateConfig``
-#: (eqasim-java-bs): beeline distance factor 1.3, speed 1.2 m/s (4.32 km/h).
-WALK_BEELINE_DISTANCE_FACTOR = 1.3
-WALK_TELEPORTED_SPEED_M_S = 1.2
-
 _CONFIG_TEMPLATE = """<?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE config SYSTEM "http://www.matsim.org/files/dtd/config_v2.dtd">
 <config>
@@ -126,9 +122,23 @@ def configure(context) -> None:
     ``route_batch`` must call this from its own ``configure``.
     """
     java.configure(context)
+    # Volatile: another file, or another value of the mode choice in it, must not compute the day plans again. The two
+    # values that count here enter the validate() of every calling stage through walk_token.
+    context.config(model_parameters.KEY_PATH, model_parameters.DEFAULT_PATH, volatile=True)
     context.config(KEY_LATEST_ARRIVAL_CHECK, DEFAULT_LATEST_ARRIVAL_CHECK)
     context.config(day_end_margin.KEY_ENABLED, day_end_margin.DEFAULT_ENABLED)
     context.config(day_end_margin.KEY_LAST_ARRIVAL_MARGIN_S, day_end_margin.DEFAULT_LAST_ARRIVAL_MARGIN_S)
+
+
+def walk_teleportation(context) -> tuple[float, float]:
+    """Walking speed (m/s) and detour factor of the simulation, so that the check walks like the simulation (ADR-0318)."""
+    return model_parameters.walking(context.config(model_parameters.KEY_PATH))
+
+
+def walk_token(context) -> dict[str, float]:
+    """The walking values for the validate() of a stage that calls :func:`configure`; its key is volatile there."""
+    speed_m_s, detour_factor = walk_teleportation(context)
+    return {"speed_m_s": speed_m_s, "detour_factor": detour_factor}
 
 
 def latest_arrival_s(context) -> float | None:
@@ -152,8 +162,11 @@ def _hhmmss(seconds: int) -> str:
     return "%02d:%02d:%02d" % (seconds // 3600, seconds % 3600 // 60, seconds % 60)
 
 
-def write_router_config(path: str, *, network_path: str, schedule_path: str, vehicles_path: str) -> str:
+def write_router_config(path: str, *, network_path: str, schedule_path: str, vehicles_path: str,
+                        walk: tuple[float, float]) -> str:
     """Write a minimal MATSim config for the batch pt router and return ``path``.
+
+    ``walk`` holds the walking speed in m/s and the detour factor, see :func:`walk_teleportation`.
 
     Only network, transit schedule and transit vehicles are named; ``transitRouter`` keeps
     its MATSim defaults. An existing file at ``path`` is overwritten (the config is derived).
@@ -170,8 +183,7 @@ def write_router_config(path: str, *, network_path: str, schedule_path: str, veh
     # quoteattr escapes &, <, > and quotes and adds the surrounding quotes (paths may contain any of them).
     text = _CONFIG_TEMPLATE.format(network=quoteattr(network_path), schedule=quoteattr(schedule_path),
                                    vehicles=quoteattr(vehicles_path),
-                                   walk_factor=WALK_BEELINE_DISTANCE_FACTOR,
-                                   walk_speed=WALK_TELEPORTED_SPEED_M_S,
+                                   walk_factor=repr(walk[1]), walk_speed=repr(walk[0]),
                                    end_time=_hhmmss(MAX_PLAN_TIME_SECONDS))
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(text)

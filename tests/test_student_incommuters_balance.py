@@ -391,12 +391,25 @@ def test_validate_requires_the_flows_tables_only_when_the_stage_injects(tmp_path
     archive.write_bytes(b"placeholder")
     values = {"data_path": str(tmp_path), "germany.population_path": "germany/vg250.zip", "cordon_enabled": True,
               "cordon_student_incommuters_enabled": None, "education_gravity_enabled": False,
+              "braunschweig.incommuters.pt_connection_check.enabled": False,
               flows_inputs.KEY_FLOWS_ENABLED: True, si.KEY_OD_TABLE_PATH: si.DEFAULT_OD_TABLE_PATH,
               si.KEY_DESTINATION_POINTS_PATH: si.DEFAULT_DESTINATION_POINTS_PATH,
               si.KEY_LEVEL_TABLE_PATH: si.DEFAULT_LEVEL_TABLE_PATH}
     assert list(si.validate(_Ctx(values))["files"]) == ["vg250_ew"]   # the injection is skipped: no table needed
     with pytest.raises(RuntimeError, match=si.KEY_OD_TABLE_PATH):
         si.validate(_Ctx({**values, "education_gravity_enabled": True}))
+
+
+def test_the_walking_values_of_the_connection_check_enter_the_cache_token(tmp_path):
+    archive = tmp_path / "germany" / "vg250.zip"
+    os.makedirs(archive.parent)
+    archive.write_bytes(b"placeholder")
+    values = {"data_path": str(tmp_path), "germany.population_path": "germany/vg250.zip", "cordon_enabled": True,
+              "cordon_student_incommuters_enabled": None, "education_gravity_enabled": True,
+              "braunschweig.incommuters.pt_connection_check.enabled": True, "model_parameters_path": None,
+              flows_inputs.KEY_FLOWS_ENABLED: False}
+    assert si.validate(_Ctx(values))["walking"] == {"speed_m_s": 1.25, "detour_factor": 1.3}
+    assert "walking" not in si.validate(_Ctx({**values, "braunschweig.incommuters.pt_connection_check.enabled": False}))
 
 
 def test_validate_names_a_missing_destination_points_file(tmp_path):
@@ -413,6 +426,7 @@ def test_validate_names_a_missing_destination_points_file(tmp_path):
         shutil.copyfile(os.path.join(DATA, relative), tmp_path / relative)
     values = {"data_path": str(tmp_path), "germany.population_path": "germany/vg250.zip", "cordon_enabled": True,
               "cordon_student_incommuters_enabled": None, "education_gravity_enabled": True,
+              "braunschweig.incommuters.pt_connection_check.enabled": False,
               flows_inputs.KEY_FLOWS_ENABLED: True, si.KEY_OD_TABLE_PATH: si.DEFAULT_OD_TABLE_PATH,
               si.KEY_DESTINATION_POINTS_PATH: si.DEFAULT_DESTINATION_POINTS_PATH,
               si.KEY_LEVEL_TABLE_PATH: si.DEFAULT_LEVEL_TABLE_PATH}

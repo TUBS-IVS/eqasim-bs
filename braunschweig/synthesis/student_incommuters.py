@@ -317,6 +317,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.matsim.scenario.day_end_margin",
     "braunschweig.matsim.config_modules",
     "braunschweig.matsim.simulation.mode_choice_reach",
+    "braunschweig.matsim.simulation.model_parameters",
     "braunschweig.matsim.simulation.plan_check",
     "braunschweig.matsim.simulation.plan_check_limits",
     "braunschweig.popsim.closure_dwell",
@@ -405,6 +406,10 @@ def validate(context):
     token["files"] = {"vg250_ew": (synpp_tokens.input_file_sha256(
         os.path.join(context.config("data_path"), context.config("germany.population_path")),
         "VG250 archive") if context.config("cordon_enabled") else None)}
+    from braunschweig.synthesis import incommuter_pt_connections as pt_connections
+    if _injects(context) and context.config(pt_connections.KEY_ENABLED):
+        from braunschweig.data.transit import connections
+        token["walking"] = connections.walk_token(context)
     if _injects(context) and context.config(KEY_FLOWS_ENABLED):
         for name, path in _flows_table_paths(context).items():
             if not os.path.isfile(path):
