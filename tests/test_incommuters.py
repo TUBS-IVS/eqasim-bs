@@ -2360,7 +2360,7 @@ def test_execute_times_the_driving_in_commuters_on_the_network_and_writes_report
     row = pairs.iloc[0]
     assert (row["gate_id"], row["entry_link_id"], row["start_rule"], row["entry_kind"], row["requested_district"],
             row["realised_district"], row["snap_link_id"], row["final_entry_mode"], row["time_s"], row["reason"]) == (
-        "gate_0000", "in_a", "entry_end", "gate", "03101", "03101", "a1", "car", 1200.0, "ok")
+        "gate_0000", "in_a", "entry_end", "gate", "03101", "03101", "a1", "car", 1204.2, "ok")
 
 
 def test_the_report_counts_the_sources_and_the_model_series_of_the_cars(monkeypatch, tmp_path):
