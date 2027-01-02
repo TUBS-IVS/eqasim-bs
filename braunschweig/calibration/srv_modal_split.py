@@ -47,6 +47,8 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from braunschweig.calibration.business_trips import (
+    BUSINESS_CODE, OWN_WORKPLACE_CODE, business_trip_between_work_stays)
 from braunschweig.calibration.srv_distance_targets import kreis_from_ags
 from braunschweig.calibration.srv_mode_by_distance_band import (
     DEFAULT_DETOUR_FACTOR, MODE_BY_E_HVM_5, purpose_group_of)
@@ -69,8 +71,6 @@ POOL_ACTIVE_FROM_KM = 10.0
 NO_VALID_LENGTH = "no_valid_length"
 UNKNOWN_PURPOSE = "unknown"
 AVERAGE_WEEKDAY = 1          # MITTL_WERKTAG
-OWN_WORKPLACE_CODE = 1       # V_ZWECK "Eigener Arbeitsplatz"
-BUSINESS_CODE = 2            # V_ZWECK "Anderer Dienstort/-weg"
 HOME_CODE = 19               # V_ZWECK "Eigene Wohnung"
 SCHOOL_START_AGE = 6
 CONFIDENCE = 0.95
@@ -150,9 +150,7 @@ def prepare_trips(trips: pd.DataFrame, persons: pd.DataFrame, households: pd.Dat
         "distance_band": band.where(length_valid, NO_VALID_LENGTH),
         "business": destination.eq(BUSINESS_CODE) | (destination.isin([OWN_WORKPLACE_CODE, HOME_CODE])
                                                             & origin.eq(BUSINESS_CODE)),
-        "business_between_work": (destination.isin([OWN_WORKPLACE_CODE, BUSINESS_CODE])
-                                  & origin.isin([OWN_WORKPLACE_CODE, BUSINESS_CODE])
-                                  & (destination.eq(BUSINESS_CODE) | origin.eq(BUSINESS_CODE))),
+        "business_between_work": business_trip_between_work_stays(origin, destination),
         "both_ends_in_region": (kreis_from_ags(frame["V_START_AGS"]).isin(model_kreise)
                                 & kreis_from_ags(frame["V_ZIEL_AGS"]).isin(model_kreise)),
         "srv_valid": srv_valid.astype(bool),

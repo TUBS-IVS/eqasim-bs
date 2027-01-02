@@ -16,7 +16,7 @@ a combined car share of 51.69 % from SrV 2023 without a derivation in the reposi
    every trip with a known main mode, of residents of all ages, on an average weekday, weighted with `GEWICHT_W_ZENSUS` times the school factor.
 2. The same file holds the region under single changed definitions (`variant`). A comparison with the model uses the cell whose definition
    the model side can reproduce, and names it. Once the day plans leave out the business trips between two stays at work (owner's decision
-   of 2027-01-02, issue #901, recorded on its own branch), that cell is `without_business_between_work`. `region` / `all` stays the full observation.
+   of 2027-01-02, issue #901, [ADR-0316](ADR-0316-business-trips-between-stays-at-work-are-commercial-traffic.md)), that cell is `without_business_between_work`. `region` / `all` stays the full observation.
 3. Each share has a standard error and a 95 % interval with the household as the sampling unit inside the study area (ASSUMPTION: the strata of the sample). The error is
    computed by linearisation, not by a bootstrap: the result needs no seed, and zero shares keep an interval (Korn-Graubard).
 4. No published value rests on one to nine households, neither a cell nor a single mode in it (owner's decision of 2027-01-02). This is
