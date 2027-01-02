@@ -1,6 +1,7 @@
 # ADR-0279 · 2026-12-22 · MiD legs that invent home-to-home trips are repaired when the trip table is loaded
 
 - **Status:** active
+- **Extended by [ADR-0316](ADR-0316-business-trips-between-stays-at-work-are-commercial-traffic.md)** (2027-01-02): three more rules for trips between two stays at the place of work or school.
 - **Who decided what:** the owner asked in chat on 2026-12-22 to find the cause of the home-to-home trips of issue #375 and to fix it, and on the same day to treat the remaining groups as well. The five rules, their limits and this record were written by Claude; the owner has not assessed the result yet.
 - **Numbering:** ADR-0279 is the next free id; checked on 2026-12-22 across all remote and local branches and worktrees.
 - **Issue:** #375. This record answers the question ADR-0108 left open: whether MiD purpose 9 should return to the previous origin.

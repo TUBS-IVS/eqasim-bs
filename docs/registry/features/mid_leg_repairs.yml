@@ -1,8 +1,9 @@
 feature: mid_leg_repairs
 title: 'MiD legs that invent home-to-home trips are repaired when the trip table is loaded (#375)'
 area: behavior
-description: 'Six repairs of the MiD Wege table, applied where it is loaded (mid.donor.load_mid_wege), so every stage
-  reads the same diary. Rules, reasons and limits: ADR-0279.'
+description: 'Nine repairs of the MiD Wege table, applied where it is loaded (mid.donor.load_mid_wege), so every stage
+  reads the same diary. Rules, reasons and limits: ADR-0279 (trips from home to home) and ADR-0316 (trips between two
+  stays at the place of work or school, business trips as commercial traffic).'
 stages:
 - synthesis.population.trips
 - data.census.filtered
@@ -24,6 +25,9 @@ production:
   - braunschweig.population.popsim.return_legs_to_previous_origin
   - braunschweig.population.popsim.drop_inserted_home_copies
   - braunschweig.population.popsim.merge_home_stages
+  - braunschweig.population.popsim.merge_work_and_school_stages
+  - braunschweig.population.popsim.recode_way_home_reported_as_work_or_school
+  - braunschweig.population.popsim.drop_business_legs_between_work_stays
   - braunschweig.population.popsim.insert_missing_outbound_legs
 introduced:
   issue: '#375'
@@ -35,11 +39,15 @@ code_paths:
 - braunschweig/popsim/mid/donor.py
 - braunschweig/popsim/mid/participation.py
 - braunschweig/popsim/diary_facts.py
+- braunschweig/popsim/enriched_adapter.py
+- synthesis/output.py
+- matsim/scenario/population.py
 - braunschweig/popsim/stage/config_keys.py
 - scripts/measure_home_to_home_trips.py
 evidence:
   tests:
   - tests/test_mid_leg_repairs.py
+  - tests/test_rbw_attributes_output.py
   off_path_byte_identical:
     claimed: 'true'
     test: tests/test_mid_leg_repairs.py::test_switches_off_leave_the_delivery_untouched
@@ -58,15 +66,18 @@ validation:
   runs:
   - mid-home-to-home-legs-2026-12-22
   - mid-night-shift-day-start-2026-12-24
+  - business-trips-as-commercial-traffic-2027-01-02
   metric: null
   note: Measured on the MiD diaries. One 100 % population was built with the first five repairs and stopped at the
     check of the night shift days (run mid-night-shift-day-start-2026-12-24). No population has been built with the
-    night shift rule, and no MATSim run has used the repairs.
+    night shift rule, and no MATSim run has used the repairs. The three rules of ADR-0316 were replayed on the
+    persons of a stored 100 % population without solving PopulationSim again (run
+    business-trips-as-commercial-traffic-2027-01-02).
 assessment:
   status: pending
   by: null
   date: null
-  pending_reason: The owner has not assessed the repairs; a completed production-state run with all six switches on is missing.
+  pending_reason: The owner has not assessed the repairs; a completed production-state run with all switches on is missing.
   source: ADR-0279
 notes: The switches are MiD-only (config_keys.ENTD_REJECTED_KEYS); a stage that loads the MiD trip table must use
   config_keys.configure_mid_leg_repairs and mid_leg_repair_options, which tests/test_mid_leg_repairs.py enforces.

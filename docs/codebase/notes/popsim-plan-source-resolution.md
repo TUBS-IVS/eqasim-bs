@@ -101,7 +101,9 @@ Downstream, on the population that the donor build feeds:
 8. **Person attributes** — `braunschweig.popsim.enriched_adapter` reads
    `src_n_rbw_legs` / `src_rbw_distance_km` into `rbw_legs_count` /
    `rbw_distance_km`, which `synthesis.output` and the MATSim population writer then
-   export.
+   export. `src_n_business_legs_removed` / `src_business_km_removed` become
+   `business_legs_count` / `business_distance_km` on the same path; they exist only while the
+   trip table was loaded with `drop_business_legs_between_work_stays` (ADR-0316).
 
 ## Contract 1: one rng stream, one order
 

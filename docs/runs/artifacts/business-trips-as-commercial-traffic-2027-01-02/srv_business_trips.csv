@@ -1,0 +1,20 @@
+# Source: SrV 2023 Braunschweig and RGB, all delivered municipalities (local raw delivery); aggregates only.
+# Trips weighted with GEWICHT_W_ZENSUS, persons (valid E_ANZ_WEGE) with GEWICHT_P_ZENSUS.
+measure,n_unweighted,share_as_delivered,share_with_the_rule
+trips_to_another_place_of_work,704,0.01204,
+trips_between_two_stays_at_work,531,0.00926,
+trips_dropped_by_the_rule,496,0.0087,
+mode_share_E_HVM_5_-7,47,0.00091,0.00092
+mode_share_E_HVM_5_1,14592,0.25861,0.25938
+mode_share_E_HVM_5_2,8552,0.1581,0.15835
+mode_share_E_HVM_5_3,24813,0.41257,0.41131
+mode_share_E_HVM_5_4,6694,0.10383,0.10394
+mode_share_E_HVM_5_5,3450,0.06598,0.06611
+persons_trips_0,1954,0.11209,0.11209
+persons_trips_1_2,5806,0.33685,0.3429
+persons_trips_3_4,5516,0.32235,0.32201
+persons_trips_5plus,3993,0.22871,0.223
+persons_work_time_class_early,461,0.02754,0.0277
+persons_work_time_class_late,118,0.0075,0.0075
+persons_work_time_class_evening,62,0.0047,0.0047
+persons_work_time_class_other,4903,0.29297,0.29272
