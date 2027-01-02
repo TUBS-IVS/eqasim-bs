@@ -50,7 +50,7 @@ only give a length of 0 m (issue #901, evidence and rejected alternatives: ADR-0
    either end is commercial traffic inside the work activity, like the rbW records (ADR-0107), and is dropped. The
    stay before it lasts until the next leg that remains, which also takes over its next-day flag. When the
    dropped legs reach the own workplace (1) and the leg that opened the stay is a business trip, that leg gets
-   code 1. Where the day ends with dropped legs, the kept leg carries the minutes until their last arrival
+   code 1. Where the day ends with dropped legs, the kept leg carries the minutes until their last readable arrival
    (``plan_validation.REPORTED_STAY_MINUTES_COLUMN``), so the trip build does not send the person home before.
    The number and the length of the dropped legs stay on the person's rows
    (``BUSINESS_LEGS_COLUMN``, ``BUSINESS_KM_COLUMN``) for the business-traffic module (#371).
@@ -418,7 +418,8 @@ def _drop_business_legs(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         # An arrival lies on the next day when its leg or an earlier one of the day carries the flag.
         crossed = pd.Series(pd.to_numeric(wege["W_FOLGETAG"]).eq(1).to_numpy()[legs.index], index=legs.index)
         arrival = arrival + 1440 * crossed.groupby([legs["household"], legs["person"]], sort=False).cummax()
-    reported = arrival[last.index].to_numpy() - arrival[positions].to_numpy()
+    latest = arrival[drop].groupby(stay[drop]).max().reindex(stay[last.index]).to_numpy()
+    reported = latest - arrival[positions].to_numpy()
     minutes = np.full(len(wege), np.nan)
     # A negative value means clock times out of order: no usable end of the stay.
     minutes[positions] = np.where(reported >= 0, reported, np.nan)

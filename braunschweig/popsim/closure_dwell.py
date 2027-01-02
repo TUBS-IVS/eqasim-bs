@@ -89,6 +89,11 @@ class ClosureDwellModel:
     or empty, the draw falls straight through to the global marginal and only
     ``n_fallback_global`` increments (not both counters).
 
+    A stay that was reported to go on for some time after the arrival (``reported_stay_s`` of :meth:`draw`, ADR-0316)
+    is drawn from the observed stays of the same cell that lasted longer. Fewer than ``min_obs`` of them: the stay
+    ends ``rest_s`` after its last reported moment. Both are counted (``n_reported_stay``,
+    ``n_fallback_reported_stay``).
+
     The appended return-home departure is additionally capped at the caller's
     plan-time bound (``_append_return_home`` in ``plan_validation``, since only
     that caller knows the outbound travel time and the bound); each capped draw
@@ -123,6 +128,8 @@ class ClosureDwellModel:
             "n_draws": 0,
             "n_fallback_purpose_marginal": 0,
             "n_fallback_global": 0,
+            "n_reported_stay": 0,
+            "n_fallback_reported_stay": 0,
             "n_capped": 0,
         }
 
@@ -203,19 +210,32 @@ class ClosureDwellModel:
         )
         return model
 
-    def draw(self, purpose: str, arrival_time_s: float) -> float:
+    def draw(self, purpose: str, arrival_time_s: float, *, reported_stay_s: float = 0.0,
+             rest_s: float = 3600.0) -> float:
         """Draw a dwell duration (seconds) for the given following ``purpose`` and arrival time.
 
         Empirical mode: uniformly resamples one observed duration from the most
         specific available pool (see the fallback cascade documented on the
         class). Fixed mode: always returns the constant configured at
         construction, regardless of ``purpose``/``arrival_time_s``.
+
+        ``reported_stay_s`` (seconds after the arrival at which the stay was reported to go on still; 0: nothing
+        reported) makes the result longer than that, see the class docstring; fixed mode adds its constant to it.
+        ``rest_s`` is the time after the last reported moment where too few observed stays lasted that long.
         """
         self.report["n_draws"] += 1
+        if reported_stay_s > 0:
+            self.report["n_reported_stay"] += 1
         if self._fixed is not None:
-            return self._fixed
+            return self._fixed + reported_stay_s
 
         pool = self._cells.get((str(purpose), _band(arrival_time_s)))
+        if reported_stay_s > 0:
+            longer = pool[pool > reported_stay_s] if pool is not None else np.array([], dtype=float)
+            if len(longer) < self._min_obs:
+                self.report["n_fallback_reported_stay"] += 1
+                return float(reported_stay_s + rest_s)
+            return float(longer[self._rng.randint(len(longer))])
         if pool is None or len(pool) < self._min_obs:
             purpose_pool = self._purpose.get(str(purpose))
             if purpose_pool is not None and len(purpose_pool) > 0:

@@ -16,7 +16,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from braunschweig.popsim import diary_facts, enriched_adapter, trips
+from braunschweig.popsim import diary_facts, enriched_adapter, plan_validation, trips
+from braunschweig.popsim.closure_dwell import ClosureDwellModel
 from braunschweig.popsim.mid.donor import MID_WEGE_REQUIRED_COLS, load_mid_wege
 from braunschweig.popsim.mid.participation import derive_trip_class_seed
 from braunschweig.popsim.stage import config_keys
@@ -514,6 +515,7 @@ def test_the_stay_at_work_spans_the_dropped_business_trip(tmp_path):
     ([(1, 9.0, 4, 480, 500), (2, 5.0, 4, 600, 620), (1, 5.0, 4, 700, 720)], 220),
     ([(1, 9.0, 4, 900, 920), (2, 5.0, 4, 1430, 1450)], 530),                      # past midnight
     ([(1, 9.0, 4, 480, 500), (2, 30.0, 4, None, None)], None),                    # no clock times: counted
+    ([(1, 9.0, 4, 480, 500), (2, 5.0, 4, 600, 620), (2, 9.0, 4, None, None)], 120),   # the last readable arrival
     ([(1, 9.0, 4, 480, 500), (2, 5.0, 4, 470, 490)], None),                       # out of order: counted
 ])
 def test_a_day_that_ends_with_a_business_trip_keeps_the_reported_end_of_work(tmp_path, legs, minutes):
@@ -534,6 +536,22 @@ def test_nobody_goes_home_before_the_last_reported_business_trip_had_ended(tmp_p
     home = table.sort_values("trip_index").iloc[-1]
     assert home["following_purpose"] == "home" and home["departure_time"] == 19 * 3600
     assert home["arrival_time"] - home["departure_time"] == (20 if options else 60) * 60
+
+
+def test_a_late_business_trip_is_closed_from_stays_of_the_same_morning_that_lasted_longer(tmp_path):
+    """Production dwell: the observed evening arrivals start a night shift and must not decide this way home."""
+    wege = _timed(tmp_path, [(1, 9.0, 4, 480, 500), (2, 30.0, 4, 1200, 1230)], **BUSINESS)
+    persons = pd.DataFrame({"person_id": [1], "source_H_ID": [10], "source_P_ID": [1]})
+    hour = 3600.0
+    for longer_stays, expected in ((30, 500 * 60 + 13 * hour), (29, 1230 * 60 + hour)):
+        cells = {("work", 0): np.array([8 * hour] * 50 + [13 * hour] * longer_stays), ("work", 3): np.full(50, 9 * hour)}
+        model = ClosureDwellModel(cells=cells, purpose_marginal={"work": np.concatenate(list(cells.values()))},
+                                  rng=np.random.RandomState(0), min_obs=30)
+        table = trips.build_trip_table(persons, wege, exclude_rbw_legs=True, drop_leading_arrive_home_leg=True)
+        home = plan_validation._append_return_home(table, hour, dwell_model=model).sort_values("departure_time").iloc[-1]
+        assert home["following_purpose"] == "home" and home["departure_time"] == expected
+        assert model.report["n_reported_stay"] == 1
+        assert model.report["n_fallback_reported_stay"] == int(longer_stays < 30)
 
 
 def test_a_joined_way_to_work_with_an_unreported_length_stays_unreported(tmp_path):

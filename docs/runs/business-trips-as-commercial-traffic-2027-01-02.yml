@@ -5,7 +5,7 @@ repository:
   branch: fix/i901-business-trip-destinations
   notes: >-
     The commit of the replay. Later commits of the branch keep the same trips. One of them moves times: where a day ends
-    with dropped business trips, the added way home starts after the last of them. The replay does not show that.
+    with dropped business trips, the added way home starts after the last of them. The replay does not show that, closing_way_home.csv does.
 configuration:
   base: configs/base_bs.yml
   overlays: []
@@ -80,3 +80,10 @@ validation:
     In total 1 or 2 trips rise by 0.61 and 5 or more fall by 0.57 percentage points. The largest change in a district is
     0.84 (Braunschweig), the smallest maximum 0.29 (Salzgitter). Persons without a trip do not change.
   artifact: docs/runs/artifacts/business-trips-as-commercial-traffic-2027-01-02/trip_class_target_shift.csv
+- metric: Start of the added way home on days that end with a dropped business trip
+  reference: none, the same MiD weekday diaries without rule 8 are the comparison (closing_way_home.py, one seed)
+  result: >-
+    686 diaries are closed in both arms. The median start is 19.9 h without and 19.3 h with the rule, and for the 77 days
+    whose last business trip ended at 22:00 or later 23.3 h and 24.0 h. None starts before the reported end, 1 after
+    03:00. Of 699 draws 26 had too few longer stays and end one hour after the reported end.
+  artifact: docs/runs/artifacts/business-trips-as-commercial-traffic-2027-01-02/closing_way_home.csv

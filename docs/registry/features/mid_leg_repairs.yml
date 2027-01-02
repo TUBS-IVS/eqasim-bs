@@ -42,6 +42,8 @@ code_paths:
 - braunschweig/calibration/business_trips.py
 - braunschweig/popsim/mid/donor.py
 - braunschweig/popsim/mid/participation.py
+- braunschweig/popsim/plan_validation.py
+- braunschweig/popsim/closure_dwell.py
 - braunschweig/popsim/diary_facts.py
 - braunschweig/popsim/enriched_adapter.py
 - synthesis/output.py

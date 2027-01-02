@@ -9,7 +9,8 @@ description: >-
   CLOSURE_SEED_OFFSET 74517) from the observed activity-duration distribution of the same purpose
   x arrival-hour band (ARRIVAL_BANDS_H (0, 14, 18, 20, 22, 48), five bands) in the directly closed
   MiD weekday chains, instead of the constant HOME_CLOSURE_DWELL_S = 3600 s that gave 65,761 work
-  activities a duration of exactly 1.0 h. The pools are length-biased downward (they hold every
+  activities a duration of exactly 1.0 h. Where the diary reports that the last stay went on (dropped business
+  trips, mid_leg_repairs rule 8), only observed stays that lasted longer are drawn (ADR-0316). The pools are length-biased downward (they hold every
   activity FOLLOWED by another trip, which is never a genuine day-closing activity -- ADR-0108);
   the cell threshold is the config key closure_dwell_min_obs (default 30). closure_dwell_model
   "fixed_1h" reproduces the constant EXACTLY, including the absence of the plan-time cap: capping
