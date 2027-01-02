@@ -107,6 +107,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.day_type",
     "braunschweig.popsim.escort_pairing",
     "braunschweig.popsim.mid.csv_format",
+    "braunschweig.calibration.business_trips",
     "braunschweig.popsim.mid.leg_repairs",
     "braunschweig.popsim.missing",
     "braunschweig.popsim.plan_validation",

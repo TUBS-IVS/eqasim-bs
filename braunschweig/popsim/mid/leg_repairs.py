@@ -43,7 +43,9 @@ only give a length of 0 m (issue #901, evidence and rejected alternatives: ADR-0
    the same vehicle twice is a stop at a customer.
 7. ``recode_way_home_reported_as_work_or_school``: a second leg to work (1) or to the same kind of school that
    follows a stay of at least ``way_home_min_stay_minutes``, has the length and the mode of the way there, which
-   had started at home, and is not itself followed by a way home, is that way home. It gets code 8.
+   had started at home, and is not itself followed by a way home, is that way home. It gets code 8. It runs before
+   rule 8 and so reads the legs as reported: a stay interrupted by a business trip is not one stay here, and such a
+   way home keeps its code (three legs of the MiD 2023 delivery).
 8. ``drop_business_legs_between_work_stays``: a leg between two stays at work with a business trip (code 2) at
    either end is commercial traffic inside the work activity, like the rbW records (ADR-0107), and is dropped. The
    stay before it lasts until the next leg that remains, which also takes over its next-day flag. When the
@@ -364,14 +366,17 @@ def _recode_way_home(wege: pd.DataFrame, min_stay_minutes: float) -> tuple[pd.Da
     legs["from_home"] = at_home.astype(float)
     following = legs.groupby(_PERSON, sort=False)["code"].shift(-1)
     stay = (legs["departure"] - _before(legs, "arrival")) % 1440
-    way_home = (legs["code"].isin([OWN_WORKPLACE_CODE, *EDUCATION_CODES]) & legs["code"].eq(_before(legs, "code"))
-                & _before(legs, "from_home").eq(1) & (stay >= min_stay_minutes)
+    again = (legs["code"].isin([OWN_WORKPLACE_CODE, *EDUCATION_CODES]) & legs["code"].eq(_before(legs, "code"))
+             & (stay >= min_stay_minutes))
+    way_home = (again & _before(legs, "from_home").eq(1)
                 & (legs["wegkm_imp"] / _before(legs, "wegkm_imp")).between(*SAME_LENGTH_RATIO)
                 & legs["hvm_imp"].eq(_before(legs, "hvm_imp")) & ~following.isin([HOME_CODE, RETURN_CODE]))
-    counts = {"work": int((way_home & legs["code"].eq(OWN_WORKPLACE_CODE)).sum()),
+    counts = {"second_legs_after_such_a_stay": int(again.sum()),
+              "work": int((way_home & legs["code"].eq(OWN_WORKPLACE_CODE)).sum()),
               "education": int((way_home & legs["code"].isin(EDUCATION_CODES)).sum())}
-    logger.info("[popsim.mid] ways home reported as ways to work or school (stay of at least %s min, same length and "
-                "mode as the way there): %s", min_stay_minutes, counts)
+    log = logger.info if way_home.any() else logger.warning
+    log("[popsim.mid] ways home reported as ways to work or school (stay of at least %s min, same length and "
+        "mode as the way there): %s", min_stay_minutes, counts)
     values = wege["W_ZWECK"].to_numpy(copy=True)
     values[legs.index[way_home]] = HOME_CODE
     return wege.assign(W_ZWECK=values), counts

@@ -35,9 +35,9 @@ def test_kreis_structure(by_kreis):
 def test_kreis_pins(by_kreis):
     k = by_kreis[by_kreis["level"] == "kreis"].set_index("code")
     # Braunschweig: most high-mobility persons; Salzgitter: most immobile.
-    assert k.loc["03101", "trips_0"] == pytest.approx(0.100, abs=0.005)
+    assert k.loc["03101", "trips_0"] == pytest.approx(0.0997, abs=0.0005)
     assert k.loc["03101", "trips_5plus"] == pytest.approx(0.2418, abs=0.0005)
-    assert k.loc["03102", "trips_0"] == pytest.approx(0.120, abs=0.005)
+    assert k.loc["03102", "trips_0"] == pytest.approx(0.1199, abs=0.0005)
     t = by_kreis[by_kreis["level"] == "total"].iloc[0]
     assert t["trips_1_2"] == pytest.approx(0.3429, abs=0.0005)
 
@@ -47,8 +47,8 @@ def test_age_structure_and_pins(by_age):
     assert ((by_age[CLS].sum(axis=1) - 1.0).abs() < 0.005).all()
     a = by_age.set_index("age_lo")
     # mobility falls sharply in old age; children rarely have 5+ trips.
-    assert a.loc[75, "trips_0"] == pytest.approx(0.2397, abs=0.005)
-    assert a.loc[0, "trips_5plus"] == pytest.approx(0.1195, abs=0.005)
+    assert a.loc[75, "trips_0"] == pytest.approx(0.2397, abs=0.0005)
+    assert a.loc[0, "trips_5plus"] == pytest.approx(0.1191, abs=0.0002)
     assert int(a.loc[0, "n_unweighted"]) == 3070
 
 

@@ -809,11 +809,12 @@ DEFAULT_DAY_START_AWAY_BEFORE_HOUR = 4
 # ASSUMPTION: a cut in a smooth decline, not a break in the data. The share of mode changes between two legs
 # home falls steadily with the gap up to one hour (measured: ADR-0279); longer waits for public transport exist.
 DEFAULT_HOME_STAGE_MAX_GAP_MINUTES = 10
-# ASSUMPTION: the bound of the ways home; the share of mode changes between two legs to work or school falls in
-# the same way (measured: ADR-0316).
+# ASSUMPTION: the bound of the ways home. Between two legs to work the share of mode changes falls in the same way;
+# between two legs to school it stays high up to half an hour, so some stages remain two trips (measured: ADR-0316).
 DEFAULT_WORK_SCHOOL_STAGE_MAX_GAP_MINUTES = 10
 # ASSUMPTION: a cut in a gradual rise. From this stay on about half or more of the second legs to work and most of
-# those to school are as long as the way there; after short stays few are (measured: ADR-0316).
+# those to school are as long as the way there. For school the share is high from about two hours on, so some ways
+# home after a short school day keep their code (measured: ADR-0316).
 DEFAULT_WAY_HOME_MIN_STAY_MINUTES = 240
 # switch -> (its bound, default, exclusive upper limit); hours of the day / minutes
 _MID_LEG_REPAIR_BOUNDS = {

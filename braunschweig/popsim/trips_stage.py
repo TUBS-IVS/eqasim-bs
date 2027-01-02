@@ -197,6 +197,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.member_completion",
     "braunschweig.popsim.mid.csv_format",
     "braunschweig.popsim.mid.donor",
+    "braunschweig.calibration.business_trips",
     "braunschweig.popsim.mid.leg_repairs",
     "braunschweig.popsim.passenger_availability",
     "braunschweig.popsim.sampling",

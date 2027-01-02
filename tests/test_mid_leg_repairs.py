@@ -531,7 +531,8 @@ def test_the_counts_of_the_work_and_school_rules_reach_the_report(tmp_path):
     assert report["options"]["way_home_min_stay_minutes"] == 240
     assert report["repairs"]["merge_work_and_school_stages"] == {
         "legs_merged": 2, "ways": 1, "ways_work": 1, "ways_business": 0, "ways_education": 0}
-    assert report["repairs"]["recode_way_home_reported_as_work_or_school"] == {"work": 0, "education": 1}
+    assert report["repairs"]["recode_way_home_reported_as_work_or_school"] == {
+        "second_legs_after_such_a_stay": 1, "work": 0, "education": 1}
     assert report["repairs"]["drop_business_legs_between_work_stays"] == {
         "business_legs": 1, "between_work_stays": 2, "persons": 1, "kilometres": 8.0,
         "kept_leg_takes_own_workplace": 0}
