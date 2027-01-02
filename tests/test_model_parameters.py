@@ -13,6 +13,7 @@ from braunschweig.matsim.simulation import mode_choice_reach as R
 from braunschweig.matsim.simulation import model_parameters as M
 from braunschweig.matsim.simulation import plan_check as C, prepare
 from matsim import output
+from tests.test_freight_injection_wiring import RecordingContext
 from tests.stage_context import PREPARED_DMC_MODULE, prepare_reach_defaults
 
 PRODUCTION = "configs/model_parameters.yml"
@@ -152,9 +153,9 @@ def test_apply_stops_before_any_edit_when_a_value_did_not_arrive(tmp_path, fault
 def test_the_speed_model_of_berlin_and_the_crossing_penalty_exclude_each_other(tmp_path):
     sumo = {"road_network_builder": "sumo", "sumo_network_params": "berlin", M.KEY_PATH: PRODUCTION}
     with pytest.raises(ValueError, match="crossing_penalty_s to 0"):
-        prepare._require_one_crossing_delay(_Context(tmp_path, sumo))
-    prepare._require_one_crossing_delay(_Context(tmp_path, {**sumo, "sumo_network_params": "native"}))
-    prepare._require_one_crossing_delay(_Context(tmp_path, {**sumo, "road_network_builder": "pt2matsim"}))
+        prepare.configure(RecordingContext(dict(sumo)))  # as the pipeline calls it
+    prepare._configure_one_crossing_delay(_Context(tmp_path, {**sumo, "sumo_network_params": "native"}))
+    prepare._configure_one_crossing_delay(_Context(tmp_path, {**sumo, "road_network_builder": "pt2matsim"}))
 
 
 def test_the_crossing_penalty_comes_from_the_file_or_as_the_jar_has_it():

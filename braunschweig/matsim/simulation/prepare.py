@@ -353,7 +353,7 @@ def configure(context):
     initial_mode_choice.configure(context)
     # The values of the mode choice and the simulation from one file (ADR-0318), checked here.
     parameters = model_parameters.configure(context)
-    _require_one_crossing_delay(context)
+    _configure_one_crossing_delay(context)
     # Same-facility leisure trips only walk or bicycle in the mode choice (#679, ADR-0207); off declares only the key.
     loop_mode_rule.configure(context)
     # Overtaking of trucks, queue growth and travel times per mode in the MATSim run (#829, ADR-0319).
@@ -449,7 +449,7 @@ def _check_parking_parameters(snapshot_date, terminal_stay_rule, minimum_stay_mi
         raise ValueError(f"parking_tariff_snapshot_date: {error}; {fix}") from error
 
 
-def _require_one_crossing_delay(context):
+def _configure_one_crossing_delay(context):
     """Refuse the Berlin speed model of the SUMO network together with the crossing penalty: it lowers the speed of a link
     for the delay at its junction, so the delay would count twice (ADR-0320)."""
     if context.config(sumo_config.BUILDER_KEY, sumo_config.PT2MATSIM) != sumo_config.SUMO:
@@ -465,7 +465,11 @@ def execute(context):
     parameters_path = context.config(model_parameters.KEY_PATH)
     parameters = None if parameters_path is None else model_parameters.load(parameters_path)
     options = {}
-    if parameters is not None:
+    if parameters is None:
+        log.warning("[matsim.simulation.prepare] %s names no file, so the jar is not checked: one from before ADR-0320 plans "
+                    "car trips without the crossing penalty, with which the commuters from outside depart",
+                    model_parameters.KEY_PATH)
+    else:
         model_parameters.require_support_in_jar(
             Path(context.path("matsim.runtime.eqasim")) / context.stage("matsim.runtime.eqasim"))
         # Before the plans are routed, because walking and cycling speeds are among the values.

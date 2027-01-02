@@ -18,6 +18,7 @@ from braunschweig.matsim.simulation import prepare
 from braunschweig.synpp_tokens import input_file_sha256
 from matsim.scenario.supply import osm, processed
 from tests.fixtures.osm_road_network import run_off as case
+from tests.stage_context import parameters_without_crossing_penalty
 
 
 FIXTURE = Path(__file__).parent / "fixtures" / "sumo_comparison"
@@ -233,6 +234,8 @@ def test_sumo_variant_comparison(variant, comparison_inputs):
             sumo_type_files=[str(sumo_home / "data" / "typemap" / name)
                              for name in ("osmNetconvert.typ.xml", "osmNetconvertUrbanDe.typ.xml")],
         )
+    if settings.get("sumo_network_params") == "berlin":
+        options["model_parameters_path"] = parameters_without_crossing_penalty(root)
     converted_dir, converted_file = _stage(osm, root / "converted", inputs, java, options)
     inputs["matsim.scenario.supply.osm"] = (converted_dir, converted_file)
     mapped_dir, mapped_files = _stage(processed, root / "mapped", inputs, java, options)

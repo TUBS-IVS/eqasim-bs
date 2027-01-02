@@ -15,6 +15,8 @@ stage's contract and therefore proves less about each.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 
 class KreisToggleContext:
     """Minimal synpp ExecuteContext stand-in for the KREIS attribute-control toggles.
@@ -104,3 +106,15 @@ PREPARED_ROAD_MODULES = ('\t<module name="qsim">\n'
 #: The smallest prepared config ``prepare.execute`` accepts: the mode choice module and the road modules above.
 PREPARED_MINIMAL_CONFIG = ('<?xml version="1.0" encoding="utf-8"?>\n<config>\n' + PREPARED_DMC_MODULE
                            + PREPARED_ROAD_MODULES + '</config>\n')
+
+
+def parameters_without_crossing_penalty(folder) -> str:
+    """A copy of the production parameter file with crossing_penalty_s 0, as the Berlin speeds of SUMO roads need it (ADR-0320)."""
+    import yaml  # noqa: PLC0415
+
+    source = Path(__file__).resolve().parents[1] / "configs" / "model_parameters.yml"
+    document = yaml.safe_load(source.read_text(encoding="utf-8"))
+    document["simulation"]["crossing_penalty_s"]["value"] = 0.0
+    target = Path(folder) / "model_parameters.yml"
+    target.write_text(yaml.safe_dump(document), encoding="utf-8")
+    return str(target)

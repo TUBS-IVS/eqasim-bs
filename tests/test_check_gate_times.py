@@ -97,6 +97,21 @@ def test_a_missing_link_on_the_final_network_is_remapped_not_lost(tmp_path):
     assert "link comparison was not run" in summary and "work_link_agrees" not in details.columns
 
 
+def test_the_crossing_penalty_comes_from_the_report_of_the_stage(tmp_path):
+    # The stage timed bc with the penalty, because a second link ends at c. The same network gives the same time.
+    text = FINAL_NETWORK.replace("</links>", ' <link id="bc" from="b" to="c" length="1000" freespeed="20" capacity="1000" '
+                                 'permlanes="1" modes="car"/>\n </links>')
+    (tmp_path / "network.xml").write_text(text, encoding="utf-8")
+    _pairs(1, time_s=54.2).assign(gate_x=1000.0, gate_y=0.0).to_csv(tmp_path / "pairs.csv", index=False)
+    rule = {"max_snap_distance_m": 500.0, "snap_excluded_highway_parts": list(T.EXCLUDED_SNAP_HIGHWAY_PARTS)}
+    for report, difference_min in (({**rule, "crossing_penalty_s": 4.2}, 0.0), (rule, 4.2 / 60.0)):
+        (tmp_path / "report.json").write_text(json.dumps({"gate_time": report}), encoding="utf-8")
+        C.main(["--pairs", str(tmp_path / "pairs.csv"), "--final-network", str(tmp_path / "network.xml"),
+                "--report", str(tmp_path / "report.json"), "--out-dir", str(tmp_path / "out")])
+        table = pd.read_csv(tmp_path / "out" / "gate_time_check.csv")
+        assert table.loc[0, "median_abs_diff_min"] == pytest.approx(difference_min, abs=1e-9)
+
+
 # The prepared scenario's work link of each person: the facility placer (eqasim FacilityPlacement) puts a workplace on
 # the car link with the nearest MIDPOINT, which can differ from the segment snap of the stage.
 PREPARED_POPULATION = """<?xml version="1.0" encoding="UTF-8"?>

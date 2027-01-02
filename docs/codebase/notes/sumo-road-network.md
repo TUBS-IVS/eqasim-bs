@@ -13,6 +13,12 @@ The simulation and its schedule-based transit engine remain in MATSim.
 | `sumo` | true | `native` | false | Isolate the import and rule changes |
 | `sumo` | true | `berlin` | true | Apply the Berlin predictors and the HBS reduction |
 
+The Berlin speeds contain the delay at junctions. A scenario on these roads therefore needs a copy of
+`configs/model_parameters.yml` with `crossing_penalty_s` 0, named by `model_parameters_path`. Otherwise the
+preparation stops, because the delay would count twice
+([ADR-0320](../../decisions/ADR-0320-planned-car-times-contain-the-time-lost-at-crossings.md)). A build of the network
+alone does not need it.
+
 HBS can be toggled independently for either SUMO option. SUMO without enrichment is
 rejected because directed access, movements and speed changes depend on that evidence.
 
@@ -204,7 +210,8 @@ config:
 
 The network-only overlay already targets `matsim.scenario.supply.processed`. Launch with
 `python scripts/run_synpp.py configs/base_bs.yml path/to/local-overlay.yml`.
-Use the regular run targets to cover scenario preparation, freight and QSim.
+Use the regular run targets to cover scenario preparation, freight and QSim, with the parameter file
+described above.
 The selected executable, typemaps, JARs and Java source contribute to the stage's cache key.
 
 ## Inspect the result

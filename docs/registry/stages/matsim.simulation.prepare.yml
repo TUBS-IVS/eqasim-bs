@@ -59,7 +59,8 @@ description: Prepares the MATSim run (config, freight injection, subpopulations)
   With driving_cost_per_car_enabled (issue 930) it writes, before the initial mode choice copies the config, the
   module braunschweigDrivingCosts (enabled, carConstantShift_u from driving_cost_car_constant_shift_u in utils;
   ADR-0313) and raises before that when the jar of the run does not hold its classes.
-  With model_parameters_path it refuses a jar older than ADR-0318, passes the values of the simulation to the Java step that adapts the config, writes
+  It refuses the Berlin speeds of the SUMO roads together with a crossing penalty above 0 (ADR-0320). With model_parameters_path it refuses a jar
+  older than ADR-0318 or ADR-0320, passes the values of the simulation to the Java step that adapts the config, writes
   <prefix>mode_parameters.yml beside the final config and hashes the named file in validate() (ADR-0318).
   After eqasim's RunPreparation, the
   Java step RunAdaptLargeFacilityAccess works on large sites (all facilities at one coordinate, from
@@ -110,6 +111,7 @@ features:
 - mid_passenger_availability
 - driving_cost_per_car
 - central_model_parameters
+- planned_car_times_with_crossing_penalty
 - cordon_network_ring
 - freight_assumptions
 - freight_boundary_links
@@ -125,6 +127,7 @@ features:
 - transit_next_day
 - gate_facility_links
 decisions:
+- ADR-0320
 - ADR-0319
 - ADR-0258
 - ADR-0241

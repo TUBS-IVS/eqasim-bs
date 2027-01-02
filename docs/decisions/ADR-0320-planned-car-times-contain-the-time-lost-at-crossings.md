@@ -17,7 +17,7 @@ How large the gap is depends on the sample, since a small sample leaves most lin
 2. One place does this for every network mode, `EqasimTrafficModule` in eqasim-java-bs. It covers the routing of the population, the first mode choice, the loop, the scenario cut, car passengers and trucks. Recorded travel times that a mode choice outside the loop reads get the same lower bound.
 3. The departure times of the commuters and students from outside use the same rule on the same value in `braunschweig/data/cordon/network_times.py`.
 4. Only the value of the penalty enters the cache token of their two stages. Another value in the file, such as a constant of the calibration, does not compute the day plans again.
-5. An older jar is refused before the preparation starts.
+5. With a file in `model_parameters_path`, as in production, an older jar is refused before the preparation starts. Without a file the jar is not checked and the log warns.
 6. The Berlin speed model of the SUMO roads (ADR-0258) already lowers the speed of a link for the delay at its junction. With it the penalty has to be 0, and the preparation refuses both together.
 
 ## Which links count as a crossing

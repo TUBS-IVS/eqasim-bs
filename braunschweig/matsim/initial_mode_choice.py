@@ -27,6 +27,7 @@ import matsim.runtime.eqasim as eqasim
 import matsim.runtime.java as java
 import pandas as pd
 
+from braunschweig.matsim import config_modules
 from braunschweig.matsim.simulation import mode_choice_reach
 from braunschweig.matsim.simulation.mode_choice_reach import ReachSettings
 from braunschweig.matsim.simulation.plan_check import resolve_population_path
@@ -163,7 +164,8 @@ def run(context, config_name: str, excluded_subpopulations: tuple[str, ...] = ()
     names the file passed as ``config_file`` and the two values as ``reach`` (None without ``reach``).
 
     ``config_name`` is the MATSim config in the stage directory; the population is the file its
-    ``plans.inputPlansFile`` names. Travel times are free flow (no travel time option is passed). Raises ValueError if
+    ``plans.inputPlansFile`` names. Travel times are free flow (no travel time option is passed) plus the crossing penalty
+    of the config (ADR-0320), which the summary names (None: the config holds none). Raises ValueError if
     the population is outside the stage directory, RuntimeError if it is empty or the choice removed persons (no
     feasible alternative) and FileNotFoundError if the runner wrote no output; the population is replaced only after
     all checks passed. Logs a warning if the choice changed no trip or the trips CSVs are empty. Writes
@@ -196,6 +198,9 @@ def run(context, config_name: str, excluded_subpopulations: tuple[str, ...] = ()
     logger.info("%s the runner uses the config file %s; reach settings: %s", _LOG_TAG, config_file,
                 "none (final config as is)" if reach is None else
                 f"isolate_outside_trips={reach.isolate_outside_trips}, max_tour_length={reach.max_tour_length}")
+
+    penalty = config_modules.read_param(os.path.join(stage_path, config_name), "eqasim", "crossingPenalty")
+    crossing_penalty_s = None if penalty is None else float(penalty)
 
     started = time.monotonic()
     # Like every other Java call of the repo, pass the plans file relative to the config (the stage directory).
@@ -230,6 +235,7 @@ def run(context, config_name: str, excluded_subpopulations: tuple[str, ...] = ()
         "population_file": os.path.basename(population_path),
         "java_wall_time_s": java_wall_time_s,
         "travel_times": "free_flow",
+        "crossing_penalty_s": crossing_penalty_s,
         "runner": RUNNER,
         "configurator": CONFIGURATOR,
         "excluded_subpopulations": list(excluded_subpopulations),
@@ -246,7 +252,7 @@ def run(context, config_name: str, excluded_subpopulations: tuple[str, ...] = ()
         return ", ".join(f"{mode} {100.0 * share:.1f}%" for mode, share in shares.items())
 
     logger.info("%s persons %d before, %d after; trips %d; share with changed mode %.1f%%; mode shares before: %s; "
-                "after: %s; free-flow travel times; Java wall time %.0f s", _LOG_TAG, persons_before, persons_after,
+                "after: %s; free-flow travel times with a crossing penalty of %s s; Java wall time %.0f s", _LOG_TAG, persons_before, persons_after,
                 summary["n_trips"], 100.0 * summary["share_mode_changed"], percent(summary["mode_shares_before"]),
-                percent(summary["mode_shares_after"]), java_wall_time_s)
+                percent(summary["mode_shares_after"]), crossing_penalty_s, java_wall_time_s)
     return summary

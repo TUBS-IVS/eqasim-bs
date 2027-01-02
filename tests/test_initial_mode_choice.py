@@ -133,6 +133,9 @@ _CONFIG = """<?xml version="1.0" ?>
 \t<module name="plans" >
 \t\t<param name="inputPlansFile" value="bs_population.xml.gz" />
 \t</module>
+\t<module name="eqasim" >
+\t\t<param name="crossingPenalty" value="4.2" />
+\t</module>
 </config>
 """
 
@@ -192,7 +195,7 @@ def test_run_calls_eqasim_on_the_population_the_config_names_and_replaces_it(tmp
     assert arguments == I.arguments("bs_config.xml", "bs_population.xml.gz", 8)
     assert summary["persons_before"] == summary["persons_after"] == 2
     assert summary["n_trips"] == 2 and summary["share_mode_changed"] == pytest.approx(0.5)
-    assert summary["travel_times"] == "free_flow"
+    assert (summary["travel_times"], summary["crossing_penalty_s"]) == ("free_flow", 4.2)
     # the chosen plans replaced the population under its name; no second copy remains
     with gzip.open(stage / "bs_population.xml.gz", "rb") as handle:
         assert handle.read() == _plans(["1", "2"], score=CHOSEN_PLANS_SCORE) != _plans(["1", "2"])
