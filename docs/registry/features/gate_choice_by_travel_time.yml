@@ -23,6 +23,9 @@ production:
   enabled: true
   flags:
   - cordon_gate_choice
+  - cordon_gate_time_max_fallback_share
+  - cordon_gate_time_max_snap_distance_m
+  - cordon_gate_time_max_gate_distance_m
 introduced:
   issue: '#829'
   pr: null

@@ -1,7 +1,7 @@
 # ADR-0322 · 2027-01-02 · The gate of long trips is the fastest one on the nationwide network
 
 - **Status:** accepted (2027-01-02, asked for by the model owner). Not validated. On by default.
-- **Related:** issue [#829](https://github.com/TUBS-IVS/eqasim-bs/issues/829), issue [#966](https://github.com/TUBS-IVS/eqasim-bs/issues/966) (car through traffic, fit to the counts). Changes one rule each of ADR-0028 (gates of the in-commuters) and ADR-0141 (gates of trips beyond the ring); leaves ADR-0261 (gates of commuters with a home in the ring). State: feature record `gate_choice_by_travel_time`. Code: `braunschweig.data.cordon.gate_times`, `braunschweig.data.cordon_gate_times`. Evidence: run manifests `docs/runs/a39-south-cordon-gates-prod100-2027-01-02.yml` (cause) and `docs/runs/gates-by-travel-time-2027-01-02.yml` (effect).
+- **Related:** issue [#829](https://github.com/TUBS-IVS/eqasim-bs/issues/829), issue [#966](https://github.com/TUBS-IVS/eqasim-bs/issues/966) (car through traffic, fit to the counts). Replaces two rules: the gate of a commuter without a Gemeinde in the ring (last sentence of decision 3 in ADR-0261) and the road gate by minimum detour (decision 3 of ADR-0141). The rest of both records stands. State: feature record `gate_choice_by_travel_time`. Code: `braunschweig.data.cordon.gate_times`, `braunschweig.data.cordon_gate_times`. Evidence: run manifests `docs/runs/a39-south-cordon-gates-prod100-2027-01-02.yml` (cause) and `docs/runs/gates-by-travel-time-2027-01-02.yml` (effect).
 
 ## Context
 
@@ -19,7 +19,7 @@ A straight line does not know that a motorway is faster than a primary road. Lon
 3. A commuter from beyond the ring has only a home Kreis. A Gemeinde of this Kreis is drawn by population, with a generator of its own. The mode of a commuter is drawn with the distance from the gate, as before. With other gates other commuters drive, also among those with a home in the ring, but about as many as before.
 4. Commuters with a home in the ring keep ADR-0261: they start at their real home, and the simulation finds their way itself.
 5. Some ways cross the border of the region more than once, for example on the A7 near Hildesheim. All gates on such a way have the same time. The last crossing before the place inside is taken, because from there on the way lies in the simulated network. The stretch inside the region before it is not simulated. Of the two carriageways of one road the larger capacity decides.
-6. The former rules stay for a place without a main road within 20 km or without a way, counted and logged. Above `cordon_gate_time_max_fallback_share` the stage stops. `cordon_gate_choice: straight_line` brings the former rules back for everybody.
+6. The former rules stay for a place without a main road near it (`cordon_gate_time_max_snap_distance_m`) or without a way, and for a commuter whose home Kreis has no Gemeinde in the table. All of them are counted in one rate. Above `cordon_gate_time_max_fallback_share` the stage stops. `cordon_gate_choice: straight_line` brings the former rules back for everybody.
 
 ## Limits
 

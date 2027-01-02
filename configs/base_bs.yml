@@ -1518,9 +1518,14 @@ config:
   # straight_line: commuters draw it from the home Kreis by capacity and distance, trips take the smallest straight-line
   # detour.
   cordon_gate_choice: travel_time
-  # Largest share (0..1) of persons without a time (no main road near, no way) before the stage stops. ASSUMPTION:
-  # chosen, not sourced.
+  # Largest share (0..1) of persons without a time (no main road near, no way, no Gemeinde known for the home Kreis) before
+  # the stage stops. ASSUMPTION: chosen, not sourced.
   cordon_gate_time_max_fallback_share: 0.05
+  # Largest distance (m) of a place to the nearest trunk or primary road, and of a gate to a road of its class, in that
+  # network. A place beyond it counts as a fallback, a gate beyond it stops the stage. ASSUMPTION: both chosen; 99 % of the
+  # German Gemeinden lie within 14 km, the gates of the region within 223 m.
+  cordon_gate_time_max_snap_distance_m: 20000
+  cordon_gate_time_max_gate_distance_m: 500
   # Portal trips (eqasim-bs#442, ADR-0141): a leg beyond max_routable_distance_m (straight-line
   # metres) becomes one outside stay at a cordon gate with the donor's mode fixed and the diary's
   # times. The distance is measured from home to the assigned location for work/education legs and

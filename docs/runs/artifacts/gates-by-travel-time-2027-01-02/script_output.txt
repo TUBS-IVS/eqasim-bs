@@ -1,0 +1,24 @@
+Printed by the scripts of this folder on 2027-01-02 (times of day removed).
+
+replay_gate_choice.py, step times
+  [gate_times] 47 gates (at most 223 m off a road), 4073 nodes inside and 8924 outside, 0 of them without a way to any gate
+  REPLAY DONE in 110 s, peak 1.4 GiB
+replay_gate_choice.py, step travel_time
+  [gate_times] in-commuters from beyond the ring: gate by travel time (primary) 15414/15420 (100.0%), former rule (fallback) 6 (0.0%)
+portal_gate_choice.py
+  [gate_times] trips beyond the ring: gate by travel time (primary) 42676/42679 (100.0%), former rule (fallback) 3 (0.0%)
+  old rule reproduces the archived gate for 1.0000 of 42679 road stays
+ties.py
+  trips 32010 | equally fast gates more than 1 km apart: 3528
+  gate_0003, gate_0005                                     2709
+  gate_0003, gate_0014, gate_0018, gate_0020, gate_0025     162
+  gate_0009, gate_0011, gate_0013                           138
+compare_modes.py (layout of the committed version)
+  validation beyond the ring persons 5191 other mode 20 other gate 4378 train 26 30
+  validation in the ring persons 28356 other mode 3158 other gate 0 train 5300 5332
+  stock_validation beyond the ring persons 15420 other mode 42 other gate 12950 train 79 79
+  stock_validation in the ring persons 53210 other mode 5938 other gate 0 train 9961 10013
+gates_on_sumo_roads.py
+  gates on the former roads 47 on the SUMO roads 47 {'primary': 30, 'motorway': 10, 'trunk': 7}
+  largest distance to the nearest gate of the other network (m): 0.0
+  largest distance of a gate to its road in the nationwide network (m): 223.3

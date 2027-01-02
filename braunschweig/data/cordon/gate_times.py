@@ -44,20 +44,25 @@ NATIONAL_HIGHWAY_ATTRIBUTE = "type"
 #: Choice of the gate of persons from beyond the ring, one key for in-commuters and trips beyond the ring.
 KEY_GATE_CHOICE = "cordon_gate_choice"
 TRAVEL_TIME, STRAIGHT_LINE = "travel_time", "straight_line"
+#: Reason of a person whose outside place has no coordinates, beside those of ``network_times``.
+PLACE_UNKNOWN = "place_unknown"
 DEFAULT_GATE_CHOICE = TRAVEL_TIME
 #: Largest share of persons without a time before the stage stops. ASSUMPTION: chosen, not sourced.
 KEY_MAX_FALLBACK_SHARE = "cordon_gate_time_max_fallback_share"
 DEFAULT_MAX_FALLBACK_SHARE = 0.05
 #: The limit does not apply to fewer persons than this (a small sample would stop on single cases).
 FALLBACK_LIMIT_MIN_PERSONS = 100
-#: Largest distance of a place to its node (m). The main-road network is coarse: 99 % of the German Gemeinden lie within
-#: 14 km of such a node, most of the others are islands.
+#: Largest distance of a place to its node (m). ASSUMPTION: chosen. The main-road network is coarse: 99 % of the German
+#: Gemeinden lie within 14 km of such a node, most of the others are islands.
+KEY_MAX_SNAP_DISTANCE = "cordon_gate_time_max_snap_distance_m"
 DEFAULT_MAX_SNAP_DISTANCE_M = 20_000.0
-#: Largest distance of a gate to a link of its road class (m). The gates of the region lie within 223 m.
+#: Largest distance of a gate to a link of its road class (m). ASSUMPTION: chosen. The gates of the region lie within 223 m.
+KEY_MAX_GATE_DISTANCE = "cordon_gate_time_max_gate_distance_m"
 DEFAULT_MAX_GATE_DISTANCE_M = 500.0
-#: Distance between the carriageways of one road that still belong to one gate (m).
+#: Distance between the carriageways of one road that still belong to one gate (m). ASSUMPTION: chosen, no result depends on
+#: it as long as it covers the width of a motorway. Written to the report.
 GATE_LINK_SPREAD_M = 50.0
-#: Times this close count as equal (s).
+#: Times this close count as equal (s). ASSUMPTION: chosen, above the difference between two carriageways. In the report.
 TIE_S = 5.0
 _TWO_WAY_CLASSES = ("trunk", "primary")
 
@@ -66,6 +71,12 @@ def validate_gate_choice(value) -> str:
     if value not in (TRAVEL_TIME, STRAIGHT_LINE):
         raise ValueError(f"{KEY_GATE_CHOICE} must be {TRAVEL_TIME} or {STRAIGHT_LINE}, got {value!r}")
     return value
+
+
+def validate_distance_m(key, value) -> float:
+    if isinstance(value, bool) or not 0.0 < float(value) < np.inf:
+        raise ValueError(f"{key} must be a distance in metres above 0, got {value!r}")
+    return float(value)
 
 
 def validate_max_fallback_share(value) -> float:
@@ -109,8 +120,10 @@ class GateTimes:
         road the larger capacity decides.
         """
         outside_xy, inside_xy = np.asarray(outside_xy, dtype=float), np.asarray(inside_xy, dtype=float)
-        if outside_xy.shape != inside_xy.shape or not (np.isfinite(outside_xy).all() and np.isfinite(inside_xy).all()):
-            raise ValueError(f"{_LOG_TAG} the places need finite coordinates and one row per person each")
+        if outside_xy.shape != inside_xy.shape or not np.isfinite(inside_xy).all():
+            raise ValueError(f"{_LOG_TAG} one row per person each, and the inside places need finite coordinates")
+        known = np.isfinite(outside_xy).all(axis=1)          # a person whose outside place nobody knows has no time
+        outside_xy = np.where(known[:, None], outside_xy, 0.0)
         n = len(outside_xy)
         out = pd.DataFrame({"gate_id": np.full(n, None, dtype=object), "time_s": np.full(n, np.nan),
                             "reason": np.full(n, OK, dtype=object)})
@@ -121,6 +134,7 @@ class GateTimes:
         best = times.min(axis=1)
         out.loc[~np.isfinite(best), "reason"] = UNREACHABLE
         out.loc[~near, "reason"] = SNAP_TOO_FAR
+        out.loc[~known, "reason"] = PLACE_UNKNOWN
         ok = (out["reason"] == OK).to_numpy()
         part_inside = self._inside_times(inside_xy)[ok]
         fastest = times[ok] <= best[ok, None] + TIE_S
@@ -201,7 +215,11 @@ def build_gate_times(node_xy, links, gates, outside_xy, region, *, max_speed_kmh
     reverse = graph.transpose().tocsr()
     to_gate = np.stack([times_from(reverse, [n + g])[kept] for g in range(k)])
     from_gate = np.stack([times_from(graph, [n + k + g])[kept] for g in range(k)])
-    report = {"links": int(len(links)), "links_capped": int((speed > limit).sum()), "nodes_inside": int(len(inside)),
+    report = {"parameters": {"max_speed_kmh": None if max_speed_kmh is None else float(max_speed_kmh),
+                             "max_snap_distance_m": float(max_snap_distance_m),
+                             "max_gate_distance_m": float(max_gate_distance_m),
+                             "gate_link_spread_m": GATE_LINK_SPREAD_M, "tie_s": TIE_S},
+              "links": int(len(links)), "links_capped": int((speed > limit).sum()), "nodes_inside": int(len(inside)),
               "nodes_outside": int(len(np.setdiff1d(nearest, inside))), "gate_distance_m": distances,
               "nodes_without_any_gate": int((~np.isfinite(to_gate + from_gate).any(axis=0)).sum())}
     logger.info("%s %d gates (at most %.0f m off a road), %d nodes inside and %d outside, %d of them without a way to "
@@ -212,10 +230,15 @@ def build_gate_times(node_xy, links, gates, outside_xy, region, *, max_speed_kmh
                      report)
 
 
+def empty_counts() -> dict:
+    """The counts of :func:`choose` for nobody: an enabled choice without affected persons is visible in the report."""
+    return {"travel_time": 0, **{f"fallback_{reason}": 0 for reason in (SNAP_TOO_FAR, UNREACHABLE, PLACE_UNKNOWN)}}
+
+
 def choose(times: GateTimes, outside_xy, inside_xy, fallback, *, max_fallback_share, label):
     """The gate per person by travel time, else from ``fallback(rows)``; returns ``(gate_ids, counts)``.
 
-    ``rows`` are the positions without a time. Logs the primary and fallback rate and raises above
+    ``rows`` are the positions without a time, those with an unknown outside place (NaN) included. Logs the primary and fallback rate and raises above
     ``max_fallback_share`` from ``FALLBACK_LIMIT_MIN_PERSONS`` persons on.
     """
     chosen = times.fastest_gates(outside_xy, inside_xy)
@@ -224,13 +247,13 @@ def choose(times: GateTimes, outside_xy, inside_xy, fallback, *, max_fallback_sh
     if len(rows):
         gate_ids[rows] = fallback(rows)
     n = len(chosen)
-    counts = {"travel_time": n - len(rows),
-              "fallback_snap_too_far": int((chosen["reason"] == SNAP_TOO_FAR).sum()),
-              "fallback_unreachable": int((chosen["reason"] == UNREACHABLE).sum())}
+    counts = {**empty_counts(), "travel_time": n - len(rows)}
+    counts.update({f"fallback_{reason}": int(number) for reason, number in chosen["reason"][rows].value_counts().items()})
     share = len(rows) / n if n else 0.0
     message = (f"{_LOG_TAG} {label}: gate by travel time (primary) {n - len(rows)}/{n} ({100.0 * (1.0 - share):.1f}%), "
                f"former rule (fallback) {len(rows)} ({100.0 * share:.1f}%): no main road near the place "
-               f"{counts['fallback_snap_too_far']}, no way {counts['fallback_unreachable']}")
+               f"{counts['fallback_snap_too_far']}, no way {counts['fallback_unreachable']}, place unknown "
+               f"{counts['fallback_place_unknown']}")
     if n >= FALLBACK_LIMIT_MIN_PERSONS and share > max_fallback_share:
         raise RuntimeError(f"{message}; above {KEY_MAX_FALLBACK_SHARE} = {max_fallback_share}")
     logger.log(logging.WARNING if share > 0.01 else logging.INFO, message)

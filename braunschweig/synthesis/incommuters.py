@@ -709,7 +709,7 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                             origin_weights=None, gate_beta=DEFAULT_HOME_GATE_WORK_SLOPE_PER_KM,
                             gate_capacity_exponent=1.0, home_random_seed=None,
                             home_rule_only_max_share=_home_choice.DEFAULT_RULE_ONLY_MAX_SHARE,
-                            direct_home_work_time_enabled=False, gate_times=None, far_home_seed=None,
+                            direct_home_work_time_enabled=False, national_gate_times=None, far_home_seed=None,
                             gate_time_choice_max_fallback_share=_gate_choice.DEFAULT_MAX_FALLBACK_SHARE):
     """Assemble every in-commuter frame.
 
@@ -904,12 +904,19 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     of an agent with a Gemeinde in the ring is drawn right after the workplace, from the Gemeinde of the realised
     workplace (:func:`_workplace_ags8`), and its entry gate from home and workplace with ``gate_beta`` (the slope per
     km of the way home - gate - workplace, :data:`KEY_HOME_GATE_WORK_SLOPE_PER_KM`) and ``gate_capacity_exponent``
-    (the exponent of the gate stage). Every later step sees that gate. FALLBACK: an agent without a Gemeinde in the
-    ring keeps the gate drawn from its Kreis, with the slope of the gate stage. More than ``home_rule_only_max_share``
+    (the exponent of the gate stage). Every later step sees that gate. An agent without a Gemeinde in the ring keeps the
+    gate drawn from its Kreis, with the slope of the gate stage (fallback), unless ``national_gate_times`` is given. More than ``home_rule_only_max_share``
     of the homes without rows of the weight table raise (``incommuter_home_choice.draw_homes``). Homes and gates come from
     their own generator; the Kreis gates and the workplaces are the same with and without. The frames carry the
     counts of ``incommuter_home_choice.draw_homes`` and ``detour_share_above_1_5`` (:func:`_detour_share`) under
     ``home_choice``; they cover all registered employees, also those the day rates later keep from travelling.
+
+    ``national_gate_times`` (default ``None``; ``braunschweig.data.cordon.gate_times.GateTimes``, not the per-agent frame
+    ``gate_times`` of the result): an agent without a Gemeinde in the ring takes the gate with the shortest car time there and
+    back (ADR-0322). A Gemeinde of its Kreis, drawn by population from an own generator seeded with ``far_home_seed``,
+    stands for its home and is used for nothing else. FALLBACK: the gate drawn from the Kreis, for an agent without a
+    time or whose Kreis has no Gemeinde; above ``gate_time_choice_max_fallback_share`` the function raises. The counts
+    are under ``gate_choice``.
 
     ``holder_first`` (default ``False``; no effect without ``data_path``), ``site_marque_share``, ``area_age`` and
     ``car_matching``: see :func:`build_incommuter_fleet`, which gets the realised workplace district, the commute length of the
@@ -986,6 +993,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                 night_limits=(night_min_home_stay_s, night_max_unplaced_share) if night else None)
         if night:
             frames["validation"] = frames["validation"].assign(day_kind=pd.Series(dtype=object))
+        if national_gate_times is not None:
+            frames["gate_choice"] = _gate_choice.empty_counts()
         if origin_weights is not None:
             frames["home_choice"] = {"official": 0, "fitted": 0, "rule_only": 0, "far": 0,
                                      "detour_share_above_1_5": None}
@@ -1032,29 +1041,26 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
         n_from_home = int(has_origin.sum())
         logger.log(
             logging.WARNING if (n - n_from_home) / n > HOME_CHOICE_FAR_WARN_SHARE else logging.INFO,
-            "[braunschweig.incommuters] entry gate: from home and workplace (primary) %d/%d (%.1f%%), from the home "
-            "Kreis (fallback, no Gemeinde in the ring) %d (%.1f%%)", n_from_home, n, 100.0 * n_from_home / n,
+            "[braunschweig.incommuters] entry gate: from home and workplace (primary) %d/%d (%.1f%%), %s (no "
+            "Gemeinde in the ring) %d (%.1f%%)", n_from_home, n, 100.0 * n_from_home / n,
+            "from the home Kreis, fallback" if national_gate_times is None else "by travel time in the next step",
             n - n_from_home, 100.0 * (n - n_from_home) / n)
 
     # 2'') Gate of the persons from beyond the ring by travel time on the nationwide network (ADR-0322). The gate drawn from
     # the Kreis in step 1 stays for a person without a time. Own generator. The mode draw below reads the distance from the
     # gate, so it gives other persons the car, also in the ring.
     gate_choice = None
-    if gate_times is not None:
+    if national_gate_times is not None:
         far = np.flatnonzero(~has_origin) if origin_weights is not None else np.flatnonzero(
             _far_from_ring(orig_ars, gemeinden, zgb_polygon if real_origin else None, source_buffer_m))
         gate_ids = np.asarray(gate_ids, dtype=object)
-        far_x, far_y, known = _gate_choice.draw_homes_by_population(
+        # NaN for a home Kreis without a Gemeinde: such a person counts as a fallback in the rate and its limit.
+        far_x, far_y, _known = _gate_choice.draw_homes_by_population(
             orig_ars[far], gemeinden, np.random.default_rng([int(far_home_seed), FAR_HOME_SEED_OFFSET]))
-        timed = far[known]
-        gate_ids[timed], gate_choice = _gate_choice.choose(
-            gate_times, np.column_stack([far_x, far_y])[known], np.column_stack([work_x, work_y])[timed],
-            lambda rows: gate_ids[timed[rows]], max_fallback_share=gate_time_choice_max_fallback_share,
+        gate_ids[far], gate_choice = _gate_choice.choose(
+            national_gate_times, np.column_stack([far_x, far_y]), np.column_stack([work_x, work_y])[far],
+            lambda rows: gate_ids[far[rows]], max_fallback_share=gate_time_choice_max_fallback_share,
             label="in-commuters from beyond the ring")
-        gate_choice["fallback_kreis_without_gemeinde"] = int((~known).sum())
-        if (~known).any():
-            logger.warning("[braunschweig.incommuters] %d/%d persons from beyond the ring have a home Kreis without a "
-                           "Gemeinde and keep the gate drawn from the Kreis", int((~known).sum()), len(far))
         gate_x = np.array([gate_geom[g].x for g in gate_ids], dtype=float)
         gate_y = np.array([gate_geom[g].y for g in gate_ids], dtype=float)
 
@@ -3912,7 +3918,8 @@ def execute(context):
     gate_choice_options = {}
     if context.config(_gate_choice.KEY_GATE_CHOICE) == _gate_choice.TRAVEL_TIME:
         gate_choice_options = dict(
-            gate_times=context.stage("braunschweig.data.cordon_gate_times"), far_home_seed=int(context.config("random_seed")),
+            national_gate_times=context.stage("braunschweig.data.cordon_gate_times"),
+            far_home_seed=int(context.config("random_seed")),
             gate_time_choice_max_fallback_share=float(context.config(_gate_choice.KEY_MAX_FALLBACK_SHARE)))
     frames = build_incommuter_frames(
         flows=flows,

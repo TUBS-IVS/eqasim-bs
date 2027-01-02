@@ -1,6 +1,7 @@
 """The gate by travel time in the two stages that place persons from beyond the ring (#829, ADR-0322)."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -34,14 +35,13 @@ def _in_commuters(tmp_path, **options):
 
 def test_only_in_commuters_from_beyond_the_ring_take_the_fastest_gate(tmp_path):
     times = _gate_times({"g_direct": 9_000.0, "g_detour": 100.0}, [MUNICH, *home_choice.WORK.values()])
-    before, after = _in_commuters(tmp_path), _in_commuters(tmp_path, gate_times=times, far_home_seed=1)
+    before, after = _in_commuters(tmp_path), _in_commuters(tmp_path, national_gate_times=times, far_home_seed=1)
     far = (before["validation"]["ars5"] == "09162").to_numpy()
     assert far.any() and (~far).any()
     assert set(before["validation"]["gate_id"][far]) == {"g_direct", "g_detour"}
     assert set(after["validation"]["gate_id"][far]) == {"g_detour"}
     assert after["validation"]["gate_id"][~far].tolist() == before["validation"]["gate_id"][~far].tolist()
-    assert after["gate_choice"] == {"travel_time": int(far.sum()), "fallback_snap_too_far": 0, "fallback_unreachable": 0,
-                                    "fallback_kreis_without_gemeinde": 0}
+    assert after["gate_choice"] == {**T.empty_counts(), "travel_time": int(far.sum())}
     assert "gate_choice" not in before
     # the home of a driver from beyond the ring is the gate
     drivers = far & (after["validation"]["mode"] == "car").to_numpy()
@@ -51,9 +51,45 @@ def test_only_in_commuters_from_beyond_the_ring_take_the_fastest_gate(tmp_path):
 def test_an_in_commuter_without_a_time_keeps_the_gate_of_the_kreis(tmp_path):
     times = _gate_times({"g_direct": 9_000.0, "g_detour": 100.0}, list(home_choice.WORK.values()))   # no road near Munich
     before = _in_commuters(tmp_path)
-    after = _in_commuters(tmp_path, gate_times=times, far_home_seed=1, gate_time_choice_max_fallback_share=1.0)
+    after = _in_commuters(tmp_path, national_gate_times=times, far_home_seed=1, gate_time_choice_max_fallback_share=1.0)
     assert after["validation"]["gate_id"].tolist() == before["validation"]["gate_id"].tolist()
     assert after["gate_choice"]["fallback_snap_too_far"] == int((before["validation"]["ars5"] == "09162").sum())
+
+
+def test_commuters_whose_kreis_has_no_gemeinde_stop_the_stage(tmp_path):
+    # A Kreis key that matches no Gemeinde would switch the choice off for everybody without a word.
+    places = home_choice.gemeinden()
+    options = dict(gemeinden=places[places["ars5"] != "09162"], far_home_seed=1, flows=(("09162", "03102", 4000),),
+                   national_gate_times=_gate_times({"g_direct": 9_000.0, "g_detour": 100.0}, [MUNICH, *home_choice.WORK.values()]))
+    with pytest.raises(RuntimeError, match=T.KEY_MAX_FALLBACK_SHARE):
+        home_choice.frames(**options)
+    counts = home_choice.frames(**options, gate_time_choice_max_fallback_share=1.0)["gate_choice"]
+    assert counts["fallback_place_unknown"] > 100 and counts["travel_time"] == 0
+
+
+def test_a_run_without_affected_persons_still_reports_the_choice(tmp_path):
+    times = _gate_times({"g_direct": 9_000.0, "g_detour": 100.0}, [MUNICH])
+    nobody = _in_commuters(tmp_path, sampling_rate=1e-6, national_gate_times=times, far_home_seed=1)
+    assert len(nobody["persons"]) == 0 and nobody["gate_choice"] == T.empty_counts()
+    assert "gate_choice" not in _in_commuters(tmp_path, sampling_rate=1e-6)
+    fixture = portal_fixture._fixture()
+    fixture["trips"] = fixture["trips"].assign(euclidean_distance=1_000.0)[lambda trips: trips["person_id"] == 2]
+    report = portal.build_portal_trips(**fixture, gate_times=times)["report"]
+    assert report["n_persons_with_stay"] == 0 and report["road_gate_choice"] == T.empty_counts()
+
+
+@pytest.mark.parametrize("choice", [T.STRAIGHT_LINE, T.TRAVEL_TIME])
+def test_the_commuter_stage_passes_the_gate_times_on(tmp_path, monkeypatch, choice):
+    from tests.test_incommuter_stage_wiring import _execute
+
+    times = _gate_times({"g_direct": 9_000.0, "g_detour": 100.0}, [MUNICH, *home_choice.WORK.values()])
+    frames = _execute(tmp_path, monkeypatch, enabled=True, flows=(("03241", "03101", 1000), ("09162", "03101", 1000)),
+                      gate_times=times, **{T.KEY_GATE_CHOICE: choice})
+    far = (frames["validation"]["ars5"] == "09162").to_numpy()
+    timed = choice == T.TRAVEL_TIME
+    assert far.any() and (set(frames["validation"]["gate_id"][far]) == {"g_detour"}) is timed
+    report = json.loads((tmp_path / incommuters.REPORT_FILE).read_text(encoding="utf-8"))
+    assert report.get("gate_choice", {}).get("travel_time") == (int(far.sum()) if timed else None)
 
 
 def test_trips_beyond_the_ring_take_the_fastest_gate_instead_of_the_smallest_detour():
@@ -64,7 +100,7 @@ def test_trips_beyond_the_ring_take_the_fastest_gate_instead_of_the_smallest_det
                                       gate_times=_gate_times({"gate_e": 900.0, "gate_w": 100.0}, places))
     # the road stay changes, the rail stay keeps its stop
     assert timed["anchors"]["gate_id"].tolist() == ["gate_w", "hbf"]
-    assert timed["report"]["road_gate_choice"] == {"travel_time": 1, "fallback_snap_too_far": 0, "fallback_unreachable": 0}
+    assert timed["report"]["road_gate_choice"] == {**T.empty_counts(), "travel_time": 1}
     unknown = portal.build_portal_trips(**portal_fixture._fixture(),
                                         gate_times=_gate_times({"gate_e": 900.0, "gate_w": 100.0}, places[:1]))
     assert unknown["anchors"]["gate_id"].tolist() == ["gate_e", "hbf"]
@@ -98,6 +134,8 @@ def test_production_uses_the_travel_time_and_the_fixtures_without_the_freight_ne
     base = yaml.safe_load((REPO / "configs" / "base_bs.yml").read_text(encoding="utf-8"))["config"]
     assert base[T.KEY_GATE_CHOICE] == T.DEFAULT_GATE_CHOICE == T.TRAVEL_TIME
     assert base[T.KEY_MAX_FALLBACK_SHARE] == T.DEFAULT_MAX_FALLBACK_SHARE
+    assert base[T.KEY_MAX_SNAP_DISTANCE] == T.DEFAULT_MAX_SNAP_DISTANCE_M
+    assert base[T.KEY_MAX_GATE_DISTANCE] == T.DEFAULT_MAX_GATE_DISTANCE_M
     for path in (REPO / "configs" / "fixtures").glob("*.yml"):
         config = yaml.safe_load(path.read_text(encoding="utf-8")).get("config", {})
         if config.get("cordon_enabled") and not config.get("freight_enabled", True):
@@ -125,7 +163,7 @@ def test_the_stage_reads_the_road_class_and_writes_its_report(tmp_path):
               "braunschweig.data.cordon_gemeinden": gpd.GeoDataFrame({"ars5": ["05111"], "ewz": [1.0]},
                                                                      geometry=[Point(-60_000, 5_000)], crs="EPSG:25832"),
               "data.spatial.municipalities": gpd.GeoDataFrame(geometry=[box(0, 0, 10_000, 10_000)], crs="EPSG:25832")}
-    values = {}
+    values = {T.KEY_MAX_SNAP_DISTANCE: 7_000}
 
     class _ExecuteContext:
         def config(self, key, default=None):
@@ -145,3 +183,7 @@ def test_the_stage_reads_the_road_class_and_writes_its_report(tmp_path):
     assert chosen["gate_id"].tolist() == ["g"] and chosen["time_s"].iat[0] == pytest.approx(2 * 65 / 130 * 3600)
     report = pd.read_json(tmp_path / cordon_gate_times.REPORT_FILE, typ="series")
     assert report["links_capped"] == 4 and report["gate_distance_m"] == {"g": 0.0}
+    assert report["parameters"]["max_snap_distance_m"] == times.max_snap_distance_m == 7_000.0
+    values[T.KEY_MAX_GATE_DISTANCE] = -1
+    with pytest.raises(ValueError, match=T.KEY_MAX_GATE_DISTANCE):
+        cordon_gate_times.configure(context)

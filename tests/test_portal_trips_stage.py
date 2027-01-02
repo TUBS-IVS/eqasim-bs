@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 from shapely.geometry import LineString, Point, box
 
+from braunschweig.data.cordon.gate_times import GateTimes
 from braunschweig.data.transit.router_cache import PrefetchRouter
 from braunschweig.data.transit.schedule import RouteInfo, Schedule
 from braunschweig.synthesis.portal_trips import anchors as anchors_stage
@@ -814,7 +815,8 @@ def test_build_portal_trips_validates_the_gate_settings_of_a_direct_caller(name,
 # execute() wiring
 # --------------------------------------------------------------------------------------------------
 
-def test_execute_routes_on_the_cut_timetable_and_reads_both_schedules(tmp_path, monkeypatch):
+@pytest.mark.parametrize("gate_choice, gates", [("straight_line", ["gate_e", "hbf"]), ("travel_time", ["gate_w", "hbf"])])
+def test_execute_routes_on_the_cut_timetable_and_reads_both_schedules(gate_choice, gates, tmp_path, monkeypatch):
     fixture = _fixture()
     schedule_dir = tmp_path / "supply"
     schedule_dir.mkdir()
@@ -876,8 +878,12 @@ def test_execute_routes_on_the_cut_timetable_and_reads_both_schedules(tmp_path, 
             "schedule_path": "cut_schedule.xml.gz", "hub_stops_path": "hub_stops.csv",
             "kept_stop_ids": frozenset(fixture["cut_schedule"].stops), "hub_stop_ids": frozenset({"hbf"}),
             "n_stops_pre_cut": 4, "n_stops_kept": 2, "n_hub_stops": 1, "mode": "kept-stops"},
+        # ADR-0322: every way over the western gate is the faster one
+        "braunschweig.data.cordon_gate_times": GateTimes(
+            ["gate_e", "gate_w"], np.ones(2), np.array([(25000.0, 25000.0), (200000.0, 25000.0)]),
+            np.array([[900.0] * 2, [100.0] * 2]), np.array([[900.0] * 2, [100.0] * 2]), 1000.0),
     }
-    values = _gate_values()
+    values = {**_gate_values(), "cordon_gate_choice": gate_choice, "cordon_gate_time_max_fallback_share": 0.05}
     values.update({"matsim_threads": None, "processes": 3, "braunschweig.transit_connections.latest_arrival_check": True, "model_parameters_path": None,
                    "braunschweig.day_end_margin.enabled": True, "braunschweig.day_end_margin.last_arrival_margin_s": 3600.0})
 
@@ -913,7 +919,7 @@ def test_execute_routes_on_the_cut_timetable_and_reads_both_schedules(tmp_path, 
     assert os.path.join(str(schedule_dir), "network.xml.gz") in router_config
     assert os.path.join(str(tmp_path / "gtfs"), "transit_vehicles.xml.gz") in router_config
     assert out["report"]["enabled"] is True and out["report"]["n_stays"] == 2
-    assert out["anchors"]["gate_id"].tolist() == ["gate_e", "hbf"]
+    assert out["anchors"]["gate_id"].tolist() == gates
     assert {key: out["report"][key] for key in ("n_hub_gates_chosen", "n_stops_cut_timetable",
                                                  "n_routes_cut_timetable", "n_hub_stops")} == {
         "n_hub_gates_chosen": 1, "n_stops_cut_timetable": 2, "n_routes_cut_timetable": 2, "n_hub_stops": 1}

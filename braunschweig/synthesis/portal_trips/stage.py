@@ -497,6 +497,8 @@ def build_portal_trips(*, trips, persons, df_home, df_work, df_education, gates,
               # #574: the timetable the pt gate check routes on
               "n_stops_cut_timetable": len(cut_schedule.stops), "n_routes_cut_timetable": len(cut_schedule.routes),
               "n_hub_stops": len(hub_stop_ids)}
+    if gate_times is not None:
+        report["road_gate_choice"] = _gate_times.empty_counts()
     logger.info("%s stays whose return was the plan repair's invented home trip (is_synthetic_closure), dropped so "
                 "the day ends outside: %d/%d (%.1f%%)", _LOG_TAG, n_closure_dropped, len(stays),
                 100.0 * n_closure_dropped / max(len(stays), 1))

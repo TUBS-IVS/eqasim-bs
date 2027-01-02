@@ -2,7 +2,7 @@
 
 Reads the main-road network of Germany that the long-haul freight uses and returns a
 ``braunschweig.data.cordon.gate_times.GateTimes``. Requested only where ``cordon_gate_choice`` is ``travel_time``.
-Writes ``cordon_gate_times_report.json`` (links, kept nodes, distance of each gate to its road).
+Writes ``cordon_gate_times_report.json`` (limits used, links, kept nodes, distance of each gate to its road).
 """
 from __future__ import annotations
 
@@ -32,6 +32,9 @@ def validate(context):
 def configure(context):
     context.config("cordon_network_buffer_fraction", 0.10)
     context.config(KEY_MAX_SPEED, DEFAULT_MAX_SPEED_KMH)
+    for key, default in ((_gate_times.KEY_MAX_SNAP_DISTANCE, _gate_times.DEFAULT_MAX_SNAP_DISTANCE_M),
+                         (_gate_times.KEY_MAX_GATE_DISTANCE, _gate_times.DEFAULT_MAX_GATE_DISTANCE_M)):
+        _gate_times.validate_distance_m(key, context.config(key, default))
     context.stage("braunschweig.data.freight.german_wide")
     context.stage("braunschweig.synthesis.cordon_gates")
     context.stage("braunschweig.data.cordon_gemeinden")
@@ -49,7 +52,9 @@ def execute(context):
         context.stage("braunschweig.data.freight.german_wide")["network_path"],
         highway_attribute=_gate_times.NATIONAL_HIGHWAY_ATTRIBUTE)
     times = _gate_times.build_gate_times(
-        node_xy, links, gates, np.column_stack([points.x, points.y]), region, max_speed_kmh=context.config(KEY_MAX_SPEED))
+        node_xy, links, gates, np.column_stack([points.x, points.y]), region, max_speed_kmh=context.config(KEY_MAX_SPEED),
+        max_snap_distance_m=float(context.config(_gate_times.KEY_MAX_SNAP_DISTANCE)),
+        max_gate_distance_m=float(context.config(_gate_times.KEY_MAX_GATE_DISTANCE)))
     with open(os.path.join(context.path(), REPORT_FILE), "w", encoding="utf-8") as handle:
         json.dump(times.report, handle, indent=2, sort_keys=True)
     return times

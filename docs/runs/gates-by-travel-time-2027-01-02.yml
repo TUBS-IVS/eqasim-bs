@@ -76,6 +76,7 @@ validation:
   artifact: docs/runs/artifacts/gates-by-travel-time-2027-01-02/gates_on_sumo_roads.py
 artifacts:
 - docs/runs/artifacts/gates-by-travel-time-2027-01-02/corridors.csv
+- docs/runs/artifacts/gates-by-travel-time-2027-01-02/script_output.txt
 - docs/runs/artifacts/gates-by-travel-time-2027-01-02/gate_usage.csv
 - docs/runs/artifacts/gates-by-travel-time-2027-01-02/evaluate.py
 - docs/runs/artifacts/gates-by-travel-time-2027-01-02/replay_gate_choice.py
@@ -84,6 +85,7 @@ issues:
 decisions:
 - ADR-0322
 source: |
-  Order: replay_gate_choice.py with the steps times, straight_line and travel_time; portal_gate_choice.py; ties.py; evaluate.py. The
+  Order: replay_gate_choice.py with the steps times, straight_line and travel_time; portal_gate_choice.py; ties.py; evaluate.py; compare_modes.py.
+  script_output.txt holds what they printed. The
   nationwide network gnet.npz and the gate list come from the scripts of a39-south-cordon-gates-prod100-2027-01-02. Person extracts
   are not committed.

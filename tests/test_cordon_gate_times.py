@@ -131,11 +131,30 @@ def test_choose_counts_the_fallback_and_stops_above_the_limit():
     gate_ids, counts = T.choose(times, outside, np.repeat(INSIDE, 200, axis=0), lambda rows: ["g_primary"] * len(rows),
                                 max_fallback_share=0.05, label="test")
     assert list(gate_ids[:5]) == ["g_primary"] * 4 + ["g_west"]
-    assert counts == {"travel_time": 196, "fallback_snap_too_far": 4, "fallback_unreachable": 0}
+    assert counts == {**T.empty_counts(), "travel_time": 196, "fallback_snap_too_far": 4}
     outside[:20] = (-90_000.0, 5_000.0)
     with pytest.raises(RuntimeError, match="10.0%"):
         T.choose(times, outside, np.repeat(INSIDE, 200, axis=0), lambda rows: ["g_primary"] * len(rows),
                  max_fallback_share=0.05, label="test")
+
+
+def test_a_person_without_a_known_place_counts_as_fallback_and_towards_the_limit():
+    outside = np.repeat(OUTSIDE, 200, axis=0)
+    outside[:6] = np.nan
+    choose = dict(fallback=lambda rows: ["g_primary"] * len(rows), max_fallback_share=0.05, label="test")
+    gate_ids, counts = T.choose(_times(), outside, np.repeat(INSIDE, 200, axis=0), **choose)
+    assert list(gate_ids[5:7]) == ["g_primary", "g_west"]
+    assert counts == {**T.empty_counts(), "travel_time": 194, "fallback_place_unknown": 6}
+    with pytest.raises(RuntimeError, match="100.0%"):
+        T.choose(_times(), np.full((200, 2), np.nan), np.repeat(INSIDE, 200, axis=0), **choose)
+    with pytest.raises(ValueError, match="inside"):
+        _times().fastest_gates(OUTSIDE, np.full((1, 2), np.nan))
+
+
+def test_the_report_names_the_limits_it_was_built_with():
+    parameters = _times(max_speed_kmh=130.0, max_snap_distance_m=7_000.0, max_gate_distance_m=300.0).report["parameters"]
+    assert parameters == {"max_speed_kmh": 130.0, "max_snap_distance_m": 7_000.0, "max_gate_distance_m": 300.0,
+                          "gate_link_spread_m": T.GATE_LINK_SPREAD_M, "tie_s": T.TIE_S}
 
 
 def test_far_homes_follow_the_population_of_their_kreis():

@@ -61,8 +61,9 @@ validation:
 - metric: The three causes together at Baddeckenstedt
   reference: count as above
   result: >-
-    49275 cars in the run, about 32000 with attendance and car share corrected. Cause 3 is worth up to 7500 more (3985 far commuters twice
-    a day at the attendance share, 2242 residents twice a day at the car share), which leaves about 24500 against 25846 counted.
+    49275 cars in the run, about 32000 with attendance and car share corrected. Cause 3 is worth up to 6500 more (3985 far commuters twice
+    a day at the attendance share, 1624 residents with a workplace beyond 45 km twice a day at the car share), which leaves about 25500
+    against 25846 counted.
   notes: An estimate from separate corrections. Routes, congestion and modes would react in a run.
 - metric: Trial of information minimisation (van Zuylen and Willumsen 1980) on border trips
   reference: 38 stations with a count; each station is left out once and predicted
