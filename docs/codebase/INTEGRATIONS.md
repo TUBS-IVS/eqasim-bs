@@ -88,8 +88,8 @@ The `matsim.output` stage builds a MATSim scenario using the **eqasim Java**
 project and **pt2matsim** (HAFAS/GTFS converter). synpp downloads and caches both
 as nested git checkouts under `eqasim-data/cache_*/matsim.runtime.*` (gitignored;
 AGENTS.md). Regression CI uses locked Python environments and does not provision
-the Java pipeline toolchain. Real pipeline runs require JDK 25, Maven, osmosis
-and osmconvert on the PATH (docs/USAGE.md "Requirements"). The Java package
+the Java pipeline toolchain. Real pipeline runs require JDK 25, Maven, osmosis,
+osmconvert and netconvert (SUMO 1.25.0 or newer) on the PATH (docs/USAGE.md "Requirements"). The Java package
 namespace is `org.eqasim.braunschweig.*` (fork `eqasim-java-bs`; same as in
 STACK.md) and is developed in that fork, not in this repo.
 

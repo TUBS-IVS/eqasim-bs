@@ -171,6 +171,17 @@ def test_the_crossing_penalty_of_the_gate_times_enters_the_cache_token(tmp_path,
     assert "crossing_penalty_s" not in incommuters.validate(_context(tmp_path, **{_SWITCH: False}))
 
 
+@pytest.mark.parametrize("roads", [{"road_network_builder": "pt2matsim"},
+                                   {"road_network_builder": "sumo", "sumo_network_params": "native"}])
+def test_a_run_of_the_synthesis_alone_does_not_lose_the_delay_at_junctions(tmp_path, roads):
+    from braunschweig.synthesis import incommuters
+
+    network = {_SWITCH: False, incommuters.KEY_GATE_TIME_MODEL: incommuters.GATE_TIME_MODEL_NETWORK, **roads}
+    _context(tmp_path, **network)  # no file: the 4.2 s of the jar
+    with pytest.raises(ValueError, match="crossing_penalty_s above 0"):
+        _context(tmp_path, model_parameters_path="configs/model_parameters.yml", **network)
+
+
 def test_weight_table_enters_the_cache_token(tmp_path, monkeypatch):
     from braunschweig import synpp_tokens
     from braunschweig.synthesis import incommuters

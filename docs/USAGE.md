@@ -44,6 +44,8 @@ exported MATSim config when moving a scenario. [OSM road integration](decisions/
   been computed then remain valid. Alternatively, its path is entered in a copy of the overlay of the run (`git_binary`, `java_binary`,
   `java_home` for Maven, `maven_binary`, `osmosis_binary`, `osmconvert_binary`, `braunschweig.population.popsim.uv_path`). However, these
   settings are part of the stage hashes. Consequently, all steps that use the program and all steps that depend on them are computed again.
+- **SUMO 1.25.0 or newer:** `netconvert` builds the roads and has to be on the PATH, or `sumo_binary` names it. Its type files and the JAR files of the
+  models are entered in the overlay of the run ([set-up](codebase/notes/sumo-road-network.md#prepare-the-tools)).
 - **Java:** The simulation and the Maven build need **JDK 25**, which is the level set in the `pom.xml` of the Java fork (ADR-0098). Both
   `java -version` and `mvn -version` have to report it. Otherwise, the `bin` folder of the JDK is placed first on the PATH, and `JAVA_HOME`
   is set to the JDK, because Maven prefers `JAVA_HOME` to the PATH. With an older Java, the run stops before the first stage.

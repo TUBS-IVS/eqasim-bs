@@ -14,7 +14,7 @@ The option stayed off because the full run that should have used it stopped in t
 
 1. `configs/base_bs.yml` sets `road_network_builder: sumo` with `sumo_network_params: berlin` and the HBS reduction.
 2. Every part of the model that uses roads reads the one network that `matsim.scenario.supply.processed` writes: routing, first mode choice, simulation, commuters from outside, freight and the entries of the region. Plans and simulation therefore have the same speeds without a correction.
-3. `crossing_penalty_s` is 0, because the speeds contain the delay at junctions. The preparation stage refuses a run in which the delay is counted twice, and one in which it is missing.
+3. `crossing_penalty_s` is 0, because the speeds contain the delay at junctions. The preparation and the stages of the commuters from outside refuse a run in which the delay is counted twice, and one in which it is missing.
 4. The paths of the SUMO type files and of the JAR files differ between machines, so they stay in a local overlay. A run without them stops before its first stage.
 
 ## Rejected
@@ -26,6 +26,11 @@ The option stayed off because the full run that should have used it stopped in t
 
 - Everything after the road network is computed again. PopulationSim is not affected.
 - Mean capacity and free speed of the links change strongly, see the record of the full network. ASSUMPTION: the Berlin models hold for this region. They were not compared with counts or measured speeds here, and the comparison with the count stations after the full run is the first test.
+- Two parameters of the commuters from outside were set on the former roads and are not fitted again: the slope of the entry gates
+  (`braunschweig.incommuters.home_gate_work_slope_per_km`, ADR-0261, with the gate capacity as the attraction) and the smallest capacity of a gate link
+  (`cordon_gate_facility_link_minimum_capacity_veh_per_h`, ADR-0167). A deviation at count stations near the border can come from them.
+- The SUMO roads have prohibited turns, which the roads of pt2matsim lack. The routes of eqasim-java-bs respect them, the departure times of the commuters from
+  outside (`network_times.py`) do not and can be too short. How much is not measured.
 - The network has more links, so the simulation needs more memory than before. How much is not measured.
 - The road import takes longer, see the same record.
 - Without SUMO, `road_network_builder: pt2matsim` and a copy of `configs/model_parameters.yml` with a penalty above 0 give the former roads.

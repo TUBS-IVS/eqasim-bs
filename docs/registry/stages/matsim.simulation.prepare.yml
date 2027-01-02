@@ -59,7 +59,7 @@ description: Prepares the MATSim run (config, freight injection, subpopulations)
   With driving_cost_per_car_enabled (issue 930) it writes, before the initial mode choice copies the config, the
   module braunschweigDrivingCosts (enabled, carConstantShift_u from driving_cost_car_constant_shift_u in utils;
   ADR-0313) and raises before that when the jar of the run does not hold its classes.
-  It refuses a run that counts the delay at junctions twice, in the Berlin speeds and in the crossing penalty, or not at all (ADR-0320, ADR-0321). With model_parameters_path it refuses a jar
+  It and the commuter stages refuse a run that counts the delay at junctions twice, in the Berlin speeds and in the crossing penalty, or not at all (ADR-0320, ADR-0321). With model_parameters_path it refuses a jar
   older than ADR-0318 or ADR-0320, passes the values of the simulation to the Java step that adapts the config, writes
   <prefix>mode_parameters.yml beside the final config and hashes the named file in validate() (ADR-0318).
   After eqasim's RunPreparation, the

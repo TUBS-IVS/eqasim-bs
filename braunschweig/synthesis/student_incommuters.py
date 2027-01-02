@@ -317,6 +317,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.transit.schedule",
     "braunschweig.matsim.scenario.day_end_margin",
     "braunschweig.matsim.config_modules",
+    "braunschweig.matsim.scenario.sumo_config",
     "braunschweig.matsim.simulation.mode_choice_reach",
     "braunschweig.matsim.simulation.model_parameters",
     "braunschweig.matsim.simulation.plan_check",

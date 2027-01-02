@@ -9,6 +9,7 @@ import pytest
 import yaml
 
 from braunschweig.matsim import config_modules, initial_mode_choice as I
+from braunschweig.matsim.scenario import sumo_config
 from braunschweig.matsim.simulation import mode_choice_reach as R
 from braunschweig.matsim.simulation import model_parameters as M
 from braunschweig.matsim.simulation import plan_check as C, prepare
@@ -63,8 +64,9 @@ def _variant(tmp_path, change):
     return str(path)
 
 
-def test_the_production_file_holds_the_values_built_into_the_jar():
-    """The switch to the file changes nothing: these are the numbers of eqasim-java-bs at ADR-0318."""
+def test_the_production_file_differs_from_the_jar_only_in_the_crossing_penalty():
+    """These are the numbers of eqasim-java-bs at ADR-0318. Only the crossing penalty is 0 instead of 4.2 s, because the
+    speeds of the production roads contain the delay at junctions (ADR-0321)."""
     parameters = M.load(PRODUCTION)
     assert parameters.mode_choice == {
         "betaCost_u_MU": -0.310998, "lambdaCostEuclideanDistance": -0.257501, "referenceEuclideanDistance_km": 4.4,
@@ -155,16 +157,16 @@ def test_the_speed_model_of_berlin_and_the_crossing_penalty_exclude_each_other(t
     with pytest.raises(ValueError, match="crossing_penalty_s to 0"):
         prepare.configure(RecordingContext(dict(sumo)))  # as the pipeline calls it
     for other in ({"sumo_network_params": "native"}, {"road_network_builder": "pt2matsim"}):
-        prepare._configure_one_crossing_delay(_Context(tmp_path, {**sumo, **other}))
+        prepare.configure(RecordingContext({**sumo, **other}))
         with pytest.raises(ValueError, match="crossing_penalty_s above 0"):
-            prepare._configure_one_crossing_delay(_Context(tmp_path, {**sumo, **other, M.KEY_PATH: PRODUCTION}))
-    prepare._configure_one_crossing_delay(_Context(tmp_path, {**sumo, M.KEY_PATH: PRODUCTION}))
+            prepare.configure(RecordingContext({**sumo, **other, M.KEY_PATH: PRODUCTION}))
+    prepare.configure(RecordingContext({**sumo, M.KEY_PATH: PRODUCTION}))
 
 
 def test_production_counts_the_delay_at_junctions_once(tmp_path):
     base = yaml.safe_load((M.REPOSITORY / "configs/base_bs.yml").read_text(encoding="utf-8"))["config"]
     assert base["road_network_builder"] == "sumo" and M.crossing_penalty_s(base[M.KEY_PATH]) == 0.0
-    prepare._configure_one_crossing_delay(_Context(tmp_path, base))
+    sumo_config.configure_one_junction_delay(_Context(tmp_path, base), 0.0)
 
 
 def test_the_crossing_penalty_comes_from_the_file_or_as_the_jar_has_it():
