@@ -1,0 +1,38 @@
+{
+ "speeds_m_s": [
+  1.2,
+  1.25
+ ],
+ "sample_outside": 15000,
+ "seed": 1234,
+ "batches": {
+  "portal": {
+   "tasks": 1214,
+   "connected_at_1.2": 326,
+   "connected_at_1.25": 327,
+   "only_at_1.25": 1,
+   "only_at_1.2": 0
+  },
+  "workers": {
+   "tasks": 1138,
+   "connected_at_1.2": 626,
+   "connected_at_1.25": 622,
+   "only_at_1.25": 0,
+   "only_at_1.2": 4
+  },
+  "students": {
+   "tasks": 999,
+   "connected_at_1.2": 579,
+   "connected_at_1.25": 576,
+   "only_at_1.25": 0,
+   "only_at_1.2": 3
+  },
+  "outside": {
+   "tasks": 15000,
+   "connected_at_1.2": 8303,
+   "connected_at_1.25": 8229,
+   "only_at_1.25": 15,
+   "only_at_1.2": 89
+  }
+ }
+}
