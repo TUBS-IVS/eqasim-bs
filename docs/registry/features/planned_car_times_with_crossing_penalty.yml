@@ -34,6 +34,7 @@ code_paths:
 - braunschweig/data/cordon/network_times.py
 - braunschweig/matsim/simulation/model_parameters.py
 - braunschweig/matsim/simulation/prepare.py
+- braunschweig/matsim/scenario/sumo_config.py
 - braunschweig/synthesis/incommuters.py
 - braunschweig/synthesis/student_incommuters.py
 evidence:

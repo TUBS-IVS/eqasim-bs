@@ -11,7 +11,8 @@ description: "Adds university student in-commuters from LSN enrollment with DEST
   runtime and the supply stages. The household car_availability of a student follows its mode, and the student
   carries the household of its MiD donor, drawn weighted, by commute length and by the income level of the
   origin Kreis (braunschweig.student_incommuters.donor_min_effective_pool, ASSUMPTION; report key donor_draw),
-  ADR-0191 decisions 6 and 7. With braunschweig.students.flows_enabled (default on, issue #140 Phase 4,
+  ADR-0191 decisions 6 and 7. The departures of drivers contain the time lost at crossings (ADR-0320); a run that counts it twice or
+  not at all is refused (ADR-0321). With braunschweig.students.flows_enabled (default on, issue #140 Phase 4,
   ADR-0213) the count and the origin come from the outside rows of the origin-destination table T times
   the effective day factor and the sampling rate, per origin Kreis and site, rounded with the margins kept;
   each agent carries its site (destination_id), a building of the site drawn by capacity, the commute length
@@ -54,6 +55,7 @@ features:
 - incommuter_time_chronology
 - student_incommuter_homes
 decisions:
+- ADR-0321
 - ADR-0320
 - ADR-0318
 - ADR-0120

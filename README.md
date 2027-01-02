@@ -338,7 +338,7 @@ python scripts/run_synpp.py configs/base_bs.yml my_run.yml
 ```
 
 We recommend 1 % of the residents for the first run, since it covers the chain from the raw data to the dashboards. For the end of 2025, the overlay
-[bs_2025.yml](configs/overlays/bs_2025.yml) is used. It reads the
+[bs_2025.yml](configs/overlays/bs_2025.yml) is copied instead and gets the same lines. It reads the
 [package of five tables](docs/population/DATA_LAYOUT.md#optional-annual-estimates) that is requested in step 3.
 
 <p align="center">

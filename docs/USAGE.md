@@ -170,8 +170,8 @@ The roads are built with SUMO 1.25.0 or newer and the Berlin models of speed and
 needs a local overlay that names the SUMO type files and the JAR files of the models, see
 [Prepare the tools](codebase/notes/sumo-road-network.md#prepare-the-tools).
 The run checks them before its first stage.
-To build only the network and mapped timetable, run
-`python scripts/run_synpp.py configs/base_bs.yml configs/overlays/network_only.yml`.
+To build only the network and mapped timetable, copy `network_only.yml` and run
+`python scripts/run_synpp.py configs/base_bs.yml my_network.yml`.
 The [network overlay](../configs/overlays/network_only.yml) inherits both builders' settings and
 the thread count from [the base configuration](../configs/base_bs.yml). Add the
 local paths in a copy of the overlay as shown in the setup note.
@@ -181,15 +181,16 @@ per-scale overlay; every feature flag lives exactly once in the base
 (ADR-0070). The resolved config is written to
 `<working_directory>/.merged_config.yml`. The overlays for 1 %, 25 %
 and 100 % and the one for 2025 end with `matsim_last_iteration: 0`, i.e. without MATSim
-replanning; an overlay of its own for a simulation is described in [step 5 of the README](../README.md#5-model-run):
+replanning; an overlay of its own for a simulation is described in [step 5 of the README](../README.md#5-model-run).
+A run takes one overlay. Therefore, the overlay is copied and the two SUMO entries are added to the copy:
 
 ```powershell
-# canonical production target (100 %, all features, popsim_mid):
-python scripts/run_synpp.py configs/base_bs.yml configs/overlays/test_100pct.yml
-# 25 % scale (a convergence run, not a validated one; see docs/runs/ for manifests):
-python scripts/run_synpp.py configs/base_bs.yml configs/overlays/test_25pct.yml
-# 1-Kreis smoke of the composed set:
-python scripts/run_synpp.py configs/base_bs.yml configs/overlays/test.yml
+# canonical production target (100 %, all features, popsim_mid), a copy of configs/overlays/test_100pct.yml:
+python scripts/run_synpp.py configs/base_bs.yml my_100pct.yml
+# 25 % scale (a convergence run, not a validated one; see docs/runs/ for manifests), a copy of test_25pct.yml:
+python scripts/run_synpp.py configs/base_bs.yml my_25pct.yml
+# 1-Kreis smoke of the composed set, a copy of test.yml:
+python scripts/run_synpp.py configs/base_bs.yml my_test.yml
 ```
 
 <details>
