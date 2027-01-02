@@ -7,7 +7,8 @@ repository:
     The prepared scenario comes from the run driving_costs_20270101/i930_on_sim on the server (eqasim-bs c94f4839, 1 %,
     pt2matsim roads with OSM enrichment, lanes, freight, cordon, household cars). Its config was edited with
     braunschweig.matsim.simulation.road_dynamics.apply of this branch. Jar: eqasim-java-bs 336d4da4 (local branch
-    fix/i829-separate-travel-times), SHA-256 starts with dfa9834d9aef5f22. Both arms use this jar.
+    fix/i829-separate-travel-times), SHA-256 starts with dfa9834d9aef5f22. Both arms use this jar. The check of the
+    corrected version names its own jar.
 configuration:
   base: configs/base_bs.yml
   notes: >-
@@ -40,12 +41,21 @@ validation:
 - metric: Overtaking in the full scenario, iteration 0 with the road capacity of 100 %
   reference: car entries on a link at which the car could reach the end at least 1 s before the truck in front
   result: >-
-    Old arm: 75 of 9400 cars left before the truck (0.8 %). New arm: 432 of 434 (99.5 %). The old arm has more cases because the
-    same car follows the same truck over many links.
+    Old arm: 69 of 9394 cars left before the truck (0.7 %), all on links with modelled lanes, where the car and the truck
+    wait in different lanes. New arm: 432 of 434 (99.5 %). Six further cases of the old arm are left out, because the truck
+    ended its trip on the link. The old arm has more cases because the same car follows the same truck over many links.
   artifact: docs/runs/artifacts/truck-overtaking-1pct-2027-01-02/Gap.java
 - metric: Car passengers
-  reference: log of RoadlessModeTravelTimeModule
+  reference: log of the Java module for separate travel times
   result: The modes car_passenger and motorcycle use the link travel times of the car in the new arm.
+- metric: Corrected Java version after the merge of main, iterations 0 to 2
+  reference: same scenario with the parameter file of ADR-0318 added, jar of eqasim-java-bs 4bd1fa92 (SHA-256 starts with 4a1e90d5a6411165)
+  result: >-
+    Finished without an error line. Car trips 48.46 % after iteration 2, against 48.47 % with the version before the
+    correction. Trucks read at least the travel times of the cars.
+  notes: >-
+    The later commit of the same branch removes a speed limit that MATSim already applies and covers modes that MATSim does
+    not observe. Neither changes a result in this configuration, so the run was not repeated.
 - metric: Links with modelled lanes, where MATSim does not allow overtaking
   reference: lanes file of the prepared scenario
   result: 118 links; on motorways 35 links with 5.5 km of 759 km.

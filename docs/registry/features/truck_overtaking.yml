@@ -9,7 +9,8 @@ description: |
   The preparation stage sets three MATSim values in the final config: qsim.linkDynamics from matsim_qsim_link_dynamics
   (PassingQ or FIFO), qsim.trafficDynamics from matsim_qsim_traffic_dynamics (kinematicWaves or queue) and
   travelTimeCalculator.separateModes from matsim_separate_travel_times. With separate travel times the class
-  RoadlessModeTravelTimeModule of eqasim-java-bs gives car passengers the travel times of the car. Reasons, limits and
+  SeparateTravelTimesModule of eqasim-java-bs gives car passengers the travel times of the car and keeps trucks from
+  seeing free flow where only cars were measured. Reasons, limits and
   rejected options: ADR-0319.
 stages:
 - matsim.simulation.prepare
@@ -35,7 +36,7 @@ evidence:
   - tests/test_road_dynamics.py
   off_path_byte_identical:
     claimed: true
-    test: tests/test_road_dynamics.py::test_the_generated_values_leave_the_config_unchanged_and_need_no_jar
+    test: tests/test_road_dynamics.py::test_the_generated_values_leave_the_config_unchanged
     note: |
       With FIFO, queue and false the config keeps its bytes. The effect of overtaking in the queue simulation is tested
       in eqasim-java-bs (TruckOvertakingTest).

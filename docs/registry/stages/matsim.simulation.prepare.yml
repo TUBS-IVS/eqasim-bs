@@ -71,8 +71,8 @@ description: Prepares the MATSim run (config, freight injection, subpopulations)
   qsim.insertingWaitingVehiclesBeforeDrivingVehicles from matsim_qsim_inserting_waiting_vehicles_first (default
   false) (ADR-0169). Before the initial mode choice copies the config it sets qsim.linkDynamics,
   qsim.trafficDynamics and travelTimeCalculator.separateModes from matsim_qsim_link_dynamics,
-  matsim_qsim_traffic_dynamics and matsim_separate_travel_times, and refuses a jar that would leave car
-  passengers at free-flow times (ADR-0319). With osm_road_enrichment enabled, dated speed changes are available to population routing
+  matsim_qsim_traffic_dynamics and matsim_separate_travel_times (ADR-0319). Before it starts, it refuses a jar
+  that would leave car passengers and trucks at free-flow times. With osm_road_enrichment enabled, dated speed changes are available to population routing
   and the cutter. After freight injection, the stage binds lane candidates and speed changes to the final directed
   links and exports native MATSim inputs (ADR-0235). Freight uses the prepared truck network for both endpoints.
   With SUMO roads, population routing uses the network CRS (EPSG:25832).

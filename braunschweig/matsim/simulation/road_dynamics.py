@@ -27,8 +27,9 @@ TRAFFIC_DYNAMICS = ("queue", "kinematicWaves")
 KEY_SEPARATE_TRAVEL_TIMES = "matsim_separate_travel_times"
 DEFAULT_SEPARATE_TRAVEL_TIMES = True
 
-#: Gives car_passenger the car travel times; without it separate travel times leave the passengers at free flow.
-PASSENGER_MODULE_CLASS = "org/eqasim/braunschweig/travel_time/RoadlessModeTravelTimeModule.class"
+#: Gives passengers the car travel times and trucks at least those; without it both see free flow where no vehicle of
+#: their mode was measured.
+TRAVEL_TIMES_MODULE_CLASS = "org/eqasim/braunschweig/travel_time/SeparateTravelTimesModule.class"
 
 
 def _choice(value, key, options):
@@ -46,18 +47,19 @@ def configure(context):
         raise ValueError(f"{KEY_SEPARATE_TRAVEL_TIMES} must be true or false, got {separate!r}")
 
 
-def apply(path, jar, link_dynamics, traffic_dynamics, separate_travel_times):
-    """Edit the three settings into the config ``path``; raise before any edit when ``jar`` lacks the passenger module.
+def require_support_in_jar(jar):
+    """Raise RuntimeError when ``jar`` lacks the Java module that separate travel times need."""
+    with zipfile.ZipFile(jar) as archive:
+        if TRAVEL_TIMES_MODULE_CLASS not in archive.namelist():
+            raise RuntimeError(f"{KEY_SEPARATE_TRAVEL_TIMES} requires an eqasim-java-bs jar with "
+                               f"{TRAVEL_TIMES_MODULE_CLASS}, otherwise car passengers travel at free flow: {jar}. "
+                               "Update eqasim-java-bs and build it again")
 
-    ``jar`` is opened only with separate travel times and may be None otherwise.
-    """
+
+def apply(path, link_dynamics, traffic_dynamics, separate_travel_times):
+    """Edit the three settings into the config ``path``. The caller checks the jar before (``require_support_in_jar``)."""
     _choice(link_dynamics, KEY_LINK_DYNAMICS, LINK_DYNAMICS)
     _choice(traffic_dynamics, KEY_TRAFFIC_DYNAMICS, TRAFFIC_DYNAMICS)
-    if separate_travel_times:
-        with zipfile.ZipFile(jar) as archive:
-            if PASSENGER_MODULE_CLASS not in archive.namelist():
-                raise RuntimeError(f"{KEY_SEPARATE_TRAVEL_TIMES} requires an eqasim-java-bs jar with "
-                                   f"{PASSENGER_MODULE_CLASS}, otherwise car passengers travel at free flow: {jar}")
     for module, name, value in (
             ("qsim", "linkDynamics", link_dynamics),
             ("qsim", "trafficDynamics", traffic_dynamics),

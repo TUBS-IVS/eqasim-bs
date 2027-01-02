@@ -457,6 +457,10 @@ def execute(context):
             Path(context.path("matsim.runtime.eqasim")) / context.stage("matsim.runtime.eqasim"))
         # Before the plans are routed, because walking and cycling speeds are among the values.
         options["adapt_config_arguments"] = model_parameters.adapt_arguments(parameters)
+    # Before the long preparation as well: an older jar would leave passengers and trucks at free-flow times (ADR-0319).
+    if context.config(road_dynamics.KEY_SEPARATE_TRAVEL_TIMES):
+        road_dynamics.require_support_in_jar(
+            Path(context.path("matsim.runtime.eqasim")) / context.stage("matsim.runtime.eqasim"))
     roads = _OsmRoadPreparation(context) if context.config("osm_road_enrichment") else None
     if roads is not None:
         options.update(prepare_routing_config=roads.prepare_routing_config, clean_enriched_road_modes=True)
@@ -533,14 +537,11 @@ def execute(context):
     # settings, so the order between the two only keeps every jar check before every edit.
     # Overtaking, queue growth and travel times per mode go into the FINAL config (#829, ADR-0319): the initial mode
     # choice copies it and must see the same travel time bindings as the run.
-    separate_travel_times = context.config(road_dynamics.KEY_SEPARATE_TRAVEL_TIMES)
     road_dynamics.apply(
         Path(context.path()) / result,
-        (Path(context.path("matsim.runtime.eqasim")) / context.stage("matsim.runtime.eqasim")
-         if separate_travel_times else None),
         context.config(road_dynamics.KEY_LINK_DYNAMICS),
         context.config(road_dynamics.KEY_TRAFFIC_DYNAMICS),
-        separate_travel_times,
+        context.config(road_dynamics.KEY_SEPARATE_TRAVEL_TIMES),
     )
     # The costs per car go into the FINAL config here (#930), so the initial mode choice, which copies it, uses them.
     if context.config(cost_switch.KEY_ENABLED):
