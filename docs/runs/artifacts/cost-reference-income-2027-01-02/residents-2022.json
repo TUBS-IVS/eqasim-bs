@@ -1,0 +1,47 @@
+{
+ "source": "popsim_private_households_20270101/b/cache/synthesis.population.sampled__674f22e1d2031fffde9129aaf8d0d1a5.p",
+ "sha256": "61d1ce12b777392a025fc46e917e4c4965edb9c00a9d8c424802a45ebac728cf",
+ "lambda": -0.8169,
+ "min_eur": 100.0,
+ "max_eur": 17998.0,
+ "residents": {
+  "count": 1111423,
+  "mean_eur": 4279.11,
+  "median_eur": 4006.0,
+  "neutral_reference_eur": 3213.89,
+  "mean_factor_at_reference": {
+   "3200": 0.9965,
+   "3220": 1.0016
+  }
+ },
+ "households": {
+  "count": 558148,
+  "mean_eur": 3677.74,
+  "median_eur": 3232.0,
+  "neutral_reference_eur": 2680.37,
+  "mean_factor_at_reference": {
+   "3200": 1.1558,
+   "3220": 1.1616
+  }
+ },
+ "residents_from_18": {
+  "count": 926648,
+  "mean_eur": 4096.48,
+  "median_eur": 3638.0,
+  "neutral_reference_eur": 3058.22,
+  "mean_factor_at_reference": {
+   "3200": 1.0377,
+   "3220": 1.043
+  }
+ },
+ "neutral_reference_by_county_eur": {
+  "03101": 3168.8,
+  "03102": 2886.1,
+  "03103": 3182.2,
+  "03151": 3626.5,
+  "03153": 2743.5,
+  "03154": 3163.5,
+  "03157": 3634.3,
+  "03158": 3308.3
+ }
+}

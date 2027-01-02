@@ -1,0 +1,47 @@
+{
+ "source": "bs_2025_moves_20270101/bs25_moves/cache/synthesis.population.sampled__0211bc8ee6f6fd0df90e4b11c95d5609.p",
+ "sha256": "c0602e70eddaa3f8234715899fd18fed61c0a0d3a1592867cec5e8216d1a38d5",
+ "lambda": -0.8169,
+ "min_eur": 100.0,
+ "max_eur": 17998.0,
+ "residents": {
+  "count": 1114203,
+  "mean_eur": 4288.73,
+  "median_eur": 4012.0,
+  "neutral_reference_eur": 3219.5,
+  "mean_factor_at_reference": {
+   "3200": 0.995,
+   "3220": 1.0001
+  }
+ },
+ "households": {
+  "count": 560128,
+  "mean_eur": 3676.09,
+  "median_eur": 3228.0,
+  "neutral_reference_eur": 2680.71,
+  "mean_factor_at_reference": {
+   "3200": 1.1556,
+   "3220": 1.1615
+  }
+ },
+ "residents_from_18": {
+  "count": 927060,
+  "mean_eur": 4102.39,
+  "median_eur": 3642.0,
+  "neutral_reference_eur": 3061.73,
+  "mean_factor_at_reference": {
+   "3200": 1.0367,
+   "3220": 1.042
+  }
+ },
+ "neutral_reference_by_county_eur": {
+  "03101": 3168.3,
+  "03102": 2896.2,
+  "03103": 3183.5,
+  "03151": 3641.2,
+  "03153": 2746.8,
+  "03154": 3164.8,
+  "03157": 3643.3,
+  "03158": 3308.5
+ }
+}

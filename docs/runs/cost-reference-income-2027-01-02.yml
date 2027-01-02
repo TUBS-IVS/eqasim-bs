@@ -1,0 +1,57 @@
+id: cost-reference-income-2027-01-02
+date: '2027-01-02'
+repository:
+  commit: f6408712c1426fd5c46c2af34ee29421ddfb9c90
+  branch: feature/bs-2025-production
+  notes: >-
+    Commit that computed the population of 2025. The population of the census date comes from 9fe2dc5787a7f02602812380918edfdb7b53cbd9.
+    Both were only read. derive.py is part of this record.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Stored populations of popsim-2025-home-100pct-2027-01-01 (2025) and of run b of popsim-private-households-100pct-2027-01-01
+    (census date 2022), both with random_seed 1234. Exponent of the income factor -0.8169 (lambdaCostIncome).
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8 population of private households, one draw per year
+pipeline:
+  targets:
+  - synthesis.population.sampled
+  notes: Nothing was computed again. derive.py reads the stored result of this stage and writes sums only.
+classification:
+- calibration
+status:
+  execution: completed
+  notes: Less than two minutes for both years.
+environment: run server (Linux), conda eqasim (Python 3.10)
+validation:
+- metric: Household income at which the mean income factor over all residents is 1
+  reference: none. It is a property of the modelled population and no observed value
+  result: >-
+    3,219.50 EUR per month for 2025 (1,114,203 residents), 3,213.89 for the census date (1,111,423). By county of 2025 between 2,746.8
+    (Goslar) and 3,643.3 (Peine). Adopted: 3,220 for both years.
+  artifact: docs/runs/artifacts/cost-reference-income-2027-01-02/residents-2025.json
+- metric: Mean income factor over all residents
+  reference: 1, the definition of the reference income in ADR-0315
+  result: >-
+    With 3,200 EUR, the value before, 0.9950 for 2025 and 0.9965 for the census date. With 3,220 EUR 1.0001 and 1.0016.
+  artifact: docs/runs/artifacts/cost-reference-income-2027-01-02/residents-2022.json
+- metric: Incomes of the residents
+  reference: none, reported only
+  result: >-
+    2025: mean 4,288.73 and median 4,012 EUR per resident, mean 3,676.09 and median 3,228 EUR per household. No resident without
+    an income, lowest 100 EUR.
+  artifact: docs/runs/artifacts/cost-reference-income-2027-01-02/residents-2025.json
+features:
+  note: Evidence for the reference income of the cost term only. No mode choice was run with the new value.
+artifacts:
+- docs/runs/artifacts/cost-reference-income-2027-01-02/derive.py
+- docs/runs/artifacts/cost-reference-income-2027-01-02/residents-2022.json
+- docs/runs/artifacts/cost-reference-income-2027-01-02/residents-2025.json
+issues:
+- '#23'
+decisions:
+- ADR-0315
+source: >-
+  python -B derive.py <stored synthesis.population.sampled> <file>, with the checkout of the run on PYTHONPATH. The SHA-256 of both
+  inputs is in the JSON files.
