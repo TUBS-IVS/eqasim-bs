@@ -27,7 +27,7 @@ description: >-
   walk-only trip with routingMode pt as pt-as-walk (plan_check.summarise, extended with this feature). The stage
   raises when the persons of the output differ from the input (eqasim removed persons with no
   feasible alternative) or an output is missing, and logs under [initial mode choice] and writes to
-  initial_mode_choice.json the persons before/after, the trips, the share of trips whose mode changed, the mode
+  initial_mode_choice.json the persons before/after, the crossing penalty of the config (crossing_penalty_s), the trips, the share of trips whose mode changed, the mode
   shares before and after (every person whose id does not start with pt_ or freight_, the in-commuters included:
   their numeric ids from make_incommuter_ids pass the analysis filter, and with the cordon their trips are
   unchanged by construction, so share_mode_changed counts them in the denominator) and the Java wall
