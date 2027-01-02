@@ -8,8 +8,9 @@ area: matsim
 description: |
   In eqasim-java-bs the router reads link travel times that are never below the empty link in the simulation, with the
   penalty crossing_penalty_s of configs/model_parameters.yml. The commuters and students from outside depart by times of
-  the same rule (braunschweig.data.cordon.network_times). The preparation stage refuses an older jar, and the Berlin speed
-  model of the SUMO roads together with a penalty above 0. Rule, limits and rejected options: ADR-0320.
+  the same rule (braunschweig.data.cordon.network_times). With a parameter file, as in production, the
+  preparation stage refuses an older jar. Without one it warns. It also refuses the Berlin speed model of the SUMO roads
+  together with a penalty above 0. Rule, limits and rejected options: ADR-0320.
 stages:
 - matsim.simulation.prepare
 - braunschweig.synthesis.incommuters

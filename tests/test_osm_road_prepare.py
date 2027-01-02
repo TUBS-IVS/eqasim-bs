@@ -357,6 +357,8 @@ def test_native_scenario_after_cut_freight_and_export(tmp_path, builder):
         "matsim_last_iteration": 0, "simwrapper_dashboards": False,
     }
     if builder == "sumo":
+        from tests.stage_context import parameters_without_crossing_penalty
+
         types = Path(os.environ["SUMO_HOME"]) / "data" / "typemap"
         options.update(
             road_network_builder=builder, sumo_network_params="berlin", sumo_hbs_capacity=True,
@@ -364,6 +366,7 @@ def test_native_scenario_after_cut_freight_and_export(tmp_path, builder):
             sumo_minimum_version="1.24.0",  # enough for this small extract
             sumo_type_files=[str(types / name) for name in ("osmNetconvert.typ.xml", "osmNetconvertUrbanDe.typ.xml")],
             sumo_matsim_classpath=os.environ["SUMO_MATSIM_CLASSPATH"],
+            model_parameters_path=parameters_without_crossing_penalty(root),
         )
 
     def stage(module, dirname):

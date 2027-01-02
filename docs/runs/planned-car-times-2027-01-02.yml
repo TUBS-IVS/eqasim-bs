@@ -42,13 +42,16 @@ validation:
   result: >-
     1,959,444 car legs, driven minus planned 6 s in the median and 106 s on average, sum of driven to planned times 1.09. The gap is larger when roads are
     empty, for example 58 s in the median for departures from 2 to 3 h. So at 100 % most links have an observed time.
-  notes: Before the change. Calculated on the server, the join is not committed.
+  notes: Before the change. Calculated on the server with full_run_gap.py.
+  artifact: docs/runs/artifacts/planned-car-times-2027-01-02/full_run_gap.json
 - metric: Last row of the table of the termination criterion
   reference: the iteration in which the controller stopped
   result: Iteration 10 in the run after the change, iteration 9 before.
 features:
   note: planned_car_times_with_crossing_penalty
 artifacts:
+- docs/runs/artifacts/planned-car-times-2027-01-02/full_run_gap.json
+- docs/runs/artifacts/planned-car-times-2027-01-02/full_run_gap.py
 - docs/runs/artifacts/planned-car-times-2027-01-02/planned_against_driven.json
 - docs/runs/artifacts/planned-car-times-2027-01-02/planned_against_driven.py
 issues:
@@ -56,4 +59,6 @@ issues:
 - '#23'
 decisions:
 - ADR-0320
-source: python planned_against_driven.py <output folder of MATSim> 10 <label>, once per run.
+source: >-
+  python planned_against_driven.py <output folder of MATSim> 10 <label>, once per run at 1 %, and python full_run_gap.py <output folder of MATSim> 57 for
+  the full run.

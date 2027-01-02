@@ -469,7 +469,11 @@ def execute(context):
     parameters_path = context.config(model_parameters.KEY_PATH)
     parameters = None if parameters_path is None else model_parameters.load(parameters_path)
     options = {}
-    if parameters is not None:
+    if parameters is None:
+        log.warning("[matsim.simulation.prepare] %s names no file, so the jar is not checked: one from before ADR-0320 plans "
+                    "car trips without the crossing penalty, with which the commuters from outside depart",
+                    model_parameters.KEY_PATH)
+    else:
         model_parameters.require_support_in_jar(
             Path(context.path("matsim.runtime.eqasim")) / context.stage("matsim.runtime.eqasim"))
         # Before the plans are routed, because walking and cycling speeds are among the values.

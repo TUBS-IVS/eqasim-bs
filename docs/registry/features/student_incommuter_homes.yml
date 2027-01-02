@@ -4,7 +4,7 @@ area: cordon
 description: >-
   A student from outside draws the home Gemeinde inside the ring by population times the weight curve of the
   origin-destination table and the distance to the site; the commute length is that of this home; a driver with such a
-  home departs by the free-flow network time of the direct way to the campus. Two switches, both on by default. Rule,
+  home departs by the free-flow network time of the direct way to the campus, with the time lost at crossings (ADR-0320). Two switches, both on by default. Rule,
   rejected options and limits are owned by ADR-0289; the figures by the run manifest.
 stages:
 - braunschweig.synthesis.student_incommuters

@@ -14,6 +14,12 @@ The simulation and its schedule-based transit engine remain in MATSim.
 | `sumo` | true | `native` | false | Isolate the import and rule changes |
 | `sumo` | true | `berlin` | true | Production |
 
+The Berlin speeds contain the delay at junctions, so `crossing_penalty_s` of `configs/model_parameters.yml` is 0. The
+other rows of the table need a copy of that file with a penalty above 0, named by `model_parameters_path`. The
+preparation stops when the delay would count twice or not at all
+([ADR-0320](../../decisions/ADR-0320-planned-car-times-contain-the-time-lost-at-crossings.md)). A build of the network
+alone needs neither.
+
 HBS can be toggled independently for either SUMO option. SUMO without enrichment is
 rejected because directed access, movements and speed changes depend on that evidence.
 
