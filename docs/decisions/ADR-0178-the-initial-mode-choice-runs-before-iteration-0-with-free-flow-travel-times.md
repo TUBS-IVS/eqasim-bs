@@ -6,6 +6,7 @@
   branch `fix/analysis-after-matsim-output`).
 - **Issue:** #542. **Supersedes:** decisions 1-3 of ADR-0155 (#465, mechanism 4); its diagnosis and its rejected
   options stand.
+- **Amended by:** ADR-0320 (2027-01-02): the free-flow times contain the time lost at crossings.
 - **Refined by:** ADR-0182 decision 5 (#566): the in-commuter subpopulations are excluded from this choice; the
   statement below that tours touching an `outside` activity keep their modes "exactly as in the loop" does not cover
   in-commuter tours without one.

@@ -165,7 +165,8 @@ def run(context, config_name: str, excluded_subpopulations: tuple[str, ...] = ()
 
     ``config_name`` is the MATSim config in the stage directory; the population is the file its
     ``plans.inputPlansFile`` names. Travel times are free flow (no travel time option is passed) plus the crossing penalty
-    of the config (ADR-0320), which the summary names (None: the config holds none). Raises ValueError if
+    of the config (ADR-0320), which the summary names (None: the config holds none). A jar from before ADR-0320 does not
+    apply it; only a run without a parameter file accepts such a jar, with a warning. Raises ValueError if
     the population is outside the stage directory, RuntimeError if it is empty or the choice removed persons (no
     feasible alternative) and FileNotFoundError if the runner wrote no output; the population is replaced only after
     all checks passed. Logs a warning if the choice changed no trip or the trips CSVs are empty. Writes
@@ -252,7 +253,7 @@ def run(context, config_name: str, excluded_subpopulations: tuple[str, ...] = ()
         return ", ".join(f"{mode} {100.0 * share:.1f}%" for mode, share in shares.items())
 
     logger.info("%s persons %d before, %d after; trips %d; share with changed mode %.1f%%; mode shares before: %s; "
-                "after: %s; free-flow travel times with a crossing penalty of %s s; Java wall time %.0f s", _LOG_TAG, persons_before, persons_after,
+                "after: %s; free-flow travel times, crossing penalty in the config %s s; Java wall time %.0f s", _LOG_TAG, persons_before, persons_after,
                 summary["n_trips"], 100.0 * summary["share_mode_changed"], percent(summary["mode_shares_before"]),
                 percent(summary["mode_shares_after"]), crossing_penalty_s, java_wall_time_s)
     return summary

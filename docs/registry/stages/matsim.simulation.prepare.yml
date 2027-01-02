@@ -59,8 +59,9 @@ description: Prepares the MATSim run (config, freight injection, subpopulations)
   With driving_cost_per_car_enabled (issue 930) it writes, before the initial mode choice copies the config, the
   module braunschweigDrivingCosts (enabled, carConstantShift_u from driving_cost_car_constant_shift_u in utils;
   ADR-0313) and raises before that when the jar of the run does not hold its classes.
-  It and the commuter stages refuse a run that counts the delay at junctions twice, in the Berlin speeds and in the crossing penalty, or not at all (ADR-0320, ADR-0321). With model_parameters_path it refuses a jar
-  older than ADR-0318 or ADR-0320, passes the values of the simulation to the Java step that adapts the config, writes
+  It and the commuter stages refuse a run that counts the delay at junctions twice, in the Berlin speeds and in the crossing penalty, or not at all
+  (ADR-0320, ADR-0321). With model_parameters_path it refuses a jar older than ADR-0318 or ADR-0320, without it it warns that the jar is not checked.
+  With it, it also passes the values of the simulation to the Java step that adapts the config, writes
   <prefix>mode_parameters.yml beside the final config and hashes the named file in validate() (ADR-0318).
   After eqasim's RunPreparation, the
   Java step RunAdaptLargeFacilityAccess works on large sites (all facilities at one coordinate, from
@@ -211,8 +212,8 @@ notes: >-
   first-replanning strategy of ADR-0155): with braunschweig.initial_mode_choice.enabled (default true) the stage
   calls, after the parking inputs and before the plan check, eqasim's
   org.eqasim.core.standalone_mode_choice.RunStandaloneModeChoice (braunschweig.matsim.initial_mode_choice.run) on
-  the FINAL config and the population file it names in plans.inputPlansFile, with free-flow travel times (no
-  travel-time option), --eqasim-configurator org.eqasim.braunschweig.BraunschweigConfigurator,
+  the FINAL config and the population file it names in plans.inputPlansFile, with free-flow travel times that contain the
+  time lost at crossings (ADR-0320; no travel-time option), --eqasim-configurator org.eqasim.braunschweig.BraunschweigConfigurator,
   standaloneModeChoice.outputDirectory mode_choice, removePersonsWithNoValidAlternatives true, the input and
   output trips CSVs (gzip) and global.numberOfThreads from matsim_threads or processes; and
   standaloneModeChoice.excludedSubpopulations from prepare._initial_mode_choice_excluded_subpopulations: the
@@ -220,7 +221,7 @@ notes: >-
   decision 5, feature record initial_mode_choice). mode_choice/output_plans.xml.gz
   is moved over the population file under its name, so the run, matsim.output and the plan check read the chosen,
   routed plans. The stage raises when the persons of the output differ from the input or an output is missing, and
-  logs under [initial mode choice] and writes to initial_mode_choice.json the persons before/after, the trips, the
+  logs under [initial mode choice] and writes to initial_mode_choice.json the persons before/after, the crossing penalty of the config (crossing_penalty_s), the trips, the
   share of trips whose mode changed, the mode shares before and after (in-commuters included; scope in the feature record initial_mode_choice) and the Java wall time
   (observations, not reference values). braunschweig.initial_mode_choice.weight is retired: a config that still
   sets it is refused in configure() with a pointer to ADR-0178.
