@@ -61,7 +61,8 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 #: table with the functions of braunschweig.data.census.households_size_age, ADR-0078).
 #: 2026-12-23 on branch feature/i760-gral-pilot: 98 (+6 braunschweig.immission.{meteorology,buildings,sources,
 #:   dispersion,concentration,exposure}, ADR-0297).
-EXPECTED_SOURCE_HASHING_STAGES = 98
+#: 2027-01-02 on branch fix/i829-gates-by-travel-time: 99 (+1 braunschweig.data.cordon_gate_times, ADR-0322).
+EXPECTED_SOURCE_HASHING_STAGES = 99
 
 #: Stages whose token holds a non-source part (data files, sizes) next to the module digests.
 _COMPOSITE_STAGES = {

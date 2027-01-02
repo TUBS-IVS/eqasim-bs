@@ -13,7 +13,7 @@ of `trips_final`). Nothing here repeats those.
 |---|---|
 | `config_keys.py` | The ONE home of the `braunschweig.portal.*` key names, defaults, `validate_settings`, the RNG offset, the `outside` purpose, the `portal_` location id prefix, the `portalGate` attribute name and `final_view_trips_stage` (which trips stage the validation analyses read). Every reader declares the keys with these constants. |
 | `classification.py` | Which legs are portal legs; consecutive portal destinations become one outside stay. |
-| `gates.py` | Road gate points, `exit_stops` and `choose_pt_gates` (timetable-aware pt gates, ADR-0152), the external point draw, the detour rule. `no_connection.py` resolves pt stays without an admissible gate (counted chain, ADR-0152). |
+| `gates.py` | Road gate points, the choice of the road gate (by travel time, ADR-0322; the detour rule is its fallback), `exit_stops` and `choose_pt_gates` (timetable-aware pt gates, ADR-0152), the external point draw. `no_connection.py` resolves pt stays without an admissible gate (counted chain, ADR-0152). |
 | `timing.py`, `modes.py` | Arrival at the gate and re-entry time from the diary; the fixed mode and its substitution. |
 | `rewrite.py` | Rewrites the trip table around the stays and emits the gate anchors. |
 | `stage.py`, `trips_final.py`, `anchors.py` | The synpp stage (one dict `{trips, anchors, report}`) and the two thin stages that hand one frame each to their consumers. |

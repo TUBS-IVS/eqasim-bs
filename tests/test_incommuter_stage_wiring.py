@@ -69,7 +69,9 @@ def _context(tmp_path, **config):
         "braunschweig.political_prefix": ["03101", "03102", "03103"], "cordon_incommuter_mode_balance": False,
         "cordon_incommuter_mode_reference_by_bundesland": False, incommuters._pt_connections.KEY_ENABLED: False,
         incommuters._incommuter_classes.KEY_ENABLED: False,
-        incommuters.KEY_GATE_TIME_MODEL: incommuters.GATE_TIME_MODEL_STRAIGHT_LINE, **config})
+        incommuters.KEY_GATE_TIME_MODEL: incommuters.GATE_TIME_MODEL_STRAIGHT_LINE,
+        "cordon_gate_choice": "straight_line",  # the gate by travel time has its own tests (test_gate_choice_wiring.py)
+        **config})
     incommuters.configure(ctx)
     return ctx
 
@@ -206,9 +208,11 @@ def test_weight_table_enters_the_cache_token(tmp_path, monkeypatch):
         incommuters.validate(_context(tmp_path, **{_SWITCH: True, "cordon_network_source_buffer_m": 30000.0}))
 
 
-def _execute(tmp_path, monkeypatch, *, enabled, network=None, places=None, flows=(("03241", "03101", 2000),), **config):
+def _execute(tmp_path, monkeypatch, *, enabled, network=None, places=None, flows=(("03241", "03101", 2000),), gate_times=None,
+             **config):
     """``execute`` of the stage on the home choice fixture, its other inputs stubbed; ``network``: the text of the car
-    network (gate time model ``network_free_flow``), else the rule of thumb; ``places``: the frame of the places stage."""
+    network (gate time model ``network_free_flow``), else the rule of thumb; ``places``: the frame of the places stage;
+    ``gate_times``: the result of the gate time stage."""
     import geopandas as gpd
     from braunschweig.data import external_workplaces
     from braunschweig.synthesis import incommuters
@@ -234,7 +238,8 @@ def _execute(tmp_path, monkeypatch, *, enabled, network=None, places=None, flows
         "braunschweig.data.cordon_gemeinden": home_choice.gemeinden(),
         "braunschweig.data.inkar.household_income": None,
         "matsim.scenario.supply.processed": {"network_path": "network.xml"},
-        "data.spatial.municipalities": gpd.GeoDataFrame(geometry=[home_choice.REGION], crs="EPSG:25832")}
+        "data.spatial.municipalities": gpd.GeoDataFrame(geometry=[home_choice.REGION], crs="EPSG:25832"),
+        "braunschweig.data.cordon_gate_times": gate_times}
     if places is not None:
         stages[incommuters.WORKPLACE_PLACES_STAGE] = places
     ctx.stage = lambda name: stages[name]

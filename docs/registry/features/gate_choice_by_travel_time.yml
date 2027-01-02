@@ -1,0 +1,75 @@
+feature: gate_choice_by_travel_time
+title: Long trips enter and leave through the fastest gate on the nationwide network (#829)
+plain_title: Long trips use the fastest road into the region
+plain_text: >-
+  Commuters and trips from far away enter the region on the road that is fastest for the whole way, for example on the
+  motorway from the west. Before, the straight line decided, and many of them came on smaller roads.
+area: cordon
+description: >-
+  cordon_gate_choice travel_time gives commuters from beyond the 45 km ring and residents' trips beyond the ring the road gate
+  with the shortest free-flow car time there and back. The former rules (draw from the home Kreis by capacity and distance;
+  smallest straight-line detour) are the counted fallback and the value straight_line. Rule, limits and rejected options:
+  ADR-0322.
+stages:
+- braunschweig.data.cordon_gate_times
+- braunschweig.synthesis.incommuters
+- braunschweig.synthesis.portal_trips.stage
+pipelines:
+  popsim_mid: active
+  popsim_open: inactive
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - cordon_gate_choice
+  - cordon_gate_time_max_fallback_share
+  - cordon_gate_time_max_snap_distance_m
+  - cordon_gate_time_max_gate_distance_m
+introduced:
+  issue: '#829'
+  pr: null
+  adr: ADR-0322
+detail_doc: null
+code_paths:
+- braunschweig/data/cordon/gate_times.py
+- braunschweig/data/cordon_gate_times.py
+- braunschweig/synthesis/incommuters.py
+- braunschweig/synthesis/portal_trips/gates.py
+- braunschweig/synthesis/portal_trips/stage.py
+evidence:
+  tests:
+  - tests/test_cordon_gate_times.py
+  - tests/test_gate_choice_wiring.py
+  off_path_byte_identical:
+    claimed: 'true'
+    test: tests/test_incommuter_assembly.py::test_home_choice_off_is_byte_identical
+    note: |
+      Without the gate times both stages take the former path. The frames of the in-commuters are compared with a stored digest
+      by the named test, those of the trips beyond the ring by the expected gates in tests/test_portal_trips_stage.py.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[gate_times]'
+    note: |
+      gate_times.choose logs the persons with a gate by travel time against those with the former rule, by reason, and raises
+      above cordon_gate_time_max_fallback_share. Counts: gate_choice in incommuters_report.json, road_gate_choice in
+      portal_trips_report.json.
+  reference:
+    kind: none
+    note: |
+      The times are modelled. No observed gate or route of a commuter is compared.
+validation:
+  state: unvalidated
+  runs:
+  - a39-south-cordon-gates-prod100-2027-01-02
+  - gates-by-travel-time-2027-01-02
+  metric: null
+  note: |
+    The replay compares the old and the new choice for the same persons. The comparison with the count stations needs a full run.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    Needs a full run and the comparison with the count stations of issue 829.
+  source: ADR-0322

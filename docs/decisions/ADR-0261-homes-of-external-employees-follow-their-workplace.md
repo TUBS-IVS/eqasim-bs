@@ -4,6 +4,9 @@
   owner approved the gate slope correction on 2026-12-16; merge review open. Extends
   [ADR-0029](ADR-0029-incommuter-injection-with-mode-balancer.md) and
   [ADR-0256](ADR-0256-external-worker-reporting-days.md).
+- **Amended by [ADR-0322](ADR-0322-the-gate-of-long-trips-is-the-fastest-one-on-the-nationwide-network.md) (2027-01-02, issue #829):**
+  an employee without a Gemeinde in the ring takes the gate with the shortest car time. The gate drawn from its Kreis
+  (decision 3, Limits) is only the fallback.
 - **Scope:** Employees who work in the region and live outside it (worker in-commuters with a real home in the ring,
   `cordon_incommuter_real_origin`). Students from outside, out-commuters and weekly commuters are not touched.
 

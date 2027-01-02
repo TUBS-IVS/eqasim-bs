@@ -579,8 +579,11 @@ def _nearest_by_detour(origin_xy, point_xy, candidate_xy):
     return np.argmin(inside + outside, axis=1)
 
 
-def choose_gates(origin_xy, point_xy, modes, road_gates, pt_gates: pd.DataFrame) -> pd.DataFrame:
-    """The gate of each stay: from ``pt_gates`` for pt stays, the road gate with the smallest detour otherwise.
+def choose_gates(origin_xy, point_xy, modes, road_gates, pt_gates: pd.DataFrame, road_choice=None) -> pd.DataFrame:
+    """The gate of each stay: from ``pt_gates`` for pt stays, a road gate otherwise.
+
+    The road gate is the one with the smallest straight-line detour, or the one that ``road_choice(origin_xy, point_xy,
+    fallback)`` names: gate ids for the road stays, with ``fallback(rows)`` giving the detour rule for single rows (#829).
 
     ``pt_gates`` (``choose_pt_gates`` result) has one row per pt stay, in the order of the pt stays in
     ``modes``. A pt stay whose ``gate_id`` is None raises: the fallback chain must resolve it before.
@@ -612,7 +615,16 @@ def choose_gates(origin_xy, point_xy, modes, road_gates, pt_gates: pd.DataFrame)
         if len(road_gates) == 0:
             raise ValueError(f"[portal_trips] {int((~is_pt).sum())} road stays but no road gate")
         road_xy = np.column_stack([road_gates.geometry.x.to_numpy(), road_gates.geometry.y.to_numpy()])
-        picked = _nearest_by_detour(origin_xy[~is_pt], point_xy[~is_pt], road_xy)
+        origin, point = origin_xy[~is_pt], point_xy[~is_pt]
+        road_ids = road_gates["gate_id"].to_numpy()
+        if road_choice is None:
+            picked = _nearest_by_detour(origin, point, road_xy)
+        else:
+            chosen = road_choice(origin, point,
+                                 lambda rows: road_ids[_nearest_by_detour(origin[rows], point[rows], road_xy)])
+            picked = pd.Index(road_ids).get_indexer(chosen)
+            if (picked < 0).any():
+                raise ValueError("[portal_trips] the gate choice names a gate that is not among the road gates")
         out.loc[~is_pt, "gate_id"] = road_gates["gate_id"].astype(str).to_numpy()[picked]
         out.loc[~is_pt, "kind"] = KIND_ROAD
         out.loc[~is_pt, "x"] = road_xy[picked, 0]
