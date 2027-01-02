@@ -15,6 +15,8 @@ class _Rec:
             return True
         if k == incommuters.KEY_HOME_CHOICE_ENABLED:
             return False      # this stub forgets the declared real homes the switch needs
+        if k == "model_parameters_path":
+            return None       # no file: the values of the jar
         return d if d is not None else 0
 
     def stage(self, descriptor, **kw):
