@@ -411,6 +411,10 @@ def validate(context):
     if _injects(context) and context.config(pt_connections.KEY_ENABLED):
         from braunschweig.data.transit import connections
         token["walking"] = connections.walk_token(context)
+    from braunschweig.synthesis import incommuters
+    if (_injects(context) and context.config(KEY_FLOWS_ENABLED) and context.config(KEY_DIRECT_TIME)
+            and context.config(incommuters.KEY_GATE_TIME_MODEL) == incommuters.GATE_TIME_MODEL_NETWORK):
+        token["crossing_penalty_s"] = incommuters.gate_time_crossing_penalty_s(context)
     if _injects(context) and context.config(KEY_FLOWS_ENABLED):
         for name, path in _flows_table_paths(context).items():
             if not os.path.isfile(path):

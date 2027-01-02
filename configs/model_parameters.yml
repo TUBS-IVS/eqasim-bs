@@ -75,7 +75,8 @@ simulation:
   walk_detour_factor: {value: 1.3, unit: ratio, status: transferred, source: paris_speeds}
   bicycle_speed_km_h: {value: 15.0, unit: km per hour, status: transferred, source: paris_speeds}
   bicycle_detour_factor: {value: 1.3, unit: ratio, status: transferred, source: paris_speeds}
-  # Time a car loses at a crossing.
+  # Time a car loses at a crossing, in the simulation and in the plans (ADR-0320). A change of it computes the day plans
+  # of the commuters from outside again. It has to be 0 with sumo_network_params: berlin, whose speeds contain the delay.
   crossing_penalty_s: {value: 4.2, unit: seconds, status: transferred, source: paris_crossing}
 
   # Share of the residents that chooses modes anew in an iteration. Freight is rerouted at the same rate.

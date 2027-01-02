@@ -38,6 +38,21 @@ def test_the_time_is_the_fastest_path_at_free_speed(tmp_path):
     assert T.times_from(graph, [0])[2] == 100.0
 
 
+def test_a_link_into_a_crossing_takes_the_crossing_penalty_longer(tmp_path):
+    # b (car from a, pt from c) and c (from b and d) have two incoming links, d has one; the pt link counts as in Java
+    path = tmp_path / "network.xml"
+    path.write_text(NETWORK, encoding="utf-8")
+    _, links = T.read_car_link_times(str(path), crossing_penalty_s=4.2)
+    times = links.set_index("link_id")["time_s"]
+    assert times.to_dict() == pytest.approx({"ab": 104.2, "bc": 54.2, "ad": 40.0, "dc": 64.2})
+
+
+@pytest.mark.parametrize("penalty", [-1.0, float("nan"), float("inf")])
+def test_an_impossible_crossing_penalty_raises(tmp_path, penalty):
+    with pytest.raises(ValueError, match="crossing_penalty_s"):
+        T.read_car_link_times(str(tmp_path / "network.xml"), crossing_penalty_s=penalty)
+
+
 def test_links_without_car_are_ignored_and_one_way_links_respected(tmp_path):
     _, links, graph = _graph(tmp_path)
     assert "cb" not in set(links["link_id"])

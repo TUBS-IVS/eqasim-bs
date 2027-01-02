@@ -149,6 +149,20 @@ def test_apply_stops_before_any_edit_when_a_value_did_not_arrive(tmp_path, fault
     assert not (tmp_path / "x_mode_parameters.yml").exists()
 
 
+def test_the_speed_model_of_berlin_and_the_crossing_penalty_exclude_each_other(tmp_path):
+    sumo = {"road_network_builder": "sumo", "sumo_network_params": "berlin", M.KEY_PATH: PRODUCTION}
+    with pytest.raises(ValueError, match="crossing_penalty_s to 0"):
+        prepare._require_one_crossing_delay(_Context(tmp_path, sumo))
+    prepare._require_one_crossing_delay(_Context(tmp_path, {**sumo, "sumo_network_params": "native"}))
+    prepare._require_one_crossing_delay(_Context(tmp_path, {**sumo, "road_network_builder": "pt2matsim"}))
+
+
+def test_the_crossing_penalty_comes_from_the_file_or_as_the_jar_has_it():
+    assert M.crossing_penalty_s("configs/model_parameters.yml") == M.load("configs/model_parameters.yml").simulation[
+        "crossing_penalty_s"]
+    assert M.crossing_penalty_s(None) == 4.2
+
+
 @pytest.mark.parametrize("name", list(M.JAR_SUPPORT))
 def test_an_older_jar_is_refused_although_the_file_holds_its_values(tmp_path, name):
     M.require_support_in_jar(_jar(tmp_path / "new.jar"))

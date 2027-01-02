@@ -4,7 +4,7 @@ and real home to workplace without a gate (ADR-0262).
 The in-commuters of ``braunschweig.synthesis.incommuters`` enter the simulated region at a road gate and drive to a
 workplace inside it; most of them start at a real home in the ring around the region. Their home departure is the
 work arrival minus the travel time; this module supplies both parts of that travel time as shortest-path times on the
-car network at free speed (link length over link free speed, no congestion), instead of the straight-line distance
+car network without congestion (link length over link free speed, plus the time lost at a crossing), instead of the straight-line distance
 times a detour factor at a fixed speed: the part inside the region (gate -> workplace, a forward search from the gate)
 and the part outside it (real home -> gate, a reverse search to the gate). The eqasim scenario cutter times the
 outside part of a cut car trip the same way: departure plus the routed time to the crossing link (ADR-0145).
@@ -20,8 +20,11 @@ difference of the inside part on the same pairs afterwards).
 
 Rules (all distances in metres, all times in seconds):
 
-* **Graph.** Directed; one edge per car link (``car`` in the link's ``modes``) with weight ``length / freespeed``; of
-  two parallel links the faster one. A car link with a length or free speed of zero or less raises.
+* **Graph.** Directed; one edge per car link (``car`` in the link's ``modes``) with weight ``length / freespeed``, plus
+  the crossing penalty where the link ends at a node with more than one incoming link. This is the rule of
+  ``DefaultCrossingPenalty`` in eqasim-java-bs, by which the simulation drives (ADR-0320): it counts the links of every
+  mode, and no link is exempt as the major one, because Java compares the capacity of a link with its own, too. Of
+  two parallel links the faster one counts. A car link with a length or free speed of zero or less raises.
 * **The gate's start.** ``ENTRY_END``: the end (to-) node of the gate's entry link, i.e. the vehicle has crossed into
   the region on that link. ``BOTH_ENDS``: the gate's link has no known driving direction; both of its nodes count and
   the smaller time wins (a flagged shortcut that ignores the driving direction on that one link). A gate whose start
@@ -56,6 +59,7 @@ from __future__ import annotations
 import gzip
 import logging
 import xml.etree.ElementTree as ET
+from collections import Counter
 from typing import Mapping, Sequence
 
 import numpy as np
@@ -77,18 +81,23 @@ HIGHWAY_ATTRIBUTE = "osm:way:highway"
 EXCLUDED_SNAP_HIGHWAY_PARTS = ("motorway", "trunk", "_link")
 
 
-def read_car_link_times(network_path: str) -> tuple[np.ndarray, pd.DataFrame]:
+def read_car_link_times(network_path: str, *, crossing_penalty_s: float = 0.0) -> tuple[np.ndarray, pd.DataFrame]:
     """Stream-parse a MATSim network XML(.gz) into node coordinates and the free-flow time of every car link.
 
     Returns ``(node_xy, links)``: ``node_xy`` is an ``n x 2`` float array of the node coordinates in the order of the
     file (a node's row is its position); ``links`` holds ``LINK_COLUMNS`` for the links whose ``modes`` contain
-    ``car``, with ``from_pos``/``to_pos`` the node positions and ``time_s = length_m / freespeed_m_s``, plus
+    ``car``, with ``from_pos``/``to_pos`` the node positions and ``time_s = length_m / freespeed_m_s`` plus
+    ``crossing_penalty_s`` (seconds, 0 or more) into a node with more than one incoming link of any mode, and
     ``capacity_veh_per_h`` (converted from the network's ``capperiod``, default one hour) for the gate entry link
     selection (:func:`selection_links`) and ``highway`` (the link's ``osm:way:highway`` attribute, None where absent)
     for the snap candidates. A car link with a length or a free speed of zero or less raises ``ValueError`` naming
     the link.
     """
+    if not (np.isfinite(crossing_penalty_s) and crossing_penalty_s >= 0.0):
+        raise ValueError("[network_times] crossing_penalty_s must be a finite number of seconds >= 0, got %r"
+                         % (crossing_penalty_s,))
     opener = gzip.open if str(network_path).endswith(".gz") else open
+    incoming: Counter[str] = Counter()
     positions: dict[str, int] = {}
     coordinates: list[tuple[float, float]] = []
     rows = []
@@ -105,6 +114,7 @@ def read_car_link_times(network_path: str) -> tuple[np.ndarray, pd.DataFrame]:
                 coordinates.append((float(elem.get("x")), float(elem.get("y"))))
                 elem.clear()
             elif elem.tag == "link":
+                incoming[elem.get("to")] += 1
                 modes = {mode.strip() for mode in (elem.get("modes") or "").split(",")}
                 if "car" in modes:
                     link_id, source, target = elem.get("id"), elem.get("from"), elem.get("to")
@@ -125,6 +135,13 @@ def read_car_link_times(network_path: str) -> tuple[np.ndarray, pd.DataFrame]:
         raise ValueError("[network_times] no car link parsed from %s" % network_path)
     links = pd.DataFrame(rows, columns=LINK_COLUMNS[:-1] + ["capacity_veh_per_h", "highway"])
     links["time_s"] = links["length_m"] / links["freespeed_m_s"]
+    if crossing_penalty_s > 0.0:
+        is_crossing = np.zeros(len(coordinates), dtype=bool)
+        is_crossing[[positions[node] for node, count in incoming.items() if count > 1 and node in positions]] = True
+        penalised = is_crossing[links["to_pos"].to_numpy()]
+        links.loc[penalised, "time_s"] += float(crossing_penalty_s)
+        logger.info("[network_times] %d of %d car links (%.1f %%) end at a crossing and take %.1f s longer",
+                    int(penalised.sum()), len(links), 100.0 * penalised.mean(), crossing_penalty_s)
     links["capacity_veh_per_h"] *= 3600.0 / capacity_period_s
     return np.asarray(coordinates, dtype=float).reshape(-1, 2), links[LINK_COLUMNS + ["capacity_veh_per_h", "highway"]]
 
