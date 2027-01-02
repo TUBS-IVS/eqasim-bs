@@ -89,7 +89,7 @@ project and **pt2matsim** (HAFAS/GTFS converter). synpp downloads and caches bot
 as nested git checkouts under `eqasim-data/cache_*/matsim.runtime.*` (gitignored;
 AGENTS.md). Regression CI uses locked Python environments and does not provision
 the Java pipeline toolchain. Real pipeline runs require JDK 25, Maven, osmosis
-and osmconvert on the PATH (README "Requirements"). The Java package
+and osmconvert on the PATH (docs/USAGE.md "Requirements"). The Java package
 namespace is `org.eqasim.braunschweig.*` (fork `eqasim-java-bs`; same as in
 STACK.md) and is developed in that fork, not in this repo.
 
@@ -98,7 +98,7 @@ STACK.md) and is developed in that fork, not in this repo.
 dl-de/by-2-0, CC BY 4.0 (LGLN), ODbL 1.0 (OSM), BA terms, urbistat terms
 (non-redistributable), and **BMDV non-commercial** for MiD 2023 — the most
 restrictive: any output depending on MiD 2023 inherits non-commercial use
-(README "License"; Data Registry licence fields).
+(README "Citation and license"; Data Registry licence fields).
 
 ## Evidence
 

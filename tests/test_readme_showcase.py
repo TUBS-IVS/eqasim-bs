@@ -111,7 +111,7 @@ def test_the_readme_states_the_numbers_of_its_pictures():
         f"The example generates {start['small_example_persons']:,} persons in 5,679 households with"
         f" {start['small_example_trips']:,} trips.",
         f"| **Run time** | {start['small_example_minutes']} min | {start['simulation_hours']} h for the simulation alone |",
-        f"The whole model reads {sum(inputs.values())} data sets. Of these, {inputs['provided']} are part of the repository, and"
+        f"Including the year 2025, the whole model reads {sum(inputs.values())} data sets. Of these, {inputs['provided']} are part of the repository, and"
         f" the other {to_obtain} are obtained in four ways",
         *(f"| {way} | {inputs[route]} |" for way, route in (
             ("Download", "download"), ("Application", "apply"), ("Request", "on_request"), ("Own build", "generate"))),
@@ -181,6 +181,20 @@ def test_every_neuron_has_a_seat_of_its_own_in_its_layer():
     for seats, size, y, radius in zip(neural_net.layers(_tables()[2], place), (6, 9, 4), place.heights, place.radii):
         assert len(np.unique(seats.round(6), axis=0)) == len(seats) == size
         assert (np.hypot((seats[:, 0] - place.centre) / radius, (seats[:, 1] - y) / radius / place.tilt) < 1).all()
+
+
+def test_the_first_run_names_the_times_of_the_reference_run():
+    """The figure is drawn by another command than the figures of the run, so a new run once would have left it on the old numbers."""
+    facts = json.loads((ASSETS / build.FACTS_FILE).read_text(encoding="utf-8"))
+    shown, run = facts["registry"]["first-run"], facts["run"]["figures"]
+    seconds = run["terminal"]["seconds_per_stage"]["matsim.simulation.run"]
+    of_the_run = {
+        "simulation_hours": round(seconds / 3600),
+        "iterations": run["terminal"]["iterations"],
+        "residents": run["numbers"]["residents"],
+        "trips": run["numbers"]["trips on one weekday"],
+    }
+    assert {name: shown[name] for name in of_the_run} == of_the_run, "run: python -m braunschweig.analysis.readme_showcase registry"
 
 
 def test_the_first_run_shows_every_way_to_obtain_an_input_and_ends_before_the_loop_begins_again():

@@ -82,7 +82,7 @@ config:
   # Data paths (identical to the smoke / validation configs).
   osm_network_path: osm/niedersachsen-latest.osm.pbf
 
-  # osmosis and osmconvert are found on the PATH (README, "Requirements"). Required on the
+  # osmosis and osmconvert are found on the PATH (docs/USAGE.md, "Requirements"). Required on the
   # synthesis.output DAG because synthesis.locations.education ->
   # eqasim_common.data.osm.locations -> eqasim_common.data.osm.chunked invokes them. Without
   # them the upfront stage validation aborts before any stage executes.

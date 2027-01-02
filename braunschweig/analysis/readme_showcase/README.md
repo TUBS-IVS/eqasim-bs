@@ -68,6 +68,7 @@ python -m braunschweig.analysis.readme_showcase registry
    ```bash
    python -m braunschweig.analysis.readme_showcase run --manifest docs/runs/<run id>.yml --iterations <n> --tables <directory>
    python -m braunschweig.analysis.readme_showcase film --tables <directory> --frames <empty directory>
+   python -m braunschweig.analysis.readme_showcase registry     # the first run in six steps names the times of this run
    ```
 
    The film requires a Pillow build that writes AVIF, which the locked `eqasim` environment does not include. Therefore, this

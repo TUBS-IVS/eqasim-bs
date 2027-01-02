@@ -320,7 +320,7 @@ part lands (see Implementation status).
   the first launch.** Without it every stage reads `module_hash_changed` (md5 replaced by
   the AST digest) and recomputes, PopulationSim and the MATSim chain included. Run
   `scripts/migrate_cache_metadata.py` with `--dry-run`, then for real, then
-  `scripts/explain_stale_stages.py ... --expect ""` (README "Reusing an existing cache").
+  `scripts/explain_stale_stages.py ... --expect ""` (docs/USAGE.md "Reusing an existing cache").
   The migration needs git and the revision `205a0fb7` (`git fetch origin main`).
 - **Migrate with the production interpreter** (the pinned `eqasim` environment, Python 3.10):
   the module hash (`ast.dump`) and the token's `python` field depend on the Python minor

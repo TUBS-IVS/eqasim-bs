@@ -204,6 +204,7 @@ commuters.
 
 <a id="quick-start"></a>
 <a id="data-setup"></a>
+<a id="requirements"></a>
 <a id="installation"></a>
 <a id="running-the-model"></a>
 
@@ -224,7 +225,7 @@ survey.
 | | Small example | Whole model |
 |---|---|---|
 | **Result** | 1 % of the residents with their homes, destinations and trips | All residents with their cars and daily plans, simulated weekday and dashboards |
-| **Input data** | 25 public files with 1.2 GB | 36 data sets, one of them on application and six on request |
+| **Input data** | 25 public files with 1.2 GB | 36 data sets, one of them on application and six on request (one of these only for 2025) |
 | **Programs** | Python environment, `git`, `osmconvert` | Additionally JDK 25, Maven, `osmosis`, `uv` and eqasim-java-bs |
 | **Run time** | 34 min | 34 h for the simulation alone |
 
@@ -243,7 +244,8 @@ python -m pip install --no-deps -r environments/requirements-server-linux-64.txt
 python scripts/run_tests.py --check                           # "errors": [] means that the environment is complete
 ```
 
-The whole model additionally requires JDK 25, Maven, `osmosis`, `osmconvert` and `uv` on the PATH ([all requirements](docs/USAGE.md#requirements)).
+The whole model additionally requires JDK 25, Maven, `osmosis`, `osmconvert` and `uv` on the PATH (details:
+[Requirements](docs/USAGE.md#requirements)).
 PopulationSim has an environment of its own, which is installed once:
 
 ```bash
@@ -270,13 +272,14 @@ The results are written to `eqasim-data/output_smoke_ipf`. The files `*_homes.gp
 
 ### 3. Input data of the whole model
 
-The whole model reads 117 data sets. Of these, 81 are part of the repository, and the other 36 are obtained in four ways:
+Including the year 2025, the whole model reads 117 data sets. Of these, 81 are part of the repository, and the other 36 are obtained in four
+ways:
 
 | Way | Data sets | Procedure |
 |---|---:|---|
 | Download | 20 | Open data such as roads, timetables and registered cars, partly by script and partly by hand |
 | Application | 1 | Travel survey MiD 2023, with a usage agreement of its own |
-| Request | 6 | Building and parking data of TUBS-IVS, via the [data request form](https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml) |
+| Request | 6 | Two data sets on buildings, three on parking and the package for the end of 2025, via the [data request form](https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml) |
 | Own build | 9 | Files that are computed with a script or another repository, e.g. the census cells with [cleancensus](https://github.com/TUBS-IVS/cleancensus#use-it) |
 
 ```bash
@@ -296,16 +299,15 @@ The check lists every file with its status and its expected place, and it names 
 |---|---|
 | `[OK]` | The file is at its place. |
 | `[MISSING]` | The file is required and has to be obtained before the run. |
-| `[RESTRICTED]` | The file requires a usage agreement. |
-| `[GENERATED]` | The file is the result of the script that is named there. |
+| `[GENERATED]` | The file is missing and has to be built with the script that is named there. |
+| `[RESTRICTED]` | The file is missing and available by application or request (step 3). Entries with the note "curation only" are not needed for a run. |
 | `[OPTIONAL]`, `[NOT NEEDED]` | The run does not depend on the file. |
 
 ### 5. Model run
 
 The settings consist of a [base file](configs/base_bs.yml) with all parameters and an overlay with the sampling rate, the folders and the number of
-iterations. The committed overlays of the whole region end with iteration 0, i.e. they compute the whole chain once without repeating the
-simulated weekday.
-Therefore, an overlay of its own is used for a simulation:
+iterations. The overlays for 1 %, 25 % and 100 % of the residents and the one for 2025 end with iteration 0, i.e. they compute the whole chain
+once without repeating the simulated weekday. Therefore, an overlay of its own is used for a simulation:
 
 ```bash
 cp configs/overlays/test_1pct.yml my_run.yml
@@ -327,8 +329,8 @@ python scripts/run_synpp.py configs/base_bs.yml my_run.yml
 ```
 
 We recommend 1 % of the residents for the first run, since it covers the chain from the raw data to the dashboards. For the end of 2025, the overlay
-[bs_2025.yml](configs/overlays/bs_2025.yml) is used, which needs
-[five further input tables](docs/population/DATA_LAYOUT.md#optional-annual-estimates).
+[bs_2025.yml](configs/overlays/bs_2025.yml) is used. It reads the
+[package of five tables](docs/population/DATA_LAYOUT.md#optional-annual-estimates) that is requested in step 3.
 
 <p align="center">
   <picture>
@@ -339,7 +341,8 @@ We recommend 1 % of the residents for the first run, since it covers the chain f
 </p>
 
 Figure 8 shows where the time is spent. The run times refer to the [reference run](docs/runs/prod100_cold_20261205.yml), which used its own
-overlay as described above. The simulation with 58 iterations took 34 h 06 min. If a run is interrupted, the same command continues with the first
+overlay as described above. The simulation with 58 iterations took 34 h 06 min. It used a Java heap of 68 GiB (`java_memory`), after a first attempt
+with all residents had run out of memory on the same server. If a run is interrupted, the same command continues with the first
 unfinished stage, and only the simulation itself starts again with iteration 0.
 
 ### 6. Results

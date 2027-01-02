@@ -173,9 +173,9 @@ builder and local paths in a copy of the overlay as shown in the setup note.
 **Canonical (composed) configuration** — a fixed feature base plus a thin
 per-scale overlay; every feature flag lives exactly once in the base
 (ADR-0070). The resolved config is written to
-`<working_directory>/.merged_config.yml`. The overlays end with
-`matsim_last_iteration: 0`, i.e. without MATSim replanning; an overlay of its own for a
-simulation is described in [step 5 of the README](../README.md#5-model-run):
+`<working_directory>/.merged_config.yml`. The overlays for 1 %, 25 %
+and 100 % and the one for 2025 end with `matsim_last_iteration: 0`, i.e. without MATSim
+replanning; an overlay of its own for a simulation is described in [step 5 of the README](../README.md#5-model-run):
 
 ```powershell
 # canonical production target (100 %, all features, popsim_mid):
