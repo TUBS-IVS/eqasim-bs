@@ -169,8 +169,8 @@ notes: 'Config keys: commute_day_state_enabled (default true, master switch, sha
   keyed through source_H_ID/source_P_ID (a MiD donor IS its own plan source, so the pool takes the
   same branch of that key precedence as the production stage rather than its fallback). Its report
   is logged AFTER the trip build, where trips_stage.run logs the identical line: the model''s
-  n_draws / n_fallback_purpose_marginal / n_fallback_global / n_capped counters are filled BY the
-  build, so a construction-time log would always print zeros and report a 100 % fallback rate as
+  n_draws / n_fallback_purpose_marginal / n_fallback_global / n_reported_stay /
+  n_fallback_reported_stay / n_capped counters are filled BY the build, so a construction-time log would always print zeros and report a 100 % fallback rate as
   no fallback at all. The line carries a SNAPSHOT of the report (dict(...)), never the live
   mapping: draw() mutates that one dict in place and logging renders its arguments lazily, so a
   handler that formats late would otherwise print the counters as of format time rather than as

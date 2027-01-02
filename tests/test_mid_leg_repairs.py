@@ -16,10 +16,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from braunschweig.popsim import diary_facts, trips
+from braunschweig.popsim import diary_facts, enriched_adapter, plan_validation, trips
+from braunschweig.popsim.closure_dwell import ClosureDwellModel
 from braunschweig.popsim.mid.donor import MID_WEGE_REQUIRED_COLS, load_mid_wege
 from braunschweig.popsim.mid.participation import derive_trip_class_seed
 from braunschweig.popsim.stage import config_keys
+from matsim.scenario import population
+from synthesis.output import select_person_output_columns
 
 REPO = Path(__file__).resolve().parents[1]
 RETURN, COPIES = {"return_legs_to_previous_origin": True}, {"drop_inserted_home_copies": True}
@@ -394,3 +397,199 @@ def test_trip_count_seed_follows_every_repair(tmp_path):
     persons = diary_facts.attach_plan_source_facts(persons, diary_facts.compute_diary_facts(wege))
     out = derive_trip_class_seed(persons, rng=np.random.RandomState(0), counts_closure=True, leg_repairs_active=True)
     assert out["trip_class"].tolist() == [2]
+
+
+# ---- trips between two stays at the own work or school place (issue #901, ADR-0316) --------------
+
+FIXED_STAGES = {"merge_work_and_school_stages": True, "work_school_stage_max_gap_minutes": 10}
+WAY_HOME = {"recode_way_home_reported_as_work_or_school": True, "way_home_min_stay_minutes": 240}
+BUSINESS = {"drop_business_legs_between_work_stays": True}
+
+
+def _clock(wege, hour, minute):
+    return (wege[hour] * 60 + wege[minute]).tolist()
+
+
+@pytest.mark.parametrize("code", [1, 3, 11, 12])
+def test_stages_of_one_way_to_work_or_school_become_one_trip(tmp_path, code):
+    legs = [(code, 1.0, 1, 400, 412), (code, 20.0, 5, 418, 450), (8, 21.0, 5, 960, 1000)]
+    wege = _timed(tmp_path, legs, **FIXED_STAGES)
+    assert wege["W_ZWECK"].tolist() == [code, 8]
+    way = wege.iloc[0]
+    assert (way.wegkm_imp, way.hvm_imp, way.wegmin_imp1) == (pytest.approx(21.0), 5, 50)
+    assert (way.W_SZS * 60 + way.W_SZM, way.W_AZS * 60 + way.W_AZM) == (400, 450)
+    assert way.W_SO1 == 1 and wege["n_legs_removed"].tolist() == [1, 1]
+
+
+@pytest.mark.parametrize("legs, kept", [
+    ([(1, 1.0, 1, 400, 412), (1, 20.0, 5, 423, 450)], 2),          # eleven minutes: a stop of its own
+    ([(1, 1.0, 1, 400, 412), (1, 20.0, 5, None, None)], 2),        # no clock time: nothing is guessed
+    ([(12, 1.0, 1, 400, 412), (11, 2.0, 1, 415, 430)], 2),         # Kita, then school: two places
+    ([(1, 1.0, 1, 400, 412), (2, 9.0, 4, 415, 430)], 2),           # a business trip that starts at once
+    ([(2, 1.0, 4, 400, 412), (2, 9.0, 4, 415, 430)], 2),           # two business stops, same vehicle
+    ([(2, 1.0, 1, 400, 412), (2, 90.0, 5, 415, 480)], 1),          # a business trip with a change of vehicle
+])
+def test_what_counts_as_a_stage_of_a_way_to_work_or_school(tmp_path, legs, kept):
+    assert len(_timed(tmp_path, legs, **FIXED_STAGES)) == kept
+
+
+@pytest.mark.parametrize("legs, so1, expected", [
+    ([(1, 9.0, 4, 480, 500), (1, 9.0, 4, 960, 980)], 1, [1, 8]),
+    ([(11, 1.0, 1, 480, 500), (11, 1.1, 1, 760, 780), (7, 3.0, 2, 900, 910), (8, 3.0, 2, 990, 1000)], 1, [11, 8, 7, 8]),
+    ([(4, 2.0, 4, 400, 410), (8, 2.0, 4, 430, 440), (1, 9.0, 4, 480, 500), (1, 9.0, 4, 960, 980)], 1, [4, 8, 1, 8]),
+    ([(1, 9.0, 4, 480, 500), (1, 9.0, 4, 700, 720)], 1, [1, 1]),                            # stay below four hours
+    ([(1, 9.0, 4, 480, 500), (1, 4.0, 4, 960, 980)], 1, [1, 1]),                            # another length
+    ([(1, 9.0, 4, 480, 500), (1, 9.0, 1, 960, 980)], 1, [1, 1]),                            # another mode
+    ([(1, 9.0, 4, 480, 500), (1, 9.0, 4, 960, 980), (8, 9.0, 4, 990, 999)], 1, [1, 1, 8]),  # the way home follows
+    ([(4, 2.0, 4, 400, 410), (1, 9.0, 4, 480, 500), (1, 9.0, 4, 960, 980)], 1, [4, 1, 1]),  # came from a shop
+    ([(1, 9.0, 4, 480, 500), (1, 9.0, 4, 960, 980)], 2, [1, 1]),                            # the day began elsewhere
+    ([(2, 9.0, 4, 480, 500), (2, 9.0, 4, 960, 980)], 1, [2, 2]),                            # business: rule of its own
+])
+def test_a_way_home_reported_as_a_way_to_work_or_school_leads_home(tmp_path, legs, so1, expected):
+    assert _timed(tmp_path, legs, so1=so1, **WAY_HOME)["W_ZWECK"].tolist() == expected
+
+
+@pytest.mark.parametrize("codes, expected, own", [
+    ([1, 2, 1, 8], [1, 8], 2),             # the errand and the way back
+    ([1, 2, 2, 2, 8], [1, 8], 3),          # a chain of customers
+    ([2, 2, 8], [2, 8], 1),                # from home to two customers: the day stays a working day
+    ([2, 1, 8], [1, 8], 1),                # a customer first: the day keeps its stay at the own workplace
+    ([1, 4, 2, 8], [1, 4, 2, 8], 0),       # a stop in between: every trip has a length
+    ([1, 1, 8], [1, 1, 8], 0),             # no business trip at either end
+    ([1, 2, 8, 2, 1, 8], [1, 8, 1, 8], 2),
+])
+def test_business_trips_between_two_stays_at_work_leave_the_day(tmp_path, codes, expected, own):
+    wege = _load(tmp_path, [(code, 5.0) for code in codes], shuffle=True, mode=4, **BUSINESS).sort_values("W_ID")
+    assert wege["W_ZWECK"].tolist() == expected
+    assert wege["n_legs_removed"].eq(own).all()
+    assert wege["n_business_legs_removed"].eq(own).all()
+    assert wege["business_km_removed"].tolist() == pytest.approx([5.0 * own] * len(expected))
+    facts = diary_facts.compute_diary_facts(wege)
+    assert facts["n_business_legs_removed"].tolist() == [own]
+
+
+def test_the_dropped_business_trips_reach_the_person_outputs(tmp_path):
+    """From the trip table through the plan-source facts to persons.csv and the MATSim person fields."""
+    wege = _load(tmp_path, [(1, 5.0), (2, 7.0), (2, 9.0), (8, 5.0)], mode=4, **BUSINESS)
+    persons = pd.DataFrame({"person_id": [0, 1], "household_id": [0, 1], "source_H_ID": [10, 11], "source_P_ID": [1, 1],
+                            "source_person_id": [5, 6], "source_household_id": [3, 4]})
+    out = enriched_adapter.run(diary_facts.attach_plan_source_facts(persons, diary_facts.compute_diary_facts(wege)))
+    assert out["business_legs_count"].tolist() == [2, 0]
+    assert out["business_distance_km"].tolist() == [16.0, 0.0]
+    columns = ["business_legs_count", "business_distance_km"]
+    assert select_person_output_columns(list(out.columns), "is_urban_resident")[-2:] == columns
+    assert [field for field in population.effective_person_fields(out) if field in columns] == columns
+    assert {column for column, *_ in population.RBW_PERSON_ATTRIBUTES} >= set(columns)
+    # Without the rule no such column appears anywhere.
+    plain = _load(tmp_path, [(1, 5.0), (8, 5.0)], mode=4, **RETURN)
+    out = enriched_adapter.run(diary_facts.attach_plan_source_facts(persons, diary_facts.compute_diary_facts(plain)))
+    assert not set(columns) & set(out.columns)
+
+
+def test_a_business_round_record_is_not_touched_by_the_business_rule(tmp_path):
+    wege = _load(tmp_path, [(1, 5.0), (8, 5.0), (2, 9.0, 4, 1), (2, 9.0, 4, 1)], **BUSINESS)
+    assert len(wege) == 4 and wege["n_business_legs_removed"].eq(0).all()
+
+
+def test_the_day_after_a_dropped_business_trip_past_midnight_keeps_its_times(tmp_path):
+    """The dropped leg carried the next-day flag; the way home behind it is the one that now crosses."""
+    legs = [(1, 9.0, 4, 900, 920), (2, 5.0, 4, 1430, 1450), (8, 9.0, 4, 1500, 1520)]
+    wege = _timed(tmp_path, legs, **BUSINESS)
+    wege["W_FOLGETAG"] = wege["W_FOLGETAG"].astype(int)
+    assert wege["W_ZWECK"].tolist() == [1, 8] and wege["W_FOLGETAG"].tolist() == [0, 1]
+
+
+def test_the_stay_at_work_spans_the_dropped_business_trip(tmp_path):
+    legs = [(1, 9.0, 4, 340, 360), (2, 5.0, 4, 600, 620), (1, 5.0, 4, 680, 700), (8, 9.0, 4, 850, 870)]
+    wege = _timed(tmp_path, legs, **BUSINESS)
+    persons = pd.DataFrame({"person_id": [1], "source_H_ID": [10], "source_P_ID": [1]})
+    table = trips.build_trip_table(persons, wege, exclude_rbw_legs=True, drop_leading_arrive_home_leg=True)
+    assert table["following_purpose"].tolist() == ["work", "home"]
+    assert table["to_own_workplace"].tolist() == [True, False]
+    assert table["followed_by_dropped_leg"].tolist() == [False, False]
+    assert table["activity_duration"].iloc[0] == (850 - 360) * 60
+
+
+@pytest.mark.parametrize("legs, minutes", [
+    ([(1, 9.0, 4, 480, 500), (2, 30.0, 4, 1020, 1080)], 580),
+    ([(1, 9.0, 4, 480, 500), (2, 5.0, 4, 600, 620), (1, 5.0, 4, 700, 720)], 220),
+    ([(1, 9.0, 4, 900, 920), (2, 5.0, 4, 1430, 1450)], 530),                      # past midnight
+    ([(1, 9.0, 4, 480, 500), (2, 30.0, 4, None, None)], None),                    # no clock times: counted
+    ([(1, 9.0, 4, 480, 500), (2, 5.0, 4, 600, 620), (2, 9.0, 4, None, None)], 120),   # the last readable arrival
+    ([(1, 9.0, 4, 480, 500), (2, 5.0, 4, 470, 490)], None),                       # out of order: counted
+])
+def test_a_day_that_ends_with_a_business_trip_keeps_the_reported_end_of_work(tmp_path, legs, minutes):
+    wege = _timed(tmp_path, legs, report_file=tmp_path / "report.json", **BUSINESS)
+    assert len(wege) == 1
+    assert wege["reported_stay_minutes"].fillna(-1).tolist() == [-1 if minutes is None else minutes]
+    counts = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))["repairs"]["drop_business_legs_between_work_stays"]
+    assert (counts["days_ending_with_one"], counts["of_these_without_usable_clock_times"]) == (1, int(minutes is None))
+
+
+@pytest.mark.parametrize("options", [{}, BUSINESS])
+def test_nobody_goes_home_before_the_last_reported_business_trip_had_ended(tmp_path, options):
+    """To work at 8:20, a business trip until 18:00, no way home reported: home from 19:00 (one hour of dwell)."""
+    wege = _timed(tmp_path, [(1, 9.0, 4, 480, 500), (2, 30.0, 4, 1020, 1080)], **options)
+    persons = pd.DataFrame({"person_id": [1], "source_H_ID": [10], "source_P_ID": [1]})
+    table, _report = trips.build_validated_trip_table(
+        persons, wege, exclude_rbw_legs=True, drop_leading_arrive_home_leg=True, resample=False)
+    home = table.sort_values("trip_index").iloc[-1]
+    assert home["following_purpose"] == "home" and home["departure_time"] == 19 * 3600
+    assert home["arrival_time"] - home["departure_time"] == (20 if options else 60) * 60
+
+
+def test_a_late_business_trip_is_closed_from_stays_of_the_same_morning_that_lasted_longer(tmp_path):
+    """Production dwell: the observed evening arrivals start a night shift and must not decide this way home."""
+    wege = _timed(tmp_path, [(1, 9.0, 4, 480, 500), (2, 30.0, 4, 1200, 1230)], **BUSINESS)
+    persons = pd.DataFrame({"person_id": [1], "source_H_ID": [10], "source_P_ID": [1]})
+    hour = 3600.0
+    for longer_stays, expected in ((30, 500 * 60 + 13 * hour), (29, 1230 * 60 + hour)):
+        cells = {("work", 0): np.array([8 * hour] * 50 + [13 * hour] * longer_stays), ("work", 3): np.full(50, 9 * hour)}
+        model = ClosureDwellModel(cells=cells, purpose_marginal={"work": np.concatenate(list(cells.values()))},
+                                  rng=np.random.RandomState(0), min_obs=30)
+        table = trips.build_trip_table(persons, wege, exclude_rbw_legs=True, drop_leading_arrive_home_leg=True)
+        home = plan_validation._append_return_home(table, hour, dwell_model=model).sort_values("departure_time").iloc[-1]
+        assert home["following_purpose"] == "home" and home["departure_time"] == expected
+        assert model.report["n_reported_stay"] == 1
+        assert model.report["n_fallback_reported_stay"] == int(longer_stays < 30)
+
+
+def test_a_joined_way_to_work_with_an_unreported_length_stays_unreported(tmp_path):
+    legs = [(1, 1.0, 1, 400, 412), (1, 20.0, 5, 418, 450)]
+    for second, expected in ((20.0, 21.0), (9999.0, 9999.0)):
+        _timed(tmp_path, legs)
+        table = pd.read_csv(tmp_path / "MiD2023_Wege.csv").assign(wegkm=[1.0, second])
+        table.to_csv(tmp_path / "MiD2023_Wege.csv", index=False)
+        way = load_mid_wege(tmp_path, **FIXED_STAGES).iloc[0]
+        assert (way["wegkm"], way["wegkm_imp"]) == (expected, 21.0)
+
+
+def test_the_counts_of_the_work_and_school_rules_reach_the_report(tmp_path):
+    context = _Context(tmp_path, **dict.fromkeys(
+        ("merge_work_and_school_stages", "recode_way_home_reported_as_work_or_school",
+         "drop_business_legs_between_work_stays"), True))
+    config_keys.configure_mid_leg_repairs(context)
+    diaries = [
+        [(1, 1.0, 1, 400, 412), (1, 20.0, 5, 418, 450), (2, 4.0, 4, 600, 610), (1, 4.0, 4, 650, 660), (8, 21.0, 5, 960, 1000)],
+        [(11, 1.0, 1, 480, 500), (11, 1.0, 1, 760, 780)],
+        [(1, 9.0, 4, 480, 500), (1, 3.0, 1, 700, 720), (8, 9.0, 4, 960, 980)],                 # cause unknown: stays
+        [(1, 9.0, 4, 480, 500), (1, 3.0, 1, None, None), (8, 9.0, 4, 960, 980)],               # no clock times: stays
+    ]
+    tables = []
+    for household, legs in enumerate(diaries):
+        _timed(tmp_path, legs)
+        tables.append(pd.read_csv(tmp_path / "MiD2023_Wege.csv").assign(H_ID=household))
+    pd.concat(tables).to_csv(tmp_path / "MiD2023_Wege.csv", index=False)
+    load_mid_wege(tmp_path, **config_keys.mid_leg_repair_options(context))
+    report = json.loads((tmp_path / "mid_leg_repairs_report.json").read_text(encoding="utf-8"))
+    assert report["options"]["work_school_stage_max_gap_minutes"] == 10
+    assert report["options"]["way_home_min_stay_minutes"] == 240
+    assert report["repairs"]["merge_work_and_school_stages"] == {
+        "legs_merged": 2, "ways": 1, "ways_work": 1, "ways_business": 0, "ways_education": 0}
+    assert report["repairs"]["recode_way_home_reported_as_work_or_school"] == {
+        "second_legs_after_such_a_stay": 1, "work": 0, "education": 1}
+    assert report["repairs"]["drop_business_legs_between_work_stays"] == {
+        "business_legs": 1, "between_work_stays": 2, "persons": 1, "kilometres": 8.0,
+        "kept_leg_takes_own_workplace": 0, "days_ending_with_one": 0, "of_these_without_usable_clock_times": 0}
+    assert report["legs_between_the_same_work_or_school_place"] == {
+        "work_to_work": {"timed": 1, "untimed": 1}, "education_to_education": {"timed": 0, "untimed": 0}}

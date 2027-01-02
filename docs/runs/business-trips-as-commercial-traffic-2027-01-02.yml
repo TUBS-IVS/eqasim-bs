@@ -1,0 +1,90 @@
+id: business-trips-as-commercial-traffic-2027-01-02
+date: '2027-01-02'
+repository:
+  commit: 336ff0f9a4d853e04828911a87136f97a89bffcc
+  branch: fix/i901-business-trip-destinations
+  notes: >-
+    The commit of the replay. Later commits of the branch keep the same trips. One of them moves times: where a day ends
+    with dropped business trips, the added way home starts after the last of them. The replay does not show that, closing_way_home.csv does.
+configuration:
+  base: configs/base_bs.yml
+  overlays: []
+  notes: >-
+    Two arms of the trip build, without (off) and with (on) the three switches of ADR-0316. Everything else as in
+    configs/base_bs.yml, seed included.
+sampling:
+  rate: 1.0
+  scope: >-
+    The stored persons of the 100 percent population of 2025 (stage synthesis.population.sampled of the run
+    bs_2025_moves_20270101). The survey tables count MiD 2023 B1 diaries and SrV 2023 trips, not this population.
+pipeline:
+  targets: []
+  notes: >-
+    replay_trip_build.py (artifact folder) runs braunschweig.popsim.trips_stage and the commute distance on the stored
+    persons. scripts/measure_home_to_home_trips.py gives the MiD tables, srv_business_trips.py the SrV table. No
+    PopulationSim solve, no location choice and no MATSim run.
+classification:
+- ab_test
+- validation
+status:
+  execution: completed
+  notes: >-
+    PopulationSim has to be solved again, because the seed counts the repaired diary and the target of the trips per
+    day changed (trip_class_target_shift.csv). The replay keeps persons and donors fixed and cannot show that effect.
+source: MiD 2023 B1 Wege and SrV 2023 (local raw deliveries, restricted; only aggregates are committed).
+environment: Replay on the Linux server, survey tables on a Windows workstation, eqasim Python 3.10.
+validation:
+- metric: Trips of the population from work to work and from education to education, which have no length in the model
+  reference: none, the arm without the rules is the comparison
+  result: >-
+    Work to work 82,153 and 7,595; education to education 23,100 and 12,294. All 68,599 trips with a business trip at
+    either end are gone. Left are 347 and 1,467 trips at most 10 minutes after the one before, 426 and 122 without reported clock times and 6,822 and 10,705 without a known cause.
+  artifact: docs/runs/artifacts/business-trips-as-commercial-traffic-2027-01-02/trips_without_length.csv
+- metric: Distance from home to work and who works
+  reference: none, the arm without the rules is the comparison
+  result: >-
+    394,705 and 394,713 persons have a trip to work, 380,849 and 380,801 one to the own workplace. 370,883 of 379,035
+    persons keep their commute distance; the mean rises from 13.49 to 13.66 km and the median from 7.54 to 7.62 km.
+    For education 190,700 of 197,821 keep it, the mean rises from 4.35 to 4.53 km and the median from 1.83 to 2.08 km.
+    The joined stages raise the distances, since the first stage alone had counted as the whole way. Diaries replaced by another donor diary in only one arm change too; they are not separated.
+  artifact: docs/runs/artifacts/business-trips-as-commercial-traffic-2027-01-02/trip_build_totals.csv
+- metric: Trips and kilometres that leave the day plans
+  reference: none, the arm without the rules is the comparison
+  result: >-
+    3,621,823 and 3,537,535 trips, 35.07 and 33.34 million diary kilometres. The trips with a business trip at either
+    end hold 1.75 million diary kilometres (5.0%). The model had them at 0 m, so they were not on the network before
+    either. Share of car trips in the diary modes 40.96% and 40.61%.
+  artifact: docs/runs/artifacts/business-trips-as-commercial-traffic-2027-01-02/trips_without_length.csv
+- metric: The same trips in the survey diaries
+  reference: none, MiD 2023 weekday diaries, each arm adds one rule
+  result: >-
+    Work to work 15,390 without the rules, 14,237 with joined stages, 14,064 with the ways home and 1,364 without the
+    business trips; education to education 2,133, 1,424 and 1,075.
+  artifact: docs/runs/artifacts/business-trips-as-commercial-traffic-2027-01-02/home_to_home_trips.csv
+- metric: Is a second leg with the same purpose a stage or the way home?
+  reference: The share by the time between the two legs
+  result: >-
+    Up to 5 minutes apart the mode changes in 83% of 738 pairs to work and 83% of 588 to school, after one to two hours
+    in 11% and 37%. After six hours and more 69% of 186 second legs to work and 74% of 236 to school are as long as the
+    way there with the same mode, up to 5 minutes apart 3% and 5%.
+  artifact: docs/runs/artifacts/business-trips-as-commercial-traffic-2027-01-02/work_school_evidence.csv
+- metric: The same rule in SrV 2023
+  reference: SrV 2023 as delivered
+  result: >-
+    496 trips (0.87% of the weight) lie between two stays at work. Without them no mode share moves by more than 0.13
+    percentage points and no share of a work-time class by more than 0.03.
+  artifact: docs/runs/artifacts/business-trips-as-commercial-traffic-2027-01-02/srv_business_trips.csv
+- metric: SrV target of the number of trips per day
+  reference: The target before the rule
+  result: >-
+    In total 1 or 2 trips rise by 0.61 and 5 or more fall by 0.57 percentage points. The largest change in a district is
+    0.84 (Braunschweig), the smallest maximum 0.29 (Salzgitter). Persons without a trip do not change.
+  artifact: docs/runs/artifacts/business-trips-as-commercial-traffic-2027-01-02/trip_class_target_shift.csv
+- metric: Start of the added way home on days that end with a dropped business trip
+  reference: none, the same MiD weekday diaries without rule 8 are the comparison (closing_way_home.py, one seed)
+  result: >-
+    520 diaries are closed in both arms; days kept open for an overnight trip get no way home, as in production. The
+    median start is 19.6 h without and 19.1 h with the rule, and for the 46 days whose last business trip ended at
+    22:00 or later 23.4 h and 24.0 h. None starts before the reported end and none after 03:00. Of 532 draws 20 had
+    too few longer stays and end one hour after the reported end.
+  artifact: docs/runs/artifacts/business-trips-as-commercial-traffic-2027-01-02/closing_way_home.csv

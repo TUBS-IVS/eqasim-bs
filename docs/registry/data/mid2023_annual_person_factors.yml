@@ -93,5 +93,6 @@ notes: |
   Recommended: Germany, first_100_km as the central value, up_to_100_km and all as the range; for distances and times that
   strolls enter, the same readings with _strolls_at_start. Computed again on 31 December 2026: the leg repairs have the
   night-shift rule since 24 December (ADR-0279, amendment), which moves no factor by more than 0.001 over the working day
-  and 0.003 over Tuesday to Thursday. Which indicator takes which row, and why: catalogue setting annualisation
+  and 0.003 over Tuesday to Thursday. The three rules of ADR-0316 (2027-01-02) are newer than this table: it still counts
+  business trips between two stays at work, which the plans no longer have. Which indicator takes which row, and why: catalogue setting annualisation
   (braunschweig/indicators/catalogue.yml) and ADR-0221, "Decisions of 2026-12-25 (annual values)".

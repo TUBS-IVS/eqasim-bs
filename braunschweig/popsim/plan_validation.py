@@ -48,6 +48,11 @@ HOME_CLOSURE_DWELL_S = 3600.0
 # time_imputation and departure_time_model for their guards.
 MAX_PLAN_TIME_SECONDS = 30 * 3600
 
+#: Optional column of the trip table: minutes after the arrival of a trip at which its stay was reported to go on
+#: still, because business trips inside the stay at work left the diary (``mid.leg_repairs`` rule 8, ADR-0316). Set
+#: on a day's last trip only, NaN elsewhere. The closing way home starts after that moment.
+REPORTED_STAY_MINUTES_COLUMN = "reported_stay_minutes"
+
 # Above this share of persons routed to the resample because their repaired chain
 # exceeds the bound, the bound and the donor pool disagree structurally (WARN);
 # below it the resample is a routine tail effect (INFO). ASSUMPTION (ADR-0146):
@@ -205,7 +210,9 @@ def _append_return_home(
       ``dwell_model.draw(last.following_purpose, last.arrival_time)`` when a
       :class:`~braunschweig.popsim.closure_dwell.ClosureDwellModel` is given
       (drawn from what MiD donors actually report for the same purpose and
-      arrival band), else the constant ``dwell_s``.
+      arrival band), else the constant ``dwell_s``. Where
+      :data:`REPORTED_STAY_MINUTES_COLUMN` holds a value, ``dwell`` is longer than it: the model draws from the
+      observed stays that lasted longer (``ClosureDwellModel.draw``), and ``dwell_s`` is added to it.
 
       **The plan-time cap is an EMPIRICAL-path behaviour only** (controller
       ruling R19). Only a DRAWN dwell can be long enough to push a chain past
@@ -325,6 +332,9 @@ def _append_return_home(
     closure_trip_durations = closure_rows["trip_duration"].to_numpy() if has_trip_duration else None
     has_mode = "mode" in df.columns
     closure_modes = closure_rows["mode"].to_numpy() if has_mode else None
+    closure_stay_s = (
+        closure_rows[REPORTED_STAY_MINUTES_COLUMN].fillna(0).to_numpy(dtype=float) * 60.0
+        if REPORTED_STAY_MINUTES_COLUMN in df.columns else None)
     has_trip_key = "trip_key" in df.columns
     # Per-person trip_id maximum computed once (a groupby, NaN skipped exactly like
     # Series.max) instead of one full-frame scan per closure. The value is only a
@@ -358,10 +368,13 @@ def _append_return_home(
         else:
             travel_time = max(0.0, last_arrival - float(closure_departures[i]))
 
-        if dwell_model is not None:
-            dwell = dwell_model.draw(purpose, last_arrival)
+        stay_s = float(closure_stay_s[i]) if closure_stay_s is not None else 0.0
+        if dwell_model is None:
+            dwell = dwell_s + stay_s
+        elif stay_s > 0:
+            dwell = dwell_model.draw(purpose, last_arrival, reported_stay_s=stay_s, rest_s=HOME_CLOSURE_DWELL_S)
         else:
-            dwell = dwell_s
+            dwell = dwell_model.draw(purpose, last_arrival)
 
         dep = last_arrival + dwell
         arr = dep + travel_time
@@ -374,7 +387,7 @@ def _append_return_home(
             # the row is left UNCAPPED for the post-repair bound validation (which
             # resamples the person), exactly as on the constant path.
             capped_dwell = max_plan_time_seconds - travel_time - last_arrival
-            if capped_dwell >= HOME_CLOSURE_DWELL_S:
+            if capped_dwell >= HOME_CLOSURE_DWELL_S + stay_s:
                 dwell = capped_dwell
                 dep = last_arrival + dwell
                 arr = dep + travel_time
@@ -474,7 +487,9 @@ def _log_closure_dwell_rates(report: dict) -> None:
     n_purpose_fallback = report.get("n_fallback_purpose_marginal", 0)
     n_global_fallback = report.get("n_fallback_global", 0)
     n_capped = report.get("n_capped", 0)
-    n_cell_used = n_draws - n_purpose_fallback - n_global_fallback
+    n_reported = report.get("n_reported_stay", 0)
+    n_reported_fallback = report.get("n_fallback_reported_stay", 0)
+    n_cell_used = n_draws - n_purpose_fallback - n_global_fallback - n_reported_fallback
 
     def _rate(n: int, total: int) -> float:
         return 100.0 * n / total if total > 0 else 0.0
@@ -489,6 +504,11 @@ def _log_closure_dwell_rates(report: dict) -> None:
         n_global_fallback, n_draws, _rate(n_global_fallback, n_draws),
         n_capped, n_draws, _rate(n_capped, n_draws),
     )
+    if n_reported:
+        log_fallback_rate(
+            logger, "plan_validation.reported_stay", n_reported_fallback, n_reported,
+            what="closure dwell after a reported end of the stay (ADR-0316): one hour after that end, because too few "
+                 "observed stays lasted longer")
     if n_draws > 0 and (n_global_fallback / n_draws) > CLOSURE_GLOBAL_FALLBACK_WARN_RATE:
         logger.warning(
             "[popsim.plan_validation] closure dwell: global-fallback rate %.1f%% exceeds "

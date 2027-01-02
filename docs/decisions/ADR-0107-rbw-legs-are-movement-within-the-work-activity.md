@@ -1,5 +1,6 @@
 # ADR-0107 · 2026-09-06 · rbW legs are movement within the work activity, not trips of the day plan
 - **Status:** active
+- **Extended by [ADR-0316](ADR-0316-business-trips-between-stays-at-work-are-commercial-traffic.md)** (2027-01-02): individually reported business trips between two stays at work leave the day plans too.
 - **Numbering:** ADR-0107 is the next free id after ADR-0106, allocated in the same 2026-09-06
   sweep (main checkout, every local worktree, the remote default branch, and the file lists of
   all open pull requests; highest id found anywhere ADR-0105). Ids are append-only.

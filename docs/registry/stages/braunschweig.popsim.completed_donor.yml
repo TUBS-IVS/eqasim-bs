@@ -126,7 +126,7 @@ notes: >-
   on the completed-donor persons frame and therefore reach the synthetic persons frame.
   braunschweig.popsim.stage reads src_ends_at_home / src_n_direct_legs for the closed-day
   trip_class seed (ADR-0108) and braunschweig.popsim.enriched_adapter reads src_n_rbw_legs /
-  src_rbw_distance_km for the rbW person attributes (ADR-0107). synthesis.output selects its
-  columns explicitly, so persons.csv changed only by the two rbW columns that were added
-  deliberately. Walkthrough of the whole resolution chain:
+  src_rbw_distance_km for the rbW person attributes (ADR-0107) and src_n_business_legs_removed /
+  src_business_km_removed for the business trips (ADR-0316). synthesis.output selects its
+  columns explicitly, so persons.csv has only these four of them, added deliberately. Walkthrough of the whole resolution chain:
   docs/codebase/notes/popsim-plan-source-resolution.md.

@@ -636,6 +636,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.mid.tenure_by_income",
     # The work-time class rules the work_time_class seed reads (imported by mid.participation;
     # issue #709, ADR-0219).
+    "braunschweig.calibration.business_trips",
+    "braunschweig.popsim.diary_facts",
     "braunschweig.calibration.work_time_classes",
     "braunschweig.parallelism",
     # Resolves this stage's worker count against the detected machine (memory-bound

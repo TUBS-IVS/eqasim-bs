@@ -784,7 +784,7 @@ DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG = True
 # braunschweig.popsim.mid.leg_repairs, reasons: ADR-0279). They act inside mid.donor.load_mid_wege, so EVERY stage
 # that loads the table must declare them through configure_mid_leg_repairs and pass mid_leg_repair_options --
 # otherwise seed, plan and distance pools read different diaries. Default OFF (the delivery as is);
-# configs/base_bs.yml sets all six switches to true. The two bounds apply only while their switch is on.
+# configs/base_bs.yml sets every switch to true. A bound applies only while its switch is on.
 KEY_INFER_DAY_START_AWAY = "braunschweig.population.popsim.infer_day_start_away"
 KEY_DAY_START_AWAY_BEFORE_HOUR = "braunschweig.population.popsim.day_start_away_before_hour"
 KEY_INFER_DAY_START_FROM_NIGHT_SHIFT = "braunschweig.population.popsim.infer_day_start_from_night_shift"
@@ -792,19 +792,37 @@ KEY_RETURN_LEGS_TO_PREVIOUS_ORIGIN = "braunschweig.population.popsim.return_legs
 KEY_DROP_INSERTED_HOME_COPIES = "braunschweig.population.popsim.drop_inserted_home_copies"
 KEY_MERGE_HOME_STAGES = "braunschweig.population.popsim.merge_home_stages"
 KEY_HOME_STAGE_MAX_GAP_MINUTES = "braunschweig.population.popsim.home_stage_max_gap_minutes"
+# Trips between two stays at the one place of work or school (issue #901, ADR-0316).
+KEY_MERGE_WORK_AND_SCHOOL_STAGES = "braunschweig.population.popsim.merge_work_and_school_stages"
+KEY_WORK_SCHOOL_STAGE_MAX_GAP_MINUTES = "braunschweig.population.popsim.work_school_stage_max_gap_minutes"
+KEY_RECODE_WAY_HOME = "braunschweig.population.popsim.recode_way_home_reported_as_work_or_school"
+KEY_WAY_HOME_MIN_STAY_MINUTES = "braunschweig.population.popsim.way_home_min_stay_minutes"
+KEY_DROP_BUSINESS_LEGS = "braunschweig.population.popsim.drop_business_legs_between_work_stays"
 KEY_INSERT_MISSING_OUTBOUND_LEGS = "braunschweig.population.popsim.insert_missing_outbound_legs"
 MID_LEG_REPAIR_SWITCHES = (KEY_INFER_DAY_START_AWAY, KEY_INFER_DAY_START_FROM_NIGHT_SHIFT,
-                           KEY_RETURN_LEGS_TO_PREVIOUS_ORIGIN, KEY_DROP_INSERTED_HOME_COPIES, KEY_MERGE_HOME_STAGES, KEY_INSERT_MISSING_OUTBOUND_LEGS)
+                           KEY_RETURN_LEGS_TO_PREVIOUS_ORIGIN, KEY_DROP_INSERTED_HOME_COPIES, KEY_MERGE_HOME_STAGES,
+                           KEY_MERGE_WORK_AND_SCHOOL_STAGES, KEY_RECODE_WAY_HOME, KEY_DROP_BUSINESS_LEGS,
+                           KEY_INSERT_MISSING_OUTBOUND_LEGS)
 # ASSUMPTION: a cut in a gradual decline. More than half of the first legs before 02:00 lead home, about one in
 # a hundred later in the day; from this hour on the share is close to that level (measured: ADR-0279).
 DEFAULT_DAY_START_AWAY_BEFORE_HOUR = 4
 # ASSUMPTION: a cut in a smooth decline, not a break in the data. The share of mode changes between two legs
 # home falls steadily with the gap up to one hour (measured: ADR-0279); longer waits for public transport exist.
 DEFAULT_HOME_STAGE_MAX_GAP_MINUTES = 10
+# ASSUMPTION: the bound of the ways home. Between two legs to work the share of mode changes falls in the same way;
+# between two legs to school it stays high up to half an hour, so some stages remain two trips (measured: ADR-0316).
+DEFAULT_WORK_SCHOOL_STAGE_MAX_GAP_MINUTES = 10
+# ASSUMPTION: a cut in a gradual rise. From this stay on about half or more of the second legs to work and most of
+# those to school are as long as the way there. For school the share is high from about two hours on, so some ways
+# home after a short school day keep their code (measured: ADR-0316).
+DEFAULT_WAY_HOME_MIN_STAY_MINUTES = 240
 # switch -> (its bound, default, exclusive upper limit); hours of the day / minutes
 _MID_LEG_REPAIR_BOUNDS = {
     KEY_INFER_DAY_START_AWAY: (KEY_DAY_START_AWAY_BEFORE_HOUR, DEFAULT_DAY_START_AWAY_BEFORE_HOUR, 24),
     KEY_MERGE_HOME_STAGES: (KEY_HOME_STAGE_MAX_GAP_MINUTES, DEFAULT_HOME_STAGE_MAX_GAP_MINUTES, 720),
+    KEY_MERGE_WORK_AND_SCHOOL_STAGES: (KEY_WORK_SCHOOL_STAGE_MAX_GAP_MINUTES,
+                                       DEFAULT_WORK_SCHOOL_STAGE_MAX_GAP_MINUTES, 720),
+    KEY_RECODE_WAY_HOME: (KEY_WAY_HOME_MIN_STAY_MINUTES, DEFAULT_WAY_HOME_MIN_STAY_MINUTES, 1440),
 }
 
 

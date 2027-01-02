@@ -751,6 +751,21 @@ def test_log_closure_dwell_rates_warns_on_majority_global_fallback(caplog):
     assert not any(r.levelno == logging.WARNING for r in caplog.records)
 
 
+def test_log_closure_dwell_rates_warns_when_reported_stays_mostly_get_the_constant(caplog):
+    """ADR-0316: no observed longer stay for most days with a reported end means broken pools."""
+    import logging
+
+    for n_fallback, warns in ((4, False), (100, True)):
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger="braunschweig.popsim.plan_validation"):
+            pv._log_closure_dwell_rates({
+                "n_draws": 200, "n_reported_stay": 100, "n_fallback_reported_stay": n_fallback})
+        lines = [r for r in caplog.records if "plan_validation.reported_stay" in r.getMessage()]
+        assert len(lines) == 1 and f"{n_fallback}" in lines[0].getMessage()
+        assert (lines[0].levelno == logging.WARNING) is warns
+        assert any(f"cell {200 - n_fallback}/200" in r.getMessage() for r in caplog.records)
+
+
 def test_resample_chains_raises_on_mismatched_weight_length():
     """IMPORTANT-5: mismatched donor_weights length must raise ValueError."""
     import numpy as np

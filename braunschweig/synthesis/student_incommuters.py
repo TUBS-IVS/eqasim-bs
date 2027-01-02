@@ -254,6 +254,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.synthesis.shift_days.site_floors",     # the floor shares of the shift sites (ADR-0225)
     # the morning departures of the night days of the worker in-commuters (issue #709); no student path runs it
     "braunschweig.synthesis.shift_days.night_return",
+    "braunschweig.calibration.business_trips",
     "braunschweig.calibration.work_time_classes",
     "braunschweig.constants",
     "braunschweig.data.cordon.demand",

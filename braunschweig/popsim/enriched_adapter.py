@@ -31,15 +31,18 @@ logger = logging.getLogger(__name__)
 #: output column name. ``n_rbw_legs`` / ``rbw_distance_km`` describe the donor's
 #: regular work-related trips (regelmaessige berufliche Wege, MiD W_RBW): they
 #: explain why a person's realised plan can be short or empty, so they must be
-#: analysable in persons.csv and readable in the MATSim population.
+#: analysable in persons.csv and readable in the MATSim population. The two business facts are the
+#: individually reported business trips between two stays at work that left the plan (ADR-0316).
 RBW_SOURCE_FACT_COLUMNS = {
     "src_n_rbw_legs": "rbw_legs_count",
     "src_rbw_distance_km": "rbw_distance_km",
+    "src_n_business_legs_removed": "business_legs_count",
+    "src_business_km_removed": "business_distance_km",
 }
 
 #: Structural default for a person whose plan source carries no diary facts (no
 #: rbW leg reported). Also the dtype selector for the exported column.
-_RBW_FILL = {"rbw_legs_count": 0, "rbw_distance_km": 0.0}
+_RBW_FILL = {"rbw_legs_count": 0, "rbw_distance_km": 0.0, "business_legs_count": 0, "business_distance_km": 0.0}
 
 
 def _attach_rbw_attributes(out: pd.DataFrame) -> pd.DataFrame:
@@ -89,7 +92,8 @@ def run(persons: pd.DataFrame) -> pd.DataFrame:
           embedding strings from sampled do not reach the output).
         - ``rbw_legs_count`` (int) / ``rbw_distance_km`` (float) copied from the
           plan-source facts ``src_n_rbw_legs`` / ``src_rbw_distance_km`` ONLY
-          when those are present; absent facts leave the output unchanged.
+          when those are present; absent facts leave the output unchanged. The same for
+          ``business_legs_count`` / ``business_distance_km``.
     """
     # Usual-use evidence ends at sampled. Keep the existing passenger path's
     # respondent keys only when it provided them independently of this signal.

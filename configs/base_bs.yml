@@ -647,6 +647,17 @@ config:
   # Two legs home at most this many minutes apart are stages of one way home (change of vehicle).
   braunschweig.population.popsim.merge_home_stages: true
   braunschweig.population.popsim.home_stage_max_gap_minutes: 10
+  # Trips between two stays at the one place of work or school would have 0 m (issue #901, ADR-0316).
+  # Two legs to work or to the same kind of school at most this many minutes apart are stages of one way.
+  braunschweig.population.popsim.merge_work_and_school_stages: true
+  braunschweig.population.popsim.work_school_stage_max_gap_minutes: 10
+  # A second leg to work or school after a stay of at least this many minutes, as long as the way there and with
+  # the same mode, is the way home.
+  braunschweig.population.popsim.recode_way_home_reported_as_work_or_school: true
+  braunschweig.population.popsim.way_home_min_stay_minutes: 240
+  # Business trips between two stays at work are commercial traffic inside the work activity, like the rbW legs
+  # above; number and km stay on the person (businessLegsCount / businessDistanceKm) for #371.
+  braunschweig.population.popsim.drop_business_legs_between_work_stays: true
   # A leg home that still starts at home lacks its way out: insert it with the same length and mode,
   # purpose and clock times "no answer" (filled by time_imputation_mode keep_readable; whole_chain is refused).
   braunschweig.population.popsim.insert_missing_outbound_legs: true

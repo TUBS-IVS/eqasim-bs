@@ -75,6 +75,7 @@ features:
 - mid_passenger_availability
 - carless_routing_remode
 - rbw_leg_convention
+- mid_leg_repairs
 - urban_parking
 - general_day_absence
 - parking_cost_zones

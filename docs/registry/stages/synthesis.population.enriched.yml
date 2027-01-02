@@ -33,6 +33,7 @@ features:
 - income_aware_cars
 - pt_subscription_conditioned
 - rbw_leg_convention
+- mid_leg_repairs
 - reactivated_person_attributes
 decisions:
 - ADR-0121

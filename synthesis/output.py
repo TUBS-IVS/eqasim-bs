@@ -21,7 +21,8 @@ import numpy as np
 # work-related trips (regelmaessige berufliche Wege, MiD W_RBW), copied from the
 # plan-source diary facts by braunschweig.popsim.enriched_adapter. They document why
 # a person's realised plan can be short or empty, so analyses can separate those
-# persons from genuinely immobile ones.
+# persons from genuinely immobile ones. business_legs_count / business_distance_km are the
+# business trips between two stays at work that left the plan (ADR-0316), same path.
 #
 # day_absence_state -- present/absent_household/absent_individual (issue #370, ADR-0110) -- is
 # the general day-absence draw for EVERY enriched person, merged in by
@@ -29,6 +30,7 @@ import numpy as np
 # braunschweig.synthesis.day_absence.absence_stage. Independent of commute_day_state.
 PERSON_OPTIONAL_OUTPUT_COLUMNS = ("license_type", "economic_status", "employment_status",
                                   "rbw_legs_count", "rbw_distance_km",
+                                  "business_legs_count", "business_distance_km",
                                   "commute_day_state", "day_absence_state",
                                   "car_passenger_availability",
                                   "passenger_availability_source")

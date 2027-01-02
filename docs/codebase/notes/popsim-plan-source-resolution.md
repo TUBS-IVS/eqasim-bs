@@ -101,7 +101,9 @@ Downstream, on the population that the donor build feeds:
 8. **Person attributes** — `braunschweig.popsim.enriched_adapter` reads
    `src_n_rbw_legs` / `src_rbw_distance_km` into `rbw_legs_count` /
    `rbw_distance_km`, which `synthesis.output` and the MATSim population writer then
-   export.
+   export. `src_n_business_legs_removed` / `src_business_km_removed` become
+   `business_legs_count` / `business_distance_km` on the same path; they exist only while the
+   trip table was loaded with `drop_business_legs_between_work_stays` (ADR-0316).
 
 ## Contract 1: one rng stream, one order
 
@@ -129,7 +131,7 @@ that is intended, and it is why a code edit to one of those files is not free (c
 
 ## Contract 2: the `src_*` columns propagate (intended)
 
-`attach_plan_source_facts` runs **regardless of the flags**, so the eight `src_*`
+`attach_plan_source_facts` runs **regardless of the flags**, so the `src_*`
 columns sit on the completed-donor persons frame and therefore reach the synthetic
 persons frame as well. This was flagged during review and is deliberate (ruling R8 of
 the plan-structure implementation):
@@ -140,10 +142,10 @@ the plan-structure implementation):
   would be both slower and a second place to get the definition wrong;
 - `synthesis.output` selects its columns **explicitly**, so `persons.csv` did not
   change when the columns appeared — it changed only when `rbw_legs_count` /
-  `rbw_distance_km` were added on purpose.
+  `rbw_distance_km` and `business_legs_count` / `business_distance_km` (ADR-0316) were added on purpose.
 
 If you add a step that copies "all columns" of the persons frame somewhere, remember
-these eight are there.
+these columns are there.
 
 ## MiD-only, and what ENTD does instead
 

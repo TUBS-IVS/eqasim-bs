@@ -6,7 +6,7 @@ Build the SrV 2023 per-Kreis trip-class control target
 Reads ONLY the committed SrV aggregate (no raw microdata):
     eqasim-data/data/braunschweig/srv/srv2023_trip_classes_by_kreis.csv
 
-Classes (SrV E_ANZ_WEGE, matched by braunschweig.popsim.attributes.map_trip_class
+Classes (SrV E_ANZ_WEGE without the business trips between two stays at work, ADR-0316; matched by braunschweig.popsim.attributes.map_trip_class
 on the MiD side): 0 / 1-2 / 3-4 / 5+ trips on the reporting day. The four
 ``trips_*`` share columns are renormalised to sum to 1 per row (``share_trips_invalid``
 is dropped, mirroring how ``scripts/build_blended_kreis_targets.py`` drops
@@ -67,7 +67,9 @@ HEADER = """\
 # scripts/build_trip_class_target.py from the COMMITTED SrV aggregate
 # (eqasim-data/data/braunschweig/srv/srv2023_trip_classes_by_kreis.csv; NO raw
 # microdata). Classes: 0 / 1-2 / 3-4 / 5+ trips on the reporting day (SrV
-# E_ANZ_WEGE; matched on the MiD side by attributes.map_trip_class on anzwege1).
+# E_ANZ_WEGE without the business trips between two stays at work, ADR-0316;
+# matched on the MiD side by attributes.map_trip_class on anzwege1, corrected for
+# the legs the repaired diary no longer has).
 # Shares are the SrV trips_* columns renormalised to sum to 1 over the four
 # classes (share_trips_invalid dropped).
 #

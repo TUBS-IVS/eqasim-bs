@@ -9,10 +9,12 @@ description: >-
   CLOSURE_SEED_OFFSET 74517) from the observed activity-duration distribution of the same purpose
   x arrival-hour band (ARRIVAL_BANDS_H (0, 14, 18, 20, 22, 48), five bands) in the directly closed
   MiD weekday chains, instead of the constant HOME_CLOSURE_DWELL_S = 3600 s that gave 65,761 work
-  activities a duration of exactly 1.0 h. The pools are length-biased downward (they hold every
+  activities a duration of exactly 1.0 h. Where the diary reports that the last stay went on (dropped business
+  trips, mid_leg_repairs rule 8), only observed stays that lasted longer are drawn; where there are
+  too few, the way home starts one hour after the reported end (ADR-0316). The pools are length-biased downward (they hold every
   activity FOLLOWED by another trip, which is never a genuine day-closing activity -- ADR-0108);
   the cell threshold is the config key closure_dwell_min_obs (default 30). closure_dwell_model
-  "fixed_1h" reproduces the constant EXACTLY, including the absence of the plan-time cap: capping
+  "fixed_1h" reproduces the constant EXACTLY (on a day with a reported end it is added to that end), including the absence of the plan-time cap: capping
   a drawn dwell at MAX_PLAN_TIME_SECONDS (30 h since ADR-0146, the simulated day; it was 36 h) is an
   EMPIRICAL-path behaviour only (only a drawn dwell
   can exceed the bound where the constant would not), and even there the cap keeps a floor of
@@ -63,6 +65,8 @@ evidence:
   - tests/test_trip_class_seed_closure.py
   - tests/test_popsim_trips_rbw.py
   - tests/test_plan_structure_vs_srv.py
+  - tests/test_popsim_plan_validation.py
+  - tests/test_mid_leg_repairs.py
   off_path_byte_identical:
     claimed: 'true'
     test: tests/test_popsim_trips_stage.py::test_run_default_flags_off_is_byte_identical_to_previous_signature
@@ -92,7 +96,9 @@ evidence:
       observations falls back to the purpose marginal, and that to a global marginal. A
       global-fallback rate above CLOSURE_GLOBAL_FALLBACK_WARN_RATE = 0.5 WARNS, because a majority
       hitting the global pool means the primary estimate is broken (an empty join, a wrong key)
-      rather than merely thin. The cap that keeps a drawn dwell inside MAX_PLAN_TIME_SECONDS is
+      rather than merely thin. A day with a reported end of its last stay (ADR-0316) has a fallback of its own, one
+      hour after that end; n_reported_stay and n_fallback_reported_stay count it, and the line
+      "[plan_validation.reported_stay]" WARNS above the shared threshold of fallback_rates. The cap that keeps a drawn dwell inside MAX_PLAN_TIME_SECONDS is
       counted too, together with the rows that could NOT be capped without breaching the
       HOME_CLOSURE_DWELL_S floor; that rate WARNS above CLOSURE_CAP_WARN_RATE = 0.05 and is INFO
       otherwise. The model

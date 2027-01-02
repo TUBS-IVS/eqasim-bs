@@ -58,6 +58,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.trips",
     "braunschweig.popsim.sources.mid",
     "braunschweig.popsim.mid.donor",
+    "braunschweig.calibration.business_trips",
     "braunschweig.popsim.mid.leg_repairs",
     # The donor household income draw (ADR-0191, attach_donor_household).
     "braunschweig.popsim.placement_income",

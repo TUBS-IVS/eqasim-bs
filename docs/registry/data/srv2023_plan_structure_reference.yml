@@ -51,6 +51,8 @@ licensing:
   restricted: false
   redistribution: allowed
 limitations: |
+  Known difference since 2027-01-02 (ADR-0316): this table counts business trips between two stays at work, which the
+  day plans of the model no longer have.
   Two universes are emitted, both from the same 18,223-person delivery (measured on the
   2026-09-06 extraction; every person carries a valid non-negative GEWICHT_P_ZENSUS, so no
   person or trip is dropped for an invalid weight):
