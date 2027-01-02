@@ -1,0 +1,7 @@
+group,arm,persons,a39_baddeckenstedt,b6_bergmuehle,a2_peine,a2_beienrode,motorway_gate
+commuters from beyond the ring,straight_line,5165,1866,1905,650,1124,2256.0
+commuters from beyond the ring,travel_time,5161,666,690,1804,1781,4776.0
+commuters from beyond the ring,direct,5161,691,722,1879,1818,
+residents' car trips beyond the ring,straight_line,32010,6855,8066,5280,2618,6283.0
+residents' car trips beyond the ring,travel_time,32010,5256,6457,10292,4273,25100.0
+residents' car trips beyond the ring,direct,32010,5556,6548,10320,4517,

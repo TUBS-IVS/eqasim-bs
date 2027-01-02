@@ -77,14 +77,15 @@ HIGHWAY_ATTRIBUTE = "osm:way:highway"
 EXCLUDED_SNAP_HIGHWAY_PARTS = ("motorway", "trunk", "_link")
 
 
-def read_car_link_times(network_path: str) -> tuple[np.ndarray, pd.DataFrame]:
+def read_car_link_times(network_path: str, *, highway_attribute: str = HIGHWAY_ATTRIBUTE,
+                        ) -> tuple[np.ndarray, pd.DataFrame]:
     """Stream-parse a MATSim network XML(.gz) into node coordinates and the free-flow time of every car link.
 
     Returns ``(node_xy, links)``: ``node_xy`` is an ``n x 2`` float array of the node coordinates in the order of the
     file (a node's row is its position); ``links`` holds ``LINK_COLUMNS`` for the links whose ``modes`` contain
     ``car``, with ``from_pos``/``to_pos`` the node positions and ``time_s = length_m / freespeed_m_s``, plus
     ``capacity_veh_per_h`` (converted from the network's ``capperiod``, default one hour) for the gate entry link
-    selection (:func:`selection_links`) and ``highway`` (the link's ``osm:way:highway`` attribute, None where absent)
+    selection (:func:`selection_links`) and ``highway`` (the link's ``highway_attribute``, None where absent)
     for the snap candidates. A car link with a length or a free speed of zero or less raises ``ValueError`` naming
     the link.
     """
@@ -117,7 +118,7 @@ def read_car_link_times(network_path: str) -> tuple[np.ndarray, pd.DataFrame]:
                                          "be > 0 for a free-flow time (network %s)"
                                          % (link_id, length_m, freespeed_m_s, network_path))
                     highway = next((attr.text for attr in elem.iter("attribute")
-                                    if attr.get("name") == HIGHWAY_ATTRIBUTE), None)
+                                    if attr.get("name") == highway_attribute), None)
                     rows.append((link_id, positions[source], positions[target], length_m, freespeed_m_s,
                                  float(elem.get("capacity")), highway))
                 elem.clear()

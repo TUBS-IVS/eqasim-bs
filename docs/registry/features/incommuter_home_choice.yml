@@ -48,7 +48,8 @@ evidence:
       incommuter_home_choice.draw_homes logs, among the persons with a Gemeinde in the ring, table (primary) against
       distance rule only (fallback), warns above a share, and raises above braunschweig.incommuters.home_rule_only_max_share
       (ADR-0261 decision 2); it logs the homes without a Gemeinde in the ring (far) separately. The stage logs "entry gate: from home and workplace"
-      (primary) against the gate from the home Kreis (fallback). The counts and detour_share_above_1_5 are in
+      (primary) against the employees without a Gemeinde in the ring, whose gate belongs to feature gate_choice_by_travel_time.
+      The counts and detour_share_above_1_5 are in
       incommuters_report.json under home_choice.
   reference:
     kind: committed

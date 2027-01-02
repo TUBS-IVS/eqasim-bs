@@ -10,7 +10,8 @@ description: >-
   ADR-0184; since ADR-0186 the pt exits are read from the cut timetable of
   braunschweig.data.transit.cut_schedule, the configured hub stations are gate candidates of their own and the
   router checks the connection on that cut timetable, so a pt gate may lie outside the extent; road gates stay
-  inside it; a pt stay without a
+  inside it, and since ADR-0322 a road stay takes the one with the shortest car time on the nationwide network, with the
+  smallest straight-line detour as the counted fallback (cordon_gate_choice, report key road_gate_choice); a pt stay without a
   connection is resolved by a counted chain), derives the re-entry time from the donor's diary, fixes the donor's
   outbound mode for both portal legs against the synthetic person, times the outbound arrival at
   the gate (the diary duration split by the synthetic geometry, no reported distance) and the re-entry, and rewrites
@@ -34,6 +35,7 @@ code:
 - braunschweig/synthesis/portal_trips/modes.py
 - braunschweig/synthesis/portal_trips/rewrite.py
 - braunschweig/synthesis/portal_trips/no_connection.py
+- braunschweig/data/cordon/gate_times.py
 - braunschweig/data/transit/schedule.py
 - braunschweig/data/transit/connections.py
 - braunschweig/data/transit/router_cache.py
@@ -46,9 +48,11 @@ production: true
 inputs: []
 features:
 - central_model_parameters
+- gate_choice_by_travel_time
 - portal_trips
 - shift_days
 decisions:
+- ADR-0322
 - ADR-0318
 - ADR-0141
 - ADR-0027

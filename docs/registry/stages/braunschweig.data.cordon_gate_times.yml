@@ -1,0 +1,32 @@
+stage: braunschweig.data.cordon_gate_times
+title: Car times between the road gates and places beyond the ring
+layer: cordon
+description: >-
+  Free-flow car times from every road gate to the main-road nodes inside the region and to the Gemeinden outside, and back,
+  on the nationwide network of the long-haul freight. Two Dijkstra searches per gate. Requested only with cordon_gate_choice
+  travel_time; read by the in-commuters and the portal trips (ADR-0322). Writes cordon_gate_times_report.json: the limits used (parameters), links, links
+  above the speed cap, kept nodes, nodes without a way to any gate and the distance of each gate to its road.
+  Two limits are config keys: cordon_gate_time_max_snap_distance_m (a place farther from a trunk or primary road gets no
+  time, its person keeps the former rule) and cordon_gate_time_max_gate_distance_m (a gate farther from a road of its class
+  stops the stage). Values and reasons: configs/base_bs.yml.
+lineage:
+  type: braunschweig_new
+  upstream: null
+  notes: null
+code:
+- braunschweig/data/cordon_gate_times.py
+- braunschweig/data/cordon/gate_times.py
+- braunschweig/data/cordon/network_times.py
+pipelines:
+  popsim_mid: active
+  popsim_open: not_used
+  simple_ipf_open: not_used
+production: true
+inputs: []
+features:
+- gate_choice_by_travel_time
+decisions:
+- ADR-0322
+notes: >-
+  The network comes through braunschweig.data.freight.german_wide (data record german_wide_freight_v3, local only). A
+  configuration without this data needs cordon_gate_choice straight_line, as the two fixture configurations have it.

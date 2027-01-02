@@ -1,0 +1,91 @@
+id: gates-by-travel-time-2027-01-02
+date: '2027-01-02'
+repository:
+  commit: 5e4f77a1a
+  branch: fix/i829-gates-by-travel-time
+  notes: >-
+    Replay of single stages on the cached inputs of prod100_i748_joint_20261211b, seed 1234. No simulation was run. The arm
+    straight_line started from da0a3be87; the later commit changes only the choice among equally fast gates, which this arm does
+    not use. inputs.json of each view names the cached input of every dependency; inputs whose configuration changed since
+    December were matched by stage name.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - the run overlay of prod100_i748_joint_20261211b (docs/runs/prod100_i748_joint_20261211b.yml)
+  config:
+    arm_old: cordon_gate_choice straight_line
+    arm_new: cordon_gate_choice travel_time
+    both: braunschweig.incommuters.pt_connection_check.enabled false, default cars instead of the fleet draw
+  notes: >-
+    Without the timetable check, rail users without a connection stay rail users instead of switching to the car. The cars of the
+    commuters do not influence a gate. The same 33547 commuters come on the day in both arms. 3178 of them have another mode, because the
+    mode is drawn with the distance from the gate; 5326 use the train before and 5362 after. No commuter with a home in the ring
+    changes the gate.
+sampling:
+  rate: 1.0
+  scope: Car users among the commuters from beyond the 45 km ring and residents' car trips beyond the ring
+pipeline:
+  targets:
+  - braunschweig.data.cordon_gate_times
+  - braunschweig.synthesis.incommuters
+  notes: >-
+    The trips beyond the ring come from build_portal_trips, stopped before the rail gates. Mode and old gate are those of the archive.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: Shows which gate and which motorway corridor the persons get. Says nothing about simulated volumes.
+environment: 'server (Linux, 64 cores), conda eqasim (Python 3.10)'
+validation:
+- metric: Coverage of the travel time and cost of the new stage
+  reference: persons of the two groups
+  result: >-
+    Commuters from beyond the ring: 15414 of 15420 get the gate by travel time, 6 keep the former one. Residents' road trips beyond the
+    ring: 42676 of 42679. Each of the 47 gates lies at most 223 m from a road of its class in the nationwide network. The stage takes
+    110 s and 1.4 GiB.
+  artifact: docs/runs/artifacts/gates-by-travel-time-2027-01-02/cordon_gate_times_report.json
+- metric: Check of the comparison, former rule against the archive
+  reference: gates recorded in the archive
+  result: The former rule gives the recorded gate for all 42679 road trips.
+  artifact: docs/runs/artifacts/gates-by-travel-time-2027-01-02/portal_gate_choice.py
+- metric: Residents' car trips beyond the ring (32010)
+  reference: >-
+    Fastest way without any gate on the same nationwide network (column direct). A model quantity, and the new rule uses the same times:
+    the agreement shows that the choice works, not that it is right.
+  result: >-
+    Motorway gates 6283 before, 25100 after. Ways past Baddeckenstedt (A39) 6855 before, 5256 after, 5556 direct. A2 at Peine 5280
+    before, 10292 after, 10320 direct. B6 at Bergmuehle 8066 before, 6457 after, 6548 direct. One way per trip.
+  artifact: docs/runs/artifacts/gates-by-travel-time-2027-01-02/corridors.csv
+- metric: Car commuters from beyond the ring who come on the day
+  reference: as above
+  result: >-
+    5165 car users before, 5161 after. Motorway gates 2256 before, 4776 after. Ways past Baddeckenstedt 1866 before, 666 after, 691
+    direct. A2 at Peine 650 before, 1804 after, 1879 direct. B6 at Bergmuehle 1905 before, 690 after, 722 direct. One way per person.
+  artifact: docs/runs/artifacts/gates-by-travel-time-2027-01-02/corridors.csv
+- metric: Ways that cross the border of the region more than once
+  reference: 32010 car trips beyond the ring
+  result: >-
+    3528 trips have gates at more than one place with the same time, most of them on the A7 near Hildesheim. They take the last crossing
+    before the place inside (ADR-0322, decision 5).
+  artifact: docs/runs/artifacts/gates-by-travel-time-2027-01-02/ties.py
+- metric: The same gates on the SUMO roads
+  reference: gates of the archive (pt2matsim roads)
+  result: >-
+    The full SUMO network of sumo-full-network-2026-12-16 gives the same 47 gates at the same points, and each of them finds its road
+    in the nationwide network. The choice uses the place and the road class of a gate, no link id and no capacity limit.
+  artifact: docs/runs/artifacts/gates-by-travel-time-2027-01-02/gates_on_sumo_roads.py
+artifacts:
+- docs/runs/artifacts/gates-by-travel-time-2027-01-02/corridors.csv
+- docs/runs/artifacts/gates-by-travel-time-2027-01-02/script_output.txt
+- docs/runs/artifacts/gates-by-travel-time-2027-01-02/gate_usage.csv
+- docs/runs/artifacts/gates-by-travel-time-2027-01-02/evaluate.py
+- docs/runs/artifacts/gates-by-travel-time-2027-01-02/replay_gate_choice.py
+issues:
+- '#829'
+decisions:
+- ADR-0322
+source: |
+  Order: replay_gate_choice.py with the steps times, straight_line and travel_time; portal_gate_choice.py; ties.py; evaluate.py; compare_modes.py.
+  script_output.txt is an excerpt of what they printed; its header names what was left out. The
+  nationwide network gnet.npz and the gate list come from the scripts of a39-south-cordon-gates-prod100-2027-01-02. Person extracts
+  are not committed.
