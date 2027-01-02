@@ -248,11 +248,37 @@ def test_a_changed_value_writes_the_scenario_again(tmp_path):
 
 
 def test_the_road_replay_takes_the_file_from_the_archive(tmp_path):
-    from scripts.osm_road_replay_prepare import mode_parameter_file
+    from scripts import osm_road_replay_prepare as replay
 
-    config = _config(tmp_path / "config.xml")
-    assert mode_parameter_file(ET.parse(config).getroot(), tmp_path) == {}
-    M.apply(config, "x_", M.load(PRODUCTION))
-    found = mode_parameter_file(ET.parse(config).getroot(), tmp_path)
-    assert found == {("eqasim", "modeParametersPath"): tmp_path / "x_mode_parameters.yml"}
-    assert found["eqasim", "modeParametersPath"].is_file()
+    archive = tmp_path / "archive"
+    (archive / "matsim_output").mkdir(parents=True)
+    values = {("eqasim", "sampleSize"): "1.0", ("eqasim", "modeParametersPath"): "null", ("global", "randomSeed"): "1234",
+              ("global", "numberOfThreads"): "4", ("qsim", "numberOfThreads"): "2", ("qsim", "removeStuckVehicles"): "false",
+              ("qsim", "stuckTime"): "10.0", ("qsim", "useLanes"): "false", ("qsim", "endTime"): "30:00:00",
+              ("qsim", "notifyAboutStuckVehicles"): "false", ("network", "timeVariantNetwork"): "false",
+              ("controller", "firstIteration"): "0", ("controller", "lastIteration"): "57",
+              ("controller", "outputDirectory"): "out"}
+    for key, name in replay.FILES.items():
+        values[key] = name
+        (archive / "matsim_output" / name).write_bytes(b"x")
+    context = _Context(tmp_path, {"osm_replay_archive": str(archive), "osm_replay_arm": "control",
+                                  "matsim_last_iteration": 0, "matsim_threads": 4, "matsim_qsim_threads": 2})
+
+    def bind(named):
+        values["eqasim", "modeParametersPath"] = named
+        root = ET.Element("config")
+        for group in sorted({group for group, _ in values}):
+            module = ET.SubElement(root, "module", name=group)
+            for (owner, key), value in values.items():
+                if owner == group:
+                    ET.SubElement(module, "param", name=key, value=value)
+        ET.ElementTree(root).write(archive / "matsim_output" / "output_config.xml")
+        config, sources = replay.bind(context)
+        return replay.parameter(config, "eqasim", "modeParametersPath").get("value"), sources
+
+    value, sources = bind("null")
+    assert value == "null" and "eqasim.modeParametersPath" not in sources
+    (archive / "x_mode_parameters.yml").write_text("walk.alpha_u: 1.8", encoding="utf-8")
+    value, sources = bind("x_mode_parameters.yml")
+    assert value == str((archive / "x_mode_parameters.yml").resolve())
+    assert sources["eqasim.modeParametersPath"] == archive.resolve() / "x_mode_parameters.yml"
