@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 167 | stages: 158 | datasets: 199 | ADRs: 309 | run manifests: 291
+- Features: 168 | stages: 158 | datasets: 199 | ADRs: 310 | run manifests: 292
 
 ## Population synthesis
 
@@ -227,6 +227,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [Directed OSM road enrichment](../registry/features/osm_road_enrichment.yml) | active | ON | A/A/A | unvalidated |  |
 | [Zone-based parking costs (sourced tariffs, SrV free-parking shares)](../registry/features/parking_cost_zones.yml) | EXPERIMENTAL | ON | A/A/- | unvalidated (`parking-zones-smoke-zgb-1pct-2026-09-30`, `parking-v2-arms-2026-10-09`, `parking-v3-arms-2026-10-15`, `prod100_cold_20261205`) | [#436](https://github.com/TUBS-IVS/eqasim-bs/issues/436) |
 | [Plan feasibility check on the written population and the 30 h plan-time bound](../registry/features/plan_feasibility_check.yml) | active | ON | A/A/A | unvalidated (`i453-i443-ab-1pct-2026-10-16`, `i465-wpe-smoke-1pct-2026-10-23`, `i576-plan-check-split-prod100-2026-11-06`) | [#443](https://github.com/TUBS-IVS/eqasim-bs/issues/443) |
+| [Planned car times contain the time lost at crossings (#772)](../registry/features/planned_car_times_with_crossing_penalty.yml) | active | ON | A/A/A | unvalidated (`planned-car-times-2027-01-02`) | [#772](https://github.com/TUBS-IVS/eqasim-bs/issues/772) |
 | [Departing vehicles wait for the traffic already driving on a link](../registry/features/qsim_departures_yield.yml) | active | ON | A/A/A | unvalidated (`i465-large-facility-access-1pct-2026-10-23`) | [#465](https://github.com/TUBS-IVS/eqasim-bs/issues/465) |
 | [Next-day departures in the transit schedule for the 30 h simulated day](../registry/features/transit_next_day.yml) | active | ON | A/A/A | unvalidated (`i465-wpe-smoke-1pct-2026-10-23`) | [#465](https://github.com/TUBS-IVS/eqasim-bs/issues/465) |
 | [Cars overtake trucks, with travel times per mode and kinematic waves (#829)](../registry/features/truck_overtaking.yml) | active | ON | A/A/A | unvalidated (`a2-peine-ramp-detour-prod100-2027-01-02`, `truck-overtaking-1pct-2027-01-02`) | [#829](https://github.com/TUBS-IVS/eqasim-bs/issues/829) |
