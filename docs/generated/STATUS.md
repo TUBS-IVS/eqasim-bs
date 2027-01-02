@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 166 | stages: 157 | datasets: 199 | ADRs: 308 | run manifests: 289
+- Features: 167 | stages: 158 | datasets: 199 | ADRs: 309 | run manifests: 291
 
 ## Population synthesis
 
@@ -180,7 +180,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Cordon / external demand
 
-12 stage(s), 12 in the production DAG. Datasets: `ba_pendleratlas`, `destatis_population_kreis`, `fleet_site_marques`, `gtfs_feed`, `incommuter_origin_weights`, `kba_fleet_derived`, `kba_household_fleet_margins`, `kba_model_gas_hydrogen`, `kba_segment_age`, `kba_wohnmobile_holder_age`, `lsn_universities`, `mid2023_age_by_area_holder`, `mid2023_car_household_factors`, `mid2023_company_car_commute_terms`, `mid2023_external_worker_days`, `mid2023_holder`, `mid2023_segment_by_holder`, `mid2023_student_reference`, `mikrozensus_pendler_modes`, `mikrozensus_shift_work_by_division`, `osm_cordon_ring`, `shift_site_sectors`, `shift_site_shift_shares`, `srv2023_company_car_rule`, `srv2023_holder`, `srv2023_mode_by_distance_band`, `srv2023_morning_departure_from_workplace`, `srv2023_student_reference`, `srv2023_work_participation`, `student_destination_points`, `student_level_table`, `student_od_balance`, `vg250_ew`
+13 stage(s), 13 in the production DAG. Datasets: `ba_pendleratlas`, `destatis_population_kreis`, `fleet_site_marques`, `gtfs_feed`, `incommuter_origin_weights`, `kba_fleet_derived`, `kba_household_fleet_margins`, `kba_model_gas_hydrogen`, `kba_segment_age`, `kba_wohnmobile_holder_age`, `lsn_universities`, `mid2023_age_by_area_holder`, `mid2023_car_household_factors`, `mid2023_company_car_commute_terms`, `mid2023_external_worker_days`, `mid2023_holder`, `mid2023_segment_by_holder`, `mid2023_student_reference`, `mikrozensus_pendler_modes`, `mikrozensus_shift_work_by_division`, `osm_cordon_ring`, `shift_site_sectors`, `shift_site_shift_shares`, `srv2023_company_car_rule`, `srv2023_holder`, `srv2023_mode_by_distance_band`, `srv2023_morning_departure_from_workplace`, `srv2023_student_reference`, `srv2023_work_participation`, `student_destination_points`, `student_level_table`, `student_od_balance`, `vg250_ew`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
@@ -188,6 +188,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [Mode balancer](../registry/features/cordon_mode_balancer.yml) | active | ON | A/A/- | unvalidated |  |
 | [Cordon network ring + cut](../registry/features/cordon_network_ring.yml) | active | ON | A/A/- | unvalidated |  |
 | [Einpendler injection](../registry/features/einpendler_injection.yml) | active | ON | A/A/- | unvalidated |  |
+| [Long trips enter and leave through the fastest gate on the nationwide network (#829)](../registry/features/gate_choice_by_travel_time.yml) | active | ON | A/i/- | unvalidated (`a39-south-cordon-gates-prod100-2027-01-02`, `gates-by-travel-time-2027-01-02`) | [#829](https://github.com/TUBS-IVS/eqasim-bs/issues/829) |
 | [Cordon gate facilities linked to the carriageway feeding the inward gate link](../registry/features/gate_facility_links.yml) | active | ON | A/A/- | unvalidated (`freight-a2-east-turnaround-prod100-2026-10-23`, `gate-facility-links-1pct-2026-10-23`) | [#465](https://github.com/TUBS-IVS/eqasim-bs/issues/465) |
 | [Preserve MiD in-commuter donor demographics](../registry/features/incommuter_donor_demographics.yml) | active | ON | A/A/- | unvalidated (`incommuter-donor-smoke-2026-09-14`, `incommuter-donor-pr-integration-2026-09-15`) | [#397](https://github.com/TUBS-IVS/eqasim-bs/issues/397) |
 | [In-commuters depart by the free-flow time on the network (#709)](../registry/features/incommuter_gate_time_network.yml) | active | ON | A/i/- | unvalidated (`incommuter-homes-2026-12-16`) | [#709](https://github.com/TUBS-IVS/eqasim-bs/issues/709) |
