@@ -350,6 +350,7 @@ def test_prepare_writes_the_incommuter_strategies_into_the_final_config(tmp_path
     monkeypatch.setattr(I, "run", lambda context, result, excluded, reach: seen.append(("initial", _strategies(
         (tmp_path / result).read_text(encoding="utf-8")), excluded)))
     monkeypatch.setattr(R, "apply", lambda config_path, settings: {})  # the reach edit is tested in its own file
+    monkeypatch.setattr(prepare.road_dynamics, "apply", lambda *args: None)  # tested in test_road_dynamics.py
     monkeypatch.setattr(R, "require_border_vehicle_constraint", lambda jar_path: None)
 
     class _Context:
@@ -360,6 +361,8 @@ def test_prepare_writes_the_incommuter_strategies_into_the_final_config(tmp_path
                    R.KEY_LOOP_ISOLATE: False, R.KEY_LOOP_MAX_TOUR_LENGTH: 11,
                    "household_vehicle_sharing_enabled": False,
                    "driving_cost_per_car_enabled": False, "model_parameters_path": None,
+                   "matsim_qsim_link_dynamics": "FIFO", "matsim_qsim_traffic_dynamics": "queue",
+                   "matsim_separate_travel_times": False,
                    R.KEY_INITIAL_ISOLATE: True, R.KEY_INITIAL_MAX_TOUR_LENGTH: 13, LOOP_KEY: False}
 
         def config(self, key):
@@ -397,6 +400,8 @@ def test_prepare_leaves_the_config_alone_without_the_cordon(monkeypatch):
                    R.KEY_LOOP_ISOLATE: False, R.KEY_LOOP_MAX_TOUR_LENGTH: 11,
                    "household_vehicle_sharing_enabled": False,
                    "driving_cost_per_car_enabled": False, "model_parameters_path": None,
+                   "matsim_qsim_link_dynamics": "FIFO", "matsim_qsim_traffic_dynamics": "queue",
+                   "matsim_separate_travel_times": False,
                    R.KEY_INITIAL_ISOLATE: True, R.KEY_INITIAL_MAX_TOUR_LENGTH: 13, LOOP_KEY: False}
 
         def config(self, key):
@@ -405,5 +410,6 @@ def test_prepare_leaves_the_config_alone_without_the_cordon(monkeypatch):
         def path(self, name=None):
             return "."
 
+    monkeypatch.setattr(prepare.road_dynamics, "apply", lambda *args: None)  # the config name is no file here
     monkeypatch.setattr(R, "apply", lambda config_path, settings: {})  # "config.xml" is no file here
     assert prepare.execute(_Context()) == "config.xml"

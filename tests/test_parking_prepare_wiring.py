@@ -32,7 +32,7 @@ from braunschweig.matsim.simulation import plan_check, prepare
 from braunschweig.parking import garages as parking_garages
 from braunschweig.parking import zones as parking_zones
 from matsim import output
-from tests.stage_context import PREPARED_DMC_MODULE
+from tests.stage_context import PREPARED_DMC_MODULE, PREPARED_ROAD_MODULES
 
 REPO = Path(__file__).resolve().parents[1]
 FIXTURE_DIRECTORY = REPO / "tests" / "fixtures" / "parking"
@@ -63,7 +63,7 @@ PREPARED_CONFIG = ('<?xml version="1.0" encoding="utf-8"?>\n'
                    '\t<module name="global">\n\t\t<param name="randomSeed" value="1234" />\n\t</module>\n'
                    '\t<module name="plans">\n\t\t<param name="inputPlansFile" value="bs_population.xml.gz" />\n'
                    '\t</module>\n'
-                   + PREPARED_DMC_MODULE +
+                   + PREPARED_DMC_MODULE + PREPARED_ROAD_MODULES +
                    '</config>\n')
 
 
@@ -83,7 +83,10 @@ class _Context:
         # runner on the written population these fixtures do not carry; tested in test_initial_mode_choice.py.
         # The same for the frozen pt walk lift (ADR-0189), which rewrites that population; tested in
         # test_frozen_pt_walk_lift.py and test_prepare_plan_check_wiring.py.
-        self.values = {"osm_road_enrichment": False,
+        # The road settings keep the generated values (#829); tested in test_road_dynamics.py.
+        roads = prepare.road_dynamics
+        self.values = {"osm_road_enrichment": False, roads.KEY_LINK_DYNAMICS: "FIFO",
+                       roads.KEY_TRAFFIC_DYNAMICS: "queue", roads.KEY_SEPARATE_TRAVEL_TIMES: False,
                        plan_check.KEY_ENABLED: False, prepare.initial_mode_choice.KEY_ENABLED: False,
                        prepare.frozen_pt_walk_lift.KEY_ENABLED: False, **values}
         self.declared_config = {}

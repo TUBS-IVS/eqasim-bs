@@ -1,0 +1,66 @@
+feature: truck_overtaking
+title: Cars overtake trucks, with travel times per mode and kinematic waves (#829)
+plain_title: Cars can overtake trucks
+plain_text: >-
+  In the simulation a car no longer stays behind a truck of 80 km/h. The route choice knows how fast cars and trucks are
+  on each road, and traffic jams grow backwards as on a real road.
+area: matsim
+description: |
+  The preparation stage sets three MATSim values in the final config: qsim.linkDynamics from matsim_qsim_link_dynamics
+  (PassingQ or FIFO), qsim.trafficDynamics from matsim_qsim_traffic_dynamics (kinematicWaves or queue) and
+  travelTimeCalculator.separateModes from matsim_separate_travel_times. With separate travel times the class
+  SeparateTravelTimesModule of eqasim-java-bs gives car passengers the travel times of the car and keeps trucks from
+  seeing free flow where only cars were measured. Reasons, limits and
+  rejected options: ADR-0319.
+stages:
+- matsim.simulation.prepare
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: active
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - matsim_separate_travel_times
+introduced:
+  issue: '#829'
+  pr: null
+  adr: ADR-0319
+detail_doc: null
+code_paths:
+- braunschweig/matsim/simulation/road_dynamics.py
+- braunschweig/matsim/simulation/prepare.py
+evidence:
+  tests:
+  - tests/test_road_dynamics.py
+  off_path_byte_identical:
+    claimed: true
+    test: tests/test_road_dynamics.py::test_the_generated_values_leave_the_config_unchanged
+    note: |
+      With FIFO, queue and false the config keeps its bytes. The effect of overtaking in the queue simulation is tested
+      in eqasim-java-bs (TruckOvertakingTest).
+  fallback_rate:
+    instrumented: false
+    note: |
+      No fallback: the stage logs each written and each generated value and raises when the jar lacks the class.
+  reference:
+    kind: none
+    note: |
+      No observed speed or capacity of the region was used to choose the settings.
+validation:
+  state: unvalidated
+  runs:
+  - a2-peine-ramp-detour-prod100-2027-01-02
+  - truck-overtaking-1pct-2027-01-02
+  metric: null
+  note: |
+    The cause was proven in a corridor experiment, and overtaking works in the 1 % scenario. No run at 100 % with the settings exists, so the comparison with the
+    traffic counts is open.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    Needs a 100 % run and the comparison with the count stations of issue 829.
+  source: ADR-0319

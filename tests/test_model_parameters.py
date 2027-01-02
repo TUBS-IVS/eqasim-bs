@@ -203,6 +203,7 @@ def test_the_values_reach_the_config_step_and_the_initial_mode_choice(tmp_path, 
     monkeypatch.setattr(prepare, "_write_vrb_fare_inputs", lambda context, result, summary: None)
     monkeypatch.setattr(I, "run", initial)
     monkeypatch.setattr(R, "require_border_vehicle_constraint", lambda jar_path: None)
+    monkeypatch.setattr(prepare.road_dynamics, "apply", lambda *args: None)  # tested in test_road_dynamics.py
     values = {**prepare_reach_defaults(), prepare.VRB_FARES_KEY: True, C.KEY_ENABLED: False, I.KEY_ENABLED: True,
               "braunschweig.frozen_pt_walk_lift.enabled": False, "output_prefix": "x_",
               M.KEY_PATH: PRODUCTION if enabled else None}

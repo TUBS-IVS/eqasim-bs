@@ -61,13 +61,19 @@ def prepare_reach_defaults() -> dict:
     ``execute`` must serve them; a fake without them fails with a KeyError or a "got None" ValueError that has nothing
     to do with the behaviour under test. The reach values come from ``mode_choice_reach`` itself,
     so a changed default reaches every stand-in.
+
+    The road settings of ``road_dynamics`` are always read too (#829). They are served with the values eqasim generates
+    (FIFO, queue, one travel time), which leave a config holding ``PREPARED_ROAD_MODULES`` byte-identical; their own
+    production defaults are tested in ``tests/test_road_dynamics.py``.
     """
     from braunschweig.matsim.simulation import mode_choice_reach as R
     from braunschweig.matsim.simulation import model_parameters
+    from braunschweig.matsim.simulation import road_dynamics as D
     return {model_parameters.KEY_PATH: model_parameters.DEFAULT_PATH,
             R.KEY_LOOP_ISOLATE: R.DEFAULT_LOOP_ISOLATE, R.KEY_LOOP_MAX_TOUR_LENGTH: R.DEFAULT_LOOP_MAX_TOUR_LENGTH,
             R.KEY_INITIAL_ISOLATE: R.DEFAULT_INITIAL_ISOLATE,
-            R.KEY_INITIAL_MAX_TOUR_LENGTH: R.DEFAULT_INITIAL_MAX_TOUR_LENGTH}
+            R.KEY_INITIAL_MAX_TOUR_LENGTH: R.DEFAULT_INITIAL_MAX_TOUR_LENGTH,
+            D.KEY_LINK_DYNAMICS: "FIFO", D.KEY_TRAFFIC_DYNAMICS: "queue", D.KEY_SEPARATE_TRAVEL_TIMES: False}
 
 
 from braunschweig.matsim.simulation.mode_choice_reach import (  # noqa: E402  (after the helpers above)
@@ -86,5 +92,15 @@ PREPARED_DMC_MODULE = ('\t<module name="DiscreteModeChoice">\n'
                        '\t\t</parameterset>\n'
                        '\t</module>\n') % _DEFAULT_LOOP_MAX_TOUR_LENGTH
 
-#: The smallest prepared config ``prepare.execute`` accepts: only the mode choice module above.
-PREPARED_MINIMAL_CONFIG = '<?xml version="1.0" encoding="utf-8"?>\n<config>\n' + PREPARED_DMC_MODULE + '</config>\n'
+#: The two modules ``road_dynamics.apply`` edits, with the values of the generated config.
+PREPARED_ROAD_MODULES = ('\t<module name="qsim">\n'
+                         '\t\t<param name="linkDynamics" value="FIFO" />\n'
+                         '\t\t<param name="trafficDynamics" value="queue" />\n'
+                         '\t</module>\n'
+                         '\t<module name="travelTimeCalculator">\n'
+                         '\t\t<param name="separateModes" value="false" />\n'
+                         '\t</module>\n')
+
+#: The smallest prepared config ``prepare.execute`` accepts: the mode choice module and the road modules above.
+PREPARED_MINIMAL_CONFIG = ('<?xml version="1.0" encoding="utf-8"?>\n<config>\n' + PREPARED_DMC_MODULE
+                           + PREPARED_ROAD_MODULES + '</config>\n')

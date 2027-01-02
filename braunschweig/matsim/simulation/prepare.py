@@ -41,7 +41,7 @@ from braunschweig.matsim.scenario import (osm_lane_movements, osm_road_attribute
                                          osm_road_runtime, osm_road_source)
 from braunschweig.matsim.simulation import (cordon_subpopulation, driving_costs, frozen_pt_walk_lift,
                                            household_vehicles, loop_mode_rule, mode_choice_reach, model_parameters,
-                                           plan_check)
+                                           plan_check, road_dynamics)
 from braunschweig.parking import tariff_export
 
 log = logging.getLogger(__name__)
@@ -63,11 +63,12 @@ GTFS_STAGE = "matsim.scenario.supply.gtfs"
 #: ``loop_mode_rule`` selects the same-facility leisure trip constraint in the final config before the mode choice
 #: (#679). ``driving_costs`` writes the module of the costs per car before that mode choice, and ``cost_switch`` holds
 #: its switch (#930). ``model_parameters`` hands the central values of the mode choice and the simulation to Java (#23).
+#: ``road_dynamics`` writes overtaking, queue growth and the travel times per mode (#829).
 _HELPER_MODULES = (delegate, eqasim, fare_config_xml, fare_model_export, line_scopes, tariff_export,
                    config_modules, plan_check, frozen_pt_walk_lift, initial_mode_choice, cordon_subpopulation,
                    cut_schedule, transit_schedule, loop_mode_rule, household_vehicles, osm_lane_movements,
                    osm_road_attributes, osm_road_conditions, osm_road_runtime, osm_road_source, driving_costs, cost_switch,
-                   model_parameters)
+                   model_parameters, road_dynamics)
 
 #: A collapsed pt trip (its pt leg shortened by the cut) is walked when the kept stop sequence cannot serve it (eqasim
 #: cutter, #574, ADR-0186). ASSUMPTION: a walked share above 5 % of one collapsed case is worth a warning; it is a
@@ -354,6 +355,8 @@ def configure(context):
     parameters = model_parameters.configure(context)
     # Same-facility leisure trips only walk or bicycle in the mode choice (#679, ADR-0207); off declares only the key.
     loop_mode_rule.configure(context)
+    # Overtaking of trucks, queue growth and travel times per mode in the MATSim run (#829, ADR-0319).
+    road_dynamics.configure(context)
     if context.config("household_vehicle_sharing_enabled", False):
         context.config("parking_ev_exemption_enabled", True)
         # Only with sharing on: the off path requests nothing new and keeps its cache identity. Checked here so
@@ -454,6 +457,10 @@ def execute(context):
             Path(context.path("matsim.runtime.eqasim")) / context.stage("matsim.runtime.eqasim"))
         # Before the plans are routed, because walking and cycling speeds are among the values.
         options["adapt_config_arguments"] = model_parameters.adapt_arguments(parameters)
+    # Before the long preparation as well: an older jar would leave passengers and trucks at free-flow times (ADR-0319).
+    if context.config(road_dynamics.KEY_SEPARATE_TRAVEL_TIMES):
+        road_dynamics.require_support_in_jar(
+            Path(context.path("matsim.runtime.eqasim")) / context.stage("matsim.runtime.eqasim"))
     roads = _OsmRoadPreparation(context) if context.config("osm_road_enrichment") else None
     if roads is not None:
         options.update(prepare_routing_config=roads.prepare_routing_config, clean_enriched_road_modes=True)
@@ -528,6 +535,14 @@ def execute(context):
     # mode choice below (its own config is a copy of the final one) and the MATSim loop both read it; off: the jar
     # is not opened and the config keeps its bytes. It edits tripConstraints, the reach settings edit the tour
     # settings, so the order between the two only keeps every jar check before every edit.
+    # Overtaking, queue growth and travel times per mode go into the FINAL config (#829, ADR-0319): the initial mode
+    # choice copies it and must see the same travel time bindings as the run.
+    road_dynamics.apply(
+        Path(context.path()) / result,
+        context.config(road_dynamics.KEY_LINK_DYNAMICS),
+        context.config(road_dynamics.KEY_TRAFFIC_DYNAMICS),
+        context.config(road_dynamics.KEY_SEPARATE_TRAVEL_TIMES),
+    )
     # The costs per car go into the FINAL config here (#930), so the initial mode choice, which copies it, uses them.
     if context.config(cost_switch.KEY_ENABLED):
         driving_costs.apply(

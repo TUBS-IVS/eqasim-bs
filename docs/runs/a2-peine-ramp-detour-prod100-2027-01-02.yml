@@ -1,0 +1,166 @@
+id: a2-peine-ramp-detour-prod100-2027-01-02
+date: '2027-01-02'
+repository:
+  commit: 937834b91788801f172532b0e1aee3d8a3619ec2
+  branch: claude/i829-a2-peine-detour-00648e
+  notes: >-
+    Analysis of existing archives plus a local queue experiment; no pipeline code was changed. Archive 1 is
+    prod100_cold_20261205 (eqasim-bs 7ce106ac, eqasim-java-bs 8f0d5d75, iterations 0 and 57). Archive 2 is
+    prod100_i748_joint_20261211b (eqasim-bs ba218477, iteration 1). The SUMO crop was built with the code of the
+    stopped run prod-sumo125 (eqasim-bs d20cbce8, SUMO 1.25.0).
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Both archives: qsim.linkDynamics FIFO, main modes car and truck, trafficDynamics queue, flow capacity factor 1.0,
+    travelTimeCalculator.separateModes false with 900 s bins, routingRandomness 0, eqasim crossingPenalty 4.2 s.
+    heavy_truck has a maximum speed of 80 km/h and a PCE of 3.5; cars have no vehicle speed limit. linkDynamics is not
+    set anywhere in this repository or in eqasim-java-bs for the production config, so it is the MATSim default.
+sampling:
+  rate: 1.0
+  scope: ZGB-8, cordon and freight on; the queue experiment covers the A2 junction Peine-Ost only (42 links).
+pipeline:
+  targets:
+  - matsim.output
+  notes: >-
+    Reduce.java reads an events file once (link x 15 min table, and the trace of the 42 links). corridor_trips.py and
+    groups.py turn the trace into trips. Corridor.java replays the observed entries of iteration 57 with rerouting.
+    Assign.java reroutes a sample of executed car legs. sumo_stage.py runs the stage matsim.scenario.supply.osm with the
+    SUMO builder on an OSM crop (crop_osm.py, lon 10.20-10.31, lat 52.325-52.365).
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: >-
+    Root cause of issue #829. No full run with the fix exists; the effect on the whole region is an estimate with
+    frozen travel times, modes and destinations, and no statement about agreement with the counts.
+environment: 'server (Linux, 64 cores), JDK 25.0.3, MATSim 2026.0-2026w12 (run jar of the archive); tables on Windows, conda eqasim'
+validation:
+- metric: What the detour is, and the road network at the junction
+  reference: OpenStreetMap, Overpass query of 2027-01-02 (overpass_query.txt)
+  result: >-
+    The cars do not leave for another road. They use the ramp road parallel to the carriageway inside the junction
+    (collector road of the exits Peine-Ost and B 444). The carriageway is complete in both directions: three to four lanes,
+    130 km/h, 6000 to 8000 veh/h, open to cars and trucks, no gap. The ramp road is as long (2905 m against 2899 m eastbound,
+    3032 m against 3019 m westbound), has one to two lanes and 1500 to 3000 veh/h, and also 130 km/h: OSM tags both with
+    maxspeed=none and maxspeed:variable, which the 130 km/h cap turns into the same speed. Free-flow times are 80.5 s
+    against 80.3 s and 84.0 s against 83.6 s; with the crossing penalty the ramp road is 8.6 s and 8.8 s slower.
+  artifact: docs/runs/artifacts/a2-peine-ramp-detour-prod100-2027-01-02/corr_links.tsv
+- metric: Who uses the ramp road (iteration 57, trips entering before 24 h)
+  reference: none (model output)
+  result: >-
+    16526 of 28851 through cars (57.3 %) bypass the carriageway: 7679 of 13043 eastbound, 8847 of 15808 westbound. Another
+    16219 cars on the ramp road really enter or leave at the junction, so the 35000 detours named in issue #829 are too many.
+    All user groups do it (residents 85.7 % eastbound and 59.1 % westbound, in-commuters 41.8 % and 53.1 %). The share is
+    highest in the hours with little traffic (above 90 % from 10 to 12 h in both directions) and lowest in the peak (16 %
+    eastbound from 7 to 8 h), when the ramp road is as slow as the carriageway. Congestion on the
+    carriageway is therefore not the cause. Trucks: 146 of 11142 and 91 of 10391.
+  artifact: docs/runs/artifacts/a2-peine-ramp-detour-prod100-2027-01-02/through_by_hour.csv
+- metric: When it appears
+  reference: none (model output)
+  result: >-
+    Iteration 0 (routes from free-flow times): 0 of 17162 through cars. Iteration 1 of the second archive: 643 of 17733 (3.6 %).
+    Iteration 57: 57.3 %. In the planned routes of archive 1 the plans over the ramp road rise step by step (iterations 0, 1, 10, 20, 30).
+  artifact: docs/runs/artifacts/a2-peine-ramp-detour-prod100-2027-01-02/through_by_group.csv
+- metric: Cause, seen in the events
+  reference: 'hypothesis: without overtaking a car behind a truck drives 80 km/h, so the truck-free ramp road is faster'
+  result: >-
+    In iteration 57 no car overtook a truck in 163405428 car traversals of a link that a truck had entered before. Through cars on the
+    carriageway need a median of 137 s eastbound and 143 s westbound; trucks need 138 s and 144 s. The median on the ramp road is 123 s
+    and 130 s over the day, and 109 s eastbound from 10 to 12 h.
+    On the two station links 97 % and 98 % of the cars are held by the truck in front.
+  artifact: docs/runs/artifacts/a2-peine-ramp-detour-prod100-2027-01-02/Reduce.java
+- metric: Cause, tested by changing one rule at a time (observed entries until 08:30, 15 iterations)
+  reference: 'prediction: the detour disappears without trucks or with overtaking; it stays if overtaking is forbidden'
+  result: >-
+    Share of the through cars that leave the carriageway, eastbound and westbound. As in production: 23.3 % and 39.1 %. Without
+    trucks: 0.0 % and 0.0 %. Overtaking allowed (PassingQ): 2.3 % and 2.4 %, because the router still reads one mean travel time of cars
+    and trucks. Overtaking and separate travel times per mode: 0.0 % and 0.0 %. Separate travel times alone: 29.7 % and 46.6 %. Ramps
+    limited to 80 km/h: 0.0 % and 0.0 %, but the cars stay at truck speed.
+  artifact: docs/runs/artifacts/a2-peine-ramp-detour-prod100-2027-01-02/corridor_arms_morning.csv
+- metric: Same test over the full day on the production road network and on the SUMO road network
+  reference: same entries, same rules; the SUMO crop uses the Berlin parameters and the HBS reduction
+  result: >-
+    After 20 iterations with the production rules 13064 of 28851 through cars leave the carriageway on the production network
+    (43.7 % eastbound, 46.6 % westbound) and 16032 on the SUMO network (65.8 % and 47.1 %). With overtaking and separate travel
+    times it is 2 and 1 cars on the production network and none on the SUMO network; without trucks on the SUMO network none.
+    Trucks leave the carriageway in at most 1.3 % of the cases.
+  artifact: docs/runs/artifacts/a2-peine-ramp-detour-prod100-2027-01-02/corridor_arms_day.csv
+  notes: >-
+    In the SUMO network the ramp road has 85 to 130 km/h and needs 101.4 s (carriageway 81.1 s) eastbound and 105.7 s (85.7 s)
+    westbound in free flow. Behind a truck the carriageway needs about 130 s and 136 s, so the ramp road stays faster.
+    The full SUMO network was not kept on the server; only the crop around Peine was rebuilt.
+- metric: Same test with the traffic dynamics kinematicWaves (observed entries until 08:30, 15 iterations)
+  reference: same entries and network as the morning test, only qsim.trafficDynamics changed from queue to kinematicWaves
+  result: >-
+    Without overtaking the detour stays (21.9 % and 39.7 %). With overtaking it is 2.3 % and 2.7 %, with overtaking and separate
+    travel times 0.0 % and 0.0 %. Kinematic waves describe how queues grow backwards and do not allow overtaking.
+  artifact: docs/runs/artifacts/a2-peine-ramp-detour-prod100-2027-01-02/corridor_arms_kinematic_waves_morning.csv
+  notes: >-
+    kinematicWaves also limits the inflow of a lane (7.5 m per vehicle, holes at 15 km/h, MATSim QueueWithBuffer): 1793 veh/h at
+    130 km/h. All 2966 motorway and 1697 trunk car links of the archive have 2000 veh/h per lane or otherwise exceed that limit, so the
+    switch would lower their usable capacity. It is a separate decision with its own test.
+- metric: Settings of other models (configs read on 2027-01-02)
+  reference: >-
+    eqasim-org/eqasim-java GenerateConfig and melun config; eqasim-org/eqasim-france matsim/simulation/prepare.py; matsim-scenarios
+    berlin v6.4, lausitz v2024.2, kelheim v3.1, leipzig v1.3.1; MATSim QSimConfigGroup
+  result: >-
+    MATSim defaults are FIFO and queue; its source calls kinematicWaves the recommended setting. eqasim sets neither and uses one
+    common travel time for all modes; eqasim-france switches to SeepageQ only for motorcycles. Berlin v6.4 and Lausitz v2024.2
+    drive cars and trucks with PassingQ, kinematicWaves and separate travel times. Kelheim v3.1 has freight with FIFO; Leipzig v1.3.1
+    has freight and sets no link dynamics.
+- metric: Road network of today's main
+  reference: matsim.scenario.supply.osm with osm_road_enrichment on, built on 2026-12-15 (default builder pt2matsim)
+  result: >-
+    All 42 links of the junction exist with identical speed, capacity and lanes; 37 also have the same length, five bridge links
+    are up to 16 m shorter. The queue rule is unchanged as well, so the cause is still present on main with either road builder.
+- metric: Effect on the motorways, estimated by rerouting
+  reference: >-
+    1 of 60 executed car legs of at least 5 km (21453 legs), routed through the travel times of iteration 57 with and without the
+    measured delay behind trucks. Modelled car volumes at the BASt stations check the method.
+  result: >-
+    With the travel times of the run the method reproduces the simulated car volumes of the 38 stations with a count (sum 99.7 %,
+    correlation 0.998). Without the delay behind trucks the A2 gains 5160 to 8460 cars per day at six stations and 20520 at
+    Peine-Ost; its gap to the counts shrinks from 28 to 60 % to 21 to 35 %. On the A39 the
+    eight stations from Rueningen south to Binder, where the model is 33 to 63 % too high, do not fall but gain 600 to 5340 cars;
+    the stations from Suedwest to Scheppau lose 180 to 2700. Car-km on motorways rise by 6.6 %. So the cause explains part of the
+    low A2 and not the high southern A39.
+  artifact: docs/runs/artifacts/a2-peine-ramp-detour-prod100-2027-01-02/assignment_station_effect.csv
+  notes: >-
+    Estimate with frozen congestion, modes and destinations. The delay counts only the time up to the free arrival of the truck in
+    front, so it is a lower bound. Car through traffic without a stop in the region is not modelled (ADR-0028), which also lowers the A2.
+- metric: Delay behind trucks in the region (iteration 57)
+  reference: none (model output)
+  result: >-
+    At least 11007 of 132300 car hours per day on motorways (8.3 %) are spent behind trucks; other road classes have almost none, because
+    their speed is close to 80 km/h or below. Cars average 71.7 km/h on motorways against 110.8 km/h in free flow (all delays included).
+  artifact: docs/runs/artifacts/a2-peine-ramp-detour-prod100-2027-01-02/delay_by_road_class_it57.csv
+- metric: Other junctions with the same pattern
+  reference: free-flow screen of the 91 motorway exits with a ramp road that rejoins within 4 km
+  result: >-
+    At seven of them (both directions of Peine-Ost included) the ramp road is faster than a carriageway driven at 80 km/h. At the other five the ramp volume
+    also contains turning traffic and was not separated.
+  artifact: docs/runs/artifacts/a2-peine-ramp-detour-prod100-2027-01-02/parallel_ramps.csv
+features:
+- freight_longhaul_v3
+- osm_road_enrichment
+artifacts:
+- docs/runs/artifacts/a2-peine-ramp-detour-prod100-2027-01-02/Corridor.java
+- docs/runs/artifacts/a2-peine-ramp-detour-prod100-2027-01-02/Assign.java
+- docs/runs/artifacts/a2-peine-ramp-detour-prod100-2027-01-02/arms.sh
+- docs/runs/artifacts/a2-peine-ramp-detour-prod100-2027-01-02/sumo_stage.py
+issues:
+- '#829'
+decisions:
+- ADR-0028
+- ADR-0030
+- ADR-0258
+notes: >-
+  Candidate fix, not applied: qsim.linkDynamics PassingQ plus separate travel times for cars and trucks. With
+  travelTimeCalculator.separateModes the mode car_passenger, which has no vehicles on the road, needs the car travel times
+  explicitly, otherwise it gets free-flow times (BraunschweigCarPassengerPredictor reads the routed time). The combination with the lanes of ADR-0235 is untested. Side finding, not followed up:
+  DefaultCrossingPenalty compares a link with itself, so the through carriageway also gets the 4.2 s penalty at every merge.
+source: |
+  Server scratch folder ~/scratch/i829. Order: net.py, linktab.py and corrnet.py (link tables from output_network.xml.gz), Reduce.java
+  (gzip -cd EVENTS | java Reduce LINKS PREFIX), groups.py, agg.py, arms.sh with Corridor.java (arms.py prints the shares),
+  carnet.py, Assign.java (every 60th leg) and assign_eval.py, parallel.py, crop_osm.py, sumo_stage.py, sumo_look.py, sumo_corr.py.
+  The scripts use relative paths and expect the files of the earlier steps in the working directory.
