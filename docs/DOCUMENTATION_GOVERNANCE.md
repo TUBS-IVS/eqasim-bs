@@ -19,7 +19,8 @@ which fact, how the pieces connect, and how to maintain them.
 | Scientific / architectural decisions (incl. rejected) | **ADR records** `docs/decisions/ADR-*.md` |
 | Open work | **GitHub issues** on `TUBS-IVS/eqasim-bs` (the only backlog) |
 | Executed runs & validation evidence | **Run manifests** `docs/runs/*.yml` |
-| Public setup / install / data acquisition | **README.md** |
+| Public setup / install / data acquisition / settings of a run | **docs/USAGE.md**; the README holds the short way |
+| The parts of the model with their figures | **README.md** and, in more detail, **docs/HOW_IT_WORKS.md** |
 | The model explained in words (purpose, method, assumptions, limits) | **Handbook chapters** `docs/handbook/chapters/<area>/`; the model handbook is built from them and from the records |
 | Human-readable current state | `docs/generated/*.md` — **generated, never hand-edited** |
 | History | `docs/archive/` — banner-marked, never authoritative |
@@ -66,7 +67,7 @@ The registry loaders and checker are also exercised by the test suite
 | make a substantive decision (incl. rejecting an approach) | add `docs/decisions/ADR-NNNN-*.md` (next free number; see `docs/decisions/README.md`) |
 | complete a significant run | add `docs/runs/<run_id>.yml`; point feature `validation.runs` at it — **no validation claim without a manifest + committed reference** |
 | discover open work | quick fix: fix it now (no issue); larger work: open a GitHub issue on the fork after proposing it (fix-now-or-issue triage, CLAUDE.md; no parallel backlog files) |
-| change repo dependencies, env, inputs, paths, downloaders, canonical config, run commands, or outputs | assess README impact (checker D2–D3 cover scripts and configs) |
+| change repo dependencies, env, inputs, paths, downloaders, canonical config, run commands, or outputs | assess the impact on `README.md` and `docs/USAGE.md` (checker D2–D3 cover scripts and configs) |
 | change code, settings or tables that a handbook chapter describes (check H6 of `python -m braunschweig.documentation check` names the parts) | read the named parts of `docs/handbook/chapters/` and correct them, or record that they need no change with `python -m braunschweig.documentation handbook checked <chapter>`; a new feature, step, data set or setting also goes into a part (`docs/codebase/notes/model-handbook.md`, "Something new in the model") |
 | finish any of the above | `python -m braunschweig.documentation check` at 0 FAIL; leave `docs/generated/` untouched, main's `generated-views` workflow commits the rebuilt views (ADR-0168) |
 

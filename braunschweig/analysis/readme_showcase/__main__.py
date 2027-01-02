@@ -35,16 +35,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m braunschweig.analysis.readme_showcase", description=__doc__)
     parser.add_argument("--output", default=ASSETS, help="directory of the figures (default: docs/assets/readme)")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("registry", help="pipeline, origins and overview cards, from docs/registry")
-    run = commands.add_parser("run", help="all figures of a simulation run, except for the household cars")
+    commands.add_parser("registry", help="first run, pipeline, origins and overview cards, from docs/registry and the run records")
+    run = commands.add_parser("run", help="all figures of a simulation run, except for the population and the household cars")
+    population = commands.add_parser("population", help="the maps from the census to the population of 2025, from a run up to the home")
     fleet = commands.add_parser("fleet", help="the household cars, from a simulation run or a draw of the fleet alone")
-    for command in (run, fleet):
+    for command in (run, population, fleet):
         command.add_argument("--manifest", required=True, help="run manifest, e.g. docs/runs/<run id>.yml")
     run.add_argument("--iterations", type=int, required=True, help="number of simulated iterations, iteration 0 included")
     film = commands.add_parser("film", help="the city film; needs several minutes and about 6 GB of memory")
     film.add_argument("--frames", required=True, help="directory for the rendered frames (about 2 GB)")
     film.add_argument("--workers", type=int, default=6)
-    for command in (run, fleet, film):
+    for command in (run, population, fleet, film):
         command.add_argument("--tables", required=True, help="directory of the .npz files written by extract/")
     arguments = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -55,6 +56,8 @@ def main() -> None:
         build.build_registry_figures(ROOT, arguments.output)
     elif arguments.command == "run":
         build.build_run_figures(ROOT, arguments.manifest, arguments.tables, arguments.iterations, arguments.output)
+    elif arguments.command == "population":
+        build.build_population_figure(ROOT, arguments.manifest, arguments.tables, arguments.output)
     elif arguments.command == "fleet":
         build.build_fleet_figures(ROOT, arguments.manifest, arguments.tables, arguments.output)
     else:

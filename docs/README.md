@@ -17,6 +17,8 @@ Governance: [`DOCUMENTATION_GOVERNANCE.md`](DOCUMENTATION_GOVERNANCE.md)
 | `features/*.md` | Per-feature scientific method deep-dives (no live state) | by hand |
 | `codebase/*.md` | Architecture/conventions/testing notes for contributors | by hand |
 | `population/`, `data/`, `runs/*.md`, `simulation.md`, `population.md` | Workflow deep-dives and run monitor artifacts | by hand |
+| `HOW_IT_WORKS.md` | The parts of the model with their figures, in more detail than the README | by hand, numbers pinned by `tests/test_readme_showcase.py` |
+| `USAGE.md` | Installation, input data, settings, cache and outputs of a run | by hand |
 | `MODEL_OVERVIEW.md` | The 10-minute model overview | by hand |
 | `UPSTREAM_DELTA.md`, `UPSTREAM_FIX_SWEEP.md` | Pinned fork point + upstream fix sweeps | by hand |
 | `archive/` | Historical documents (banner-marked, not authoritative) | frozen |

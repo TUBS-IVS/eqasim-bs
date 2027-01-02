@@ -52,7 +52,7 @@ dependencies; the resolved production config (`configs/base_bs.yml` plus
 `docs/registry/stages/`, feature state in `docs/registry/features/`, data
 provenance in `docs/registry/data/`, decisions in `docs/decisions/ADR-*.md`,
 and significant runs and validation evidence in `docs/runs/*.yml`. Assess
-`README.md` when setup, dependencies, data paths, commands or outputs change.
+`README.md` and `docs/USAGE.md` when setup, dependencies, data paths, commands or outputs change.
 Never claim validation without an observed reference, run and comparison
 record. Never hand-edit or commit `docs/generated/*`; the documentation build command
 regenerates it locally, and only main's `generated-views` workflow commits it

@@ -1,38 +1,4 @@
 {
- "annual": {
-  "figures": {
-   "annual": {
-    "residents": 1133421,
-    "private_estimate": 1114411,
-    "outside_estimate": 19010,
-    "households": 560167
-   },
-   "annual-growth": {
-    "residents_2022": 1111423,
-    "residents_2025": 1114203,
-    "cells_that_gain": 19,
-    "residents_gained": 1255
-   }
-  },
-  "sources": [
-   {
-    "file": "braunschweig.synthesis.locations.home_cell__f07558d6d5e485d49cd7d17d0f2cbdaf.p",
-    "bytes": 21427162
-   },
-   {
-    "file": "synthesis.population.sampled__674f22e1d2031fffde9129aaf8d0d1a5.p",
-    "bytes": 657524525
-   },
-   {
-    "file": "braunschweig.synthesis.locations.home_cell__c3594e048814b4d219aba327dd75829a.p",
-    "bytes": 21503857
-   },
-   {
-    "file": "synthesis.population.sampled__0211bc8ee6f6fd0df90e4b11c95d5609.p",
-    "bytes": 659179553
-   }
-  ]
- },
  "film": {
   "link_movements": 24587943,
   "share_at_an_assumed_speed": 0.012,
@@ -312,6 +278,67 @@
    }
   }
  },
+ "population": {
+  "id": "popsim-2025-home-100pct-2027-01-01",
+  "manifest": "docs/runs/popsim-2025-home-100pct-2027-01-01.yml",
+  "commit": "f6408712c1426fd5c46c2af34ee29421ddfb9c90",
+  "sampling_rate": 1.0,
+  "sources": [
+   {
+    "file": "Zensus2022_Groesse_des_privaten_Haushalts_in_Gitterzellen.zip",
+    "bytes": 24208870
+   },
+   {
+    "file": "braunschweig.synthesis.locations.home_cell__c3594e048814b4d219aba327dd75829a.p",
+    "bytes": 21503857
+   },
+   {
+    "file": "braunschweig.synthesis.locations.home_cell__f07558d6d5e485d49cd7d17d0f2cbdaf.p",
+    "bytes": 21427162
+   },
+   {
+    "file": "buildings_2022.npz",
+    "bytes": 466951
+   },
+   {
+    "file": "cells_100m.parquet",
+    "bytes": 260977836
+   },
+   {
+    "file": "cleancensus_2022_100m.parquet",
+    "bytes": 12771307735
+   },
+   {
+    "file": "synthesis.population.sampled__0211bc8ee6f6fd0df90e4b11c95d5609.p",
+    "bytes": 659179553
+   },
+   {
+    "file": "synthesis.population.sampled__674f22e1d2031fffde9129aaf8d0d1a5.p",
+    "bytes": 657524525
+   }
+  ],
+  "figures": {
+   "census": {
+    "synthetic_residents": 1114203,
+    "residents_at_the_end_of_2025": 1133421,
+    "of_them_in_private_households": 1114411,
+    "cells_with_published_households": 38327,
+    "share_of_published_cells_with_consistent_household_sizes": 0.1415,
+    "share_of_harmonized_cells_with_consistent_household_sizes": 1.0,
+    "neurons": [
+     57,
+     192,
+     64,
+     1
+    ],
+    "buildings_the_network_was_trained_on": 31744047,
+    "cells_drawn": 1320,
+    "cells_that_gain": 24,
+    "residents_gained": 1436,
+    "synthetic_residents_drawn": 97359
+   }
+  }
+ },
  "registry": {
   "pipeline": {
    "stages": 115,
@@ -331,6 +358,24 @@
     "overridden": 21
    }
   },
+  "first-run": {
+   "packages": 327,
+   "small_example_minutes": 34,
+   "small_example_persons": 11448,
+   "small_example_trips": 36203,
+   "inputs": {
+    "download": 20,
+    "apply": 1,
+    "on_request": 6,
+    "generate": 9,
+    "provided": 81
+   },
+   "stages": 115,
+   "simulation_hours": 34,
+   "iterations": 58,
+   "residents": 1129483,
+   "trips": 3505068
+  },
   "graph": "b0185f8497e4"
  },
  "run": {
@@ -339,10 +384,6 @@
   "commit": "7ce106acf29176eccb5bae1c5bb55dbec03fc54b",
   "sampling_rate": 1.0,
   "sources": [
-   {
-    "file": "Zensus2022_Groesse_des_privaten_Haushalts_in_Gitterzellen.zip",
-    "bytes": 24208870
-   },
    {
     "file": "alkis_buildings.parquet",
     "bytes": 95695997
@@ -394,10 +435,6 @@
    {
     "file": "vg250-ew_12-31.utm32s.gpkg.ebenen.zip",
     "bytes": 72201300
-   },
-   {
-    "file": "zensus2022_grid_100m_de_prepared.parquet",
-    "bytes": 8559972160
    }
   ],
   "figures": {
@@ -417,14 +454,6 @@
     "households": 558166,
     "household cars": 687549,
     "trips on one weekday": 3505068
-   },
-   "census": {
-    "synthetic_residents": 1129483,
-    "cells_with_published_households": 38327,
-    "share_of_published_cells_with_consistent_household_sizes": 0.1415,
-    "share_of_harmonized_cells_with_consistent_household_sizes": 1.0,
-    "cells_drawn": 1369,
-    "synthetic_residents_drawn": 114444
    },
    "activities": {
     "residents": 1129483,

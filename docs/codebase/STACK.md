@@ -99,7 +99,7 @@ unpinned import in a `scripts/` geocoder).
   `matsim/simulation/prepare.py` use it.
 - External programs are found on the PATH; no committed configuration names a path of one machine
   ([ADR-0070](../decisions/ADR-0070-composed-run-configs-fixed-base-per-scale-overlay-int-seed.md), amendment of
-  2026-12-23). The list and the settings for another installation: README "Requirements".
+  2026-12-23). The list and the settings for another installation: docs/USAGE.md "Requirements".
 
 ## Evidence
 

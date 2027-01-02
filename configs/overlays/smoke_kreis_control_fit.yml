@@ -20,7 +20,7 @@
 ##
 ## The PopulationSim keys (popsimprep_dir / uv_path / settings_path / logging_path) are deliberately
 ## NOT set here -- they come from configs/base_bs.yml: repository files and
-## tools on the PATH (README, "Requirements").
+## tools on the PATH (docs/USAGE.md, "Requirements").
 ##
 ## Usage (conda env eqasim, from the repository root):
 ##   python scripts/run_synpp.py configs/base_bs.yml configs/overlays/smoke_kreis_control_fit.yml

@@ -12,7 +12,7 @@
 
 - **Context:** `configs/base_bs.yml` held absolute paths of the run server and nine fixtures those of one laptop: Java, Maven, osmosis, osmconvert, uv and the PopulationSim settings, logging and controls files in a sibling checkout. Therefore, nobody else could start a committed configuration without editing it first. In addition, the settings file that fixes the balancing regime of this ADR was not under version control here.
 - **Decision:**
-  1. A configuration names a program by its command, which is found on the PATH. The settings for another installation stay (README, "Requirements").
+  1. A configuration names a program by its command, which is found on the PATH. The settings for another installation stay (docs/USAGE.md, "Requirements").
   2. The PopulationSim files are committed in `environments/populationsim/configs/` ([README](../../environments/populationsim/README.md)) and named relative to the repository root. `tests/test_portable_configs.py` refuses an absolute path in every committed configuration and pins the content of the files.
   3. The four PopulationSim fixtures balance like production, the open-data workflow without the district level because it has no district controls. Their former settings files used float seed weights and an expansion factor of 30, which this ADR forbids.
   4. The guarantee that the pinned paths gave is now a check before the first stage. `matsim.runtime.eqasim.validate` compares the Java of the run and the Java of Maven with the level in the `pom.xml` of the fork (ADR-0098). `braunschweig.popsim.stage.validate` refuses a missing settings, logging or controls file and a missing `uv`.

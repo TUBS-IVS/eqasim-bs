@@ -1837,7 +1837,7 @@ config:
 
   # External tools
   # External programs are found on the PATH; no key here names a folder of one machine.
-  # Another installation: README, "Requirements".
+  # Another installation: docs/USAGE.md, "Requirements".
 
   # --- Spatial income tilt + Kreis-Income-Control ---
   braunschweig.population.popsim.income_spatial_tilt: true

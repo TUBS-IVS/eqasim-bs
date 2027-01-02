@@ -12,7 +12,11 @@ configuration:
     Isolated cache and PopulationSim work directory, shared stage store disabled,
     random seed 1234, PopulationSim with MiD donors, 32 processes, at most
     750 PopulationSim cells per batch, 150 maximum MATSim iterations.
-    The recovery used a 68 GiB JVM heap. Each launch log retains its effective settings.
+    java_memory was 100G in both launches, and the run cut it to the memory budget minus the driver
+    process. The first launch had the budget of the whole server (86.28 GiB) and simulated with a JVM
+    heap of 80 GiB next to a driver of 5.93 GiB. The recovery was started with EQASIM_MEM_BUDGET at
+    72 GiB and had a heap of 68 GiB next to a driver of 3.49 GiB. Each launch log retains its effective
+    settings (lines "[resources] java_memory" and "MemoryObserver", read on 2027-01-02).
 sampling:
   rate: 1.0
   scope: Eight ZGB districts and cities, with boundary commuters and freight.

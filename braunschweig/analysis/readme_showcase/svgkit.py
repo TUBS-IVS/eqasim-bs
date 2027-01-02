@@ -26,6 +26,7 @@ BACKGROUND, PANEL, LINE = "#070b16", "#0e1630", "#27335a"
 TEXT, MUTED = "#eef1f8", "#98a3bd"
 HOME, WORK, EDUCATION, OUT, DRIVING = "#ffab3d", "#3fb2ff", "#7dea7a", "#ff5fa8", "#f4f1e6"
 OUTSIDE, CENSUS = "#8b7dff", "#22ebff"
+NETWORK = "#8b7dff"  # the neural network and what it estimates, in the violet of cleancensus. No figure shows it beside OUTSIDE
 WIDE, PHONE = 1280, 720  # width of the drawing area
 SMALL, LABEL = 24, 28  # type sizes: axes and notes, values
 
@@ -77,6 +78,37 @@ def text(
         glyphs[name].draw(TransformPen(pen, (size / em, 0, 0, -size / em, x + (cell - advance) / 2, y)))
         x += cell
     return f'<path fill="{fill}" {extra}d="{pen.getCommands()}"/>'
+
+
+class Letters:
+    """Text like :func:`text`, but every letter is stored once and reused. It keeps a figure with much text small."""
+
+    def __init__(self):
+        self.used = {}
+
+    def text(
+        self, content: str, x: float, y: float, size: float, fill: str = TEXT, weight: int = 400, anchor: str = "start"
+    ) -> str:
+        _, glyphs, cmap, em = _face(weight)
+        x -= {"start": 0.0, "middle": 0.5, "end": 1.0}[anchor] * text_width(content, size, weight)
+        out = []
+        for char in content:
+            if ord(char) not in cmap:
+                raise ValueError(f"The figure font has no glyph for {char!r} in {content!r}")
+            if char != " ":
+                key = self.used.setdefault((char, size, weight), f"g{len(self.used)}")
+                out.append(f'<use href="#{key}" x="{num(x)}"/>')
+            x += glyphs[cmap[ord(char)]].width * size / em
+        return f'<g fill="{fill}" transform="translate(0 {num(y)})">{"".join(out)}</g>'
+
+    def definitions(self) -> str:
+        out = []
+        for (char, size, weight), key in self.used.items():
+            _, glyphs, cmap, em = _face(weight)
+            pen = SVGPathPen(glyphs, ntos=num)
+            glyphs[cmap[ord(char)]].draw(TransformPen(pen, (size / em, 0, 0, -size / em, 0, 0)))
+            out.append(f'<path id="{key}" d="{pen.getCommands()}"/>')
+        return "".join(out)
 
 
 def label(content: str, x: float, y: float, size: float, weight: int = 500, anchor: str = "start") -> str:

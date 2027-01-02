@@ -1,6 +1,7 @@
-"""Overview cards of the README: one animated picture, a title and one sentence per part of the model.
+"""Overview cards of the README: one animated picture, a title and one sentence per part of the model and per repository.
 
 A card is a file of its own, so the README can link each one to its method page and the cards flow into as many columns as fit.
+The cards ``repo-...`` also stand in the README of cleancensus, which shows the files of this repository.
 """
 
 from __future__ import annotations
@@ -167,6 +168,87 @@ def border() -> Tuple[str, str]:
     return css, body
 
 
+def harmonized_cells() -> Tuple[str, str]:
+    """Flickering census cells become steady from the left to the right."""
+    css = _loop("m", "0%,10%{opacity:0}20%,84%{opacity:1}94%,100%{opacity:0}", "6s linear both") + _loop(
+        "n", "0%,100%{opacity:.75}50%{opacity:.25}", "1.3s ease-in-out"
+    )
+    body = ""
+    for i in range(25):
+        x, y, full = 23 + i % 5 * 20.5, 23 + i // 5 * 20.5, (0.35, 0.6, 1.0, 0.8, 0.5)[(i * i + 3 * (i // 5)) % 5]
+        cell = f'x="{kit.num(x)}" y="{kit.num(y)}" width="16" height="16" rx="3"'
+        body += (
+            f'<rect class="n" style="animation-delay:{kit.num(-.37 * (i * 7 % 11), 2)}s" {cell} fill="{QUIET}"/><g class="m"'
+            f' style="animation-delay:{kit.num(i % 5 * .28, 2)}s"><rect {cell} fill="{kit.BACKGROUND}"/><rect {cell}'
+            f' fill="{kit.CENSUS}" fill-opacity="{full}"/></g>'
+        )
+    return css, body
+
+
+def chosen_households() -> Tuple[str, str]:
+    """Households of the survey move into a census cell."""
+    css = _loop(
+        "e",
+        "0%{transform:translate(var(--x),var(--y));opacity:0}12%{opacity:1}34%,86%{transform:none;opacity:1}"
+        "96%,100%{transform:none;opacity:0}",
+        "6s cubic-bezier(.3,.7,.3,1) both",
+    )
+    body = (
+        f'<rect x="34" y="34" width="76" height="76" rx="9" fill="{kit.CENSUS}" fill-opacity=".1" stroke="{kit.CENSUS}"'
+        ' stroke-width="5"/>'
+    )
+    members = {1: [(0, 0)], 2: [(-7, 2), (7, -2)], 3: [(-7, 5), (7, 5), (0, -7)], 4: [(-7, -7), (7, -7), (-7, 7), (7, 7)]}
+    for k, (x, y, size, far) in enumerate(
+        ((54, 56, 4, (70, -40)), (90, 53, 2, (60, 20)), (90, 86, 3, (70, 50)), (62, 92, 1, (-60, 50)), (51, 78, 1, (-60, -30)))
+    ):
+        dots = "".join(f'<circle cx="{x + a}" cy="{y + b}" r="5.6"/>' for a, b in members[size])
+        body += (
+            f'<g class="e" fill="{kit.HOME}"'
+            f' style="--x:{far[0]}px;--y:{far[1]}px;animation-delay:{kit.num(.4 * k, 1)}s">{dots}</g>'
+        )
+    return css, body
+
+
+def stacked_maps() -> Tuple[str, str]:
+    """Light rises through the maps of the census, of 2025 and of the synthetic population."""
+    css = _loop("o", "to{stroke-dashoffset:-32}", "1.5s linear", "stroke-dasharray:7 25;")
+    body = ""
+    for k, (y, colour) in enumerate(((106, kit.CENSUS), (76, kit.NETWORK), (46, kit.HOME))):
+        body += (
+            f'<path fill="{kit.BACKGROUND}" fill-opacity=".8" stroke="{colour}" stroke-width="3.5" stroke-linejoin="round" d="M24'
+            f' {y}L72 {y - 18}L120 {y}L72 {y + 18}z"/><path fill="{colour}" fill-opacity=".3" d="M40 {y}L72 {y - 12}L104 {y}L72'
+            f' {y + 12}z"/>'
+        )
+        if k < 2:
+            light = "".join(f"M{x} {y + d}V{y - 30 + d}" for x, d in ((44, 0), (58, 6), (72, -4), (86, 5), (100, 0)))
+            body += (
+                f'<path class="o" style="animation-delay:{kit.num(-.6 * k, 1)}s" fill="none" stroke="#fff" stroke-width="3.5"'
+                f' stroke-linecap="round" d="{light}"/>'
+            )
+    towers = "".join(
+        f'<path fill="{kit.HOME}" d="M{x} {y}v{-h}h9v{h}z"/><path fill="#a8651a" d="M{x + 9} {y}v{-h}h4v{h}z"/>'
+        for x, y, h in ((54, 45, 12), (70, 41, 21), (64, 55, 9), (84, 49, 14))
+    )
+    return css, body + towers
+
+
+def simulated_roads() -> Tuple[str, str]:
+    """Cars on crossing roads."""
+    css = _loop("j", "to{stroke-dashoffset:-50}", "2.2s linear", "stroke-dasharray:0 25;")
+    roads = (
+        "M-6 98C34 96 52 78 72 60S112 30 152 34",
+        "M30 -6C34 34 52 52 72 60S104 96 112 152",
+        "M-6 40C22 44 50 52 72 60S124 78 152 104",
+    )
+    body = "".join(f'<path fill="none" stroke="#1d2a57" stroke-width="13" d="{road}"/>' for road in roads)
+    body += "".join(
+        f'<path class="j" style="animation-delay:{kit.num(-.5 * k, 1)}s" pathLength="100" fill="none" stroke="{colour}"'
+        f' stroke-width="7.5" stroke-linecap="round" d="{road}"/>'
+        for k, (road, colour) in enumerate(zip(roads, (kit.DRIVING, kit.HOME, kit.WORK)))
+    )
+    return css, body + f'<circle cx="72" cy="60" r="9" fill="{kit.BACKGROUND}" stroke="{kit.DRIVING}" stroke-width="4"/>'
+
+
 CARDS: Dict[str, Tuple[Callable[[], Tuple[str, str]], str, str]] = {
     "people": (people, "Population", "Survey households fitted to census cells of 100 m"),
     "homes": (homes, "Home locations", "Addresses in mapped residential buildings"),
@@ -176,6 +258,10 @@ CARDS: Dict[str, Tuple[Callable[[], Tuple[str, str]], str, str]] = {
     "day": (day, "Daily plans", "Activity chains from the travel survey"),
     "cars": (cars, "Household cars", "Brand, fuel, age and power from registration data"),
     "border": (border, "External traffic", "Commuters, students and trucks from outside"),
+    "repo-cleancensus": (harmonized_cells, "cleancensus", "Census cells that agree, and where people live in 2025"),
+    "repo-populationsim": (chosen_households, "PopulationSim", "Survey households that fit the residents of a cell"),
+    "repo-eqasim-bs": (stacked_maps, "eqasim-bs", "Homes, workplaces, cars and plans of all residents"),
+    "repo-eqasim-java-bs": (simulated_roads, "eqasim-java-bs", "Weekday of the region, simulated with MATSim"),
 }
 
 

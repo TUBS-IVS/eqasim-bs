@@ -23,7 +23,7 @@ import pytest
 from braunschweig.documentation import checks, render
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PAGES = ("README.md", "braunschweig/analysis/readme_showcase/README.md")
+PAGES = ("README.md", "docs/HOW_IT_WORKS.md", "docs/USAGE.md", "braunschweig/analysis/readme_showcase/README.md")
 
 
 @pytest.fixture(scope="module")
@@ -137,9 +137,10 @@ def _prose(path: Path) -> str:
 
 
 def _anchors(path: Path) -> set:
-    """Heading ids as GitHub builds them."""
-    found = set()
-    for heading in re.findall(r"^#{1,6} (.+?)\s*$", _prose(path), flags=re.M):
+    """Heading ids as GitHub builds them, and the marks ``<a id="...">`` that keep old links to the page alive."""
+    text = _prose(path)
+    found = set(re.findall(r'<a id="([^"]+)"></a>', text))
+    for heading in re.findall(r"^#{1,6} (.+?)\s*$", text, flags=re.M):
         heading = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading)
         slug, number = re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-"), 0
         while f"{slug}-{number}" if number else slug in found:

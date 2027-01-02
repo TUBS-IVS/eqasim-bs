@@ -1,0 +1,502 @@
+# Install and run the model
+
+This page contains the details behind [the short way in the README](../README.md#quick-start): requirements, installation, input data, settings and
+outputs of a run. How the model works is described [on a page of its own](HOW_IT_WORKS.md).
+
+- [Repositories and their places](#repositories-and-their-places)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Data setup](#data-setup)
+- [Verify your setup](#verify-your-setup)
+- [Running the model](#running-the-model)
+  - [Reusing an existing cache](#reusing-an-existing-cache)
+  - [Which stages will recompute, and early cutoff](#which-stages-will-recompute-and-early-cutoff)
+  - [Commute-day-state model](#commute-day-state-model)
+- [Outputs](#outputs)
+
+## Repositories and their places
+
+The pipeline expects the other repositories at these places. What each of them contributes is described in the
+[README](../README.md#repositories).
+
+| Repository | Where it must be |
+|-----------|------------------|
+| **[eqasim-bs](https://github.com/TUBS-IVS/eqasim-bs)** (this repo) | anywhere |
+| **[eqasim-java-bs](https://github.com/TUBS-IVS/eqasim-java-bs)** | sibling directory `../eqasim-java-bs`; own editable Java/MATSim fork (`braunschweig` module; parking, freight, SimWrapper contrib), built by the pipeline via `eqasim_source_path` |
+| **[cleancensus](https://github.com/TUBS-IVS/cleancensus)** | run separately; its grids (the PopulationSim control totals) are copied under `eqasim-data/data/braunschweig/popsim/cells/`, the bundle for 2025 under `eqasim-data/data/annual/` ([layout](population/DATA_LAYOUT.md)) |
+| **[populationsim](https://github.com/TUBS-IVS/populationsim)** | no checkout necessary: the project [`environments/populationsim`](../environments/populationsim/README.md) installs the pinned release and contains the settings files; it runs as a `uv` subprocess in an environment of its own ([fork note](codebase/notes/populationsim-fork.md)) |
+| [popsimprep](https://github.com/TUBS-IVS/popsimprep) | sibling directory `../popsimprep`, only for a few scripts that rebuild committed MiD tables and look for the survey package in it |
+
+The default OSM enrichment requires the directed pt2matsim converter and native scenario writers
+from the configured `eqasim-java-bs` checkout. Keep any lane and network change files next to the
+exported MATSim config when moving a scenario. [OSM road integration](decisions/ADR-0235-bind-osm-road-rules-to-the-prepared-scenario.md)
+
+## Requirements
+
+- **Python 3.10** via miniforge/conda. Linux/WSL uses the captured
+  [production-server environment](../environments/server-linux-64.lock) and its
+  [pip layer](../environments/requirements-server-linux-64.txt); native Windows uses
+  [its platform lock](../environments/conda-lock.yml). The pipeline AND the test
+  suite run in the `eqasim` environment. See installation below.
+- **External programs:** The configurations name the external programs without a path. Therefore, `git`, `java`, `mvn`, `osmosis` and
+  `osmconvert` have to be on the PATH of the terminal from which the model is started. On Debian and Ubuntu, the packages `maven`, `osmosis`
+  and `osmctools` provide the last three. An installation in another folder should be added to this PATH, since the steps that have already
+  been computed then remain valid. Alternatively, its path is entered in a copy of the overlay of the run (`git_binary`, `java_binary`,
+  `java_home` for Maven, `maven_binary`, `osmosis_binary`, `osmconvert_binary`, `braunschweig.population.popsim.uv_path`). However, these
+  settings are part of the stage hashes. Consequently, all steps that use the program and all steps that depend on them are computed again.
+- **Java:** The simulation and the Maven build need **JDK 25**, which is the level set in the `pom.xml` of the Java fork (ADR-0098). Both
+  `java -version` and `mvn -version` have to report it. Otherwise, the `bin` folder of the JDK is placed first on the PATH, and `JAVA_HOME`
+  is set to the JDK, because Maven prefers `JAVA_HOME` to the PATH. With an older Java, the run stops before the first stage.
+- **uv** for the PopulationSim workflows (`popsim_mid`, `popsim_open`): `uv` has to be on the PATH, and the PopulationSim
+  environment is installed once per checkout ([instructions](../environments/populationsim/README.md)).
+- Memory and core budgets are machine-adaptive (see the resource note at the top of
+  `configs/base_bs.yml`); measured figures live in the run manifests under
+  [`docs/runs/`](runs/), not here.
+- Disk: ~13 GB input data + caches (tens of GB at scale).
+
+With `mid_passenger_availability: true` (the `popsim_mid` default), the MiD
+person file must contain `P_VAUTO`, and the sibling Java checkout or supplied
+JAR must include `RunAdaptPassengerAvailabilityConfig` (issue #398). Update both
+forks together: an older JAR fails the capability check instead of silently
+ignoring the new passenger attribute. Setting the flag to `false` restores
+the previous passenger rule. Driver access remains separate. See
+[ADR-0121](decisions/ADR-0121-mid-passenger-availability.md) for the survey
+definition and child-access assumptions.
+
+## Installation
+
+Linux is the canonical execution environment; on Windows, use WSL2 with the
+checkout and caches inside the Linux filesystem (for example `~/projects/`),
+as recommended in [Microsoft's filesystem guide](https://learn.microsoft.com/en-us/windows/wsl/filesystems).
+Native Windows regression tests remain supported by the Windows lock.
+
+After installing Miniforge and initialising its shell, clone the repositories:
+
+```bash
+git clone https://github.com/TUBS-IVS/eqasim-bs.git
+git clone https://github.com/TUBS-IVS/eqasim-java-bs.git   # sibling directory
+cd eqasim-bs
+```
+
+On Linux/WSL2, reproduce the known server runtime instead of solving a new one:
+
+```bash
+conda create --name eqasim --file environments/server-linux-64.lock
+conda activate eqasim
+python -m pip install --no-deps -r environments/requirements-server-linux-64.txt
+python -m pip check
+python scripts/run_tests.py --check
+```
+
+For native Windows, install `uv` as well and use:
+
+```powershell
+& "$env:LOCALAPPDATA\miniforge3\shell\condabin\conda-hook.ps1"
+uvx --from conda-lock==4.0.2 conda-lock install --name eqasim environments/conda-lock.yml
+conda activate eqasim
+python -m pip check
+python scripts/run_tests.py --check
+```
+
+Install a fresh environment when comparing runtimes; an existing environment
+can contain extra packages even after applying a lock. See
+[environment maintenance](codebase/notes/reproducible-environment.md) for
+lock regeneration and the pip/VCS installation contract.
+
+Run small-data regression tests with `python scripts/run_tests.py`; use
+`python scripts/run_tests.py --pipeline` only for an explicitly requested
+real-data synthesis/MATSim smoke. The command checks required data and a JDK 25 /
+Maven toolchain on PATH before execution; collection alone does not require them.
+See [testing](codebase/TESTING.md) for focused selection and duration reports.
+
+## Data setup
+
+The repository holds no third-party statistical registers, only small derived aggregate tables and their provenance
+documents. Restricted inputs are never committed and never redistributed. Everything else is obtained by the person who
+runs the model and placed under `eqasim-data/data/`.
+
+**The [download guide](generated/DOWNLOADS.md) says where every input comes from and how to get it**, for each of the
+three ways to run the model. It is generated from the data records in [`docs/registry/data/`](registry/data/), which
+are the source for provider, licence, path, version and restrictions. The inputs fall into these groups:
+
+| Group | What it means |
+|---|---|
+| Apply | The MiD 2023 microdata need your own usage agreement; the production model reads them. |
+| Request | Building and parking data that are not cleared for publication are available from TUBS-IVS on request. |
+| Download | Open data that you fetch from its provider. |
+| Generate | Files that you build locally with a committed script or an external pipeline. |
+| Already here | Small derived tables that are committed with the repository. |
+
+The two small examples of the [local smokes](#running-the-model) need no application and no request.
+
+Show what can be fetched by program and what is left to do by hand (writes nothing):
+
+```bash
+python scripts/fetch_input_data.py --pipeline popsim_mid --dry-run
+```
+
+Check which inputs of the production model are present and which are missing:
+
+```bash
+python scripts/verify_braunschweig_inputs.py --matsim --pipeline popsim_mid
+```
+
+## Verify your setup
+
+One canonical preflight checks every expected input and prints per dataset
+`[OK] / [MISSING] / [OPTIONAL] / [NOT NEEDED] / [RESTRICTED] / [GENERATED]` with its source, or the route and the steps of its data record:
+
+```powershell
+python scripts/verify_braunschweig_inputs.py --pipeline popsim_mid            # production, synthesis inputs
+python scripts/verify_braunschweig_inputs.py --pipeline popsim_mid --matsim   # + MATSim-only inputs
+python scripts/verify_braunschweig_inputs.py --pipeline simple_ipf_open       # a workflow with open data
+python scripts/verify_braunschweig_inputs.py                                  # everything that some workflow needs
+```
+
+`[RESTRICTED]` means "obtain via the usage agreement", `[GENERATED]` means "run
+the listed script". The checklist at the end shows which of them the run needs
+([step 4 of the README](../README.md#4-check-of-the-input-data)). The metadata
+layer itself is verified with:
+
+```powershell
+python -m braunschweig.documentation check   # registries, config, DAG, docs
+```
+
+## Running the model
+
+The default road builder is pt2matsim with directed OSM corrections. To use SUMO
+roads with the same GTFS mapping, see [Selecting SUMO roads](codebase/notes/sumo-road-network.md).
+To build only the network and mapped timetable, run
+`python scripts/run_synpp.py configs/base_bs.yml configs/overlays/network_only.yml`.
+The [network overlay](../configs/overlays/network_only.yml) inherits both builders' settings and
+the thread count from [the base configuration](../configs/base_bs.yml). For SUMO, override the
+builder and local paths in a copy of the overlay as shown in the setup note.
+
+**Canonical (composed) configuration** — a fixed feature base plus a thin
+per-scale overlay; every feature flag lives exactly once in the base
+(ADR-0070). The resolved config is written to
+`<working_directory>/.merged_config.yml`. The overlays for 1 %, 25 %
+and 100 % and the one for 2025 end with `matsim_last_iteration: 0`, i.e. without MATSim
+replanning; an overlay of its own for a simulation is described in [step 5 of the README](../README.md#5-model-run):
+
+```powershell
+# canonical production target (100 %, all features, popsim_mid):
+python scripts/run_synpp.py configs/base_bs.yml configs/overlays/test_100pct.yml
+# 25 % scale (a convergence run, not a validated one; see docs/runs/ for manifests):
+python scripts/run_synpp.py configs/base_bs.yml configs/overlays/test_25pct.yml
+# 1-Kreis smoke of the composed set:
+python scripts/run_synpp.py configs/base_bs.yml configs/overlays/test.yml
+```
+
+<details>
+<summary><b>Plan-structure keys</b>: how a survey day becomes a plan</summary>
+
+**Plan-structure config keys (`popsim_mid` only).** These seven keys govern how a
+MiD donor's reporting day becomes a MATSim plan — and five of them
+(`diary_plan_match`, `exclude_holiday_plan_sources`, `exclude_rbw_legs`,
+`drop_leading_arrive_home_leg`, `closure_dwell_model`) reach further than the
+plan-source pool and the trip build: since issue #374 they steer the Phase B
+home-office **donor pool** as well, so one setting decides both which diaries a
+plan may come from and which diaries a home-office day may be spliced in from.
+All are default ON in `configs/base_bs.yml`, which stays the single home of
+every flag and its default value (the table is here because the three trip-side
+keys must be turned OFF on the ENTD path, see below); the rationale is
+ADR-0106 / ADR-0107 / ADR-0108 and the feature records `diary_plan_match`,
+`rbw_leg_convention`, `home_closure_model`, `commute_day_state`.
+
+| Key (prefix `braunschweig.population.popsim.`) | Effect |
+|---|---|
+| `diary_plan_match` | Re-draws a plan source whose MiD diary was not collected (`anzwege1` 803/804) or whose only legs are rbW legs to a matched realisable weekday diary |
+| `exclude_holiday_plan_sources` | Excludes public-holiday reporting days (`feiertag == 1`) from plan sources and from the remap donor pool |
+| `exclude_rbw_legs` | Drops `W_RBW == 1` legs from the day plan (the round happens inside the work activity); keeps `rbwLegsCount` / `rbwDistanceKm` as person attributes |
+| `drop_leading_arrive_home_leg` | Drops a first leg that *arrives* home (`W_SO1 == 2`) instead of fabricating a home→home first trip |
+| `closure_dwell_model` | Draws the dwell before the synthesised return-home trip from observed durations (purpose × arrival band); `fixed_1h` restores the previous 3600 s constant byte-identically, including no plan-time cap |
+| `closure_dwell_min_obs` | Minimum observations a (purpose × arrival band) cell of that empirical model needs before it is drawn from directly; thinner cells fall back to the purpose marginal (integer, not a flag) |
+| `trip_class_seed_counts_closure` | Counts the closed day in the `trip_class` PopulationSim seed (`anzwege1 + 1` for an open-ended source), so seed, plan and SrV target count the same day |
+| `keep_overnight_open_ends` | Leaves the day open (no invented return-home trip) for MiD donors who report an overnight trip (`P_STREISE`); `false` restores the closed day byte-identically; MiD source only (issue #694) |
+| `overnight_open_end_max_no_answer_share` | Warn threshold (share in [0, 1], default 0.20, an assumption) for open-end MiD diaries without a usable overnight answer; logs a warning only, changes no decision (issue #694) |
+| `time_imputation_mode` | `keep_readable` (default) keeps every readable MiD clock time of a diary with coded times and imputes only the missing ones; `whole_chain` restores the earlier rewrite of every such chain byte-identically; read by the trip build, the PopulationSim seed and the commute-day donor days (issue #709, ADR-0219 decision 2) |
+| `mid_day_placement` | `next_day_flag` (default) places every reported MiD clock time on its day by MiD's next-day flag `W_FOLGETAG`, never by the clock order; a diary the flag contradicts is replaced instead of moved by 24 h, and a missing flag raises; `clock_order` restores the earlier clock-order midnight repair byte-identically; `whole_chain` needs `clock_order`; read by every stage that builds MiD trips and by the PopulationSim seed, whose stays read the same repaired clocks (issue #709, ADR-0220) |
+| `mid_day_placement_inconsistent_warn_share` | Warn threshold (share in [0, 1], default 0.01, an assumption) on the persons whose reported MiD times stay inconsistent after that placement; logs a warning only, changes no time (issue #709, ADR-0220) |
+| `time_imputation_whole_chain_fallback_warn_share` | Warn threshold (share in [0, 1], default 0.20, an assumption) on the coded-time persons whose readable MiD times the trip build's time imputation cannot keep (whole chain rewritten); logs a warning only, changes no time (issue #709, ADR-0219 decision 2) |
+
+See `configs/base_bs.yml` for each key's current default value.
+
+`exclude_rbw_legs`, `drop_leading_arrive_home_leg` and `closure_dwell_model`
+need MiD columns (`W_RBW`, `W_SO1`) and the MiD Wege table that ENTD does not
+have, so the ENTD donor source **rejects** any non-default value: the two
+`popsim_open` fixture configs set them to `false` / `fixed_1h` explicitly.
+(`closure_dwell_min_obs` needs no such rejection — it only sizes the empirical
+model's cells, which that rejection already prevents from ever being built.)
+
+</details>
+
+<details>
+<summary><b>Participation keys</b>: which persons the trip-participation controls constrain</summary>
+
+**Participation-universe control keys (`popsim_mid` only).** Five more keys
+decide WHICH persons the trip-participation controls constrain (issue #368,
+ADR-0109, feature record `participation_universe_controls`). Two of them replace
+an older control by default and the two they replace are therefore OFF; the
+defaults themselves live only in `configs/base_bs.yml`, as for every other flag.
+Every Kreis attribute control is inert for a non-MiD donor source, so no ENTD
+rejection is needed here.
+
+| Key (prefix `braunschweig.population.popsim.`) | Effect |
+|---|---|
+| `work_by_employment_kreis_control` | Constrains four MECE cells over persons 14+ — employment status × whether the realised plan has a directly recorded work leg — instead of one all-persons work share. **Replaces** `work_participation_kreis_control` |
+| `work_participation_kreis_control` | The replaced all-persons work-participation control; kept registered (and its target file committed) for ablation configs |
+| `education_by_age_kreis_control` | One toggle for three 2-cell (`edu`/`noedu`) controls on the age ranges 0–5, 6–17 and 18+, each with a census-exact band total. **Replaces** `education_participation_kreis_control` |
+| `education_participation_kreis_control` | The replaced all-persons education-participation control; likewise kept for ablation configs |
+| `diary_match_hard_employment` | Forbids the diary plan match from relaxing the `employed` match key, so a person's employment attribute and their work diary cannot come from two different MiD respondents; surviving crossings are counted and logged |
+| `donor_match_fine_child_age_bands` | Bands 6-13-year-olds finely (6-9 / 10-13) wherever the MiD donor build matches a person to a donor by age — member completion's mirror role matching, the weekend plan match's member alignment, and the diary plan match's re-draw — so a primary-school child cannot inherit a 13-year-old's school day; none of the three consumes a different number of random draws, and crossings are counted and logged in both arms |
+
+Enabling a replacement together with the control it replaces — or a replacement
+while `employment_status_kreis_control` is off — fails at **config time** with a
+`ValueError` naming both keys, rather than double-constraining the same persons.
+
+</details>
+
+<details>
+<summary><b>Purpose-mapping keys</b>: which purpose a survey trip gets</summary>
+
+**MiD purpose-mapping keys (`popsim_mid` only).** Five more keys decide which eqasim
+purpose a MiD leg gets and which W_ZWD detail codes the secondary subtype models
+estimate from (issues #373 / #372 / #242; ADR-0111 / ADR-0112 / ADR-0113 / ADR-0115;
+feature records `purpose_main_fold_code_10`, `escort_passive_from_adult`,
+`w_zwd_codeplan_sentinels`, `leisure_unspecified_subtype`). They are **flat** keys — no
+`braunschweig.population.popsim.` prefix, like `escort_purpose` /
+`escort_passive_education` — and, as always, their defaults live only in
+`configs/base_bs.yml`. All five are ON there. The four purpose-mapping keys are
+byte-identical with the flag OFF; `leisure_unspecified_subtype` OFF is
+output-identical (placement, distances and purposes are unchanged, but the candidate
+frame carries one inert `leisure_unspecified` offer and the decider's log line gains a
+suffix — ADR-0115 Consequences).
+Where a key's DECLARED (stage) default differs from the value below, the table says
+so; the KEYWORD defaults inside the Python builders are always the OFF value, so a
+direct caller that omits a flag keeps the pre-feature behaviour.
+
+| Key (flat, no prefix) | Value in `configs/base_bs.yml` | Effect |
+|---|---|---|
+| `w_zweck_10_as_leisure` | `true` | Maps MiD `W_ZWECK` 10 "anderer Zweck" to `leisure` instead of `other`, following MiD's own main-purpose derivation `hwzweck1` (which folds code 10 to 6 Freizeit for 100 % of the legs, committed `mid2023_w_zweck_by_hwzweck1.csv`). Applies to the plan, the `leisure_participation` seed, the secondary distance layers and the home-office donor pool together. |
+| `escort_passive_from_adult` | `true` | Gives a passive escort leg (`W_ZWECK` 13, the escorted child's own leg) the purpose of the same-household adult leg it is paired with, instead of the flat "education" relabel; an unpaired leg keeps `escort_passive_education`. **Requires `escort_purpose`** (raises naming both keys at **configure time** — `braunschweig.popsim.trips_stage.configure()` — so a misconfigured run fails before any stage executes, not just at trip-build time inside `map_purpose`, which still raises the same check for any direct caller outside this stage's contract), which is why its DECLARED (stage) default is `false` — a configuration that does not compose this base leaves the feature off. |
+| `escort_passive_pair_max_gap_minutes` | `15` (minutes, > 0) | Pairing window for the key above: an adult leg farther than this from the child's departure leaves the leg unpaired. Inert while `escort_passive_from_adult` is `false`. |
+| `escort_passive_pair_adult_min_age_years` | `18` (years, > 0) | Minimum age of the household member whose leg a passive escort leg may pair with. Inert while `escort_passive_from_adult` is `false`; ADR-0112 2026-09-17 amendment (issue #409). |
+| `purpose_subtype_codeplan_sentinels` | `true` | Treats the two MiD W_ZWD no-detail codes 799 (`Freizeit k.A.`) and 699 (`Erledigung k.A.`) as sentinels of the leisure / other-errand subtype models rather than as members of `leisure_activity` / `other_errand_long`, per the verified codeplan. Affects the secondary subtype deciders and their distance layers only — not the trip build. |
+| `leisure_unspecified_subtype` | `true` | Gives the MiD `W_ZWECK` 10 leisure legs — 43.2 % of the labelled leisure mass on the committed weekday reference universe, and carrying no W_ZWD detail code — the fifth leisure subtype `leisure_unspecified` with its own distance layer, instead of imputing one of the four W_ZWD groups onto them (ADR-0115). **Requires `w_zweck_10_as_leisure`** (both consumer stages raise at **configure time** naming both keys, whenever `secondary_leisure_subtype_split` is on). Affects the secondary subtype decider and the distance layers only — not the trip build. |
+| `secondary_mid_weekday_legs_only` | `true` | Estimates the secondary distance layers (**all** of them: mode-only, per-purpose and every subtype layer) and the three MiD-based subtype deciders on the WEEKDAY DIARY universe — the seed's own reporting-day filter and no rbW summary records, 67.9 % of the delivered MiD Wege rows — instead of every delivered row including weekends (ADR-0116). The synthetic day IS a weekday and the committed MiD reference tables measure the same universe, so this makes the estimation and its own reference describe the same day. One universe function, `braunschweig.popsim.trips.weekday_diary_leg_mask`, is shared by both stages and by the two committed reference extractions. Affects the secondary layers and deciders only — not the trip build. |
+| `exclude_no_answer_purpose_legs` | `true` | Excludes MiD legs whose MAIN purpose is the no-answer code `W_ZWECK` 99 ("keine Angabe") from every secondary ESTIMATION: the purpose and subtype distance pools, and the coarse errand/rest probabilities. They are 0.58 % of the weekday legs but **2.80 % of everything the model calls `other`**, so excluding them moves the errand/rest split by 2.4 pp onto legs whose purpose is actually known (ADR-0117). The trip build is deliberately unchanged: the leg is a real trip and keeps `other`, because deleting it would remove a trip the person made and imputing a purpose would invent behaviour the survey does not report. |
+
+`w_zweck_10_as_leisure`, `escort_passive_from_adult`,
+`escort_passive_pair_max_gap_minutes` and `escort_passive_pair_adult_min_age_years` need
+MiD's `W_ZWECK` vocabulary and (for the pairing) the household, age and departure-time
+columns, so the ENTD donor source
+**rejects** any non-default value; the two `popsim_open` fixture configs set them
+explicitly. `purpose_subtype_codeplan_sentinels`, `leisure_unspecified_subtype`,
+`secondary_mid_weekday_legs_only` and `exclude_no_answer_purpose_legs` need no such rejection — the trip build reads none of
+them, and `popsim_open` keeps the ENTD distance CDFs instead of estimating on MiD at all. See
+[`docs/codebase/notes/mid-purpose-mapping.md`](codebase/notes/mid-purpose-mapping.md)
+for where the MiD purpose vocabulary is produced and which consumers must read the
+same flags.
+
+</details>
+
+<details>
+<summary><b>Departure-time keys</b>: when a person's day starts</summary>
+
+**Departure-time model keys (`popsim_mid` only).** Four more flat keys decide WHEN a
+synthetic person's day starts (issues #123 / #384, ADR-0114, feature record
+`departure_time_model`). They replace the inherited eqasim jitter — one uniform offset
+per person in +/-min(30 min, first departure) — by a model that de-rounds the reported
+first departure inside its actual reporting-precision cell and, by default, maps it onto
+the committed SrV 2023 first-departure distribution of the person's (purpose × group)
+cell. The whole chain moves by one offset, so trip and activity durations are unchanged.
+The DECLARED (stage) default of `departure_time_model` is **`eqasim_uniform`** — the
+byte-identical OFF path — so a configuration that does not compose this base keeps
+today's behaviour:
+
+| Key (flat, no prefix) | Value in `configs/base_bs.yml` | Effect |
+|---|---|---|
+| `departure_time_model` | `srv_mapped` (DECLARED default `eqasim_uniform`) | `eqasim_uniform` = the inherited +/-min(30 min, first departure) jitter; `derounded` = one offset drawn inside the reporting-precision cell of the first departure (+/-7.5 min on the quarter hour, +/-2.5 min on the five-minute grid, 0 for a to-the-minute report); `srv_mapped` = `derounded` plus a rank-preserving quantile mapping of the first departure onto the de-rounded SrV 2023 distribution of the person's cell. The ENTD donor source **rejects** any non-default value (no SrV cell structure); both `popsim_open` fixtures set `eqasim_uniform` explicitly. |
+| `departure_time_mapping_min_reference_n` | `200` (unweighted SrV observations) | A reference cell below this count is too thin to map onto; the model climbs the coarsening ladder `(purpose, group)` → `(purpose, all)` → `(all, all)` → unmapped. Inert unless the model is `srv_mapped`. |
+| `departure_time_mapping_min_model_n` | `50` (persons, clamped to ≥ 1) | The count a ladder rung's **ranking base** — the distribution a person's quantile is computed in — needs before the rung is used; below it at every rung the person stays unmapped and keeps only the de-rounding. One rule at both call sites: a rung's base is the model population of that rung's own key (the cell, then every person of that purpose, then everyone), arriving either as the mapped set itself (the trip build, whose set *is* the population) or as the population *ranking context* of every person's raw first departure per cell (the reporting-day splice, whose own set is far smaller). The realised level split and the base size per cell are logged per call site. Inert unless the model is `srv_mapped`. |
+| `departure_time_keep_work_time_class` | `true` (declared default and production) | Class guard of the first-departure model (ADR-0224; acts for `derounded` and `srv_mapped`): a person keeps the work-time class (early, late, evening, other) of the diary's day; shift persons are only de-rounded, nobody changes class. One value at both call sites (trip stage and reporting-day stage). `false` = the model without the guard, byte-identical to the build before it. Inert for `eqasim_uniform` only. |
+| `departure_time_mapping_max_median_shift_hours` | `2.0` (hours) | Guard: a mapping cell whose median absolute shift exceeds this WARNS, naming the cell, both medians and the level. Offsets are never clipped to it — it flags a suspect cell, it does not silently fix one. |
+
+The SrV first-departure distribution is the model's **calibration target**, so reproducing
+it proves the wiring, not the behaviour; later-trip departures and activity durations are
+the hold-out, measured by the analysis stage
+`braunschweig.analysis.synthesis.departure_time_vs_srv` (report under
+`analysis/departure_time_vs_srv/`). See
+[`docs/codebase/notes/departure-time-model.md`](codebase/notes/departure-time-model.md)
+for the mechanism, the two call sites and why the older `dep_hour_share_*` rows of
+`plan_structure_vs_srv` are biased by construction.
+
+</details>
+
+**Local smokes** with a population from open data. The first two only build the population; the third also simulates the
+day and needs the building potentials (on request):
+
+```powershell
+python scripts/run_synpp.py configs/fixtures/config_smoke_simple_ipf.yml       # 1 % IPF, population only
+python scripts/run_synpp.py configs/fixtures/config_smoke_popsim_open_mini.yml # popsim_open mini, population only
+python scripts/run_synpp.py configs/fixtures/config_local_braunschweig.yml     # 1 % IPF with MATSim
+```
+
+Always launch the pipeline through `scripts/run_synpp.py`. Besides logging, provenance and
+cache priming it installs the deterministic stage-hash patch (`braunschweig/synpp_deterministic.py`,
+ADR-0105) before synpp builds the stage graph; a plain `python -m synpp` run names cache
+entries nondeterministically (synpp 1.6.2 propagates implicit config keys in a
+`PYTHONHASHSEED`-dependent order) and therefore misses caches at random.
+
+`configs/fixtures/config_dryrun_braunschweig.yml` is a 0.1 % dry-run fixture (used by tests such as the determinism test; no CI workflow runs it as a pipeline). The
+random seed is fixed at `1234` and the gravity slope at `-0.065` across all
+configs. Production runs execute on a Linux server (`scripts/
+run_pipeline.sh`, `scripts/sync_data_to_server.ps1`); the preflight verifier
+gates `run_pipeline.sh` (skip with `EQASIM_SKIP_VERIFY=1`).
+
+### Reusing an existing cache
+
+<details>
+<summary><b>Migrate an existing cache once after updating</b></summary>
+
+Since #468 (ADR-0149) the launcher computes stage hashes and `validate()` tokens from the
+syntax tree of the code instead of its raw text, so a cache built by an earlier version
+carries values the new version cannot match. **Migrate every existing cache once after
+updating to this version, before its first launch**; otherwise every stage reads
+`module_hash_changed` and recomputes (the explainer report and the launcher log then print an
+ERROR line that names the migration script). The migration rewrites only `pipeline.json`
+(backup: `pipeline.json.bk`); it never recomputes a stage and never changes a cached output.
+
+```powershell
+# 1. report only, writes nothing
+python scripts/migrate_cache_metadata.py configs/base_bs.yml configs/overlays/test_100pct.yml --working-directory <dir> --dry-run
+# 2. rewrite pipeline.json
+python scripts/migrate_cache_metadata.py configs/base_bs.yml configs/overlays/test_100pct.yml --working-directory <dir>
+# 3. check: only run targets may be stale; exit code 0 means nothing else is
+python scripts/explain_stale_stages.py configs/base_bs.yml configs/overlays/test_100pct.yml --working-directory <dir> --expect ""
+```
+
+- Run the migration with the production interpreter (the pinned `eqasim` conda environment,
+  Python 3.10): the module hash and the token's `python` field depend on the Python minor
+  version, and a migration under another minor version makes every entry recompute (safe, but
+  costly).
+- The migration needs the git repository with the revision the old caches were built from
+  (`LEGACY_SOURCE_REV` in `scripts/migrate_cache_metadata.py`, on `main`): run
+  `git fetch origin main` first. Without git or that revision it stops with an error.
+- It hashes the output of every cached entry in `pipeline.json`, including entries of old
+  config variants that are not in the current stage graph. On a large cache this takes time:
+  every output file is read once (large MATSim entries are the expensive ones). The
+  migration logs file count, bytes and seconds per entry and the total hashing time; no run
+  time is stated here because none has been measured on a full cache yet.
+- A shared cache store (`cache_share_*`) built before this change holds md5 records. Migration
+  does not reach it through `prime`: `export` writes a store entry's metadata only when the
+  run-time envelope equals the current `pipeline.json` record, which a migrated record no longer
+  does, so such an entry primes as a miss (recompute, never a wrong hit); how a later run and an
+  explicit export make it shareable again is in `docs/features/cache-share.md`.
+- An entry whose stored hashes cannot be proven to come from code equal to the current code
+  is left unchanged and counted as `kept_legacy`; it recomputes if the code really changed.
+  The report lists every such entry with its reason.
+- Design and limits: `docs/decisions/ADR-0149-vendored-synpp-fork-and-content-addressed-stage-validity.md`,
+  contributor note `docs/codebase/notes/synpp-fork.md`.
+
+</details>
+
+### Which stages will recompute, and early cutoff
+
+<details>
+<summary><b>How the launcher decides what to compute again</b></summary>
+
+The launcher checks the cache before it starts synpp and logs the result with the `[explain]`
+prefix; `python scripts/explain_stale_stages.py <config> [<overlay>] --working-directory <dir>`
+prints the same report on demand. It never executes a stage and never writes to the cache. Per
+stage it prints `HIT` (reused), `STALE [reasons]` (recomputes for its own reasons, for example
+`token_changed:<module>`), `RECOMPUTE` (recomputes for certain because a stale ancestor left nothing to
+compare against), `STALE-IF` (recomputes only if the output of a stale ancestor changes) or `EPHEMERAL`.
+
+Since Phase 4 of #468 (ADR-0149) the launcher decides a stage whose parent recomputed by the parent's
+output: if the re-executed parent reproduces a byte-identical output (content hash of its pickle and
+cache files), the stage behind it stays cached (`early cutoff kept N stages cached` in the log). A
+behaviour-neutral edit (a comment, a docstring, formatting) does not even make a stage stale, because
+hashes and tokens are taken from the syntax tree. Limits: a rebuilt Java jar changes its output
+digest, so its consumers recompute; a new upstream config key still renames downstream cache
+files; a stage that reads files outside its parents' cache directories is not covered. The
+acceptance of this mechanism on a copy of the 100 % cache on the server ran on 2026-10-22
+(`docs/runs/cache-migration-100pct-2026-10-22.yml`, `docs/runs/content-addressed-cache-acceptance-100pct-2026-10-22.yml`; a smoke of the mechanics); treat the saved
+recomputation as a design property, not as a measured speed-up.
+
+`synpp_expected_stale_stages` (in the `config:` block of `configs/base_bs.yml`, default `[]`)
+turns the report into a gate. An empty list means no gate (the report is only logged). With stage
+names listed, any other stage that is stale for its own reasons aborts the launch with exit code 2
+before the first stage executes, and the log notes how many further stages will recompute because an
+ancestor is stale. `synpp_explain_before_run: false` skips the check; `dryrun: true` skips it too.
+`scripts/explain_stale_stages.py --expect ""` is stricter than the launcher key: nothing may be stale
+besides the run targets (exit code 2 otherwise). Details: `docs/codebase/notes/synpp-fork.md`.
+
+</details>
+
+### Commute-day-state model
+
+<details>
+<summary><b>Settings of the reporting-day states</b></summary>
+
+`python scripts/run_synpp.py` remains the single entry point; the model itself is governed
+by four keys in `configs/base_bs.yml` plus one analysis-stage default
+(`cds_max_states_outside_employed_share`, not set in `configs/base_bs.yml` — see below;
+ADR-0104, issue #244) that give every employed person with an assigned workplace a
+reporting-day state in `{at_workplace, home, absent}` — a person drawn to `home` receives a
+matched MiD home-office-day donor's own trip chain, and a person drawn to `absent` makes no
+trip that day:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `commute_day_state_enabled` | `true` | Master switch. `false` leaves every worker `at_workplace` and every `.final` stage a byte-identical pass-through of the pre-assignment day. |
+| `commute_day_far_threshold_km` | `200.0` (km, routed) | Assigned commute distance above which a not-kept worker may become `absent`. **ASSUMPTION**: the MiD `P_ARB_ENTF` top-code — the survey resolves nothing above it, so this is where the reference stops, not where behaviour is known to change. |
+| `commute_day_absent_share_far` | `1.0` (share, `0`–`1`) | Share of not-kept far workers that become `absent` rather than `home`. **ASSUMPTION**: no observed rate exists; the pre-registered sensitivity check (ADR-0104) also runs this at `0.6`. |
+| `commute_day_far_no_travel_enabled` | `true` (code default `false`) | Nobody whose workplace lies beyond `commute_day_far_threshold_km` travels there on the reporting day. Needs `day_absence_joint_far_enabled` and `commute_day_shift_home_targets_enabled`; `commute_day_absent_share_far` is then unused. |
+| `commute_day_far_no_travel_absent_share` | `0.30` (share, `0`–`1`) | Share of these persons who are absent; the others have a home-office day. Calibrated so that about 1 % of the employed are absent for the distance (second home near work, Microcensus 2008); MiD 2023 states `0.397` for 100 km and more (ADR-0292). |
+| `commute_day_far_no_travel_max_without_donor_share` | `0.02` (share, `0`–`1`) | Above this share of home persons without a matching home-office day the stage raises; below it they become absent and are counted. **ASSUMPTION**. |
+| `commute_day_far_no_travel_max_unknown_distance_share` | `0.01` (share, `0`–`1`) | Above this share of workers without a measurable commute distance, whom the rule cannot cover, the stage raises. **ASSUMPTION**. |
+| `commute_day_max_not_replaceable_share` | `0.5` (share, `0`–`1`) | Guard: above this share of the `home` cohort without any donor at any coarsening level, the model raises rather than silently reporting a home share governed by donor-pool gaps. |
+| `cds_max_states_outside_employed_share` | `0.05` (share, `0`–`1`; code default of the analysis stage, not set in `configs/base_bs.yml`) | Diagnostic guard on `braunschweig.analysis.synthesis.work_participation_by_kreis`'s Check 1: raises above this share of drawn states falling outside the employed universe (an id-join defect, not a measurement). |
+| `day_absence_enabled` | `true` | General day absence (issue #370, ADR-0110), independent of the commute-day-state model above: every person draws a reporting-day absence state from the committed SrV 2023 tables (household stage, then an individual residual per age band). `false` leaves every person `present` and every `.final` stage byte-identical to the pre-#370 reporting day. |
+| `day_absence_household_stage_enabled` | `true` | `false` runs an individual-only draw at the SrV band rates (the pre-registered sensitivity arm); the household stage is what reproduces the observed household clustering of absent persons. |
+| `day_absence_max_band_deviation_pp` | `1.0` (percentage points) | Guard: a band with `>= 1,000` persons whose realised absence share deviates from the SrV reference by more than this WARNS (a broken join or reference mismatch, not a target). |
+| `day_absence_individual_stage_min_household_size` | `2` (persons, unclipped household size) | Minimum household size eligible for the individual residual stage (issue #388, ADR-0110 Amendment 1). Below it, "whole household absent" already IS "person absent", so the household stage alone realises the SrV single-person rate and a residual on top would over-absent singles. `1` restores the PR #387 behaviour byte-identically (every present person eligible). |
+| `day_absence_escort_protection_enabled` | `true` | Persons with an escort leg in their pre-assignment diary are ineligible for the individual residual stage (issue #425, ADR-0110 Amendment 2): an escort leg evidences presence at home (ADR-0104 Assumption 4), so a person is never both "away all day" and "escorted someone" -- a combination the SrV cannot contain. The household stage stays unprotected (a household that leaves as a whole takes its escorter along). Declares `synthesis.population.trips` as a stage input only when `true`. `false` restores the PR #389 behaviour byte-identically. |
+
+The drawn state is exported as the `commute_day_state` column of `persons.csv` (empty for a
+person without an assigned workplace), as `day_absence_state` (`present` / `absent_household` /
+`absent_individual`, always present) and, in the MATSim population, as the person attributes
+`commuteDayState` (written only for persons that carry a state) and `dayAbsenceState`. See
+[`docs/codebase/notes/commute-day-two-view-trips.md`](codebase/notes/commute-day-two-view-trips.md)
+for the two-view trips architecture this model relies on and
+[`docs/codebase/notes/day-absence-state.md`](codebase/notes/day-absence-state.md) for the
+general day-absence draw and how it composes with the commute-day state.
+
+</details>
+
+## Outputs
+
+The 2025 configuration writes to `eqasim-data/output_bs_100pct_2025_9b502313fc9a/`
+and uses `eqasim-data/cache_bs_100pct_2025_9b502313fc9a/`. For a census run
+the paths depend on scale. The following examples use the 100% census overlay.
+
+- `working_directory` (per overlay, e.g. `eqasim-data/cache_bs_100pct_allfeat_popsim/`)
+  — synpp stage cache incl. `.merged_config.yml`.
+- `output_path` (e.g. `eqasim-data/output_bs_100pct_allfeat_popsim/`) — the
+  synthetic population (CSV/parquet), MATSim scenario files, analysis reports,
+  SimWrapper bundle.
+- MATSim `simulation_output/` is archived into `<output_path>/matsim_output/`
+  (run-named, survives cache wipes; ADR-0064).
+- `<working_directory>/monitoring/` — this run's own resource time series
+  (`resource_series_<timestamp>.jsonl`, one sample every 30 s) plus the
+  `.summary.md` / `.summary.json` written when the run ends: peak per-worker RSS,
+  per-stage wall/CPU split, the private memory of every worker pool (ADR-0135),
+  disk high-water mark, kernel OOM/segfault counts
+  (ADR-0100). Produced for every run, including one that fails; the markdown block
+  is meant to be pasted into the run manifest. `monitoring_enabled: false` switches
+  it off.
+- Every significant run gets a **run manifest** under
+  [`docs/runs/`](runs/) — the authoritative record of what ran and what it
+  was validated against.

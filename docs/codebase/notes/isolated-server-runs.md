@@ -179,7 +179,7 @@ under `gate.popsim_environment`; a check-only `gate` only says that it would. Th
 lies outside the run (a shared environment is synced only by hand).
 
 **The gate looks for the tools where the launch will.** The configurations name the external
-programs without a path (README "Requirements"; ADR-0070, amendment of 2026-12-23), and the
+programs without a path (docs/USAGE.md "Requirements"; ADR-0070, amendment of 2026-12-23), and the
 explain run executes the start checks of every stage. `gate` therefore runs its commands with the
 JDK of `--java-home` (same default as `launch`) before and `~/.local/bin` after the `PATH`, which is
 the order of the launch script (`tool_environment`). The user's folder comes last, so that a `python`

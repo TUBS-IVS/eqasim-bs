@@ -10,14 +10,14 @@ from typing import Callable, Dict, Iterable, Tuple
 import numpy as np
 import yaml
 
-from braunschweig.analysis.readme_showcase import cards, census_figure, day_figures, fleet_figure, hero, map_figures
+from braunschweig.analysis.readme_showcase import cards, census_figure, day_figures, first_run, fleet_figure, hero, map_figures
 from braunschweig.analysis.readme_showcase import registry_figures, share_figure, strips, svgkit as kit
 from braunschweig.documentation import dag
 
 logger = logging.getLogger("braunschweig")
 
 FACTS_FILE = "facts.json"
-TABLES = ("region", "events", "city", "durations", "census")
+TABLES = ("region", "events", "city", "durations")
 Figure = Callable[[int], Tuple[str, dict]]  # width -> (svg, numbers shown in the figure)
 
 
@@ -57,12 +57,14 @@ def update_facts(output: str, section: str, content: dict) -> None:
 
 
 def build_registry_figures(root: str, output: str) -> None:
-    """The figures that only need the committed registry, and the overview cards."""
+    """The figures that only need the committed registries and records, and the overview cards."""
     registry = registry_figures.load_registry(root)
+    start = first_run.facts(root, len(registry["nodes"]))
     numbers = write_figures(
         {
             "pipeline": lambda width: registry_figures.pipeline(registry, width),
             "origins": lambda width: registry_figures.origins(registry, width),
+            "first-run": lambda width: first_run.first_run(start, width),
         },
         output,
     )
@@ -102,23 +104,25 @@ def build_fleet_figures(root: str, manifest: str, tables: str, output: str) -> N
     update_run_facts(root, manifest, output, "fleet", [fleet, places], numbers)
 
 
+def build_population_figure(root: str, manifest: str, tables: str, output: str) -> None:
+    """The maps from the census to the population of 2025. Their run ends at the home, so it has a manifest of its own."""
+    loaded = [load_table(tables, name) for name in ("census", "annual", "estimate")]
+    maps = census_figure.joined(*loaded)
+    numbers = write_figures({"census": lambda width: census_figure.population_basis(maps, width)}, output)
+    update_run_facts(root, manifest, output, "population", loaded, numbers)
+
+
 def build_run_figures(root: str, manifest: str, tables: str, iterations: int, output: str) -> None:
     """The figures drawn from the tables of one finished run; ``manifest`` is the path of its run manifest."""
     loaded = [load_table(tables, name) for name in TABLES]
-    region, events, _, durations, census = loaded
+    region, events, _, durations = loaded
     if not np.array_equal(events["link_ids"], region["l_id"]):
         raise ValueError("events.npz and region.npz list different links; both must come from the same run")
-    facts, stage_seconds, basis = (json.loads(str(table["facts"])) for table in (region, durations, census))
-    counted, expected = (basis["synthetic_residents"], basis["synthetic_households"]), (facts["persons"], facts["households"])
-    if counted != expected:
-        raise ValueError(
-            f"census.npz counts {counted} residents and households, region.npz {expected}; both must come from the same run"
-        )
+    facts, stage_seconds = (json.loads(str(table["facts"])) for table in (region, durations))
     numbers = write_figures(
         {
             "hero": lambda width: hero.hero(region, events, width),
             "numbers": lambda width: strips.numbers(facts, width),
-            "census": lambda width: census_figure.population_basis(census, width),
             "activities": lambda width: day_figures.activities(region, facts, width),
             "departures": lambda width: day_figures.departures(region, facts, width),
             "commuters": lambda width: map_figures.commuters(region, facts, width),
