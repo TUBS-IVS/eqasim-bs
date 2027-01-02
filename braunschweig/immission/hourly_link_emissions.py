@@ -22,7 +22,7 @@ import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Iterable, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
@@ -73,19 +73,27 @@ class EventHours:
 
 
 def read_event_hours(events_path: str | Path, link_ids: Sequence[str],
-                     cordon_vehicle_ids: Iterable[str] = ()) -> EventHours:
+                     cordon_vehicle_ids: Iterable[str] = (),
+                     link_aliases: Mapping[str, str] | None = None) -> EventHours:
     """Stream the emission events file once and bin the NOx of ``link_ids`` per hour.
 
     Cold events of a vehicle in ``cordon_vehicle_ids`` before its first ``vehicle leaves traffic`` are
     dropped (its first departure starts at the cordon and arrives warm, ADR-0209 B9) and counted.
+    ``link_aliases`` maps other link ids in the file to an id of ``link_ids`` (the twin links of the emissions
+    view for periods with another free speed, ``braunschweig.emissions.run_speeds``).
     Raises ``ValueError`` when the file holds no emission event, lacks the closing ``</events>`` tag or
     an emission event lacks NOx or has a value that is not finite.
     """
     index = {escape_id(link): position for position, link in enumerate(link_ids)}
+    links = len(index)
+    for alias, link in (link_aliases or {}).items():
+        position = index.get(escape_id(link))
+        if position is not None:
+            index[alias.encode("utf-8")] = position  # a twin id is kept as it is written in the events
     pending = {escape_id(vehicle) for vehicle in cordon_vehicle_ids}
     cordon_vehicles = len(pending)
-    emissions = [[0.0] * (2 * HOURS) for _ in index]
-    entries = [[0] * (2 * HOURS) for _ in index]
+    emissions = [[0.0] * (2 * HOURS) for _ in range(links)]
+    entries = [[0] * (2 * HOURS) for _ in range(links)]
     lines = emission_events = used_events = dropped_cold = 0
     dropped_grams = 0.0
     closed = False
@@ -128,7 +136,7 @@ def read_event_hours(events_path: str | Path, link_ids: Sequence[str],
         raise ValueError(f"{events_path} has no closing </events> tag; the tool did not finish the file")
     if not emission_events:
         raise ValueError(f"{events_path} holds no warm or cold emission event")
-    grams = np.array(emissions, dtype=float).reshape(len(index), 2 * HOURS)
+    grams = np.array(emissions, dtype=float).reshape(links, 2 * HOURS)
     broken = ~np.isfinite(grams).all(axis=1)
     if broken.any():  # a sum keeps every NaN and infinity; as a shape it would end unseen in the fallback
         raise ValueError(f"{events_path} holds {POLLUTANT} values that are not finite on {int(broken.sum())} links "
@@ -136,7 +144,7 @@ def read_event_hours(events_path: str | Path, link_ids: Sequence[str],
     if not math.isfinite(dropped_grams):
         raise ValueError(f"{events_path} holds {POLLUTANT} values that are not finite in the dropped cold events of "
                          f"cordon vehicles")
-    counted = np.array(entries, dtype=float).reshape(len(index), 2 * HOURS)
+    counted = np.array(entries, dtype=float).reshape(links, 2 * HOURS)
     counts = {
         "event_lines": lines,
         "emission_events": emission_events,

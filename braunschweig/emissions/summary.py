@@ -300,6 +300,8 @@ def execute(context):
         "archive": inputs["archive"],
         "hbefa_tables": inputs["tables"],
         "settings": inputs["settings"],
+        # Null for a run without speed changes and turn lanes; names the cap the tool really used.
+        "run_speeds": inputs["run_speeds"],
         "grid_size_meters": events["grid_size_meters"],
         "excluded_types": sorted(e["type_id"] for e in inputs["lookups"]["types"] if e["excluded"]),
         "fallback_types": inputs["lookups"]["fallback_types"],

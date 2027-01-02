@@ -137,7 +137,8 @@ def execute(context):
         cordon_settings["cordon_activity_type"], cordon_settings["freight_start_activity_type"],
         tuple(cordon_settings["freight_cordon_trip_types"]), tuple(inputs["settings"]["emitting_network_modes"])))
     parsing = time.monotonic()
-    events = _hourly.read_event_hours(events_path, clipped.link_ids, {d.vehicle_id for d in departures})
+    events = _hourly.read_event_hours(events_path, clipped.link_ids, {d.vehicle_id for d in departures},
+                                     inputs["speed_period_links"])
     parsing = time.monotonic() - parsing
     logger.info("%s read %d event lines in %.0f s; %d emission events on %d domain links; %d cold events of "
                 "cordon first departures dropped", _LOG_TAG, events.counts["event_lines"], parsing,
