@@ -45,7 +45,10 @@ validation:
   result: 'Archive 62.80 % against SrV 2023 51.69 % (+11.11 percentage points; car driver +10.29 pp, walk
     -6.39 pp, bicycle -5.28 pp). The archive is NOT accepted as the status quo; every value below is
     model output of a run that overstates car use.'
-  notes: 'Quoted, not recomputed here: this run of the indicator stage uses its own scope (all residents
+  notes: 'ADDED 2027-01-02: the 51.69 % is reproducible. It is the variant plain_weight of the committed table
+    srv2023_modal_split.csv (expansion weight without the school factor). Which cell a comparison has to use: ADR-0317.
+    The model side was not recomputed.
+    Quoted, not recomputed here: this run of the indicator stage uses its own scope (all residents
     of the municipality union), so its MB03 shares differ from the postmortem figures.'
 - metric: completeness of the person base
   reference: none (internal consistency)
