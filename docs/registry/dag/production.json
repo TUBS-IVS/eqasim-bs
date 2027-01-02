@@ -125,6 +125,18 @@
    "data.od.weighted"
   ],
   [
+   "braunschweig.data.cordon_gate_times",
+   "braunschweig.synthesis.incommuters"
+  ],
+  [
+   "braunschweig.data.cordon_gate_times",
+   "braunschweig.synthesis.portal_trips.stage"
+  ],
+  [
+   "braunschweig.data.cordon_gemeinden",
+   "braunschweig.data.cordon_gate_times"
+  ],
+  [
    "braunschweig.data.cordon_gemeinden",
    "braunschweig.synthesis.cordon_gates"
   ],
@@ -159,6 +171,10 @@
   [
    "braunschweig.data.external_workplaces",
    "data.od.weighted"
+  ],
+  [
+   "braunschweig.data.freight.german_wide",
+   "braunschweig.data.cordon_gate_times"
   ],
   [
    "braunschweig.data.freight.german_wide",
@@ -450,6 +466,10 @@
   ],
   [
    "braunschweig.synthesis.cordon_gates",
+   "braunschweig.data.cordon_gate_times"
+  ],
+  [
+   "braunschweig.synthesis.cordon_gates",
    "braunschweig.synthesis.incommuters"
   ],
   [
@@ -727,6 +747,10 @@
   [
    "data.spatial.municipalities",
    "braunschweig.data.building_potentials"
+  ],
+  [
+   "data.spatial.municipalities",
+   "braunschweig.data.cordon_gate_times"
   ],
   [
    "data.spatial.municipalities",
@@ -1631,6 +1655,7 @@
   "braunschweig.data.census.employees",
   "braunschweig.data.census.employment",
   "braunschweig.data.census.pendler",
+  "braunschweig.data.cordon_gate_times",
   "braunschweig.data.cordon_gemeinden",
   "braunschweig.data.cordon_network",
   "braunschweig.data.cordon_pt_gates",

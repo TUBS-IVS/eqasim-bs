@@ -19,6 +19,8 @@ Rules (EPSG:25832, metres, seconds):
 * **Choice.** The gate with the smallest time there and back. Gates within ``TIE_S`` of it count as equal: a way that crosses
   the border more than once takes the last crossing before the place inside, and of the carriageways of one road the one
   with the larger capacity.
+
+ASSUMPTION: everyone drives the fastest way at free flow. No observed entry points of commuters exist to test it.
 """
 from __future__ import annotations
 

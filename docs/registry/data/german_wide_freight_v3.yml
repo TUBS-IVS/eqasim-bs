@@ -22,7 +22,7 @@ storage:
 verification:
   verifier_entry: H9a
 requirements:
-  synthesis: not_needed
+  synthesis: required
   matsim: required
   production: required
 licensing:
