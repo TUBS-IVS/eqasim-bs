@@ -167,7 +167,7 @@ def configure(context):
     context.stage("braunschweig.data.cordon_network")
     context.stage("braunschweig.data.external_secondary_points")
     context.stage("data.spatial.municipalities")
-    # The road gate of a stay by travel time on the nationwide network (#829, ADR-0320), else by straight line.
+    # The road gate of a stay by travel time on the nationwide network (#829, ADR-0322), else by straight line.
     if (_gate_times.validate_gate_choice(context.config(_gate_times.KEY_GATE_CHOICE, _gate_times.DEFAULT_GATE_CHOICE))
             == _gate_times.TRAVEL_TIME):
         _gate_times.validate_max_fallback_share(context.config(_gate_times.KEY_MAX_FALLBACK_SHARE,

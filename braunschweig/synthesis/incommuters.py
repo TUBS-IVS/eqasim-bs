@@ -244,7 +244,7 @@ DEFAULT_HOME_GATE_WORK_SLOPE_PER_KM = -0.34
 #: Second part of the seed of the home choice's own generator, beside the stage's random seed: the main generator
 #: draws nothing for it, so switching it changes no draw made before the homes.
 HOME_CHOICE_SEED_OFFSET = 260417
-#: Own generator of the Gemeinde that stands for the home of a person from beyond the ring (ADR-0320).
+#: Own generator of the Gemeinde that stands for the home of a person from beyond the ring (ADR-0322).
 FAR_HOME_SEED_OFFSET = 320829
 #: Share of agents without a Gemeinde in the ring (a fraction) above which the gate line of the home choice is a
 #: WARNING. ASSUMPTION: a warn bound (most homes should lie in the ring), not a reference value.
@@ -1036,7 +1036,7 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             "Kreis (fallback, no Gemeinde in the ring) %d (%.1f%%)", n_from_home, n, 100.0 * n_from_home / n,
             n - n_from_home, 100.0 * (n - n_from_home) / n)
 
-    # 2'') Gate of the persons from beyond the ring by travel time on the nationwide network (ADR-0320). The gate drawn from
+    # 2'') Gate of the persons from beyond the ring by travel time on the nationwide network (ADR-0322). The gate drawn from
     # the Kreis in step 1 stays for a person without a time. Own generator: every other draw is unchanged.
     gate_choice = None
     if gate_times is not None:
@@ -3605,7 +3605,7 @@ def configure(context):
                 context.config(_night_return.KEY_MAX_UNPLACED_SHARE, _night_return.DEFAULT_MAX_UNPLACED_SHARE))
             context.config(_night_return.KEY_REFERENCE_PATH, _night_return.DEFAULT_REFERENCE_PATH)
     configure_gate_time(context)
-    # Gate of the persons from beyond the ring (ADR-0320): by travel time on the nationwide network, or drawn from the Kreis.
+    # Gate of the persons from beyond the ring (ADR-0322): by travel time on the nationwide network, or drawn from the Kreis.
     if (_gate_choice.validate_gate_choice(context.config(_gate_choice.KEY_GATE_CHOICE, _gate_choice.DEFAULT_GATE_CHOICE))
             == _gate_choice.TRAVEL_TIME):
         _gate_choice.validate_max_fallback_share(context.config(_gate_choice.KEY_MAX_FALLBACK_SHARE,
@@ -3786,7 +3786,7 @@ def check_unresolved_gates(selection, max_unresolved_share) -> dict:
 def _write_gate_time_outputs(context, frames, source):
     """``incommuters_report.json`` (the gate time model, its source and fallback counts; with the classes of the
     commuters from outside also their report ``shift_classes``, ADR-0219; with the homes drawn from the workplace also
-    ``home_choice``, ADR-0261; with the gates by travel time also ``gate_choice``, ADR-0320; with the settings of ADR-0290 and ADR-0291 also ``fleet``, the counts of the car draw) and,
+    ``home_choice``, ADR-0261; with the gates by travel time also ``gate_choice``, ADR-0322; with the settings of ADR-0290 and ADR-0291 also ``fleet``, the counts of the car draw) and,
     with the network model, ``incommuter_gate_times.csv`` (one row per agent) in ``context.path()`` (ADR-0217)."""
     import json  # noqa: PLC0415
 

@@ -280,7 +280,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     # Run through incommuters._gate_time_lookup for the direct way of the drivers (ADR-0289): the gate entry links of
     # the lookup and the network times.
     "braunschweig.data.cordon.gate_facility_links",
-    # imported by incommuters for its gates by travel time (ADR-0320); the students do not use it
+    # imported by incommuters for its gates by travel time (ADR-0322); the students do not use it
     "braunschweig.data.cordon.gate_times",
     "braunschweig.data.cordon.network_times",
     "braunschweig.data.spatial.cordon",

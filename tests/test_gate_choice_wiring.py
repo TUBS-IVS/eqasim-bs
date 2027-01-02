@@ -1,4 +1,4 @@
-"""The gate by travel time in the two stages that place persons from beyond the ring (#829, ADR-0320)."""
+"""The gate by travel time in the two stages that place persons from beyond the ring (#829, ADR-0322)."""
 from __future__ import annotations
 
 from pathlib import Path

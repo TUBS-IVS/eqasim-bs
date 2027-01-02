@@ -1,4 +1,4 @@
-"""Gates by car travel time on the nationwide network (#829, ADR-0320).
+"""Gates by car travel time on the nationwide network (#829, ADR-0322).
 
 The region is the square 0..10 km. A motorway enters it from the west at y = 9 km, a slow primary road at y = 1 km. The
 outside place lies at (-40 km, 5 km): both gates are equally far by the straight line from the place (5 km, 5 km)
@@ -78,6 +78,18 @@ def test_both_gates_of_a_motorway_get_the_same_time_and_the_larger_capacity_deci
     assert both[times.gate_ids.index("g_east")] == pytest.approx(both[times.gate_ids.index("g_west")], abs=0.5)
     swapped = _times(gates=_gates(capacity=[6000.0, 4000.0, 1500.0])).fastest_gates(OUTSIDE, INSIDE)
     assert swapped["gate_id"].tolist() == ["g_east"]
+
+
+def test_a_way_that_crosses_the_border_more_than_once_takes_the_last_gate_before_the_place_inside():
+    # One road: it touches the region at a_outer, leaves it again and enters for good at z_inner. Every gate on it has the
+    # same total time. From the last crossing on the way lies inside the region; capacity and name must not decide.
+    nodes = np.array([[-40_000.0, 0.0], [5_000.0, 0.0]])
+    to_outside, to_inside = [1_000.0, 2_800.0, 2_801.0], [2_000.0, 200.0, 199.0]
+    way = np.array([to_outside, to_inside]).T
+    times = T.GateTimes(["a_outer", "z_inner", "z_inner_west"], np.array([8_000.0, 4_000.0, 6_000.0]), nodes, way, way, 1_000.0)
+    chosen = times.fastest_gates(nodes[:1], nodes[1:])
+    assert chosen["gate_id"].tolist() == ["z_inner_west"]      # of the two carriageways the larger capacity decides
+    assert chosen["time_s"].iat[0] == pytest.approx(6_000.0)
 
 
 def test_the_speed_cap_lowers_fast_links_only():

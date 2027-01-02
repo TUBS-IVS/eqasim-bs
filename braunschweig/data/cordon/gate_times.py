@@ -1,4 +1,4 @@
-"""Free-flow car times between the road gates and places far outside the region, on a nationwide network (#829, ADR-0320).
+"""Free-flow car times between the road gates and places far outside the region, on a nationwide network (#829, ADR-0322).
 
 A person who lives or spends the day beyond the 45 km ring enters and leaves the simulation at a road gate. The network of
 the simulation ends at the ring, so the gate has to be chosen without it. The straight line sends such persons over
@@ -16,10 +16,9 @@ Rules (EPSG:25832, metres, seconds):
 * **Places.** A place outside or inside the region is the nearest node of a two-way trunk or primary road, from which
   both directions can be driven. The way to that node is the same for every gate and does not matter for the choice.
   Kept nodes: all inside the region and the nearest one of each external place given to :func:`build_gate_times`.
-* **Choice.** The gate with the smallest time there and back. Gates within ``TIE_S`` of it count as equal: the one with
-  the largest capacity wins, then the first id.
-
-ASSUMPTION: everyone drives the fastest way at free flow. No observed entry points of commuters exist to test it.
+* **Choice.** The gate with the smallest time there and back. Gates within ``TIE_S`` of it count as equal: a way that crosses
+  the border more than once takes the last crossing before the place inside, and of the carriageways of one road the one
+  with the larger capacity.
 """
 from __future__ import annotations
 
@@ -95,8 +94,18 @@ class GateTimes:
         return (self.to_gate_s[:, outside] + self.from_gate_s[:, inside]
                 + self.to_gate_s[:, inside] + self.from_gate_s[:, outside]).T
 
+    def _inside_times(self, inside_xy) -> np.ndarray:
+        """Seconds between each gate and the inside place, there and back, persons x gates."""
+        inside = self._snap(inside_xy)[0]
+        return (self.from_gate_s[:, inside] + self.to_gate_s[:, inside]).T
+
     def fastest_gates(self, outside_xy, inside_xy) -> pd.DataFrame:
-        """``[gate_id, time_s, reason]`` per person; ``gate_id`` is None and ``time_s`` NaN unless ``reason`` is ok."""
+        """``[gate_id, time_s, reason]`` per person; ``gate_id`` is None and ``time_s`` NaN unless ``reason`` is ok.
+
+        A way that touches the region, leaves it and enters again has the same time over each of its gates. The last one
+        before the inside place wins: from there on the way lies in the simulated network. Among the carriageways of one
+        road the larger capacity decides.
+        """
         outside_xy, inside_xy = np.asarray(outside_xy, dtype=float), np.asarray(inside_xy, dtype=float)
         if outside_xy.shape != inside_xy.shape or not (np.isfinite(outside_xy).all() and np.isfinite(inside_xy).all()):
             raise ValueError(f"{_LOG_TAG} the places need finite coordinates and one row per person each")
@@ -111,9 +120,13 @@ class GateTimes:
         out.loc[~np.isfinite(best), "reason"] = UNREACHABLE
         out.loc[~near, "reason"] = SNAP_TOO_FAR
         ok = (out["reason"] == OK).to_numpy()
-        # Gates in the order of preference among equals; argmax finds the first one within the tie.
+        part_inside = self._inside_times(inside_xy)[ok]
+        fastest = times[ok] <= best[ok, None] + TIE_S
+        last = np.where(fastest, part_inside, np.inf)
+        candidates = last <= last.min(axis=1, keepdims=True) + TIE_S
+        # Gates in the order of preference among equals; argmax finds the first candidate.
         order = sorted(range(len(self.gate_ids)), key=lambda g: (-self.capacity[g], str(self.gate_ids[g])))
-        first = np.argmax(times[ok][:, order] <= best[ok, None] + TIE_S, axis=1)
+        first = np.argmax(candidates[:, order], axis=1)
         out.loc[ok, "gate_id"] = np.array(self.gate_ids, dtype=object)[np.array(order)[first]]
         out.loc[ok, "time_s"] = best[ok]
         return out

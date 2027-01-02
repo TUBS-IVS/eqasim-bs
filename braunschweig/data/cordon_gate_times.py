@@ -1,4 +1,4 @@
-"""synpp stage: car times between the road gates and places beyond the ring, on the nationwide network (#829, ADR-0320).
+"""synpp stage: car times between the road gates and places beyond the ring, on the nationwide network (#829, ADR-0322).
 
 Reads the main-road network of Germany that the long-haul freight uses and returns a
 ``braunschweig.data.cordon.gate_times.GateTimes``. Requested only where ``cordon_gate_choice`` is ``travel_time``.

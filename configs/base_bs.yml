@@ -1513,7 +1513,7 @@ config:
   # set to false to disable, do NOT set true unless education_gravity is on (else RuntimeError).
   # See docs/features/student-incommuters.md.
   cordon_network_source_buffer_m: 45000
-  # Road gate of commuters and trips from beyond that ring (issue #829, ADR-0320). travel_time: the gate with the shortest
+  # Road gate of commuters and trips from beyond that ring (issue #829, ADR-0322). travel_time: the gate with the shortest
   # free-flow car time there and back on the nationwide freight network (freight/german-wide-freight-v3).
   # straight_line: commuters draw it from the home Kreis by capacity and distance, trips take the smallest straight-line
   # detour.
