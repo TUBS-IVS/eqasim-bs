@@ -70,10 +70,10 @@ mode_choice:
 
 simulation:
   # Walking and cycling are not simulated on the network: time = straight line x detour factor / speed.
-  walk_speed_km_h: {value: 4.5, unit: km per hour, status: transferred, source: bavaria_speeds}
-  walk_detour_factor: {value: 1.3, unit: ratio, status: transferred, source: bavaria_speeds}
-  bicycle_speed_km_h: {value: 15.0, unit: km per hour, status: transferred, source: bavaria_speeds}
-  bicycle_detour_factor: {value: 1.3, unit: ratio, status: transferred, source: bavaria_speeds}
+  walk_speed_km_h: {value: 4.5, unit: km per hour, status: transferred, source: paris_speeds}
+  walk_detour_factor: {value: 1.3, unit: ratio, status: transferred, source: paris_speeds}
+  bicycle_speed_km_h: {value: 15.0, unit: km per hour, status: transferred, source: paris_speeds}
+  bicycle_detour_factor: {value: 1.3, unit: ratio, status: transferred, source: paris_speeds}
   # Time a car loses at a crossing.
   crossing_penalty_s: {value: 4.2, unit: seconds, status: transferred, source: paris_crossing}
 
@@ -93,7 +93,7 @@ sources:
   paris_crossing: Model for Paris in eqasim-java, 2024-09-30 (commit d4a55d9e4). The code calls it a result of calibration and names no data.
   zurich: Model for Zurich in eqasim-java (ZurichModeParameters.buildFrom6Feb2020, lambdaCostHouseholdIncome).
   bavaria: First version for Bavaria in eqasim-java, 2025-03-14 (commit e8ebc668b), changed there against Paris without a stated reason.
-  bavaria_speeds: First version for Bavaria in eqasim-java, 2025-03-14 (commit e8ebc668b), no source stated.
+  paris_speeds: Model for Paris in eqasim-java (RunAdaptConfig at commit 64864b44f), no source stated there.
   reference_income: ADR-0315 and docs/runs/cost-reference-income-2027-01-02.yml.
   reference_mode: Only differences between constants matter, so one of them is fixed.
   eqasim: Default of eqasim-java.

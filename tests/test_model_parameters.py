@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import shutil
-from pathlib import Path
+import xml.etree.ElementTree as ET
+import zipfile
 
 import pytest
 import yaml
@@ -43,6 +44,13 @@ def _config(path, *, walk="1.25", replanning="0.05", keep="0.95", threshold="0.0
                     + module("replanning", sets=strategy("DiscreteModeChoice", replanning) + strategy("KeepLastSelected", keep)
                              + strategy("KeepLastSelected", "0.9", "incommuter"))
                     + "</config>\n", encoding="utf-8")
+    return path
+
+
+def _jar(path, support=M.JAR_SUPPORT):
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, content in support.items():
+            archive.writestr(name, b"..." + content + b"...")
     return path
 
 
@@ -141,6 +149,15 @@ def test_apply_stops_before_any_edit_when_a_value_did_not_arrive(tmp_path, fault
     assert not (tmp_path / "x_mode_parameters.yml").exists()
 
 
+@pytest.mark.parametrize("name", list(M.JAR_SUPPORT))
+def test_an_older_jar_is_refused_although_the_file_holds_its_values(tmp_path, name):
+    M.require_support_in_jar(_jar(tmp_path / "new.jar"))
+    with pytest.raises(RuntimeError, match=name):
+        M.require_support_in_jar(_jar(tmp_path / "old.jar", {**M.JAR_SUPPORT, name: b"older"}))
+    with pytest.raises(RuntimeError, match=name):
+        M.require_support_in_jar(_jar(tmp_path / "other.jar", {k: v for k, v in M.JAR_SUPPORT.items() if k != name}))
+
+
 class _Context:
     def __init__(self, directory, values):
         self._directory, self._values = directory, values
@@ -168,6 +185,7 @@ def test_configure_checks_the_file_only_when_one_is_named(tmp_path):
 def test_the_values_reach_the_config_step_and_the_initial_mode_choice(tmp_path, monkeypatch, enabled):
     config = _config(tmp_path / "config.xml")
     before = config.read_bytes()
+    _jar(tmp_path / "eqasim.jar", M.JAR_SUPPORT if enabled else {})  # without a file the jar is not checked
     seen = {}
 
     def delegate(context, **options):
@@ -198,6 +216,13 @@ def test_the_values_reach_the_config_step_and_the_initial_mode_choice(tmp_path, 
         assert config.read_bytes() == before
 
 
+def test_an_older_jar_stops_the_stage_before_the_long_preparation(tmp_path, monkeypatch):
+    _jar(tmp_path / "eqasim.jar", {name: b"older" for name in M.JAR_SUPPORT})
+    monkeypatch.setattr(prepare.delegate, "execute", lambda context, **options: pytest.fail("the preparation started"))
+    with pytest.raises(RuntimeError, match="older than ADR-0318"):
+        prepare.execute(_Context(tmp_path, {**prepare_reach_defaults(), M.KEY_PATH: PRODUCTION}))
+
+
 def test_the_archive_gets_the_file_that_the_config_names(tmp_path):
     source, target = tmp_path / "stage", tmp_path / "archive"
     source.mkdir()
@@ -220,3 +245,14 @@ def test_a_changed_value_writes_the_scenario_again(tmp_path):
     assert prepare.validate(context) != before
     values[M.KEY_PATH] = None
     assert M.KEY_PATH not in prepare.validate(context)["files"]
+
+
+def test_the_road_replay_takes_the_file_from_the_archive(tmp_path):
+    from scripts.osm_road_replay_prepare import mode_parameter_file
+
+    config = _config(tmp_path / "config.xml")
+    assert mode_parameter_file(ET.parse(config).getroot(), tmp_path) == {}
+    M.apply(config, "x_", M.load(PRODUCTION))
+    found = mode_parameter_file(ET.parse(config).getroot(), tmp_path)
+    assert found == {("eqasim", "modeParametersPath"): tmp_path / "x_mode_parameters.yml"}
+    assert found["eqasim", "modeParametersPath"].is_file()

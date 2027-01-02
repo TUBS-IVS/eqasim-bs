@@ -9,7 +9,7 @@ description: |
   The preparation stage reads the file that model_parameters_path names, checks that every value is present with its
   unit, status and source, passes the values of the simulation to the Java step that adapts the MATSim config, and writes
   the values of the mode choice to <prefix>mode_parameters.yml beside the config, which both the initial mode choice and
-  the simulation read. It stops when a value did not arrive in the config. matsim.output copies the file into the
+  the simulation read. It refuses a jar that does not take the values over and stops when a value did not arrive. matsim.output copies the file into the
   archive. Values and sources: configs/model_parameters.yml. Rule and limits: ADR-0318.
 stages:
 - matsim.simulation.prepare

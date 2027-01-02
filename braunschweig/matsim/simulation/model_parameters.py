@@ -1,15 +1,17 @@
 """Hand the numbers of the mode choice and of the simulation from one file to eqasim-java-bs (ADR-0318).
 
 The file (``configs/model_parameters.yml``) states every value with its unit, status and source. It is checked before
-the pipeline runs. ``adapt_arguments`` are the options for the Java step that adapts the MATSim config, before the
-plans are routed. ``apply`` writes the flat parameter file that Java reads beside the final config, names it there, and
-compares the values of the simulation with those that arrived, so that a jar that ignores the options stops the run.
+the pipeline runs. ``require_support_in_jar`` refuses a jar that would ignore the values. ``adapt_arguments`` are the
+options for the Java step that adapts the MATSim config, before the plans are routed. ``apply`` writes the flat parameter
+file that Java reads beside the final config, names it there, and compares the values of the simulation with those that
+arrived.
 """
 from __future__ import annotations
 
 import logging
 import math
 import xml.etree.ElementTree as ET
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
@@ -87,7 +89,7 @@ SIMULATION = {
     "bicycle_detour_factor": _Setting(RATIO, 1.0, 3.0, "routing", "beelineDistanceFactor",
                                       ("teleportedModeParameters", "mode", "bicycle")),
     "crossing_penalty_s": _Setting("seconds", 0.0, 60.0, "eqasim", "crossingPenalty"),
-    "replanning_share": _Setting(SHARE, 0.0, 1.0, "replanning", "weight",
+    "replanning_share": _Setting(SHARE, 0.001, 1.0, "replanning", "weight",
                                  ("strategysettings", "strategyName", "DiscreteModeChoice")),
     "termination_horizon_iterations": _Setting(ITERATIONS, 2, 1000, "eqasim:termination", "horizon", whole_number=True),
     "termination_smoothing_iterations": _Setting(ITERATIONS, 2, 1000, "eqasim:termination", "smoothing",
@@ -100,6 +102,13 @@ SIMULATION = {
 _KEEP = _Setting(SHARE, 0.0, 1.0, "replanning", "weight", ("strategysettings", "strategyName", "KeepLastSelected"))
 #: The Java criterion halves these lengths.
 _EVEN = ("termination_horizon_iterations", "termination_smoothing_iterations")
+
+#: The classes that take over the values and the method each of them calls for it since ADR-0318. A comparison of the
+#: config is not enough: while the file holds the values built into the jar, an older jar writes the same config.
+JAR_SUPPORT = {
+    "org/eqasim/core/components/config/ConfigAdapter.class": b"applyConfiguration",
+    "org/eqasim/braunschweig/mode_choice/BraunschweigModeChoiceModule.class": b"getInputFileURL",
+}
 
 
 @dataclass(frozen=True)
@@ -224,6 +233,19 @@ def _config_values(parameters: ModelParameters) -> list[tuple[_Setting, str]]:
     return result
 
 
+def require_support_in_jar(jar_path) -> None:
+    """Raise RuntimeError, before the long preparation, when the jar would ignore the values or not find the file."""
+    missing = []
+    with zipfile.ZipFile(jar_path) as jar:
+        names = set(jar.namelist())
+        for name, method in JAR_SUPPORT.items():
+            if name not in names or method not in jar.read(name):
+                missing.append(f"{name} ({method.decode()})")
+    if missing:
+        raise RuntimeError(f"{KEY_PATH} is set, but the eqasim-java-bs jar {jar_path} is older than ADR-0318 and lacks "
+                           f"{', '.join(missing)}: update eqasim-java-bs and build it again")
+
+
 def adapt_arguments(parameters: ModelParameters) -> list[str]:
     """The ``--config:`` options for the Java step that adapts the generated config."""
     arguments = []
@@ -265,8 +287,7 @@ def _require_arrived(config_path: Path, parameters: ModelParameters) -> None:
         if len(found) != 1 or float(found[0]) != float(text):
             wrong.append(f"{setting.module} {setting.parameter_set or ''} {setting.parameter} is {found}, expected {text}")
     if wrong:
-        raise RuntimeError(f"{config_path} does not hold the values of {parameters.path}, the eqasim-java-bs jar may be "
-                           "older than ADR-0318: " + "; ".join(wrong))
+        raise RuntimeError(f"{config_path} does not hold the values of {parameters.path}: " + "; ".join(wrong))
 
 
 def _holders(root, setting):

@@ -12,9 +12,10 @@ The constants, the values of time and the cost coefficient of the mode choice we
 1. `configs/model_parameters.yml` holds these values, each with unit, status and source. The key `model_parameters_path` names the file, so a variant is a copy of it. Calibration writes this file and no Java code.
 2. The preparation stage checks the file before the pipeline computes anything. Every value has to be present, because Java takes its own default for a missing one without a message.
 3. Mode choice values travel as a parameter file beside the config, which eqasim-java already supports. Java now resolves its path relative to the config, so that it can move with the scenario into the archive.
-4. The values of the simulation travel as `--config:` options to the Java step that adapts the MATSim config. This is before the plans are routed, because walking and cycling speeds are among them. The stage compares the final config with the file and stops when a value did not arrive, for example with an older jar.
+4. The values of the simulation travel as `--config:` options to the Java step that adapts the MATSim config. This is before the plans are routed, because walking and cycling speeds are among them. The stage compares the final config with the file and stops when a value did not arrive. An older jar is refused before the preparation starts, by the methods it lacks: while the file holds the values built into the jar, the comparison could not tell them apart.
 5. Freight agents are rerouted at the replanning share of the residents. Java had the same number twice.
 6. With `model_parameters_path: null` the values built into the jar apply, as before.
+7. The switch `mode_choice: true` is refused together with the file. That mode choice runs before the config names the file and would use the values built into the jar.
 
 ## What stays elsewhere
 
@@ -31,7 +32,7 @@ The constants, the values of time and the cost coefficient of the mode choice we
 
 ## Consequences
 
-- The sources show that no value is estimated or calibrated for the region. Times and costs come from a model for Paris, four constants were changed by hand for Bavaria.
+- The sources show that no value is estimated or calibrated for the region. Times, costs, speeds and the time lost at crossings come from a model for Paris, four constants were changed by hand for Bavaria.
 - A change of the file writes the scenario again and everything after it, but no population.
 - The cost coefficient also weighs parking options. The key `parking_option_price_beta_u_per_eur` has to match it, which is now checked at the start instead of when MATSim starts.
 - `driving_cost_car_constant_shift_u` still works. Calibration should change `car.alpha_u` instead and leave the shift at 0, otherwise the constant of the car has two places.

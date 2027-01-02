@@ -450,6 +450,8 @@ def execute(context):
     parameters = None if parameters_path is None else model_parameters.load(parameters_path)
     options = {}
     if parameters is not None:
+        model_parameters.require_support_in_jar(
+            Path(context.path("matsim.runtime.eqasim")) / context.stage("matsim.runtime.eqasim"))
         # Before the plans are routed, because walking and cycling speeds are among the values.
         options["adapt_config_arguments"] = model_parameters.adapt_arguments(parameters)
     roads = _OsmRoadPreparation(context) if context.config("osm_road_enrichment") else None
