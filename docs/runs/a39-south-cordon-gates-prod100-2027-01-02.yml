@@ -1,0 +1,93 @@
+id: a39-south-cordon-gates-prod100-2027-01-02
+date: '2027-01-02'
+repository:
+  commit: b755af6e6
+  branch: analysis/i829-a39-south
+  notes: >-
+    Analysis of the archive prod100_cold_20261205 (eqasim-bs 7ce106ac, iteration 57). No pipeline code was changed. Homes and
+    workplaces of the in-commuters come from the stage cache of prod100_i748_joint_20261211b; its person ids are shifted by 16.
+    78.5 % of the joined in-commuters have their workplace within 1 km of the simulated one, so single persons can differ.
+configuration:
+  base: configs/base_bs.yml
+  notes: The archive predates ADR-0256 (attendance of external employees), ADR-0261 (homes and gates) and ADR-0319 (overtaking).
+sampling:
+  rate: 1.0
+  scope: Car legs whose planned route uses one of the 44 BASt stations of bast-count-comparison-prod100-2026-12-08, departures before 24 h
+pipeline:
+  targets:
+  - matsim.output
+  notes: Reads output_plans.xml.gz, output_trips.csv.gz, output_persons.csv.gz and the stage caches named above.
+classification:
+- validation
+status:
+  execution: completed
+  notes: >-
+    Why the A39 south of Braunschweig carries more cars than counted. The corrections are calculated on the archive, no new run exists.
+environment: 'server (Linux, 64 cores) and Windows, conda eqasim (Python 3.10)'
+validation:
+- metric: Where the surplus enters
+  reference: BASt 2024, working days Monday to Friday, motor vehicles below 3.5 t (all vehicles minus SV), observed
+  result: >-
+    At Baddeckenstedt 49275 cars against 25846 counted. 23752 are in-commuters, 16570 are residents crossing the border of the
+    region, 8953 residents inside it. The border trips alone exceed the count. 23508 of the trips cross at one place, the A7 near
+    Hildesheim. The model has no car through traffic (ADR-0028), so it should lie below the count.
+  artifact: docs/runs/artifacts/a39-south-cordon-gates-prod100-2027-01-02/a39_decomposition.csv
+- metric: Cause 1, every registered in-commuter travelled every day
+  reference: 33547 visitors among 68630 registered persons, replay incommuter-homes-2026-12-16
+  result: >-
+    With this share the surplus of the 15 A39 stations falls from 44 % to 21 %. ADR-0256 is on main since December; the archive does not
+    have it.
+  artifact: docs/runs/artifacts/a39-south-cordon-gates-prod100-2027-01-02/a39_decomposition.csv
+- metric: Cause 2, residents drive too often (mode choice not calibrated)
+  reference: SrV 2023, trips of the surveyed municipalities; model iteration 30 of the same run (local log, not committed)
+  result: >-
+    Car driver trips 51.6 % in the model, 41.3 % in the survey. Scaling the resident car trips by this ratio as well brings the sum of the
+    A39 stations to +1 %. Baddeckenstedt stays at +24 %, Osterlinde +26 %, Lichtenberg +27 %, Bergmuehle (B6) +40 %.
+  notes: ASSUMPTION, one factor for all trips. The surplus of car trips is probably smaller on long trips, so the effect here is an upper bound.
+- metric: Cause 3, wrong entry and exit points of long trips
+  reference: >-
+    Fastest free-flow way on the nationwide network of german-wide-freight v3 (speeds capped at 130 km/h), same homes and workplaces.
+    A model quantity, no observed routes. External homes beyond the ring are drawn in the home Kreis by population.
+  result: >-
+    Persons of whom a way passes the station, nationwide network against model. Far commuters (15334): Baddeckenstedt 2120 against 6105,
+    A2 Peine 5169 against 2024. From North Rhine-Westphalia: 179 against 2119 and 2431 against 565. Residents with a workplace beyond
+    45 km (15200): Baddeckenstedt 3413 against 5037, A2 Peine 4701 against 2472. Commuters with a home within 45 km are routed by the
+    simulation itself and do not show the surplus (5348 against 4249).
+  artifact: docs/runs/artifacts/a39-south-cordon-gates-prod100-2027-01-02/corridor_compare.csv
+  notes: >-
+    The rules behind it are still on main. Far commuters draw the gate from their Kreis by capacity and distance
+    (population_gravity_gate_assignment, sample_gate_per_agent). Trips beyond 45 km take the gate with the smallest straight-line detour
+    (braunschweig.synthesis.portal_trips.gates, _nearest_by_detour): 23644 of 32010 car stays leave by a primary road, 6283 by a motorway.
+- metric: The three causes together at Baddeckenstedt
+  reference: count as above
+  result: >-
+    49275 cars in the run, about 32000 with attendance and car share corrected. Cause 3 is worth up to 6500 more (3985 far commuters twice
+    a day at the attendance share, 1624 residents with a workplace beyond 45 km twice a day at the car share), which leaves about 25500
+    against 25846 counted.
+  notes: An estimate from separate corrections. Routes, congestion and modes would react in a run.
+- metric: Trial of information minimisation (van Zuylen and Willumsen 1980) on border trips
+  reference: 38 stations with a count; each station is left out once and predicted
+  result: >-
+    With causes 1 and 2 corrected and through traffic seeded, the mean deviation is 24 % before, 1 % after the fit and 15 % at
+    left-out stations. The A7 gate near Hildesheim falls from 18993 to 13194 trips, the A2 gate in the west rises from 17286 to 29265.
+    The fit also raises the in-commuters from 46314 to 75662 trips, far above the number of persons who come to work.
+  artifact: docs/runs/artifacts/a39-south-cordon-gates-prod100-2027-01-02/infomin_trial.csv
+  notes: >-
+    The method works, but counts alone do not separate commuters from through traffic and vans, which the model lacks. Commuter totals per
+    Kreis have to stay fixed. ASSUMPTION, 1000 trips per pair of six outer directions as the seed of through traffic. Neighbouring stations of one road
+    see nearly the same cars, so the left-out test is optimistic.
+artifacts:
+- docs/runs/artifacts/a39-south-cordon-gates-prod100-2027-01-02/corridor.py
+- docs/runs/artifacts/a39-south-cordon-gates-prod100-2027-01-02/infomin.py
+issues:
+- '#829'
+- '#23'
+decisions:
+- ADR-0028
+- ADR-0256
+- ADR-0261
+- ADR-0141
+source: |
+  Order: legs.awk on output_plans.xml.gz, who.py, a39_types.py, border_links.py, decomp.py; inc2.py and a39_origin.py (homes and workplaces);
+  route.py, corridor.py, cmpc.py (nationwide network); port3.py (trips beyond 45 km); through.py, infomin.py (trial).
+  The scripts read the files of the earlier steps in the working directory; the trip and person extracts are not committed.

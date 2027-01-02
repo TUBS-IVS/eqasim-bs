@@ -280,6 +280,7 @@ config:
   # braunschweig.matsim.scenario.* aliases below -- without them this flag
   # does nothing).
   cordon_enabled: true
+  cordon_gate_choice: straight_line  # travel_time needs the local-only german-wide-freight network (ADR-0322)
   cordon_network_source_buffer_m: 30000     # 30 km network ring beyond the ZGB outline
   cordon_network_buffer_fraction: 0.10      # cordon = ZGB + 10% of half-diagonal (~7.6 km)
   # The early and late days of the in-commuters (issue #709, ADR-0219 decision 14) need the places of the

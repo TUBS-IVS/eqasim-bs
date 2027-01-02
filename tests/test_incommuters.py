@@ -2297,7 +2297,9 @@ def _execute_with_the_network(monkeypatch, tmp_path, **config):
         incommuters._pt_connections.KEY_ENABLED: False, "cordon_network_buffer_fraction": 0.0,
         # the classes of the commuters from outside (ADR-0219) need the resident shares; tested in
         # test_shift_incommuter_classes.py
-        incommuters._incommuter_classes.KEY_ENABLED: False, **config})
+        incommuters._incommuter_classes.KEY_ENABLED: False,
+        "cordon_gate_choice": "straight_line",  # tested in test_gate_choice_wiring.py
+        **config})
     incommuters.configure(ctx)
     assert ctx.cfg[incommuters.KEY_GATE_TIME_MODEL] == incommuters.GATE_TIME_MODEL_NETWORK   # the default
     stages = {

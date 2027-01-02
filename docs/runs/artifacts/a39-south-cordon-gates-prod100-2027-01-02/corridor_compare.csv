@@ -1,0 +1,17 @@
+group,persons,station,national,model,both,model_minus_national
+far commuter (gate drawn),15334,Baddeckenstedt,2120,6105,1732,3985
+far commuter (gate drawn),15334,B6 Bergmuehle,2171,3152,550,981
+far commuter (gate drawn),15334,A2 Peine,5169,2024,1511,-3145
+far commuter (gate drawn),15334,A2 east (Beienrode),3601,3222,1923,-379
+home within 45 km,42978,Baddeckenstedt,5348,4249,3690,-1099
+home within 45 km,42978,B6 Bergmuehle,5903,3455,2749,-2448
+home within 45 km,42978,A2 Peine,8130,6905,5805,-1225
+home within 45 km,42978,A2 east (Beienrode),3177,4402,2255,1225
+"resident, workplace beyond 45 km",15200,Baddeckenstedt,3413,5037,3029,1624
+"resident, workplace beyond 45 km",15200,B6 Bergmuehle,3921,2944,1231,-977
+"resident, workplace beyond 45 km",15200,A2 Peine,4701,2472,2126,-2229
+"resident, workplace beyond 45 km",15200,A2 east (Beienrode),2665,1205,1150,-1460
+"resident, workplace within 45 km",21659,Baddeckenstedt,1285,1903,899,618
+"resident, workplace within 45 km",21659,B6 Bergmuehle,1415,1880,955,465
+"resident, workplace within 45 km",21659,A2 Peine,2429,2888,2338,459
+"resident, workplace within 45 km",21659,A2 east (Beienrode),575,522,340,-53
