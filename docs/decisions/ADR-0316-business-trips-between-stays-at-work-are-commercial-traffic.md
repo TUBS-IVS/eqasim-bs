@@ -33,7 +33,8 @@ Three rules in `braunschweig/popsim/mid/leg_repairs.py` (rules 6 to 8 of its mod
 ## Consequences and limits
 
 - **Behaviour change in production.** The seed, the donor diaries and the trips change; PopulationSim recomputes. No population has been solved with the rules and no MATSim run exists.
-- **These kilometres are missing on the network** until the module of #371 exists. They are not replaced by anything.
+- **These kilometres are missing on the network** until the module of #371 exists. They were missing before too, because the trips had 0 m; now they no longer appear as walks. The manifest gives their number and length for the module.
+- **The commute distances rise a little,** more for education than for work: the first stage of a joined way had counted as the whole way.
 - **Comparisons with SrV need the same rule.** SrV reports such trips too, less often than MiD. A modal split that serves as calibration target must be given without them; the SrV modal split table of #23 has a variant for that.
 - **The SrV target of the number of trips per day follows the rule.** The PopulationSim control `trip_class` counts the repaired diary, so `scripts/extract_srv_trip_classes_kreis.py` leaves the same trips out (one rule for both surveys: `braunschweig.calibration.business_trips`). In total, persons move mainly from five and more trips to one or two; `trip_class_target_shift.csv` of the run manifest gives the change per district. The owner approved the new target on 2027-01-02. Without it PopulationSim would fill the gap with other trips. One difference stays: SrV names the start of every trip, so a first trip of the day that starts at work is left out there (12 of 496), while MiD does not name it and the model keeps the first trip.
 - **Work-time classes:** in the seed a stay at work no longer ends with a business trip. The SrV table of the classes still does; the manifest gives the size of that difference in SrV.

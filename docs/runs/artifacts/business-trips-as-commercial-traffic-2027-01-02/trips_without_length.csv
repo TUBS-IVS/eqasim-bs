@@ -1,0 +1,10 @@
+# Trips between two stays at the one place of home, work or education by purpose and cause, off = without, on = with the three rules of ADR-0316.
+purpose,cause,trips_off,diary_km_off,trips_on,diary_km_on
+education,at most 10 min between the trips,9544,56128,1467,8064
+education,no reported clock time,179,829,122,427
+education,not explained,13377,55561,10705,45978
+home,not explained,6062,149375,6034,148497
+work,at most 10 min between the trips,5737,89419,347,12807
+work,business trip at either end,68599,1749239,0,0
+work,no reported clock time,483,7610,426,6347
+work,not explained,7334,98397,6822,94355

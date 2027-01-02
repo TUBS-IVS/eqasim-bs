@@ -36,6 +36,7 @@ introduced:
 detail_doc: docs/decisions/ADR-0279-mid-home-to-home-legs-are-repaired-when-the-trip-table-is-loaded.md
 code_paths:
 - braunschweig/popsim/mid/leg_repairs.py
+- braunschweig/calibration/business_trips.py
 - braunschweig/popsim/mid/donor.py
 - braunschweig/popsim/mid/participation.py
 - braunschweig/popsim/diary_facts.py
@@ -79,5 +80,7 @@ assessment:
   date: null
   pending_reason: The owner has not assessed the repairs; a completed production-state run with all switches on is missing.
   source: ADR-0279
-notes: The switches are MiD-only (config_keys.ENTD_REJECTED_KEYS); a stage that loads the MiD trip table must use
+notes: The bounds of the two rules for stages and ways home of ADR-0316 are
+  braunschweig.population.popsim.work_school_stage_max_gap_minutes and
+  braunschweig.population.popsim.way_home_min_stay_minutes. The switches are MiD-only (config_keys.ENTD_REJECTED_KEYS); a stage that loads the MiD trip table must use
   config_keys.configure_mid_leg_repairs and mid_leg_repair_options, which tests/test_mid_leg_repairs.py enforces.
