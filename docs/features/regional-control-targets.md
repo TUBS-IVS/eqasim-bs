@@ -145,7 +145,8 @@ instead -- how many trips a person makes on the reporting day (classes `0` / `1-
 `5+`) -- at the population INPUT, because end-of-pipe validation cannot change the input
 (project decision 2026-07-08). Purpose-built target: `target2026_trip_class_by_kreis.csv`,
 produced by `scripts/build_trip_class_target.py` from the COMMITTED SrV aggregate
-`srv2023_trip_classes_by_kreis.csv` only (no raw microdata, no MiD blending); the four
+`srv2023_trip_classes_by_kreis.csv` only (no raw microdata, no MiD blending), which leaves out the business
+trips between two stays at work as the model does (ADR-0316); the four
 `trips_*` share columns are renormalised over the four classes (`share_trips_invalid`
 dropped) and, like the other four entries, consumed with `prior_n = 0` (FINAL target). Seed
 column: the person-level MiD column `trip_class` (int codes 0..3), derived by

@@ -12,7 +12,10 @@ GEWICHT_P is normalized to mean ~1 WITHIN each ST_CODE stratum and therefore
 biases any cross-stratum aggregate (total/kreis rows); it must not be used
 here (fixed 2026-07-08, see docs/DECISIONS.md).
 
-Classes {0, 1-2, 3-4, 5+} from E_ANZ_WEGE; E_ANZ_WEGE == -7 ("Berechnung
+Classes {0, 1-2, 3-4, 5+} from E_ANZ_WEGE minus the person's business trips between two stays at
+work: the day plans of the model leave them out as commercial traffic (ADR-0316, the one rule:
+braunschweig.calibration.business_trips). --with-business-between-work counts them as the
+survey does (the table before 2027-01-02). E_ANZ_WEGE == -7 ("Berechnung
 nicht moeglich", incl. persons away from home on the reporting day) is
 excluded from the shares and reported per group as share_trips_invalid.
 
@@ -42,6 +45,10 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 log = logging.getLogger("srv_trip_classes")
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+
+from braunschweig.calibration.business_trips import business_trip_between_work_stays  # noqa: E402
+
 RAW_DEFAULT = REPO / "eqasim-data" / "data" / "braunschweig" / "srv" / "srv2023_raw"
 OUT_DEFAULT = REPO / "eqasim-data" / "data" / "braunschweig" / "srv"
 
@@ -62,7 +69,7 @@ HEADER = """\
 #   expansion to Zensus 2022 counts per municipality; the stratum-internal
 #   standard weight GEWICHT_P is mean ~1 per ST_CODE stratum and biases any
 #   cross-stratum aggregate, so it is not used here -- fixed 2026-07-08).
-# Classes from E_ANZ_WEGE: 0 / 1-2 / 3-4 / 5+ trips on the reporting day;
+# Classes from E_ANZ_WEGE@@RULE@@: 0 / 1-2 / 3-4 / 5+ trips on the reporting day;
 #   E_ANZ_WEGE = -7 (not computable, incl. persons away from home) excluded
 #   from shares, reported as share_trips_invalid.
 # CAVEAT: NOT directly comparable to MiD trip rates (MiD: all days + immobile
@@ -75,14 +82,40 @@ HEADER = """\
 """
 
 
-def load_persons(raw_dir: Path) -> pd.DataFrame:
+#: Header text of the count rule per setting.
+RULE_TEXT = {
+    False: " minus the business trips between two stays at work, which the\n"
+           "#   day plans of the model leave out (ADR-0316)",
+    True: ""}
+
+
+def leave_out_business_between_work(persons: pd.DataFrame, trips: pd.DataFrame) -> pd.DataFrame:
+    """``persons`` with ``trips`` (the trip count) reduced by the person's business trips between two stays at work.
+
+    A count that cannot be computed (negative) stays. Raises when a person would keep no trip: the trip that reached
+    work is never one of them, so the count and the trip table would not describe the same day.
+    """
+    between = trips[business_trip_between_work_stays(trips["E_START_ZWECK"], trips["V_ZWECK"])]
+    removed = between.groupby(["HHNR", "PNR"]).size()
+    number = removed.reindex(pd.MultiIndex.from_frame(persons[["HHNR", "PNR"]])).fillna(0).to_numpy().astype(int)
+    computable = (persons["trips"] >= 0).to_numpy()
+    impossible = computable & (number > 0) & (persons["trips"].to_numpy() - number < 1)
+    if impossible.any():
+        raise ValueError(f"{int(impossible.sum())} person(s) have as many business trips between two stays at work as "
+                         "trips (E_ANZ_WEGE); the person and the trip file do not describe the same day")
+    log.info("business trips between two stays at work left out: %d of %d trips, %d persons with a computable count",
+             len(between), len(trips), int((computable & (number > 0)).sum()))
+    return persons.assign(trips=persons["trips"].where(~computable, persons["trips"] - number))
+
+
+def load_persons(raw_dir: Path, *, with_business_between_work: bool = False) -> pd.DataFrame:
     h = pd.read_csv(raw_dir / "SrV2023_Haushalte.csv", sep=";", decimal=",",
                     encoding="cp1252", low_memory=False,
                     usecols=["HHNR", "AGS", "ST_CODE", "ST_CODE_NAME"])
     h["kreis"] = h["AGS"].astype(str).str.zfill(8).str[:5]
     p = pd.read_csv(raw_dir / "SrV2023_Personen.csv", sep=";", decimal=",",
                     encoding="cp1252", low_memory=False,
-                    usecols=["HHNR", "V_ALTER", "E_ANZ_WEGE", "GEWICHT_P_ZENSUS",
+                    usecols=["HHNR", "PNR", "V_ALTER", "E_ANZ_WEGE", "GEWICHT_P_ZENSUS",
                              "GEWICHT_P_WERKTAG", "STICHTAG_WTAG"])
     p = p.merge(h, on="HHNR", how="left")
 
@@ -104,7 +137,11 @@ def load_persons(raw_dir: Path) -> pd.DataFrame:
     p = p[p["gw"] >= 0].copy()
     p["trips"] = pd.to_numeric(p["E_ANZ_WEGE"], errors="coerce")
     p["age"] = pd.to_numeric(p["V_ALTER"], errors="coerce")
-    return p
+    if with_business_between_work:
+        return p
+    trips = pd.read_csv(raw_dir / "SrV2023_Wege.csv", sep=";", encoding="cp1252", low_memory=False,
+                        usecols=["HHNR", "PNR", "V_ZWECK", "E_START_ZWECK"])
+    return leave_out_business_between_work(p, trips)
 
 
 def group_row(sub: pd.DataFrame, **ids) -> dict:
@@ -147,9 +184,9 @@ def build_by_age(p: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)[cols]
 
 
-def write(df: pd.DataFrame, path: Path) -> None:
+def write(df: pd.DataFrame, path: Path, rule: str) -> None:
     with open(path, "w", encoding="utf-8", newline="") as f:
-        f.write(HEADER)
+        f.write(HEADER.replace("@@RULE@@", rule))
         df.to_csv(f, index=False)
     log.info("wrote %s (%d rows)", path, len(df))
 
@@ -158,12 +195,15 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--raw", type=Path, default=RAW_DEFAULT)
     parser.add_argument("--out-dir", type=Path, default=OUT_DEFAULT)
+    parser.add_argument("--with-business-between-work", action="store_true",
+                        help="count the business trips between two stays at work, as the survey does")
     args = parser.parse_args(argv)
     if not (args.raw / "SrV2023_Personen.csv").exists():
         raise FileNotFoundError(f"SrV raw microdata not found under {args.raw}")
-    p = load_persons(args.raw)
-    write(build_by_kreis(p), args.out_dir / "srv2023_trip_classes_by_kreis.csv")
-    write(build_by_age(p), args.out_dir / "srv2023_trip_classes_by_age.csv")
+    p = load_persons(args.raw, with_business_between_work=args.with_business_between_work)
+    rule = RULE_TEXT[args.with_business_between_work]
+    write(build_by_kreis(p), args.out_dir / "srv2023_trip_classes_by_kreis.csv", rule)
+    write(build_by_age(p), args.out_dir / "srv2023_trip_classes_by_age.csv", rule)
     return 0
 
 

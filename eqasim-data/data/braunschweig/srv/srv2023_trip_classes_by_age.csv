@@ -7,7 +7,8 @@
 #   expansion to Zensus 2022 counts per municipality; the stratum-internal
 #   standard weight GEWICHT_P is mean ~1 per ST_CODE stratum and biases any
 #   cross-stratum aggregate, so it is not used here -- fixed 2026-07-08).
-# Classes from E_ANZ_WEGE: 0 / 1-2 / 3-4 / 5+ trips on the reporting day;
+# Classes from E_ANZ_WEGE minus the business trips between two stays at work, which the
+#   day plans of the model leave out (ADR-0316): 0 / 1-2 / 3-4 / 5+ trips on the reporting day;
 #   E_ANZ_WEGE = -7 (not computable, incl. persons away from home) excluded
 #   from shares, reported as share_trips_invalid.
 # CAVEAT: NOT directly comparable to MiD trip rates (MiD: all days + immobile
@@ -18,9 +19,9 @@
 #   weight already expands per municipality, so per-stratum (ST_CODE) rows
 #   remain the design-safe aggregation level, not a weighting workaround.
 age_lo,age_hi,label,n_unweighted,n_weighted,trips_0,trips_1_2,trips_3_4,trips_5plus
-0,17,0-17,3070,129573.1,0.0548,0.433,0.3928,0.1195
-18,29,18-29,1491,83083.56,0.1332,0.3354,0.3292,0.2021
-30,49,30-49,4105,190287.47,0.0685,0.3252,0.3285,0.2779
-50,64,50-64,4414,176515.03,0.1005,0.3477,0.3005,0.2514
-65,74,65-74,2525,98545.47,0.1843,0.2527,0.2852,0.2778
-75,120,75+,1662,69932.04,0.2397,0.2842,0.2732,0.2029
+0,17,0-17,3070,129573.1,0.0548,0.433,0.3932,0.1191
+18,29,18-29,1491,83083.56,0.1332,0.3428,0.3286,0.1954
+30,49,30-49,4105,190287.47,0.0685,0.3387,0.3246,0.2683
+50,64,50-64,4414,176515.03,0.1005,0.3548,0.3025,0.2422
+65,74,65-74,2525,98545.47,0.1843,0.2535,0.2863,0.2759
+75,120,75+,1662,69932.04,0.2397,0.2842,0.2735,0.2026
