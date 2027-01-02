@@ -505,11 +505,10 @@ def _log_closure_dwell_rates(report: dict) -> None:
         n_capped, n_draws, _rate(n_capped, n_draws),
     )
     if n_reported:
-        logger.info(
-            "[popsim.plan_validation] closure dwell after a reported end of the stay (ADR-0316): %d draws, %d (%.1f%%) "
-            "from observed longer stays, %d (%.1f%%) one hour after the reported end (too few longer stays)",
-            n_reported, n_reported - n_reported_fallback, _rate(n_reported - n_reported_fallback, n_reported),
-            n_reported_fallback, _rate(n_reported_fallback, n_reported))
+        log_fallback_rate(
+            logger, "plan_validation.reported_stay", n_reported_fallback, n_reported,
+            what="closure dwell after a reported end of the stay (ADR-0316): one hour after that end, because too few "
+                 "observed stays lasted longer")
     if n_draws > 0 and (n_global_fallback / n_draws) > CLOSURE_GLOBAL_FALLBACK_WARN_RATE:
         logger.warning(
             "[popsim.plan_validation] closure dwell: global-fallback rate %.1f%% exceeds "

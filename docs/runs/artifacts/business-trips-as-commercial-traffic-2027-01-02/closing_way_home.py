@@ -1,8 +1,8 @@
 """When does the added way home start on days that end with a dropped business trip (ADR-0316)?
 
 Two arms on the MiD weekday diaries with a trip to work: rule 8 off and on, all other rules on. The dwell model and
-the trip build are the ones of the production configuration (empirical dwell). Each diary stands for one person;
-days that end at home or are kept open are left out by reading only added ways home. Aggregates only.
+the trip build are the ones of the production configuration (empirical dwell). Each diary stands for one person.
+Days kept open for an overnight trip (ADR-0214) get no way home, as in production. Aggregates only.
 
     python closing_way_home.py --raw <mid2023_raw> --out-dir <folder>
 """
@@ -18,6 +18,8 @@ sys.path.insert(0, os.getcwd())
 from braunschweig.popsim import trips, trips_stage  # noqa: E402
 from braunschweig.popsim.mid.csv_format import detect_csv_separator  # noqa: E402
 from braunschweig.popsim.mid.leg_repairs import repair_reported_legs  # noqa: E402
+from braunschweig.popsim.overnight_open_end import load_overnight_answers  # noqa: E402
+from braunschweig.popsim.stage.config_keys import DEFAULT_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE  # noqa: E402
 
 COLUMNS = ["H_ID", "P_ID", "W_ID", "MODE", "W_RBW", "kernwo", "W_SO1", "W_SO2", "W_SZS", "W_SZM", "W_AZS", "W_AZM",
            "W_FOLGETAG", "W_ZWECK", "wegkm_imp", "wegmin_imp1", "hvm_imp", "HP_ALTER"]
@@ -44,12 +46,14 @@ def main():
     rules = dict(exclude_rbw_legs=True, drop_leading_arrive_home_leg=True, mid_day_placement="next_day_flag")
     persons = {name: frame.drop_duplicates().assign(source_H_ID=lambda f: f["H_ID"], source_P_ID=lambda f: f["P_ID"]).reset_index(
         drop=True).rename_axis("person_id").reset_index() for name, frame in (("all", wege[PERSON]), ("affected", ends[PERSON]))}
+    answers = load_overnight_answers(args.raw, max_no_answer_share=DEFAULT_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE)
     home, rows = {}, []
     for arm, table in tables.items():
         model = trips_stage.build_closure_dwell_model(
             persons["all"], table, closure_dwell_model="empirical", random_seed=SEED, **rules)
         built, _report = trips.build_validated_trip_table(
-            persons["affected"], table, random_seed=SEED, resample=False, dwell_model=model, **rules)
+            persons["affected"], table, random_seed=SEED, resample=False, dwell_model=model,
+            open_end_donors=trips_stage.build_open_end_donors(table, answers), **rules)
         home[arm] = built[built["is_synthetic_closure"]].set_index("person_id")["departure_time"] / 3600
         counts = dict(model.report)
         if arm == "on":
