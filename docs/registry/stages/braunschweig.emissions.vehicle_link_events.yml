@@ -10,7 +10,8 @@ description: >-
   Writes output_emissions_events.xml.gz as the tool writes it (every event of the run plus one warm or cold
   emission event per vehicle and link; owner decision of 2026-12-04 in #692: no filter) and
   vehicle_link_events_report.json (tool class, arguments, archive sample size, tables, runtime, output size,
-  emission settings, road-type proof, sha256 of the jar and of the tool's class files, the port's fallback
+  emission settings, run_speeds (for a run with speed changes or turn lanes the counts of the speed comparison and the
+  cap the tool used, ADR-0209 E3), road-type proof, sha256 of the jar and of the tool's class files, the port's fallback
   links). Stops before the call when the jar does not hold the
   tool or its OsmHbefaMapping is not the proven one, when the configured lookup behaviour or consistency
   level differs from the one the tool fixes in code (ADR-0209 C4a), and when only one detailed table is named;
@@ -43,4 +44,5 @@ notes: >-
   on the 1 % archive: run manifest emissions-events-tool-wiring-1pct-2026-11-27); the pre-check of
   braunschweig.emissions.inputs does not cover the tool's unclassified ramps. Only the contrib's
   OsmHbefaMapping is pinned; the eqasim tool classes are recorded (sha256) in the report, not pinned
-  (ADR-0209 C3). Size on a 100 % archive and with HBEFA 5.1 tables not measured.
+  (ADR-0209 C3). For a run with changed free speeds the events name the twin links of the view; a reader maps
+  them with speed_period_links of braunschweig.emissions.inputs (ADR-0209 E2). Size on a 100 % archive and with HBEFA 5.1 tables not measured.

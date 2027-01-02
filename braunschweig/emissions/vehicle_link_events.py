@@ -25,6 +25,9 @@ How the tool behaves, measured on the 1 % archive (run manifests
   part (the ``*_link`` pre-rule, ``SafeOsmHbefaMapping``) is NOT pinned, because no proof record of
   those class files exists; the report records the sha256 of every eqasim emissions class file and
   of the jar, so a later reader can tell which tool version wrote the file;
+* a run that changed free speeds: the view has twin links for those periods, and the emission events name
+  them. The file is kept as it is; ``speed_period_links`` of ``braunschweig.emissions.inputs`` maps a twin
+  to the link of the run and a reader has to apply it (``braunschweig.emissions.run_speeds``);
 * a missing table key ends the tool inside the events, possibly after hours. The pre-check of
   ``braunschweig.emissions.inputs`` covers the view's road types, not the tool's ``unclassified``
   ramps; the report says so instead of claiming coverage.
@@ -44,6 +47,8 @@ from pathlib import Path
 
 from braunschweig import synpp_tokens
 from braunschweig.emissions import road_type_proof as _road_type_proof
+from braunschweig.emissions import run_speeds as _run_speeds
+from braunschweig.emissions import vehicle_km as _vehicle_km
 from braunschweig.emissions import vehicle_types as _vehicle_types
 from braunschweig.emissions import view as _view
 import matsim.runtime.eqasim as eqasim
@@ -88,8 +93,8 @@ _VIEW_INPUTS = {
     "transit.vehiclesFile": "output_transitVehicles.xml.gz",
 }
 
-#: ``view`` imports ``vehicle_types``: the closure is hashed whole (ADR-0136).
-_HELPER_MODULES = (eqasim, java, _road_type_proof, _vehicle_types, _view)
+#: ``view`` imports ``run_speeds``, ``vehicle_km`` and ``vehicle_types``: the closure is hashed whole (ADR-0136).
+_HELPER_MODULES = (eqasim, java, _road_type_proof, _run_speeds, _vehicle_km, _vehicle_types, _view)
 _DEFERRED_HELPER_MODULE_NAMES = ("matsim.runtime.process_watchdog",)
 #: Stage modules the closure walk reaches through the hashed ``matsim.runtime.eqasim`` helper but
 #: whose code this stage never runs (read by scripts/audit_synpp_helper_hash.py, ADR-0136).
@@ -231,6 +236,9 @@ def execute(context):
         "tool_fixed_settings": tool_settings,
         "archive": inputs["archive"],
         "archive_sample_size": inputs["archive_sample_size"],
+        "twin_links_of_the_view": len(inputs["speed_period_links"]),
+        # Null for a run without speed changes and turn lanes; names the cap the tool really used.
+        "run_speeds": inputs["run_speeds"],
         "tables": inputs["tables"],
         "run_events_link_mode": events_link_mode,
         "runtime_seconds": runtime_seconds,

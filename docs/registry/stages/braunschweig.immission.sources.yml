@@ -4,7 +4,8 @@ layer: analysis
 description: >-
   Turns the emission chain into GRAL line sources: the level per link from the cordon-corrected per-link file of
   braunschweig.emissions.summary, the hourly shape from the events of
-  braunschweig.emissions.vehicle_link_events, the geometry from output_links of the archive, clipped to the
+  braunschweig.emissions.vehicle_link_events (events on a twin link of the emissions view count for its link of the run,
+  ADR-0209 E2), the geometry from output_links of the archive, clipped to the
   domain. Emissions after 24:00 are folded onto the morning. Default: 24 source groups, one per hour of the day;
   optional: a few shared daily profiles (immission_source_group_mode: clusters). Returns segments, groups and
   hourly factors and writes sources_report.json. Links whose events do not fit their value get the link's hourly
@@ -31,6 +32,7 @@ features:
 - traffic_nox_immission
 decisions:
 - ADR-0297
+- ADR-0209
 notes: >-
   In no run list; requested explicitly, like the emission stages it reads. Reads the uncorrected per-link file
   of braunschweig.emissions.events only to check that no domain link was corrected.

@@ -75,6 +75,15 @@ def test_parser_bins_by_hour_and_drops_only_the_first_cordon_departure(tmp_path)
     assert result.counts["cordon_cold_grams_dropped_sample"] == 5.0
 
 
+def test_emissions_in_a_speed_period_count_for_the_link_of_the_run(tmp_path):
+    """The emissions view puts driving in a period with another speed limit on a twin link (ADR-0209)."""
+    events = _events_file(tmp_path / "events.xml.gz", [
+        _run(3600.0, "entered link", "1_night"), _warm(3700.0, "1_night", 2.0), _warm(30000.0, "1", 3.0)])
+    hours = hourly.read_event_hours(events, ["1"], link_aliases={"1_night": "1"})
+    assert hours.day_grams[0, 1] == 2.0 and hours.day_grams[0, 8] == 3.0
+    assert hours.day_entries[0, 1] == 1
+
+
 def test_a_truncated_events_file_raises(tmp_path):
     path = tmp_path / "events.xml.gz"
     with gzip.open(path, "wt", encoding="utf-8") as handle:
@@ -227,7 +236,8 @@ def _stage_context(tmp_path, corrected_text, **overrides):
     context.results = {
         sources.SUMMARY_STAGE: {"files": {"per_link": "corrected.csv"}},
         sources.EVENTS_STAGE: {"files": {"per_link": "tool.csv"}},
-        sources.INPUTS_STAGE: {"archive": str(archive), "settings": {"emitting_network_modes": ["car", "truck"]}},
+        sources.INPUTS_STAGE: {"archive": str(archive), "settings": {"emitting_network_modes": ["car", "truck"]},
+                               "speed_period_links": {}},
         sources.VEHICLE_EVENTS_STAGE: {"events_path": "events.xml.gz", "archive_sample_size": 0.1},
     }
     (tmp_path / "cache" / sources.SUMMARY_STAGE).mkdir(parents=True)

@@ -1,0 +1,21 @@
+{
+ "links_with_speed_changes": 418,
+ "links_with_turn_lanes": 118,
+ "links_raised_at_any_time": 0,
+ "drives": {
+  "above the free speed of the network: parks on a link with turn lanes": 9,
+  "above the free speed of the run: parks on a link with turn lanes": 9,
+  "drives through": 1789994,
+  "drives through on a link with turn lanes": 10765,
+  "in a period with a lower free speed": 2471,
+  "parks": 18520,
+  "parks on a link with turn lanes": 9
+ },
+ "vehicle_km_sample": {
+  "drives through": 261586.05,
+  "drives through on a link with turn lanes": 1151.85,
+  "in a period with a lower free speed": 249.39,
+  "parks": 2712.15,
+  "parks on a link with turn lanes": 0.64
+ }
+}
