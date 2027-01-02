@@ -1,0 +1,36 @@
+{
+ "trips": 37107,
+ "mode_shares": {
+  "A": {
+   "bicycle": 0.100251,
+   "car": 0.491767,
+   "car_passenger": 0.140647,
+   "outside": 0.02668,
+   "pt": 0.061902,
+   "walk": 0.178753
+  },
+  "B": {
+   "bicycle": 0.100251,
+   "car": 0.491767,
+   "car_passenger": 0.140647,
+   "outside": 0.02668,
+   "pt": 0.061902,
+   "walk": 0.178753
+  },
+  "C": {
+   "bicycle": 0.110653,
+   "car": 0.45835,
+   "car_passenger": 0.150618,
+   "outside": 0.02668,
+   "pt": 0.064947,
+   "walk": 0.188751
+  }
+ },
+ "trip_tables_equal_A_B": true,
+ "trips_with_another_mode_A_C": 1339,
+ "sha256_plans_unpacked": {
+  "A": "7874a214aea42d2de793e8727dd358d18377e9395e6272f3748d9195559d3df8",
+  "B": "7874a214aea42d2de793e8727dd358d18377e9395e6272f3748d9195559d3df8",
+  "C": "3fc84f4f2a48f8da13ca52594cce776a4a4f48e4e3834a57d71892bb585ebc1a"
+ }
+}

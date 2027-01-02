@@ -1,8 +1,8 @@
 feature: mode_choice
 title: Mode choice
 area: matsim
-description: eqasim discrete mode choice; OFF in every committed config because no calibrated
-  modal-split reference exists -- run mode shares are not behaviourally validated. This flag is the
+description: eqasim discrete mode choice; OFF in every committed config because the
+  choice is not calibrated against an observed modal split -- run mode shares are not behaviourally validated. This flag is the
   upstream placement (before the cut, replacing the population routing); the production initial mode
   choice before iteration 0 at the END of the prepare stage is the feature record initial_mode_choice
   (ADR-0178) and does not use this flag.
@@ -37,7 +37,7 @@ evidence:
   reference:
     kind: none
     note: |
-      No modal-split calibration target exists in this repository; mode choice is kept OFF precisely because no calibrated reference is available (see docs/codebase/CONCERNS.md).
+      An observed modal split is committed since 2027-01-02 (data record srv2023_modal_split, ADR-0317), but no run of this flag was compared with it; calibration is #23.
 validation:
   state: unvalidated
   runs: []
@@ -48,7 +48,7 @@ assessment:
   by: null
   date: null
   pending_reason: |
-    No ADR was found (this is an upstream eqasim feature kept OFF, not a Braunschweig design decision). No owner verdict is needed while the feature stays OFF; revisit if/when a modal- split target becomes available.
+    No ADR was found (this is an upstream eqasim feature kept OFF, not a Braunschweig design decision). No owner verdict is needed while the feature stays OFF; revisit with the calibration of #23 (the target table exists: srv2023_modal_split, ADR-0317).
   source: null
 notes: >-
   The in-loop DMC settings (outside rule, tour length) of the production run are set by prepare since ADR-0206 (#678); this OFF flag is unaffected. In-loop re-routing of trips the choice does not re-choose: ADR-0206. Definition: docs/codebase/notes/mode-choice-reach.md.

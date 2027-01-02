@@ -1,0 +1,60 @@
+id: central-model-parameters-1pct-2027-01-02
+date: '2027-01-02'
+repository:
+  commit: 620061d1cfcfb3cf2eb5726ebee5ce3df0f5df08
+  branch: feature/i23-central-mode-parameters
+  notes: 'Java: eqasim-java-bs 99c9bd87db35e4282028657128ea3027366fe369, branch feature/i23-central-mode-parameters, built with the profile standalone.'
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Scenario prepared for the run driving-costs-2025-2027-01-01 (arm with the costs per car). Its plans already went through the
+    initial mode choice. Four lifts got a travel time first (complete_leg_times.py of that run).
+sampling:
+  rate: 1% (sampling_rate 0.01)
+  scope: ZGB-8, full region, cordon on, freight on
+pipeline:
+  targets:
+  - braunschweig.matsim.simulation.prepare
+  notes: >-
+    The pipeline did not run. Three passes of the standalone mode choice in free flow, as initial_mode_choice starts it: A without a
+    parameter file, B with configs/model_parameters.yml, C with a copy whose car constant is 0.0 instead of 0.4. Separately, the
+    two Java steps that write the config ran with and without the options from model_parameters.adapt_arguments.
+classification:
+- ab_test
+- wiring_proof
+status:
+  execution: completed
+  notes: No traffic simulation. The first full run with the file still has to show that the copy in the archive is complete.
+environment: 'Windows 11, conda environment of the repository (Python 3.10.10), JDK 25.0.4, 6 threads'
+validation:
+- metric: Mode choice with the values from the file against the values built into the jar (A and B)
+  reference: pass A, the same jar without the file
+  result: >-
+    Equal. The tables of the 37,107 trips and the unpacked plans are identical. Java logged 24 values as set in B and none in A.
+  artifact: docs/runs/artifacts/central-model-parameters-1pct-2027-01-02/passes.json
+- metric: A changed value takes effect (A and C)
+  reference: none, a check that the file is read
+  result: >-
+    1,339 trips get another mode. The share of car trips falls from 49.2 to 45.8 %. This is the response in free flow of one
+    sample and no step of the calibration.
+  artifact: docs/runs/artifacts/central-model-parameters-1pct-2027-01-02/passes.json
+- metric: The MATSim config with and without the options for the values of the simulation
+  reference: the config without options
+  result: >-
+    Byte-identical with the file of production. With another walking speed and replanning share, three lines differ, and the check
+    of the preparation refuses the config without the options.
+  artifact: docs/runs/artifacts/central-model-parameters-1pct-2027-01-02/check_config_step.py
+features:
+  note: Evidence for central_model_parameters, that moving the values changes nothing.
+artifacts:
+- docs/runs/artifacts/central-model-parameters-1pct-2027-01-02/passes.json
+- docs/runs/artifacts/central-model-parameters-1pct-2027-01-02/compare_passes.py
+- docs/runs/artifacts/central-model-parameters-1pct-2027-01-02/variants.py
+- docs/runs/artifacts/central-model-parameters-1pct-2027-01-02/check_config_step.py
+issues:
+- '#23'
+decisions:
+- ADR-0318
+source: >-
+  python variants.py <scenario> <prefix> writes the configs of B and C, choice_pass.sh of driving-costs-2025-2027-01-01 shows the
+  Java call, python compare_passes.py passes.json compares; python check_config_step.py <java> <jar>.

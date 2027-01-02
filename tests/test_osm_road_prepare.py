@@ -25,6 +25,7 @@ class ExportContext:
             "output_prefix": "bs_",
             "output_path": str(self.exported),
             "osm_road_enrichment": enabled,
+            "model_parameters_path": None,
         }
         for name in ("households", "population", "vehicles", "facilities", "network", "transit_schedule",
                      "transit_vehicles"):

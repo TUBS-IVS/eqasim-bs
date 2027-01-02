@@ -174,6 +174,15 @@ def copy_osm_road_inputs(config_path, output_path):
         shutil.copy(config_path.with_name(name), Path(output_path) / name)
 
 
+def copy_mode_parameters(config_path, output_path):
+    """Export the file with the mode parameters that the prepared config names relative to itself (ADR-0318)."""
+    config_path = Path(config_path)
+    name = config_modules.read_param(config_path, "eqasim", "modeParametersPath")
+    if name in (None, "", "null"):
+        raise ValueError(f"{config_path} names no mode parameter file although model_parameters_path is set")
+    shutil.copy(config_path.with_name(name), Path(output_path) / name)
+
+
 def configure(context):
     if context.config("run_matsim", True):
         # allow disabling performing one run of the simulation
@@ -197,6 +206,8 @@ def configure(context):
     # Zone-based parking costs (issue #249): the prepared config references the tariff model, so it
     # travels with the scenario, together with its inputs report, when the flag is on.
     context.config("parking_zones_enabled", False)
+    # The prepared config names the file with the mode parameters beside it when this is set (ADR-0318).
+    context.config("model_parameters_path", None)
     context.config("osm_road_enrichment", True)
     need_osm = context.config("export_detailed_network", False)
     if need_osm:
@@ -246,6 +257,9 @@ def execute(context):
 
     if context.config("osm_road_enrichment"):
         copy_osm_road_inputs(config_path, context.config("output_path"))
+
+    if context.config("model_parameters_path") is not None:
+        copy_mode_parameters(config_path, context.config("output_path"))
 
     if context.config("export_detailed_network"):
         shutil.copy(

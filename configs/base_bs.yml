@@ -1429,8 +1429,8 @@ config:
   driving_cost_parts: energy_upkeep
   # Factor above 0 on all energy prices, no unit, for price scenarios; 1.0 keeps the prices of 2025.
   driving_cost_energy_factor: 1.0
-  # Utils added to the constant of the car (module braunschweigDrivingCosts, carConstantShift_u). For the calibration
-  # of issue 23 and for trials; 0.0 leaves the constant as it is (ADR-0313). Without effect while the switch is off.
+  # Utils added to the constant of the car (module braunschweigDrivingCosts, carConstantShift_u). For trials only;
+  # calibration changes car.alpha_u in configs/model_parameters.yml (ADR-0318). Without effect while the switch is off.
   driving_cost_car_constant_shift_u: 0.0
 
   remode_carless_car_legs: true
@@ -1754,6 +1754,10 @@ config:
   # it is the bound of this new walk/bicycle lift, as a share of all resident trips.
   braunschweig.frozen_pt_walk_lift.all_modes: true
   braunschweig.frozen_pt_walk_lift.max_share_other_modes: 0.002
+  # Every number of the mode choice and the values of the simulation that eqasim-java-bs would otherwise set itself
+  # (speeds of walking and cycling, crossings, replanning, end of the run), with unit, status and source (ADR-0318).
+  # Relative to the repository. null: the values built into the jar.
+  model_parameters_path: configs/model_parameters.yml
   # eqasim's standalone mode choice runs at the end of the prepare stage on the final population with free-flow
   # travel times, before iteration 0 (ADR-0178, #542). It replaces the first-replanning strategy of ADR-0155.
   # The key braunschweig.initial_mode_choice.weight is retired and refused.
