@@ -41,7 +41,8 @@ limitations: |
   - Every trip with a known main mode, wherever it goes (the few without one are left out and counted in the file header). Trips that leave the
     region are in; the variant both_ends_in_region leaves them out, together with the
     trips whose start or end municipality is unknown (counted in the header).
-  - Business trips are in and belong to the purpose group work; the variants without_business and business_only separate them. The
+  - Business trips are in and belong to the purpose group work; the variants without_business and business_only separate them, with the
+    way from a business place home or back to the own workplace; a trip from there to any other purpose is not one of them. The
     variant without_business_between_work leaves out only those between two stays at work, which the model is to treat as commercial
     traffic (owner's decision of 2027-01-02, issue #901); business trips from and to home stay in. Whether
     the survey records the trips of people who drive for a living completely is unknown.
@@ -64,7 +65,8 @@ notes: |
   Columns: dimension, category, mode, share, se, ci95_low, ci95_high, n_trips, n_persons, n_households. Per cell the
   five modes and car_combined (car + car_passenger); distance bands from 10 km on have walk_bicycle instead of walk and bicycle.
   Disclosure: no value rests on one to nine households, neither a cell nor one mode in it (owner's decision of 2027-01-02). The extractor
-  raises when a value would break the rule. Trips of unknown purpose have no row.
+  raises when a value would break the rule. Trips of unknown purpose have no row. srv2023_mode_by_distance_band does not
+  follow this rule and still shows walking shares beyond 10 km that rest on fewer than ten trips.
   Difference to srv2023_mode_by_distance_band: that table has GIS-valid trips only and crosses purpose with distance. It also leaves out
   trips of unknown purpose, so its band shares for all purposes can differ slightly from the bands here.
 distribution:

@@ -14,7 +14,7 @@
 #   valid_gis_length: only trips with GIS_LAENGE_GUELTIG > 0, the base of srv2023_mode_by_distance_band.csv
 #   srv_valid_trip: only trips the survey flags as valid (E_WEG_GUELTIG: duration and length given, below 100 km)
 #   both_ends_in_region: only trips that start and end in one of the eight Kreise of the model region (a trip with an unknown municipality at either end is left out)
-#   without_business: without business trips (to another place of work, V_ZWECK 2, and home from there)
+#   without_business: without business trips (to another place of work, V_ZWECK 2, and from there home or to the own workplace)
 #   business_only: only these business trips
 #   without_business_between_work: without business trips between two stays at work (origin and destination purpose 1 or 2, at least one of them 2); business trips from and to home stay in
 #   age_6_plus: only persons aged 6 or older (an unknown age is left out)
@@ -148,18 +148,18 @@ variant,both_ends_in_region,car,0.409952,0.005591,0.398966,0.421007,55424,14739,
 variant,both_ends_in_region,car_passenger,0.106920,0.003037,0.101031,0.113032,55424,14739,7214
 variant,both_ends_in_region,pt,0.060976,0.002543,0.056081,0.066163,55424,14739,7214
 variant,both_ends_in_region,car_combined,0.516873,0.006145,0.504749,0.528982,55424,14739,7214
-variant,without_business,walk,0.259708,0.004950,0.250033,0.269563,57058,15210,7334
-variant,without_business,bicycle,0.153248,0.004718,0.144091,0.162754,57058,15210,7334
-variant,without_business,car,0.413269,0.005513,0.402435,0.424167,57058,15210,7334
-variant,without_business,car_passenger,0.108159,0.002987,0.102365,0.114166,57058,15210,7334
-variant,without_business,pt,0.065615,0.002575,0.060652,0.070854,57058,15210,7334
-variant,without_business,car_combined,0.521428,0.006050,0.509490,0.533349,57058,15210,7334
-variant,business_only,walk,0.078724,0.012127,0.056531,0.106119,1043,538,506
-variant,business_only,bicycle,0.127093,0.023363,0.084603,0.180852,1043,538,506
-variant,business_only,car,0.668012,0.030997,0.603224,0.728419,1043,538,506
-variant,business_only,car_passenger,0.060387,0.013200,0.037101,0.092041,1043,538,506
-variant,business_only,pt,0.065783,0.014083,0.040853,0.099389,1043,538,506
-variant,business_only,car_combined,0.728399,0.028793,0.667255,0.783772,1043,538,506
+variant,without_business,walk,0.259959,0.004959,0.250266,0.269830,56903,15207,7333
+variant,without_business,bicycle,0.153213,0.004702,0.144086,0.162687,56903,15207,7333
+variant,without_business,car,0.413004,0.005515,0.402164,0.423907,56903,15207,7333
+variant,without_business,car_passenger,0.108087,0.002992,0.102284,0.114103,56903,15207,7333
+variant,without_business,pt,0.065737,0.002581,0.060763,0.070988,56903,15207,7333
+variant,without_business,car_combined,0.521091,0.006053,0.509148,0.533016,56903,15207,7333
+variant,business_only,walk,0.090087,0.013724,0.064908,0.121000,1198,541,509
+variant,business_only,bicycle,0.132475,0.025667,0.085967,0.191955,1198,541,509
+variant,business_only,car,0.647440,0.032732,0.579231,0.711481,1198,541,509
+variant,business_only,car_passenger,0.070677,0.017922,0.039603,0.114878,1198,541,509
+variant,business_only,pt,0.059320,0.012453,0.037251,0.088963,1198,541,509
+variant,business_only,car_combined,0.718117,0.030011,0.654450,0.775930,1198,541,509
 variant,without_business_between_work,walk,0.257610,0.004885,0.248063,0.267334,57605,15310,7354
 variant,without_business_between_work,bicycle,0.153114,0.004703,0.143985,0.162589,57605,15310,7354
 variant,without_business_between_work,car,0.416179,0.005471,0.405426,0.426992,57605,15310,7354

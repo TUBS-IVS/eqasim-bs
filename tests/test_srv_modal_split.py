@@ -66,8 +66,8 @@ def test_build_table_counts_every_trip_and_splits_by_each_definition():
     n = {key: int(trips[(*key, "car")]) for key in {(d, c) for d, c, _ in cells.index}}
     assert n["region", "all"] == 192 and n["distance_band", "0_5"] == 24
     assert n["variant", "valid_gis_length"] == n["variant", "srv_valid_trip"] == 168
-    # the 24 trips home from business and the 12 trips to a business place
-    assert n["variant", "business_only"] == 36 and n["variant", "without_business"] == 156
+    # the 24 trips home from business, and in Braunschweig 12 trips to a business place and 12 back to work
+    assert n["variant", "business_only"] == 48 and n["variant", "without_business"] == 144
     assert n["variant", "both_ends_in_region"] == 190
     assert n["variant", "age_6_plus"] == 22 * 8
     # Braunschweig: work to business and back leave, work to work stays

@@ -35,7 +35,8 @@ Disclosure: no value rests on one to nine households (``MIN_DISCLOSURE_HOUSEHOLD
 users of every single mode in it; the builder raises when a value would break it, it never prints or blanks one. So
 trips of unknown purpose have no row (they are counted in the header), the top distance band starts at 20 km, and the
 bands from 10 km on carry walking and cycling as one mode, ``walk_bicycle``. Blanking single values would not do:
-the modes of a cell add up to one, so a single missing share could be computed from the others.
+the modes of a cell add up to one, so a single missing share could be computed from the others. The older table
+``srv2023_mode_by_distance_band.csv`` does not follow this rule (ADR-0317, decision 4).
 """
 from __future__ import annotations
 
@@ -81,7 +82,7 @@ VARIANTS = {
     "srv_valid_trip": "only trips the survey flags as valid (E_WEG_GUELTIG: duration and length given, below 100 km)",
     "both_ends_in_region": "only trips that start and end in one of the eight Kreise of the model region "
                           "(a trip with an unknown municipality at either end is left out)",
-    "without_business": "without business trips (to another place of work, V_ZWECK 2, and home from there)",
+    "without_business": "without business trips (to another place of work, V_ZWECK 2, and from there home or to the own workplace)",
     "business_only": "only these business trips",
     "without_business_between_work": "without business trips between two stays at work (origin and destination purpose 1 or 2, "
                                      "at least one of them 2); business trips from and to home stay in",
@@ -147,7 +148,8 @@ def prepare_trips(trips: pd.DataFrame, persons: pd.DataFrame, households: pd.Dat
         "plain_weight": pd.to_numeric(frame["plain_weight"]).astype(float),
         "purpose_group": purpose_group_of(destination, origin).fillna(UNKNOWN_PURPOSE),
         "distance_band": band.where(length_valid, NO_VALID_LENGTH),
-        "business": destination.eq(BUSINESS_CODE) | (destination.eq(HOME_CODE) & origin.eq(BUSINESS_CODE)),
+        "business": destination.eq(BUSINESS_CODE) | (destination.isin([OWN_WORKPLACE_CODE, HOME_CODE])
+                                                            & origin.eq(BUSINESS_CODE)),
         "business_between_work": (destination.isin([OWN_WORKPLACE_CODE, BUSINESS_CODE])
                                   & origin.isin([OWN_WORKPLACE_CODE, BUSINESS_CODE])
                                   & (destination.eq(BUSINESS_CODE) | origin.eq(BUSINESS_CODE))),
