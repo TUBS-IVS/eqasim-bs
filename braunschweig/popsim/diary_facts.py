@@ -92,6 +92,9 @@ _FILL = {"n_direct_legs": 0, "n_rbw_legs": 0, "rbw_distance_km": 0.0, "first_so1
 #: Fact present only when the loader repaired the table (``mid.leg_repairs``): how many legs of the reported
 #: trip count the diary no longer has, net of inserted ones (can be negative).
 LEGS_REMOVED = "n_legs_removed"
+#: Facts present only when the loader dropped the business trips between two stays at work (``mid.leg_repairs``
+#: rule 8, ADR-0316): their number and kilometres, kept for the business-traffic module (#371).
+BUSINESS_FACTS = {"n_business_legs_removed": int, "business_km_removed": float}
 
 
 def private_car_driver_diary_keys(
@@ -191,6 +194,9 @@ def compute_diary_facts(wege, *, household_id="H_ID", person_id="P_ID", trip_id=
     facts = facts[list(FACT_COLUMNS)]
     if LEGS_REMOVED in wege.columns:
         facts[LEGS_REMOVED] = wege.groupby(keys)[LEGS_REMOVED].first().astype(int)
+    for column, dtype in BUSINESS_FACTS.items():
+        if column in wege.columns:
+            facts[column] = wege.groupby(keys)[column].first().astype(dtype)
     n = len(facts)
     n_denom = max(n, 1)  # guard against ZeroDivisionError / NaN% on an empty frame
     n_rbw_legs_total = int(facts["n_rbw_legs"].sum())
@@ -261,6 +267,9 @@ def attach_plan_source_facts(persons, facts, *, source_household_id="source_H_ID
         out[f"src_{col}"] = series
     if LEGS_REMOVED in aligned.columns:
         out[f"src_{LEGS_REMOVED}"] = aligned[LEGS_REMOVED].fillna(0).astype(int).to_numpy()
+    for column, dtype in BUSINESS_FACTS.items():
+        if column in aligned.columns:
+            out[f"src_{column}"] = aligned[column].fillna(0).astype(dtype).to_numpy()
     n_no_wege = int((out["src_n_direct_legs"] + out["src_n_rbw_legs"] == 0).sum())
     logger.info("[diary_facts] attached plan-source facts to %d persons; %d (%.2f%%) sources have no Wege row",
                 len(out), n_no_wege, 100.0 * n_no_wege / max(len(out), 1))

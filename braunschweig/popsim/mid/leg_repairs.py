@@ -35,6 +35,22 @@ rejected alternatives are in ADR-0279. In the order they run:
    duration, purpose "no answer" (99) and unanswered clock times, which the time imputation of the trip
    build fills. Inserted only where that imputation can keep every reported time.
 
+Three rules for trips between two stays at the person's one place of work or school, which the model can
+only give a length of 0 m (issue #901, evidence and rejected alternatives: ADR-0316). They run after rule 4:
+
+6. ``merge_work_and_school_stages``: rule 4 for two legs with the same ``W_ZWECK`` 1, 3, 11 or 12 at most
+   ``work_school_stage_max_gap_minutes`` apart. Two business legs (2) only when the mode changes between them:
+   the same vehicle twice is a stop at a customer.
+7. ``recode_way_home_reported_as_work_or_school``: a second leg to work (1) or to the same kind of school that
+   follows a stay of at least ``way_home_min_stay_minutes``, has the length and the mode of the way there, which
+   had started at home, and is not itself followed by a way home, is that way home. It gets code 8.
+8. ``drop_business_legs_between_work_stays``: a leg between two stays at work with a business trip (code 2) at
+   either end is commercial traffic inside the work activity, like the rbW records (ADR-0107), and is dropped. The
+   stay before it lasts until the next leg that remains, which also takes over its next-day flag. When the
+   dropped legs reach the own workplace (1) and the leg that opened the stay is a business trip, that leg gets
+   code 1. The number and the length of the dropped legs stay on the person's rows
+   (``BUSINESS_LEGS_COLUMN``, ``BUSINESS_KM_COLUMN``) for the business-traffic module (#371).
+
 The counts of every rule go to the log and, with ``report_file``, to a JSON file beside the stage output.
 
 Uses the rbW rule of ``trips`` and the planning rule of ``time_imputation``; no other model code.
@@ -64,12 +80,21 @@ START_ASKED_ABROAD = 810   # W_SO1: the person has trips abroad, the start place
 STARTED_ABROAD = (2, 3)    # W_SO2: near the border / farther abroad
 UNRECORDED_START = -1      # no W_ZWECK code: the place a day began at that was not home
 NOT_FIRST_LEG = 809        # W_SO1 / W_SO2: not asked from the second leg on
+BUSINESS_CODE = 2          # W_ZWECK "dienstlich/geschaeftlich"
+EDUCATION_CODES = (3, 11, 12)  # W_ZWECK training place or school / school / Kita
+#: Rule 7: bounds of the ratio of the two lengths that count as the same way. ASSUMPTION: the tolerance
+#: of the length comparisons of ADR-0279.
+SAME_LENGTH_RATIO = (0.8, 1.25)
 PAPER_MODE = 3             # MODE: PAPI, the only mode with inserted return-home legs
 NO_ANSWER = 99             # W_ZWECK, clock hours and minutes: "keine Angabe"
 #: Column on the loaded table: legs of the reported trip count the repaired diary no longer has, net of
 #: inserted ones (constant per person, negative when more were inserted). The reported count ``anzwege1``
 #: does not know the repairs, so the trip_class seed subtracts it.
 LEGS_REMOVED_COLUMN = "n_legs_removed"
+#: Columns on the loaded table, only while rule 8 is on: number and kilometres of the person's dropped legs
+#: (constant per person, 0 for a person without one).
+BUSINESS_LEGS_COLUMN = "n_business_legs_removed"
+BUSINESS_KM_COLUMN = "business_km_removed"
 #: Warn when more than this share of the return legs has no recorded origin (they stay "home").
 #: ASSUMPTION: about twice the share measured on the MiD 2023 B1 delivery; only gates a log level.
 UNKNOWN_ORIGIN_WARN_SHARE = 0.25
@@ -260,15 +285,35 @@ def _drop_inserted_home_copies(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         "paper_legs": n_paper, "already_home": n_again, "untimed_dropped": len(untimed), "copies_dropped": len(copies)}
 
 
-def _merge_home_stages(wege: pd.DataFrame, max_gap_minutes: float) -> tuple[pd.DataFrame, dict]:
+def _same_purpose_again(legs: pd.DataFrame, wege: pd.DataFrame) -> pd.Series:
+    """Legs to work or school after a leg with the same code; business legs only with another mode."""
+    mode = pd.Series(pd.to_numeric(wege["hvm_imp"]).to_numpy()[legs.index], index=legs.index)
+    changed = mode.ne(mode.groupby([legs["household"], legs["person"]], sort=False).shift(1))
+    again = legs["code"].eq(_before(legs, "code"))
+    return again & (legs["code"].isin([OWN_WORKPLACE_CODE, *EDUCATION_CODES]) | (legs["code"].eq(BUSINESS_CODE) & changed))
+
+
+def _merge_stages(wege: pd.DataFrame, max_gap_minutes: float, *, fixed_places: bool) -> tuple[pd.DataFrame, dict]:
+    """Rule 4 (ways home) or, with ``fixed_places``, rule 6 (ways to work or school)."""
+    what = "one way to work or school" if fixed_places else "one way home"
     legs = _with_clocks(_diary_order(wege), wege)
     # Clock difference modulo one day: a change of vehicle can straddle midnight; an overlap gives almost a day.
     gap = (legs["departure"] - _before(legs, "arrival")) % 1440
     timed = legs["departure"].notna() & legs["arrival"].notna() & _before(legs, "departure").notna()
-    stage = _home_again(legs) & timed & (gap <= max_gap_minutes)
+    again = _same_purpose_again(legs, wege) if fixed_places else _home_again(legs)
+    stage = again & timed & (gap <= max_gap_minutes)
+
+    def counts_of(codes, n_legs):
+        counts = {"legs_merged": n_legs, "ways": len(codes)}
+        if fixed_places:
+            counts.update(ways_work=int(np.isin(codes, OWN_WORKPLACE_CODE).sum()),
+                          ways_business=int(np.isin(codes, BUSINESS_CODE).sum()),
+                          ways_education=int(np.isin(codes, EDUCATION_CODES).sum()))
+        return counts
+
     if not stage.any():
-        logger.warning("[popsim.mid] stages of one way home: none found among %d legs", len(legs))
-        return wege, {"legs_merged": 0, "ways": 0}
+        logger.warning("[popsim.mid] stages of %s: none found among %d legs", what, len(legs))
+        return wege, counts_of([], 0)
     legs["way"] = (~stage).cumsum()
     legs["gap"] = gap.where(stage, 0.0)
     legs = legs[legs["way"].duplicated(keep=False)]
@@ -303,9 +348,80 @@ def _merge_home_stages(wege: pd.DataFrame, max_gap_minutes: float) -> tuple[pd.D
         # and the length of one stage alone would be wrong for a new reader.
         out = out.astype({"wegkm": float})
         put("wegkm", kilometres)
-    logger.info("[popsim.mid] stages of one way home (at most %s min apart): %d legs merged into %d ways",
-                max_gap_minutes, len(legs), len(longest))
-    return _remove(out, legs.index.difference(longest)), {"legs_merged": len(legs), "ways": len(longest)}
+    counts = counts_of(values_of["W_ZWECK"][longest], len(legs))
+    logger.info("[popsim.mid] stages of %s (at most %s min apart): %s", what, max_gap_minutes, counts)
+    return _remove(out, legs.index.difference(longest)), counts
+
+
+def _recode_way_home(wege: pd.DataFrame, min_stay_minutes: float) -> tuple[pd.DataFrame, dict]:
+    """Give a way home that was reported as a way to work or school the code of a way home (rule 7)."""
+    legs = _with_clocks(_diary_order(wege), wege)
+    is_first = ~legs.duplicated(_PERSON)
+    at_home = (is_first & (wege["W_SO1"].to_numpy()[legs.index] != STARTED_ELSEWHERE)) | _before(
+        legs, "code").isin([HOME_CODE, RETURN_CODE])
+    for column in ("wegkm_imp", "hvm_imp"):
+        legs[column] = pd.to_numeric(wege[column]).to_numpy()[legs.index]
+    legs["from_home"] = at_home.astype(float)
+    following = legs.groupby(_PERSON, sort=False)["code"].shift(-1)
+    stay = (legs["departure"] - _before(legs, "arrival")) % 1440
+    way_home = (legs["code"].isin([OWN_WORKPLACE_CODE, *EDUCATION_CODES]) & legs["code"].eq(_before(legs, "code"))
+                & _before(legs, "from_home").eq(1) & (stay >= min_stay_minutes)
+                & (legs["wegkm_imp"] / _before(legs, "wegkm_imp")).between(*SAME_LENGTH_RATIO)
+                & legs["hvm_imp"].eq(_before(legs, "hvm_imp")) & ~following.isin([HOME_CODE, RETURN_CODE]))
+    counts = {"work": int((way_home & legs["code"].eq(OWN_WORKPLACE_CODE)).sum()),
+              "education": int((way_home & legs["code"].isin(EDUCATION_CODES)).sum())}
+    logger.info("[popsim.mid] ways home reported as ways to work or school (stay of at least %s min, same length and "
+                "mode as the way there): %s", min_stay_minutes, counts)
+    values = wege["W_ZWECK"].to_numpy(copy=True)
+    values[legs.index[way_home]] = HOME_CODE
+    return wege.assign(W_ZWECK=values), counts
+
+
+def _drop_business_legs(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """Drop the business legs between two stays at work and keep their sum on the person (rule 8)."""
+    legs = _diary_order(wege)
+    before = _before(legs, "code")
+    at_work = [OWN_WORKPLACE_CODE, BUSINESS_CODE]
+    drop = legs["code"].isin(at_work) & before.isin(at_work) & (legs["code"].eq(BUSINESS_CODE) | before.eq(BUSINESS_CODE))
+    # One stay: the leg that opened it and the dropped legs behind it.
+    stay = (~drop).cumsum()
+    reaches_own = (drop & legs["code"].eq(OWN_WORKPLACE_CODE)).groupby(stay, sort=False).transform("any")
+    relabel = ~drop & legs["code"].eq(BUSINESS_CODE) & reaches_own
+    values = wege["W_ZWECK"].to_numpy(copy=True)
+    values[legs.index[relabel]] = OWN_WORKPLACE_CODE
+    out = wege.assign(W_ZWECK=values)
+    if "W_FOLGETAG" in wege:
+        # "Arrival on the following day" holds for every later leg of the day, so it moves to the next kept leg.
+        next_day = pd.to_numeric(wege["W_FOLGETAG"]).eq(1).to_numpy()[legs.index]
+        carried = pd.Series(next_day & drop.to_numpy(), index=legs.index).groupby(stay, sort=False).transform("any")
+        heads = pd.DataFrame({"household": legs["household"], "person": legs["person"], "carried": carried.astype(float)})[~drop]
+        takes = heads.index[_before(heads, "carried").eq(1)]
+        flags = wege["W_FOLGETAG"].to_numpy(copy=True)
+        flags[takes] = 1
+        out = out.assign(W_FOLGETAG=flags)
+    dropped = legs[drop]
+    kilometres = pd.Series(pd.to_numeric(wege["wegkm_imp"]).to_numpy(dtype=float)[dropped.index], index=dropped.index)
+    per_person = kilometres.groupby([dropped["household"], dropped["person"]]).agg(["size", "sum"])
+    aligned = per_person.reindex(pd.MultiIndex.from_frame(wege[["H_ID", "P_ID"]])).fillna(0)
+    out = out.assign(**{BUSINESS_LEGS_COLUMN: aligned["size"].to_numpy().astype(int),
+                        BUSINESS_KM_COLUMN: aligned["sum"].to_numpy(dtype=float)})
+    counts = {"business_legs": int(legs["code"].eq(BUSINESS_CODE).sum()), "between_work_stays": len(dropped),
+              "persons": len(per_person), "kilometres": round(float(kilometres.sum()), 3),
+              "kept_leg_takes_own_workplace": int(relabel.sum())}
+    log = logger.warning if not len(dropped) else logger.info
+    log("[popsim.mid] business trips between two stays at work dropped (commercial traffic, #371): %s", counts)
+    return _remove(out, dropped.index), counts
+
+
+def _same_place_legs(wege: pd.DataFrame) -> dict:
+    """How many legs still lead from work to work or from education to education: 0 m in the model."""
+    legs = _with_clocks(_diary_order(wege), wege)
+    timed = legs["departure"].notna() & _before(legs, "arrival").notna()
+    counts = {}
+    for name, codes in (("work_to_work", [OWN_WORKPLACE_CODE, BUSINESS_CODE]), ("education_to_education", list(EDUCATION_CODES))):
+        same = legs["code"].isin(codes) & _before(legs, "code").isin(codes)
+        counts[name] = {"timed": int((same & timed).sum()), "untimed": int((same & ~timed).sum())}
+    return counts
 
 
 def _insert_missing_outbound_legs(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
@@ -376,22 +492,34 @@ def repair_reported_legs(wege: pd.DataFrame, *, infer_day_start_away: bool = Fal
                          return_legs_to_previous_origin: bool = False, drop_inserted_home_copies: bool = False,
                          merge_home_stages: bool = False,
                          home_stage_max_gap_minutes: float | None = None,
+                         merge_work_and_school_stages: bool = False,
+                         work_school_stage_max_gap_minutes: float | None = None,
+                         recode_way_home_reported_as_work_or_school: bool = False,
+                         way_home_min_stay_minutes: float | None = None,
+                         drop_business_legs_between_work_stays: bool = False,
                          insert_missing_outbound_legs: bool = False,
                          report_file: str | Path | None = None) -> pd.DataFrame:
     """Return ``wege`` with the switched-on repairs applied; the input is never mutated.
 
     All off returns the input object itself. The order matters: whether a person is already home, which the
     rules 3 to 5 ask, depends on where the day began (1) and where a return leg led (2); a way out is missing
-    only where no doubled leg (3) and no stage (4) explains the second arrival. Any switch adds
-    ``LEGS_REMOVED_COLUMN``. The two bounds have no default here (owner: ``popsim.stage.config_keys``).
+    only where no doubled leg (3) and no stage (4) explains the second arrival. Stages (6) come before the
+    business trips (8), so a business trip with a change of vehicle keeps its whole length. Any switch adds
+    ``LEGS_REMOVED_COLUMN``. The bounds have no default here (owner: ``popsim.stage.config_keys``).
     ``report_file`` receives the options and the counts of every rule as JSON.
     """
     for active, name, bound in ((infer_day_start_away, "day_start_away_before_hour", day_start_away_before_hour),
-                                (merge_home_stages, "home_stage_max_gap_minutes", home_stage_max_gap_minutes)):
+                                (merge_home_stages, "home_stage_max_gap_minutes", home_stage_max_gap_minutes),
+                                (merge_work_and_school_stages, "work_school_stage_max_gap_minutes",
+                                 work_school_stage_max_gap_minutes),
+                                (recode_way_home_reported_as_work_or_school, "way_home_min_stay_minutes",
+                                 way_home_min_stay_minutes)):
         if active and bound is None:
             raise ValueError(f"[popsim.mid] the switched-on leg repair needs {name}")
     if not (infer_day_start_away or infer_day_start_from_night_shift or return_legs_to_previous_origin
-            or drop_inserted_home_copies or merge_home_stages or insert_missing_outbound_legs):
+            or drop_inserted_home_copies or merge_home_stages or merge_work_and_school_stages
+            or recode_way_home_reported_as_work_or_school or drop_business_legs_between_work_stays
+            or insert_missing_outbound_legs):
         return wege
     person = ["H_ID", "P_ID"]
     reported = wege.groupby(person).size()
@@ -405,15 +533,25 @@ def repair_reported_legs(wege: pd.DataFrame, *, infer_day_start_away: bool = Fal
     if drop_inserted_home_copies:
         wege, counts["drop_inserted_home_copies"] = _drop_inserted_home_copies(wege)
     if merge_home_stages:
-        wege, counts["merge_home_stages"] = _merge_home_stages(wege, home_stage_max_gap_minutes)
+        wege, counts["merge_home_stages"] = _merge_stages(wege, home_stage_max_gap_minutes, fixed_places=False)
+    if merge_work_and_school_stages:
+        wege, counts["merge_work_and_school_stages"] = _merge_stages(
+            wege, work_school_stage_max_gap_minutes, fixed_places=True)
+    if recode_way_home_reported_as_work_or_school:
+        wege, counts["recode_way_home_reported_as_work_or_school"] = _recode_way_home(wege, way_home_min_stay_minutes)
+    if drop_business_legs_between_work_stays:
+        wege, counts["drop_business_legs_between_work_stays"] = _drop_business_legs(wege)
     if insert_missing_outbound_legs:
         wege, counts["insert_missing_outbound_legs"] = _insert_missing_outbound_legs(wege)
     if report_file is not None:
         # Counts over all reporting days of the delivery, before any filter of the calling stage.
         Path(report_file).write_text(json.dumps({
             "options": {"day_start_away_before_hour": day_start_away_before_hour,
-                        "home_stage_max_gap_minutes": home_stage_max_gap_minutes},
-            "legs_read": n_read, "legs_returned": len(wege), "repairs": counts}, indent=2), encoding="utf-8")
+                        "home_stage_max_gap_minutes": home_stage_max_gap_minutes,
+                        "work_school_stage_max_gap_minutes": work_school_stage_max_gap_minutes,
+                        "way_home_min_stay_minutes": way_home_min_stay_minutes},
+            "legs_read": n_read, "legs_returned": len(wege), "repairs": counts,
+            "legs_between_the_same_work_or_school_place": _same_place_legs(wege)}, indent=2), encoding="utf-8")
     kept = wege.groupby(person)["W_ID"].transform("size").to_numpy()
     before = reported.reindex(pd.MultiIndex.from_frame(wege[person])).to_numpy()
     return wege.assign(**{LEGS_REMOVED_COLUMN: (before - kept).astype(int)})

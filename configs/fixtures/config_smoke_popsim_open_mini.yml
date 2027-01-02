@@ -208,6 +208,9 @@ config:
   braunschweig.population.popsim.infer_day_start_away: false
   braunschweig.population.popsim.infer_day_start_from_night_shift: false
   braunschweig.population.popsim.merge_home_stages: false
+  braunschweig.population.popsim.merge_work_and_school_stages: false
+  braunschweig.population.popsim.recode_way_home_reported_as_work_or_school: false
+  braunschweig.population.popsim.drop_business_legs_between_work_stays: false
   braunschweig.population.popsim.insert_missing_outbound_legs: false
   braunschweig.population.popsim.closure_dwell_model: fixed_1h
   braunschweig.population.popsim.keep_overnight_open_ends: false

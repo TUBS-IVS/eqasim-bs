@@ -394,3 +394,126 @@ def test_trip_count_seed_follows_every_repair(tmp_path):
     persons = diary_facts.attach_plan_source_facts(persons, diary_facts.compute_diary_facts(wege))
     out = derive_trip_class_seed(persons, rng=np.random.RandomState(0), counts_closure=True, leg_repairs_active=True)
     assert out["trip_class"].tolist() == [2]
+
+
+# ---- trips between two stays at the own work or school place (issue #901, ADR-0316) --------------
+
+FIXED_STAGES = {"merge_work_and_school_stages": True, "work_school_stage_max_gap_minutes": 10}
+WAY_HOME = {"recode_way_home_reported_as_work_or_school": True, "way_home_min_stay_minutes": 240}
+BUSINESS = {"drop_business_legs_between_work_stays": True}
+
+
+def _clock(wege, hour, minute):
+    return (wege[hour] * 60 + wege[minute]).tolist()
+
+
+@pytest.mark.parametrize("code", [1, 3, 11, 12])
+def test_stages_of_one_way_to_work_or_school_become_one_trip(tmp_path, code):
+    legs = [(code, 1.0, 1, 400, 412), (code, 20.0, 5, 418, 450), (8, 21.0, 5, 960, 1000)]
+    wege = _timed(tmp_path, legs, **FIXED_STAGES)
+    assert wege["W_ZWECK"].tolist() == [code, 8]
+    way = wege.iloc[0]
+    assert (way.wegkm_imp, way.hvm_imp, way.wegmin_imp1) == (pytest.approx(21.0), 5, 50)
+    assert (way.W_SZS * 60 + way.W_SZM, way.W_AZS * 60 + way.W_AZM) == (400, 450)
+    assert way.W_SO1 == 1 and wege["n_legs_removed"].tolist() == [1, 1]
+
+
+@pytest.mark.parametrize("legs, kept", [
+    ([(1, 1.0, 1, 400, 412), (1, 20.0, 5, 423, 450)], 2),          # eleven minutes: a stop of its own
+    ([(1, 1.0, 1, 400, 412), (1, 20.0, 5, None, None)], 2),        # no clock time: nothing is guessed
+    ([(12, 1.0, 1, 400, 412), (11, 2.0, 1, 415, 430)], 2),         # Kita, then school: two places
+    ([(1, 1.0, 1, 400, 412), (2, 9.0, 4, 415, 430)], 2),           # a business trip that starts at once
+    ([(2, 1.0, 4, 400, 412), (2, 9.0, 4, 415, 430)], 2),           # two business stops, same vehicle
+    ([(2, 1.0, 1, 400, 412), (2, 90.0, 5, 415, 480)], 1),          # a business trip with a change of vehicle
+])
+def test_what_counts_as_a_stage_of_a_way_to_work_or_school(tmp_path, legs, kept):
+    assert len(_timed(tmp_path, legs, **FIXED_STAGES)) == kept
+
+
+@pytest.mark.parametrize("legs, so1, expected", [
+    ([(1, 9.0, 4, 480, 500), (1, 9.0, 4, 960, 980)], 1, [1, 8]),
+    ([(11, 1.0, 1, 480, 500), (11, 1.1, 1, 760, 780), (7, 3.0, 2, 900, 910), (8, 3.0, 2, 990, 1000)], 1, [11, 8, 7, 8]),
+    ([(4, 2.0, 4, 400, 410), (8, 2.0, 4, 430, 440), (1, 9.0, 4, 480, 500), (1, 9.0, 4, 960, 980)], 1, [4, 8, 1, 8]),
+    ([(1, 9.0, 4, 480, 500), (1, 9.0, 4, 700, 720)], 1, [1, 1]),                            # stay below four hours
+    ([(1, 9.0, 4, 480, 500), (1, 4.0, 4, 960, 980)], 1, [1, 1]),                            # another length
+    ([(1, 9.0, 4, 480, 500), (1, 9.0, 1, 960, 980)], 1, [1, 1]),                            # another mode
+    ([(1, 9.0, 4, 480, 500), (1, 9.0, 4, 960, 980), (8, 9.0, 4, 990, 999)], 1, [1, 1, 8]),  # the way home follows
+    ([(4, 2.0, 4, 400, 410), (1, 9.0, 4, 480, 500), (1, 9.0, 4, 960, 980)], 1, [4, 1, 1]),  # came from a shop
+    ([(1, 9.0, 4, 480, 500), (1, 9.0, 4, 960, 980)], 2, [1, 1]),                            # the day began elsewhere
+    ([(2, 9.0, 4, 480, 500), (2, 9.0, 4, 960, 980)], 1, [2, 2]),                            # business: rule of its own
+])
+def test_a_way_home_reported_as_a_way_to_work_or_school_leads_home(tmp_path, legs, so1, expected):
+    assert _timed(tmp_path, legs, so1=so1, **WAY_HOME)["W_ZWECK"].tolist() == expected
+
+
+@pytest.mark.parametrize("codes, expected, own", [
+    ([1, 2, 1, 8], [1, 8], 2),             # the errand and the way back
+    ([1, 2, 2, 2, 8], [1, 8], 3),          # a chain of customers
+    ([2, 2, 8], [2, 8], 1),                # from home to two customers: the day stays a working day
+    ([2, 1, 8], [1, 8], 1),                # a customer first: the day keeps its stay at the own workplace
+    ([1, 4, 2, 8], [1, 4, 2, 8], 0),       # a stop in between: every trip has a length
+    ([1, 1, 8], [1, 1, 8], 0),             # no business trip at either end
+    ([1, 2, 8, 2, 1, 8], [1, 8, 1, 8], 2),
+])
+def test_business_trips_between_two_stays_at_work_leave_the_day(tmp_path, codes, expected, own):
+    wege = _load(tmp_path, [(code, 5.0) for code in codes], shuffle=True, mode=4, **BUSINESS).sort_values("W_ID")
+    assert wege["W_ZWECK"].tolist() == expected
+    assert wege["n_legs_removed"].eq(own).all()
+    assert wege["n_business_legs_removed"].eq(own).all()
+    assert wege["business_km_removed"].tolist() == pytest.approx([5.0 * own] * len(expected))
+    facts = diary_facts.compute_diary_facts(wege)
+    assert facts["n_business_legs_removed"].tolist() == [own]
+
+
+def test_a_business_round_record_is_not_touched_by_the_business_rule(tmp_path):
+    wege = _load(tmp_path, [(1, 5.0), (8, 5.0), (2, 9.0, 4, 1), (2, 9.0, 4, 1)], **BUSINESS)
+    assert len(wege) == 4 and wege["n_business_legs_removed"].eq(0).all()
+
+
+def test_the_day_after_a_dropped_business_trip_past_midnight_keeps_its_times(tmp_path):
+    """The dropped leg carried the next-day flag; the way home behind it is the one that now crosses."""
+    legs = [(1, 9.0, 4, 900, 920), (2, 5.0, 4, 1430, 1450), (8, 9.0, 4, 1500, 1520)]
+    wege = _timed(tmp_path, legs, **BUSINESS)
+    wege["W_FOLGETAG"] = wege["W_FOLGETAG"].astype(int)
+    assert wege["W_ZWECK"].tolist() == [1, 8] and wege["W_FOLGETAG"].tolist() == [0, 1]
+
+
+def test_the_stay_at_work_spans_the_dropped_business_trip(tmp_path):
+    legs = [(1, 9.0, 4, 340, 360), (2, 5.0, 4, 600, 620), (1, 5.0, 4, 680, 700), (8, 9.0, 4, 850, 870)]
+    wege = _timed(tmp_path, legs, **BUSINESS)
+    persons = pd.DataFrame({"person_id": [1], "source_H_ID": [10], "source_P_ID": [1]})
+    table = trips.build_trip_table(persons, wege, exclude_rbw_legs=True, drop_leading_arrive_home_leg=True)
+    assert table["following_purpose"].tolist() == ["work", "home"]
+    assert table["to_own_workplace"].tolist() == [True, False]
+    assert table["followed_by_dropped_leg"].tolist() == [False, False]
+    assert table["activity_duration"].iloc[0] == (850 - 360) * 60
+
+
+def test_the_counts_of_the_work_and_school_rules_reach_the_report(tmp_path):
+    context = _Context(tmp_path, **dict.fromkeys(
+        ("merge_work_and_school_stages", "recode_way_home_reported_as_work_or_school",
+         "drop_business_legs_between_work_stays"), True))
+    config_keys.configure_mid_leg_repairs(context)
+    diaries = [
+        [(1, 1.0, 1, 400, 412), (1, 20.0, 5, 418, 450), (2, 4.0, 4, 600, 610), (1, 4.0, 4, 650, 660), (8, 21.0, 5, 960, 1000)],
+        [(11, 1.0, 1, 480, 500), (11, 1.0, 1, 760, 780)],
+        [(1, 9.0, 4, 480, 500), (1, 3.0, 1, 700, 720), (8, 9.0, 4, 960, 980)],                 # cause unknown: stays
+        [(1, 9.0, 4, 480, 500), (1, 3.0, 1, None, None), (8, 9.0, 4, 960, 980)],               # no clock times: stays
+    ]
+    tables = []
+    for household, legs in enumerate(diaries):
+        _timed(tmp_path, legs)
+        tables.append(pd.read_csv(tmp_path / "MiD2023_Wege.csv").assign(H_ID=household))
+    pd.concat(tables).to_csv(tmp_path / "MiD2023_Wege.csv", index=False)
+    load_mid_wege(tmp_path, **config_keys.mid_leg_repair_options(context))
+    report = json.loads((tmp_path / "mid_leg_repairs_report.json").read_text(encoding="utf-8"))
+    assert report["options"]["work_school_stage_max_gap_minutes"] == 10
+    assert report["options"]["way_home_min_stay_minutes"] == 240
+    assert report["repairs"]["merge_work_and_school_stages"] == {
+        "legs_merged": 2, "ways": 1, "ways_work": 1, "ways_business": 0, "ways_education": 0}
+    assert report["repairs"]["recode_way_home_reported_as_work_or_school"] == {"work": 0, "education": 1}
+    assert report["repairs"]["drop_business_legs_between_work_stays"] == {
+        "business_legs": 1, "between_work_stays": 2, "persons": 1, "kilometres": 8.0,
+        "kept_leg_takes_own_workplace": 0}
+    assert report["legs_between_the_same_work_or_school_place"] == {
+        "work_to_work": {"timed": 1, "untimed": 1}, "education_to_education": {"timed": 0, "untimed": 0}}

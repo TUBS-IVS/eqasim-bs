@@ -13,10 +13,13 @@ logger = logging.getLogger(__name__)
 
 #: Person attribute name and Java type per optional rbW column (see
 #: OPTIONAL_PERSON_FIELDS). Written as a pair: a person whose plan source is unknown
-#: has NEITHER value, so neither attribute is written for it.
+#: has NEITHER value, so neither attribute is written for it. The second pair holds the business
+#: trips between two stays at work that left the plan (ADR-0316).
 RBW_PERSON_ATTRIBUTES = (
     ("rbw_legs_count", "rbwLegsCount", "java.lang.Integer", int),
     ("rbw_distance_km", "rbwDistanceKm", "java.lang.Double", float),
+    ("business_legs_count", "businessLegsCount", "java.lang.Integer", int),
+    ("business_distance_km", "businessDistanceKm", "java.lang.Double", float),
 )
 
 PASSENGER_AVAILABILITY_VALUES = frozenset(("none", "some", "all"))
@@ -168,6 +171,8 @@ OPTIONAL_PERSON_FIELDS = [
     # why a person's plan can be short or empty; not consumed by the simulation.
     "rbw_legs_count",
     "rbw_distance_km",
+    "business_legs_count",  # business trips between two stays at work, same path and use (ADR-0316)
+    "business_distance_km",
     "commute_day_state",  # Braunschweig reporting-day state (ADR-0104; written as commuteDayState)
     "day_absence_state",  # Braunschweig general day absence (ADR-0110; written as dayAbsenceState)
     # MiD passenger availability.  This is intentionally separate from the
