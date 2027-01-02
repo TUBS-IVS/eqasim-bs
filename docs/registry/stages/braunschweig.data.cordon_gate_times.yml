@@ -4,8 +4,11 @@ layer: cordon
 description: >-
   Free-flow car times from every road gate to the main-road nodes inside the region and to the Gemeinden outside, and back,
   on the nationwide network of the long-haul freight. Two Dijkstra searches per gate. Requested only with cordon_gate_choice
-  travel_time; read by the in-commuters and the portal trips (ADR-0322). Writes cordon_gate_times_report.json: links, links
+  travel_time; read by the in-commuters and the portal trips (ADR-0322). Writes cordon_gate_times_report.json: the limits used (parameters), links, links
   above the speed cap, kept nodes, nodes without a way to any gate and the distance of each gate to its road.
+  Two limits are config keys: cordon_gate_time_max_snap_distance_m (a place farther from a trunk or primary road gets no
+  time, its person keeps the former rule) and cordon_gate_time_max_gate_distance_m (a gate farther from a road of its class
+  stops the stage). Values and reasons: configs/base_bs.yml.
 lineage:
   type: braunschweig_new
   upstream: null

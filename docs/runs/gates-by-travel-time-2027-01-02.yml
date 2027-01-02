@@ -86,6 +86,6 @@ decisions:
 - ADR-0322
 source: |
   Order: replay_gate_choice.py with the steps times, straight_line and travel_time; portal_gate_choice.py; ties.py; evaluate.py; compare_modes.py.
-  script_output.txt holds what they printed. The
+  script_output.txt is an excerpt of what they printed; its header names what was left out. The
   nationwide network gnet.npz and the gate list come from the scripts of a39-south-cordon-gates-prod100-2027-01-02. Person extracts
   are not committed.

@@ -59,10 +59,11 @@ DEFAULT_MAX_SNAP_DISTANCE_M = 20_000.0
 #: Largest distance of a gate to a link of its road class (m). ASSUMPTION: chosen. The gates of the region lie within 223 m.
 KEY_MAX_GATE_DISTANCE = "cordon_gate_time_max_gate_distance_m"
 DEFAULT_MAX_GATE_DISTANCE_M = 500.0
-#: Distance between the carriageways of one road that still belong to one gate (m). ASSUMPTION: chosen, no result depends on
-#: it as long as it covers the width of a motorway. Written to the report.
+#: Distance between the carriageways of one road that still belong to one gate (m). ASSUMPTION: chosen, not varied in a run.
+#: It must cover the width of a motorway and stay below the distance to the next road of the same class. In the report.
 GATE_LINK_SPREAD_M = 50.0
-#: Times this close count as equal (s). ASSUMPTION: chosen, above the difference between two carriageways. In the report.
+#: Times this close count as equal (s). ASSUMPTION: chosen, not varied in a run. It is meant to be above the difference
+#: between two carriageways of one road, which was not measured. In the report.
 TIE_S = 5.0
 _TWO_WAY_CLASSES = ("trunk", "primary")
 
