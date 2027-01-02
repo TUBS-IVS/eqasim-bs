@@ -56,13 +56,16 @@ class KreisToggleContext:
 def prepare_reach_defaults() -> dict:
     """The production defaults of the mode choice reach keys that ``matsim.simulation.prepare.execute`` reads (#678).
 
-    ``execute`` always reads these four keys (``mode_choice_reach.loop_settings`` / ``initial_settings``), so every
-    context stand-in that runs ``execute`` must serve them; a fake without them fails with a KeyError or a "got None"
-    ValueError that has nothing to do with the behaviour under test. The values come from ``mode_choice_reach`` itself,
+    ``execute`` always reads the four reach keys (``mode_choice_reach.loop_settings`` / ``initial_settings``) and the
+    path of the central model parameters, which is unset here (ADR-0318), so every context stand-in that runs
+    ``execute`` must serve them; a fake without them fails with a KeyError or a "got None" ValueError that has nothing
+    to do with the behaviour under test. The reach values come from ``mode_choice_reach`` itself,
     so a changed default reaches every stand-in.
     """
     from braunschweig.matsim.simulation import mode_choice_reach as R
-    return {R.KEY_LOOP_ISOLATE: R.DEFAULT_LOOP_ISOLATE, R.KEY_LOOP_MAX_TOUR_LENGTH: R.DEFAULT_LOOP_MAX_TOUR_LENGTH,
+    from braunschweig.matsim.simulation import model_parameters
+    return {model_parameters.KEY_PATH: model_parameters.DEFAULT_PATH,
+            R.KEY_LOOP_ISOLATE: R.DEFAULT_LOOP_ISOLATE, R.KEY_LOOP_MAX_TOUR_LENGTH: R.DEFAULT_LOOP_MAX_TOUR_LENGTH,
             R.KEY_INITIAL_ISOLATE: R.DEFAULT_INITIAL_ISOLATE,
             R.KEY_INITIAL_MAX_TOUR_LENGTH: R.DEFAULT_INITIAL_MAX_TOUR_LENGTH}
 

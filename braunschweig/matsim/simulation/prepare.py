@@ -40,7 +40,8 @@ from braunschweig.matsim import config_modules, initial_mode_choice
 from braunschweig.matsim.scenario import (osm_lane_movements, osm_road_attributes, osm_road_conditions,
                                          osm_road_runtime, osm_road_source)
 from braunschweig.matsim.simulation import (cordon_subpopulation, driving_costs, frozen_pt_walk_lift,
-                                           household_vehicles, loop_mode_rule, mode_choice_reach, plan_check)
+                                           household_vehicles, loop_mode_rule, mode_choice_reach, model_parameters,
+                                           plan_check)
 from braunschweig.parking import tariff_export
 
 log = logging.getLogger(__name__)
@@ -61,11 +62,12 @@ GTFS_STAGE = "matsim.scenario.supply.gtfs"
 #: ``_verify_cut_timetable_matches_stage``, so its reader decides whether the two cuts count as equal.
 #: ``loop_mode_rule`` selects the same-facility leisure trip constraint in the final config before the mode choice
 #: (#679). ``driving_costs`` writes the module of the costs per car before that mode choice, and ``cost_switch`` holds
-#: its switch (#930).
+#: its switch (#930). ``model_parameters`` hands the central values of the mode choice and the simulation to Java (#23).
 _HELPER_MODULES = (delegate, eqasim, fare_config_xml, fare_model_export, line_scopes, tariff_export,
                    config_modules, plan_check, frozen_pt_walk_lift, initial_mode_choice, cordon_subpopulation,
                    cut_schedule, transit_schedule, loop_mode_rule, household_vehicles, osm_lane_movements,
-                   osm_road_attributes, osm_road_conditions, osm_road_runtime, osm_road_source, driving_costs, cost_switch)
+                   osm_road_attributes, osm_road_conditions, osm_road_runtime, osm_road_source, driving_costs, cost_switch,
+                   model_parameters)
 
 #: A collapsed pt trip (its pt leg shortened by the cut) is walked when the kept stop sequence cannot serve it (eqasim
 #: cutter, #574, ADR-0186). ASSUMPTION: a walked share above 5 % of one collapsed case is worth a warning; it is a
@@ -243,6 +245,11 @@ def validate(context):
     lots_path = Path(context.config("data_path")) / context.config(delegate.LARGE_FACILITY_ACCESS_LOTS_KEY)
     token["files"][delegate.LARGE_FACILITY_ACCESS_LOTS_DATASET] = (
         tariff_export.content_sha256(lots_path) if lots_path.is_file() else "absent")
+    # A changed value of the mode choice or the simulation must write the scenario again (ADR-0318).
+    parameters_path = context.config(model_parameters.KEY_PATH)
+    if parameters_path is not None:
+        token["files"][model_parameters.KEY_PATH] = tariff_export.content_sha256(
+            model_parameters.resolve(parameters_path))
     return token
 
 
@@ -343,6 +350,8 @@ def configure(context):
     # the Java options, and refuses the retired ADR-0155 weight key unconditionally, so a stale overlay fails even
     # with the feature off.
     initial_mode_choice.configure(context)
+    # The values of the mode choice and the simulation from one file (ADR-0318), checked here.
+    parameters = model_parameters.configure(context)
     # Same-facility leisure trips only walk or bicycle in the mode choice (#679, ADR-0207); off declares only the key.
     loop_mode_rule.configure(context)
     if context.config("household_vehicle_sharing_enabled", False):
@@ -374,6 +383,9 @@ def configure(context):
                                   context.config("parking_garage_decay_commute_m"),
                                   context.config("parking_cost_utility_factor"),
                                   context.config("parking_option_price_beta_u_per_eur"))
+        if parameters is not None:
+            model_parameters.require_parking_coefficient(
+                parameters, context.config("parking_option_price_beta_u_per_eur"))
 
 
 def _check_parking_parameters(snapshot_date, terminal_stay_rule, minimum_stay_min, garage_decay_m=0.0,
@@ -434,12 +446,16 @@ def _check_parking_parameters(snapshot_date, terminal_stay_rule, minimum_stay_mi
 
 
 def execute(context):
+    parameters_path = context.config(model_parameters.KEY_PATH)
+    parameters = None if parameters_path is None else model_parameters.load(parameters_path)
+    options = {}
+    if parameters is not None:
+        # Before the plans are routed, because walking and cycling speeds are among the values.
+        options["adapt_config_arguments"] = model_parameters.adapt_arguments(parameters)
     roads = _OsmRoadPreparation(context) if context.config("osm_road_enrichment") else None
-    if roads is None:
-        result = delegate.execute(context)
-    else:
-        result = delegate.execute(context, prepare_routing_config=roads.prepare_routing_config,
-                                  clean_enriched_road_modes=True)
+    if roads is not None:
+        options.update(prepare_routing_config=roads.prepare_routing_config, clean_enriched_road_modes=True)
+    result = delegate.execute(context, **options)
 
     # The facilities stage pins the cordon gate facilities to a link (#465, ADR-0167); fail when the eqasim jar's
     # FacilityPlacement replaced those links (an older jar does so silently). Before the cut: the cutter rewrites
@@ -492,6 +508,10 @@ def execute(context):
     # The parking module goes into the FINAL config too, and the tariff model next to it: written last.
     if context.config(PARKING_KEY):
         _write_parking_inputs(context, result)
+
+    # The parameter file goes into the FINAL config, which the initial mode choice copies (ADR-0318).
+    if parameters is not None:
+        model_parameters.apply(Path(context.path()) / result, context.config("output_prefix"), parameters)
 
     # The reach settings of the mode choice loop go into the FINAL config (#678); the initial mode choice gets its
     # own copy of the config with its settings. A jar without the border tour vehicle constraint fails here, not
