@@ -321,6 +321,7 @@ def test_execute_runs_the_mode_choice_after_the_parking_inputs_and_before_the_pl
                         lambda context, result, excluded, reach: seen.append(("initial", result, excluded, reach)) or {})
     monkeypatch.setattr(C, "run", lambda context, result: seen.append("check"))
     monkeypatch.setattr(R, "apply", lambda config_path, settings: {})  # the config name is no file here
+    monkeypatch.setattr(prepare.road_dynamics, "apply", lambda *args: None)  # tested in test_road_dynamics.py
     monkeypatch.setattr(R, "require_border_vehicle_constraint", lambda jar_path: None)  # the jar is no file here
 
     class _Context:
@@ -331,6 +332,8 @@ def test_execute_runs_the_mode_choice_after_the_parking_inputs_and_before_the_pl
                    R.KEY_LOOP_ISOLATE: False, R.KEY_LOOP_MAX_TOUR_LENGTH: 11,
                    "household_vehicle_sharing_enabled": False,
                    "driving_cost_per_car_enabled": False,
+                   "matsim_qsim_link_dynamics": "FIFO", "matsim_qsim_traffic_dynamics": "queue",
+                   "matsim_separate_travel_times": False,
                    R.KEY_INITIAL_ISOLATE: True, R.KEY_INITIAL_MAX_TOUR_LENGTH: 13, LOOP_KEY: False}
 
         def config(self, key):

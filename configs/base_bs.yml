@@ -815,6 +815,13 @@ config:
   # vehicles wait for the traffic already on the link (false; true restores MATSim's default).
   large_facility_access_enabled: true
   matsim_qsim_inserting_waiting_vehicles_first: false
+  # --- How vehicles share a road (issue #829, ADR-0319) ---
+  # PassingQ: faster vehicles overtake (FIFO: nobody does, a truck holds every car behind it at 80 km/h).
+  # kinematicWaves: queues grow backwards at a realistic speed; it also limits a lane to about 1,790 vehicles per hour
+  # at 130 km/h (queue: the nominal capacity only). true: the router knows car and truck travel times apart.
+  matsim_qsim_link_dynamics: PassingQ
+  matsim_qsim_traffic_dynamics: kinematicWaves
+  matsim_separate_travel_times: true
 
   # --- Population method: popsim_mid ---
   braunschweig.population.method: popsim_mid

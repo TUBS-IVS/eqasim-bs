@@ -24,6 +24,7 @@ def _no_config_edit(monkeypatch):
     # Stubs ``apply`` for the whole file; test_execute_with_todays_values_does_not_edit_the_config runs the real edit.
     """The older tests use a config name that is no file: the reach edit is a no-op there (tested below)."""
     monkeypatch.setattr(R, "apply", lambda config_path, settings: {})
+    monkeypatch.setattr(prepare.road_dynamics, "apply", lambda *args: None)  # needs a config file too (#829)
 
 LOOP_KEY = LR.KEY_ENABLED
 

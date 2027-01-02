@@ -1,0 +1,63 @@
+id: truck-overtaking-1pct-2027-01-02
+date: '2027-01-02'
+repository:
+  commit: unknown
+  branch: fix/i829-truck-overtaking
+  notes: >-
+    The prepared scenario comes from the run driving_costs_20270101/i930_on_sim on the server (eqasim-bs c94f4839, 1 %,
+    pt2matsim roads with OSM enrichment, lanes, freight, cordon, household cars). Its config was edited with
+    braunschweig.matsim.simulation.road_dynamics.apply of this branch. Jar: eqasim-java-bs 336d4da4 (local branch
+    fix/i829-separate-travel-times), SHA-256 starts with dfa9834d9aef5f22. Both arms use this jar.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Old arm: FIFO, queue, one common travel time. New arm: PassingQ, kinematicWaves, separate travel times. Three lines
+    of the config differ.
+sampling:
+  rate: 0.01
+  scope: ZGB-8, cordon and freight on
+pipeline:
+  targets:
+  - matsim.simulation.run
+  notes: org.eqasim.braunschweig.RunSimulation was started directly on the prepared scenario, not through the pipeline.
+classification:
+- smoke
+- ab_test
+status:
+  execution: completed
+  notes: Shows that the settings work in the full scenario. Says nothing about the size of the effect at 100 %.
+environment: 'server (Linux, 64 cores), JDK 25.0.3, MATSim 2026.0-2026w12'
+validation:
+- metric: Two complete runs, iterations 0 to 15
+  reference: old arm
+  result: >-
+    Both arms finished without an error line in the log. Car trips 48.2 % in both, car passengers 13.5 % in both. Cars drive
+    86.1 km/h on motorways in the old arm and 85.5 km/h in the new one.
+  artifact: docs/runs/artifacts/truck-overtaking-1pct-2027-01-02/speed_by_road_class_1pct.csv
+  notes: >-
+    A 1 % run cannot show the effect. Its roads have 1 % of their capacity, so a truck with a PCE of 3.5 blocks a motorway
+    link of 6000 veh/h for 210 s after it has left. No car ever follows closely enough to be held by it: 0 cases in both arms.
+- metric: Overtaking in the full scenario, iteration 0 with the road capacity of 100 %
+  reference: car entries on a link at which the car could reach the end at least 1 s before the truck in front
+  result: >-
+    Old arm: 75 of 9400 cars left before the truck (0.8 %). New arm: 432 of 434 (99.5 %). The old arm has more cases because the
+    same car follows the same truck over many links.
+  artifact: docs/runs/artifacts/truck-overtaking-1pct-2027-01-02/Gap.java
+- metric: Car passengers
+  reference: log of RoadlessModeTravelTimeModule
+  result: The modes car_passenger and motorcycle use the link travel times of the car in the new arm.
+- metric: Links with modelled lanes, where MATSim does not allow overtaking
+  reference: lanes file of the prepared scenario
+  result: 118 links; on motorways 35 links with 5.5 km of 759 km.
+features:
+- truck_overtaking
+artifacts:
+- docs/runs/artifacts/truck-overtaking-1pct-2027-01-02/small.sh
+- docs/runs/artifacts/truck-overtaking-1pct-2027-01-02/fullcap.sh
+issues:
+- '#829'
+decisions:
+- ADR-0319
+source: |
+  Server scratch folder ~/scratch/i829. small.sh (both runs), small_reduce.sh with Reduce.java of the cause analysis
+  (a2-peine-ramp-detour-prod100-2027-01-02), smalltab.py and small_eval.py (speeds), fullcap.sh with Gap.java (overtaking).
