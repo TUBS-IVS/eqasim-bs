@@ -70,6 +70,7 @@ mode_choice:
 
 simulation:
   # Walking and cycling are not simulated on the network: time = straight line x detour factor / speed.
+  # The checks of public transport connections walk with the same two values. A change of them computes day plans again.
   walk_speed_km_h: {value: 4.5, unit: km per hour, status: transferred, source: paris_speeds}
   walk_detour_factor: {value: 1.3, unit: ratio, status: transferred, source: paris_speeds}
   bicycle_speed_km_h: {value: 15.0, unit: km per hour, status: transferred, source: paris_speeds}

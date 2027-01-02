@@ -100,6 +100,9 @@ SIMULATION = {
 }
 #: The strategy of everybody who does not choose anew; its weight is the rest to 1.
 _KEEP = _Setting(SHARE, 0.0, 1.0, "replanning", "weight", ("strategysettings", "strategyName", "KeepLastSelected"))
+#: Walking as the jar sets it without the file (RunAdaptConfig in eqasim-java-bs).
+JAR_WALK_SPEED_KM_H = 4.5
+JAR_WALK_DETOUR_FACTOR = 1.3
 #: The Java criterion halves these lengths.
 _EVEN = ("termination_horizon_iterations", "termination_smoothing_iterations")
 
@@ -199,6 +202,14 @@ def _check_ranges(values, faults) -> None:
             faults.append(f"simulation.{name} must be a whole number, got {value}")
         elif name in _EVEN and value % 2:
             faults.append(f"simulation.{name} must be even, got {value}")
+
+
+def walking(path) -> tuple[float, float]:
+    """Walking speed in m/s and detour factor of the file, or those built into the jar for None (ADR-0318)."""
+    if path is None:
+        return JAR_WALK_SPEED_KM_H / 3.6, JAR_WALK_DETOUR_FACTOR
+    values = load(path).simulation
+    return values["walk_speed_km_h"] / 3.6, float(values["walk_detour_factor"])
 
 
 def configure(context) -> ModelParameters | None:

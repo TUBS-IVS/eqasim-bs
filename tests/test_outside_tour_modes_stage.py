@@ -89,7 +89,8 @@ def test_validate_token_covers_the_committed_table_bytes_when_on(tmp_path):
     srv_dir = tmp_path.joinpath(*stage.SRV_SUBDIR)
     srv_dir.mkdir(parents=True)
     table_path = srv_dir / M.TABLE_FILE_NAME
-    context = _ValidateContext({keys.KEY_ENABLED: True, "data_path": str(tmp_path)})
+    context = _ValidateContext({keys.KEY_ENABLED: True, "data_path": str(tmp_path), keys.KEY_PT_CHECK_ENABLED: True,
+                                "model_parameters_path": None})
     with pytest.raises(FileNotFoundError, match=M.TABLE_FILE_NAME):
         stage.validate(context)
     table_path.write_text("# a\npurpose_group,band\n", encoding="utf-8")
@@ -99,6 +100,7 @@ def test_validate_token_covers_the_committed_table_bytes_when_on(tmp_path):
     assert first != second
     assert set(first["files"]) == {M.TABLE_FILE_NAME} and first["files"] != second["files"]
     assert first["modules"] == second["modules"]
+    assert first["walking"] == {"speed_m_s": 1.25, "detour_factor": 1.3}
     assert first != stage.validate(_ValidateContext({keys.KEY_ENABLED: False}))
 
 
@@ -416,7 +418,7 @@ def test_execute_with_the_pt_check_on_wires_the_production_probe(tmp_path, monke
               keys.KEY_PT_NO_CONNECTION_WARN_SHARE: 0.05, "matsim_threads": 3, "processes": 8,
               keys.KEY_HOUSEHOLD_SHARING: False,
               "braunschweig.day_end_margin.enabled": True,
-              "braunschweig.day_end_margin.last_arrival_margin_s": 3600.0, "braunschweig.transit_connections.latest_arrival_check": True}
+              "braunschweig.day_end_margin.last_arrival_margin_s": 3600.0, "braunschweig.transit_connections.latest_arrival_check": True, "model_parameters_path": None}
     stages = {keys.FINAL_TRIPS_STAGE: fixture["trips"], keys.LOCATIONS_STAGE: fixture["locations"],
               keys.PERSONS_STAGE: fixture["persons"], keys.MUNICIPALITIES_STAGE: municipalities,
               stage.SUPPLY_STAGE: {"schedule_path": "schedule.xml.gz", "network_path": "network.xml.gz"},
@@ -465,7 +467,7 @@ def test_pt_check_passes_the_latest_arrival_bound_and_its_label_to_the_connectio
             self.values = {"matsim_threads": 1, "processes": 1, "braunschweig.day_end_margin.enabled": True,
                            "braunschweig.day_end_margin.last_arrival_margin_s": 3600.0,
                            keys.KEY_PT_SHIFT_WINDOW_S: 0.0, keys.KEY_PT_SHIFT_STEP_S: 1800.0,
-                           keys.KEY_PT_NO_CONNECTION_WARN_SHARE: 0.05, "braunschweig.transit_connections.latest_arrival_check": True, **values}
+                           keys.KEY_PT_NO_CONNECTION_WARN_SHARE: 0.05, "braunschweig.transit_connections.latest_arrival_check": True, "model_parameters_path": None, **values}
 
         def config(self, key):
             return self.values[key]
@@ -493,7 +495,7 @@ def test_the_day_end_bounds_of_the_pt_checks_and_the_connection_rule_do_not_drif
     values = {"matsim_threads": 1, "processes": 1, "braunschweig.day_end_margin.enabled": True,
               keys.KEY_PT_SHIFT_WINDOW_S: 0.0, keys.KEY_PT_SHIFT_STEP_S: 1800.0,
               keys.KEY_PT_NO_CONNECTION_WARN_SHARE: 0.05,
-              "braunschweig.day_end_margin.last_arrival_margin_s": margin_s, "braunschweig.transit_connections.latest_arrival_check": True}
+              "braunschweig.day_end_margin.last_arrival_margin_s": margin_s, "braunschweig.transit_connections.latest_arrival_check": True, "model_parameters_path": None}
 
     class _Context:
         def config(self, key):

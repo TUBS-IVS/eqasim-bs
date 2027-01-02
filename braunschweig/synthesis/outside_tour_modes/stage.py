@@ -64,6 +64,7 @@ _DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.popsim.mid_day_placement",
                                  "braunschweig.data.spatial.cordon", "braunschweig.data.transit.connections",
                                  "braunschweig.data.transit.router_cache",
                                  "braunschweig.data.transit.schedule", "braunschweig.matsim.simulation.plan_check",
+                                 "braunschweig.matsim.simulation.model_parameters",
                                  "braunschweig.popsim.plan_validation",
                                  # plan_check imports mode_choice_reach, which imports config_modules (#678), and its limits
                                  "braunschweig.matsim.simulation.mode_choice_reach", "braunschweig.matsim.config_modules",
@@ -96,6 +97,9 @@ def validate(context):
                                     f"not found at {table_path}")
         with open(table_path, "rb") as handle:
             token["files"] = {_srv_table_module.TABLE_FILE_NAME: hashlib.sha256(handle.read()).hexdigest()}
+        if context.config(_config_keys.KEY_PT_CHECK_ENABLED):
+            from braunschweig.data.transit import connections  # noqa: PLC0415
+            token["walking"] = connections.walk_token(context)
     return token
 
 
@@ -183,7 +187,7 @@ def _pt_check(context) -> _pt_connections.PtCheck:
     vehicles_path = os.path.join(context.path(GTFS_STAGE), context.stage(GTFS_STAGE)["vehicles_path"])
     config_path = connections.write_router_config(
         os.path.join(context.path(), ROUTER_CONFIG_NAME), network_path=os.path.join(supply_dir, supply["network_path"]),
-        schedule_path=schedule_path, vehicles_path=vehicles_path)
+        schedule_path=schedule_path, vehicles_path=vehicles_path, walk=connections.walk_teleportation(context))
     from braunschweig.data.transit.router_cache import PrefetchRouter  # noqa: PLC0415
     # ADR-0196: one router start per shift loop; the loop's rounds are answered from the prefetched superset.
     router = PrefetchRouter(functools.partial(

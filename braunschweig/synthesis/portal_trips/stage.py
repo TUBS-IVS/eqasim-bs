@@ -72,6 +72,7 @@ _DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.popsim.mid_day_placement",
                                  "braunschweig.data.transit.schedule", "braunschweig.data.transit.connections",
                                  "braunschweig.data.transit.router_cache",
                                  "braunschweig.matsim.scenario.day_end_margin",
+                                 "braunschweig.matsim.simulation.model_parameters",
                                  # plan_check imports mode_choice_reach, which imports config_modules (#678), and its limits
                                  "braunschweig.matsim.simulation.mode_choice_reach", "braunschweig.matsim.config_modules",
                                  "braunschweig.matsim.simulation.plan_check_limits",
@@ -111,9 +112,13 @@ def validate(context):
     Returns the structured token of ``braunschweig.synpp_tokens.source_token``: one semantic
     digest per helper module (docstrings, comments and formatting do not change it).
     """
-    return synpp_tokens.source_token(
+    token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
+    if context.config(KEY_ENABLED):
+        from braunschweig.data.transit import connections
+        token["walking"] = connections.walk_token(context)
+    return token
 
 
 def configure(context):
@@ -751,7 +756,8 @@ def execute(context):
     if not context.config(KEY_ENABLED):
         logger.info("%s disabled: trips.final passed through unchanged", _LOG_TAG)
         return {"trips": trips, "anchors": rewrite.empty_anchors(None), "report": {"enabled": False}}
-    from braunschweig.data.transit.connections import latest_arrival_s, route_batch, write_router_config
+    from braunschweig.data.transit.connections import (latest_arrival_s, route_batch, walk_teleportation,
+                                                       write_router_config)
     from braunschweig.data.transit.router_cache import PrefetchRouter
     from braunschweig.data.transit.schedule import read_schedule
     from braunschweig.data.spatial.cordon import build_cordon_polygon, buffer_m_from_fraction
@@ -781,7 +787,7 @@ def execute(context):
     vehicles_path = os.path.join(gtfs_dir, context.stage("matsim.scenario.supply.gtfs")["vehicles_path"])
     config_path = write_router_config(
         os.path.join(context.path(), ROUTER_CONFIG_NAME), network_path=os.path.join(supply_dir, supply["network_path"]),
-        schedule_path=cut_schedule_path, vehicles_path=vehicles_path)
+        schedule_path=cut_schedule_path, vehicles_path=vehicles_path, walk=walk_teleportation(context))
     # ADR-0196: one router start per grid walk of the no-connection chain, answered from the prefetched superset.
     router = PrefetchRouter(functools.partial(
         route_batch, context, config_path=config_path,
