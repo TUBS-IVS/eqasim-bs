@@ -30,6 +30,7 @@ The drawing kit is `braunschweig/analysis/readme_showcase/svgkit.py`. Colors by 
 | TEXT, MUTED | #eef1f8, #98a3bd | values and names; axes and notes |
 | HOME, WORK, EDUCATION, OUT | #ffab3d, #3fb2ff, #7dea7a, #ff5fa8 | at home, at work, in education, other activity |
 | DRIVING, OUTSIDE | #f4f1e6, #8b7dff | traffic; everything outside the region (external traffic, residents who are out of the region) |
+| CENSUS, NETWORK | #22ebff, #8b7dff | census cells; the neural network of cleancensus and its estimate for 2025, in the violet of the figures there. NETWORK and OUTSIDE never stand in one figure |
 
 - Typeface Barlow (weights 300 to 500), text as outlines. 24 units for axes and notes, 28 for values, at a width of 1280 units.
 - Words in all figures: At home, At work, In education, Other activity, Out of region, Traveling.

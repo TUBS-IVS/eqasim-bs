@@ -82,6 +82,16 @@ def pipelines_needing(dataset_id: str, context, *, build_sources: bool = True) -
                                     build_sources=build_sources))
 
 
+def inputs_by_route(pipeline: str, context) -> dict:
+    """Number of data sets that a pipeline reads, by the way to obtain them (``distribution.route``)."""
+    counts = {}
+    for record in context.datasets:
+        route = (record.get("distribution") or {}).get("route")
+        if route and pipeline in pipelines_needing(record["dataset"], context):
+            counts[route] = counts.get(route, 0) + 1
+    return counts
+
+
 def local_path(recorded: str, data_path: Path) -> Path:
     """``recorded`` with ``eqasim-data/data/`` replaced by ``data_path``; a path that leaves it is refused."""
     if not recorded.startswith(_PREFIX):
