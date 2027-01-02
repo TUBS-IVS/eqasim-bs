@@ -45,7 +45,7 @@ evidence:
   - tests/test_model_parameters.py
   - tests/test_transit_connections.py
   off_path_byte_identical:
-    claimed: true
+    claimed: false
     test: tests/test_model_parameters.py::test_the_values_reach_the_config_step_and_the_initial_mode_choice
     note: |
       Holds for the preparation stage only. Without a file it passes no option and leaves the config as it is, and with the

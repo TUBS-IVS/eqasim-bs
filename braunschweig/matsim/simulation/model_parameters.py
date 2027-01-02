@@ -22,7 +22,8 @@ from braunschweig.matsim import config_modules
 
 log = logging.getLogger(__name__)
 
-#: Path of the file, relative to the repository or absolute. None leaves every value to Java, as before ADR-0318.
+#: Path of the file, relative to the repository or absolute. None leaves every value to Java;
+#: the connection checks then walk as the jar does (JAR_WALK_SPEED_KM_H, JAR_WALK_DETOUR_FACTOR).
 KEY_PATH = "model_parameters_path"
 DEFAULT_PATH = None
 REPOSITORY = Path(__file__).resolve().parents[3]
