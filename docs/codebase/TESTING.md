@@ -65,7 +65,7 @@ scientific-stack regression workflow.
 
 ## One command on Linux, WSL2 and Windows
 
-Activate the project environment described in [README](../../README.md#installation),
+Activate the project environment described in [Install and run the model](../USAGE.md#installation),
 then run:
 
 ```bash

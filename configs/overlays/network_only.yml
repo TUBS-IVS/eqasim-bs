@@ -1,4 +1,4 @@
-# Usage and configuration: README.md#running-the-model
+# Usage and configuration: docs/USAGE.md#running-the-model
 # SUMO setup: docs/codebase/notes/sumo-road-network.md
 working_directory: eqasim-data/cache_bs_network
 run:

@@ -8,6 +8,9 @@
   the fleet. See the end of rule 2.
 - **Amended on 2026-12-30** (owner's request): the remark at these figures that their population differs, which rule 2 asked for
   until then, was deleted. The data sources at the end of the page name the run record of these figures instead.
+- **Amended on 2027-01-02** (owner's request: the README should follow one thread like the one of cleancensus, i.e. what the model is, how it
+  works and how to run it, and the maps of the census should contain the year 2025 with the neural network). Rule 2 allows the maps to come
+  from a run up to the home, and rule 6 was replaced. See the ends of both rules.
 - **Numbering:** ADR-0284 is the next free id. Checked on 2026-12-22 across all local and remote branches: `main` ends at
   ADR-0282, a local branch holds ADR-0283.
 - **Related:** [ADR-0077](ADR-0077-model-registry-and-documentation-system.md) (one owner per fact),
@@ -30,6 +33,9 @@ for anything better: it shows an SVG as a locked image (no scripts, fonts, linke
    alone, which has a section and a run manifest of its own (`fleet` in `facts.json`). The fleet model can be replayed without a
    simulation, so an improved fleet need not wait for the next reference run. The data sources of the page say which figures are
    based on this record, no figure combines numbers of both, and the next reference run draws all figures again.
+   *Second exception since 2027-01-02:* the maps from the census to the synthetic population of 2025 come from runs that end at the home
+   (`population` in `facts.json`), since the year 2025 has no simulation run yet. The README says below this figure that all other figures
+   refer to the census date. The two separate figures of 2025 were removed, because the maps show their content.
 3. **Two formats.** Charts are SVG files animated with CSS. The city film is an animated AVIF with a WebP still. Every picture
    has a phone layout, and a complete still for visitors who switch motion off.
 4. **The text cannot drift away from the pictures.** `facts.json` records the numbers shown, except for the running counters,
@@ -38,6 +44,11 @@ for anything better: it shows an SVG as a locked image (no scripts, fonts, linke
    out of date. It never fails a branch.
 6. **The reference part stays.** The setup and configuration tables remain in the README, word for word, inside collapsible
    sections.
+   *Replaced on 2027-01-02:* the README had grown to about 8,000 words, half of them on settings and the cache. These sections moved word for word to
+   [`docs/USAGE.md`](../USAGE.md), and the detailed sections on single parts of the model with their figures to
+   [`docs/HOW_IT_WORKS.md`](../HOW_IT_WORKS.md). Both pages have the names of their counterparts in cleancensus. The README keeps the short way
+   and marks the old section names, so that links from outside still arrive. This short way was extended on the same day, at the owner's request,
+   to a guide in six steps with an animated figure, because putting the model into operation is what a visitor needs most.
 
 ## Rejected
 

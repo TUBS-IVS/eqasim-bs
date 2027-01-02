@@ -34,6 +34,7 @@ import yaml
 
 from braunschweig.documentation import adr as adr_module
 from braunschweig.documentation import dag as dag_module
+from braunschweig.documentation import distribution as distribution_module
 from braunschweig.documentation import registries
 
 logger = logging.getLogger("braunschweig")
@@ -840,19 +841,23 @@ _README_SCRIPT = re.compile(r"\bscripts/[A-Za-z0-9_]+\.(?:py|sh|ps1)\b")
 _README_CONFIG = re.compile(r"\bconfigs/[A-Za-z0-9_./-]+\.yml\b")
 
 
+_SETUP_PAGES = ("README.md", "docs/USAGE.md")  # the short way and the details of installing and running the model
+
+
 def check_readme_references(context: CheckContext) -> List[Finding]:
     findings = []
-    readme = context.read_repo_text("README.md")
-    for pattern, check_name in ((_README_SCRIPT, "D2-scripts"),
-                                (_README_CONFIG, "D3-configs")):
-        missing = sorted({match for match in pattern.findall(readme)
-                          if not context.exists(match)})
-        if missing:
-            findings.append(Finding("README.md", check_name, FAIL,
-                                    f"referenced but missing: {missing}"))
-        else:
-            findings.append(Finding("README.md", check_name, OK,
-                                    "all referenced paths exist"))
+    for page in _SETUP_PAGES:
+        text = context.read_repo_text(page)
+        for pattern, check_name in ((_README_SCRIPT, "D2-scripts"),
+                                    (_README_CONFIG, "D3-configs")):
+            missing = sorted({match for match in pattern.findall(text)
+                              if not context.exists(match)})
+            if missing:
+                findings.append(Finding(page, check_name, FAIL,
+                                        f"referenced but missing: {missing}"))
+            else:
+                findings.append(Finding(page, check_name, OK,
+                                        "all referenced paths exist"))
     return findings
 
 
@@ -947,7 +952,7 @@ README_FACTS = os.path.join("docs", "assets", "readme", "facts.json")
 
 
 def check_readme_pictures(context: CheckContext) -> List[Finding]:
-    """D8 -- the README pictures of the production graph show today's stages.
+    """D8 -- the README pictures of the production graph and of the first run show today's stages and inputs.
 
     Only a WARN: a branch that changes the graph need not redraw them, because two such
     branches would conflict in the drawn files (the reason behind ADR-0168).
@@ -964,8 +969,13 @@ def check_readme_pictures(context: CheckContext) -> List[Finding]:
                         f"{len(graph['nodes'])} with {len(graph['edges'])}, or a link, a layer or "
                         "a lineage type changed -- redraw them with 'python -m "
                         "braunschweig.analysis.readme_showcase registry'")]
+    shown, inputs = drawn["first-run"]["inputs"], distribution_module.inputs_by_route("popsim_mid", context)
+    if shown != inputs:
+        return [Finding(README_FACTS, "D8-readme-pictures", WARN,
+                        f"the README shows {shown} data sets by the way to obtain them, the data registry has {inputs} -- redraw the "
+                        "pictures with 'python -m braunschweig.analysis.readme_showcase registry' and correct step 3 of the README")]
     return [Finding(README_FACTS, "D8-readme-pictures", OK,
-                    "the README pictures show the current production graph")]
+                    "the README pictures show the current production graph and the current inputs")]
 
 
 def check_generated_freshness(context: CheckContext) -> List[Finding]:

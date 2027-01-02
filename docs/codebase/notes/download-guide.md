@@ -114,8 +114,8 @@ run found in the code:
 
 `render.render_downloads` renders `docs/generated/DOWNLOADS.md` (ADR-0296): the three ways to run the model,
 then the datasets by route, then a table of the committed ones. Only datasets some pipeline reads appear.
-`D10-download-guide` (`checks.check_distribution_complete`, FAIL) lists per record what the page still lacks. The README section "Data setup"
-only links to the page; put a new fact about an input into its record, not into the README.
+`D10-download-guide` (`checks.check_distribution_complete`, FAIL) lists per record what the page still lacks. The section "Data setup" of `docs/USAGE.md`
+only links to the page; put a new fact about an input into its record, not into that page.
 
 - **Add a dataset:** add the `distribution` block to its record. Route `download` needs a step with `page` or `file`,
   `version_used` (with the files and hashes where the file can be recorded) and `verified`; `generate` needs

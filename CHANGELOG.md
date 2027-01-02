@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **README with one thread and the year 2025 in the maps (ADR-0284).** The README describes what the model is, how it works, its results
+  and how to run it. The settings moved to `docs/USAGE.md` and the detailed sections to `docs/HOW_IT_WORKS.md`. The maps from the census to
+  the synthetic population contain the estimate for the end of 2025 with the neural network of cleancensus, drawn from its real
+  connections, and replace the two separate figures of 2025. The README of cleancensus shows the same maps. A guide in six steps with an
+  animated figure leads from the installation to the results. It names what was missing so far: the committed overlays of the whole region
+  end with iteration 0, so a simulation needs an overlay of its own.
 - **Household cars by holder (#869, #910, #913).** The model now draws first which household cars are company cars, by employment
   and workplace ([ADR-0303](docs/decisions/ADR-0303-the-holder-of-a-household-car-is-drawn-before-the-car.md)). The drive types
   follow the private cars of the district and the company cars that households use

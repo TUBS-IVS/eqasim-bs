@@ -182,7 +182,7 @@ a native run. HBS is provided by the MATSim application.
 ## Select the builder
 
 Copy `configs/overlays/network_only.yml` for a supply-only build, or the desired
-scale overlay for a full scenario. See [Running the model](../../../README.md#running-the-model)
+scale overlay for a full scenario. See [Running the model](../../USAGE.md#running-the-model)
 for how the overlay and base configuration combine.
 For SUMO, add these entries under the copy's existing `config`
 mapping and adapt the file locations to the installation. Paths are resolved from the
