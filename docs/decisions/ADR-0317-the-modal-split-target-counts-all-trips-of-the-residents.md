@@ -23,7 +23,7 @@ a combined car share of 51.69 % from SrV 2023 without a derivation in the reposi
    stricter than the ten-household rule of the other SrV aggregates, which looks at the cell. So trips of unknown purpose have no row, the top
    distance band starts at 20 km, and walking and cycling are one value from 10 km on. The extraction stops if a value would break the rule.
    The older table `srv2023_mode_by_distance_band.csv` was published before this rule and still shows such values, walking beyond 10 km among
-   them, so the rule protects new values only. Whether that table follows is open: the outside-tour modes of production read it.
+   them, so the rule protects new values only. That table stays as it is (owner's decision of 2027-01-02): the outside-tour modes of production read it.
 5. The distance bands use the survey's valid GIS lengths, as the distance table does. None is 100 km or longer, so the top band ends there.
    Using every computed length instead would fill the long band, but with lengths the survey itself rejects.
 6. Wolfsburg gets no row and no substitute.
