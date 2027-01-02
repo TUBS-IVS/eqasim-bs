@@ -4,8 +4,8 @@ repository:
   commit: 336ff0f9a4d853e04828911a87136f97a89bffcc
   branch: fix/i901-business-trip-destinations
   notes: >-
-    The commit of the replay. Later commits of the branch share the rule between MiD and SrV, add a count to the report
-    and change texts; the trips of the three rules do not change.
+    The commit of the replay. Later commits of the branch keep the same trips. One of them moves times: where a day ends
+    with dropped business trips, the added way home starts after the last of them. The replay does not show that.
 configuration:
   base: configs/base_bs.yml
   overlays: []

@@ -129,6 +129,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.calibration.circuity",
     "braunschweig.calibration.metrics",
     "braunschweig.calibration.business_trips",
+    "braunschweig.popsim.diary_facts",
     "braunschweig.calibration.work_time_classes",
     "braunschweig.constants",
     "braunschweig.data.census.households_size_age",

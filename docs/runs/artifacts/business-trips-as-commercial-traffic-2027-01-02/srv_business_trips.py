@@ -45,6 +45,9 @@ def main():
     for name, chosen in (("trips_to_another_place_of_work", trips["V_ZWECK"].eq(BUSINESS)),
                          ("trips_between_two_stays_at_work", at_work), ("trips_dropped_by_the_rule", dropped)):
         rows.append((name, int(chosen.sum()), weight[chosen].sum() / weight.sum(), None))
+    for name, purposes in (("trips_to_work_or_business", WORK), ("trips_home", [19])):
+        rows.append((name, int(trips["V_ZWECK"].isin(purposes).sum()), *[
+            t.loc[t["V_ZWECK"].isin(purposes), "GEWICHT_W_ZENSUS"].sum() / t["GEWICHT_W_ZENSUS"].sum() for t in (trips, after)]))
     for mode in sorted(trips["E_HVM_5"].unique()):
         shares = [t.loc[t["E_HVM_5"].eq(mode), "GEWICHT_W_ZENSUS"].sum() / t["GEWICHT_W_ZENSUS"].sum() for t in (trips, after)]
         rows.append((f"mode_share_E_HVM_5_{mode}", int(trips["E_HVM_5"].eq(mode).sum()), *shares))

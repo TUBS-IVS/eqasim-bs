@@ -131,7 +131,7 @@ that is intended, and it is why a code edit to one of those files is not free (c
 
 ## Contract 2: the `src_*` columns propagate (intended)
 
-`attach_plan_source_facts` runs **regardless of the flags**, so the eight `src_*`
+`attach_plan_source_facts` runs **regardless of the flags**, so the `src_*`
 columns sit on the completed-donor persons frame and therefore reach the synthetic
 persons frame as well. This was flagged during review and is deliberate (ruling R8 of
 the plan-structure implementation):
@@ -142,10 +142,10 @@ the plan-structure implementation):
   would be both slower and a second place to get the definition wrong;
 - `synthesis.output` selects its columns **explicitly**, so `persons.csv` did not
   change when the columns appeared — it changed only when `rbw_legs_count` /
-  `rbw_distance_km` were added on purpose.
+  `rbw_distance_km` and `business_legs_count` / `business_distance_km` (ADR-0316) were added on purpose.
 
 If you add a step that copies "all columns" of the persons frame somewhere, remember
-these eight are there.
+these columns are there.
 
 ## MiD-only, and what ENTD does instead
 

@@ -52,6 +52,7 @@ features:
 - mid_passenger_availability
 - commute_day_state
 - rbw_leg_convention
+- mid_leg_repairs
 - general_day_absence
 - portal_trips
 - outside_tour_modes

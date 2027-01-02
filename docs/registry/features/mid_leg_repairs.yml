@@ -6,6 +6,9 @@ description: 'Nine repairs of the MiD Wege table, applied where it is loaded (mi
   stays at the place of work or school, business trips as commercial traffic).'
 stages:
 - synthesis.population.trips
+- synthesis.population.enriched
+- synthesis.output
+- matsim.scenario.population
 - data.census.filtered
 - braunschweig.popsim.completed_donor
 - synthesis.population.spatial.secondary.distance_distributions

@@ -509,6 +509,43 @@ def test_the_stay_at_work_spans_the_dropped_business_trip(tmp_path):
     assert table["activity_duration"].iloc[0] == (850 - 360) * 60
 
 
+@pytest.mark.parametrize("legs, minutes", [
+    ([(1, 9.0, 4, 480, 500), (2, 30.0, 4, 1020, 1080)], 580),
+    ([(1, 9.0, 4, 480, 500), (2, 5.0, 4, 600, 620), (1, 5.0, 4, 700, 720)], 220),
+    ([(1, 9.0, 4, 900, 920), (2, 5.0, 4, 1430, 1450)], 530),                      # past midnight
+    ([(1, 9.0, 4, 480, 500), (2, 30.0, 4, None, None)], None),                    # no clock times: counted
+    ([(1, 9.0, 4, 480, 500), (2, 5.0, 4, 470, 490)], None),                       # out of order: counted
+])
+def test_a_day_that_ends_with_a_business_trip_keeps_the_reported_end_of_work(tmp_path, legs, minutes):
+    wege = _timed(tmp_path, legs, report_file=tmp_path / "report.json", **BUSINESS)
+    assert len(wege) == 1
+    assert wege["reported_stay_minutes"].fillna(-1).tolist() == [-1 if minutes is None else minutes]
+    counts = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))["repairs"]["drop_business_legs_between_work_stays"]
+    assert (counts["days_ending_with_one"], counts["of_these_without_usable_clock_times"]) == (1, int(minutes is None))
+
+
+@pytest.mark.parametrize("options", [{}, BUSINESS])
+def test_nobody_goes_home_before_the_last_reported_business_trip_had_ended(tmp_path, options):
+    """To work at 8:20, a business trip until 18:00, no way home reported: home from 19:00 (one hour of dwell)."""
+    wege = _timed(tmp_path, [(1, 9.0, 4, 480, 500), (2, 30.0, 4, 1020, 1080)], **options)
+    persons = pd.DataFrame({"person_id": [1], "source_H_ID": [10], "source_P_ID": [1]})
+    table, _report = trips.build_validated_trip_table(
+        persons, wege, exclude_rbw_legs=True, drop_leading_arrive_home_leg=True, resample=False)
+    home = table.sort_values("trip_index").iloc[-1]
+    assert home["following_purpose"] == "home" and home["departure_time"] == 19 * 3600
+    assert home["arrival_time"] - home["departure_time"] == (20 if options else 60) * 60
+
+
+def test_a_joined_way_to_work_with_an_unreported_length_stays_unreported(tmp_path):
+    legs = [(1, 1.0, 1, 400, 412), (1, 20.0, 5, 418, 450)]
+    for second, expected in ((20.0, 21.0), (9999.0, 9999.0)):
+        _timed(tmp_path, legs)
+        table = pd.read_csv(tmp_path / "MiD2023_Wege.csv").assign(wegkm=[1.0, second])
+        table.to_csv(tmp_path / "MiD2023_Wege.csv", index=False)
+        way = load_mid_wege(tmp_path, **FIXED_STAGES).iloc[0]
+        assert (way["wegkm"], way["wegkm_imp"]) == (expected, 21.0)
+
+
 def test_the_counts_of_the_work_and_school_rules_reach_the_report(tmp_path):
     context = _Context(tmp_path, **dict.fromkeys(
         ("merge_work_and_school_stages", "recode_way_home_reported_as_work_or_school",
@@ -535,6 +572,6 @@ def test_the_counts_of_the_work_and_school_rules_reach_the_report(tmp_path):
         "second_legs_after_such_a_stay": 1, "work": 0, "education": 1}
     assert report["repairs"]["drop_business_legs_between_work_stays"] == {
         "business_legs": 1, "between_work_stays": 2, "persons": 1, "kilometres": 8.0,
-        "kept_leg_takes_own_workplace": 0}
+        "kept_leg_takes_own_workplace": 0, "days_ending_with_one": 0, "of_these_without_usable_clock_times": 0}
     assert report["legs_between_the_same_work_or_school_place"] == {
         "work_to_work": {"timed": 1, "untimed": 1}, "education_to_education": {"timed": 0, "untimed": 0}}

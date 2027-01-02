@@ -4,6 +4,8 @@ measure,n_unweighted,share_as_delivered,share_with_the_rule
 trips_to_another_place_of_work,704,0.01204,
 trips_between_two_stays_at_work,531,0.00926,
 trips_dropped_by_the_rule,496,0.0087,
+trips_to_work_or_business,6957,0.12384,0.11615
+trips_home,24744,0.42236,0.42607
 mode_share_E_HVM_5_-7,47,0.00091,0.00092
 mode_share_E_HVM_5_1,14592,0.25861,0.25938
 mode_share_E_HVM_5_2,8552,0.1581,0.15835

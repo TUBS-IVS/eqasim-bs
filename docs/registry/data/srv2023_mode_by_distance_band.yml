@@ -40,6 +40,8 @@ licensing:
   restricted: false
   redistribution: allowed
 limitations: |
+  Known difference since 2027-01-02 (ADR-0316): this table counts business trips between two stays at work, which the
+  day plans of the model no longer have.
   Unit is the trip (GEWICHT_W_ZENSUS times the school factor), GIS-routed length only (GIS-invalid trips excluded and
   counted in the header: 12,174 of 58,148, i.e. 21 %; 45,942 trips selected). The excluded trips are not a
   random subset: among the 12,119 GIS-invalid trips that pass the extractor's other criteria (non-negative

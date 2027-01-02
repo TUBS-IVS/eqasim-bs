@@ -50,7 +50,9 @@ only give a length of 0 m (issue #901, evidence and rejected alternatives: ADR-0
    either end is commercial traffic inside the work activity, like the rbW records (ADR-0107), and is dropped. The
    stay before it lasts until the next leg that remains, which also takes over its next-day flag. When the
    dropped legs reach the own workplace (1) and the leg that opened the stay is a business trip, that leg gets
-   code 1. The number and the length of the dropped legs stay on the person's rows
+   code 1. Where the day ends with dropped legs, the kept leg carries the minutes until their last arrival
+   (``plan_validation.REPORTED_STAY_MINUTES_COLUMN``), so the trip build does not send the person home before.
+   The number and the length of the dropped legs stay on the person's rows
    (``BUSINESS_LEGS_COLUMN``, ``BUSINESS_KM_COLUMN``) for the business-traffic module (#371).
 
 The counts of every rule go to the log and, with ``report_file``, to a JSON file beside the stage output.
@@ -69,7 +71,8 @@ import pandas as pd
 from braunschweig.calibration.business_trips import (
     BUSINESS_CODE, OWN_WORKPLACE_CODE, business_trip_between_work_stays)
 from braunschweig.calibration.work_time_classes import EVENING_ARRIVAL
-from braunschweig.popsim.plan_validation import MAX_PLAN_TIME_SECONDS
+from braunschweig.popsim.diary_facts import WEGKM_CODE_MIN
+from braunschweig.popsim.plan_validation import MAX_PLAN_TIME_SECONDS, REPORTED_STAY_MINUTES_COLUMN
 from braunschweig.popsim.time_imputation import (
     MID_CLOCK_COLUMNS, OUTCOME_GAP_FILLED, chain_evidence, plan_chain_imputation)
 from braunschweig.popsim.trips import mid_time_seconds, rbw_leg_mask
@@ -88,6 +91,7 @@ EDUCATION_CODES = (3, 11, 12)  # W_ZWECK training place or school / school / Kit
 #: of the length comparisons of ADR-0279.
 SAME_LENGTH_RATIO = (0.8, 1.25)
 PAPER_MODE = 3             # MODE: PAPI, the only mode with inserted return-home legs
+UNREPORTED_KM = 9999.0     # wegkm: "keine Angabe"
 NO_ANSWER = 99             # W_ZWECK, clock hours and minutes: "keine Angabe"
 #: Column on the loaded table: legs of the reported trip count the repaired diary no longer has, net of
 #: inserted ones (constant per person, negative when more were inserted). The reported count ``anzwege1``
@@ -346,10 +350,13 @@ def _merge_stages(wege: pd.DataFrame, max_gap_minutes: float, *, fixed_places: b
     put("wegkm_imp", kilometres)
     put("wegmin_imp1", minutes)
     if "wegkm" in row:
-        # The raw length takes the imputed sum too, also where a stage had none: its readers use work legs only,
-        # and the length of one stage alone would be wrong for a new reader.
+        # The length of one stage alone would be wrong for the whole way, so the raw length takes the imputed sum too,
+        # for a way home also where a stage had none: the reader of this column uses legs to work only. For those a
+        # way with a stage of unreported length stays unreported.
+        reported = pd.Series(pd.to_numeric(wege["wegkm"]).to_numpy(dtype=float)[legs.index], index=legs.index)
+        complete = (reported.gt(0) & reported.lt(WEGKM_CODE_MIN)).groupby(legs["way"], sort=False).all().to_numpy()
         out = out.astype({"wegkm": float})
-        put("wegkm", kilometres)
+        put("wegkm", np.where(complete, kilometres, UNREPORTED_KM) if fixed_places else kilometres)
     counts = counts_of(values_of["W_ZWECK"][longest], len(legs))
     logger.info("[popsim.mid] stages of %s (at most %s min apart): %s", what, max_gap_minutes, counts)
     return _remove(out, legs.index.difference(longest)), counts
@@ -384,7 +391,7 @@ def _recode_way_home(wege: pd.DataFrame, min_stay_minutes: float) -> tuple[pd.Da
 
 def _drop_business_legs(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """Drop the business legs between two stays at work and keep their sum on the person (rule 8)."""
-    legs = _diary_order(wege)
+    legs = _with_clocks(_diary_order(wege), wege)
     drop = business_trip_between_work_stays(_before(legs, "code"), legs["code"])
     # One stay: the leg that opened it and the dropped legs behind it.
     stay = (~drop).cumsum()
@@ -402,6 +409,20 @@ def _drop_business_legs(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         flags = wege["W_FOLGETAG"].to_numpy(copy=True)
         flags[takes] = 1
         out = out.assign(W_FOLGETAG=flags)
+    # Days that end with dropped legs: how long the stay was still reported after the kept leg had arrived.
+    last = legs[~legs.duplicated(_PERSON, keep="last")]
+    last = last[drop[last.index]]
+    positions = pd.Series(legs.index[~drop], index=stay[~drop]).reindex(stay[last.index]).to_numpy(dtype=int)
+    arrival = legs["arrival"]
+    if "W_FOLGETAG" in wege:
+        # An arrival lies on the next day when its leg or an earlier one of the day carries the flag.
+        crossed = pd.Series(pd.to_numeric(wege["W_FOLGETAG"]).eq(1).to_numpy()[legs.index], index=legs.index)
+        arrival = arrival + 1440 * crossed.groupby([legs["household"], legs["person"]], sort=False).cummax()
+    reported = arrival[last.index].to_numpy() - arrival[positions].to_numpy()
+    minutes = np.full(len(wege), np.nan)
+    # A negative value means clock times out of order: no usable end of the stay.
+    minutes[positions] = np.where(reported >= 0, reported, np.nan)
+    out = out.assign(**{REPORTED_STAY_MINUTES_COLUMN: minutes})
     dropped = legs[drop]
     kilometres = pd.Series(pd.to_numeric(wege["wegkm_imp"]).to_numpy(dtype=float)[dropped.index], index=dropped.index)
     per_person = kilometres.groupby([dropped["household"], dropped["person"]]).agg(["size", "sum"])
@@ -410,7 +431,8 @@ def _drop_business_legs(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
                         BUSINESS_KM_COLUMN: aligned["sum"].to_numpy(dtype=float)})
     counts = {"business_legs": int(legs["code"].eq(BUSINESS_CODE).sum()), "between_work_stays": len(dropped),
               "persons": len(per_person), "kilometres": round(float(kilometres.sum()), 3),
-              "kept_leg_takes_own_workplace": int(relabel.sum())}
+              "kept_leg_takes_own_workplace": int(relabel.sum()), "days_ending_with_one": len(last),
+              "of_these_without_usable_clock_times": int(np.isnan(minutes[positions]).sum())}
     log = logger.warning if not len(dropped) else logger.info
     log("[popsim.mid] business trips between two stays at work dropped (commercial traffic, #371): %s", counts)
     return _remove(out, dropped.index), counts

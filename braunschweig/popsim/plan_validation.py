@@ -48,6 +48,11 @@ HOME_CLOSURE_DWELL_S = 3600.0
 # time_imputation and departure_time_model for their guards.
 MAX_PLAN_TIME_SECONDS = 30 * 3600
 
+#: Optional column of the trip table: minutes after the arrival of a trip at which its stay was reported to go on
+#: still, because business trips inside the stay at work left the diary (``mid.leg_repairs`` rule 8, ADR-0316). Set
+#: on a day's last trip only, NaN elsewhere. The closing way home is drawn from that moment, as before the rule.
+REPORTED_STAY_MINUTES_COLUMN = "reported_stay_minutes"
+
 # Above this share of persons routed to the resample because their repaired chain
 # exceeds the bound, the bound and the donor pool disagree structurally (WARN);
 # below it the resample is a routine tail effect (INFO). ASSUMPTION (ADR-0146):
@@ -205,7 +210,9 @@ def _append_return_home(
       ``dwell_model.draw(last.following_purpose, last.arrival_time)`` when a
       :class:`~braunschweig.popsim.closure_dwell.ClosureDwellModel` is given
       (drawn from what MiD donors actually report for the same purpose and
-      arrival band), else the constant ``dwell_s``.
+      arrival band), else the constant ``dwell_s``. Where
+      :data:`REPORTED_STAY_MINUTES_COLUMN` holds a value, the last reported moment of the stay
+      (``last.arrival_time`` plus these minutes) takes the place of ``last.arrival_time``.
 
       **The plan-time cap is an EMPIRICAL-path behaviour only** (controller
       ruling R19). Only a DRAWN dwell can be long enough to push a chain past
@@ -325,6 +332,9 @@ def _append_return_home(
     closure_trip_durations = closure_rows["trip_duration"].to_numpy() if has_trip_duration else None
     has_mode = "mode" in df.columns
     closure_modes = closure_rows["mode"].to_numpy() if has_mode else None
+    closure_stay_s = (
+        closure_rows[REPORTED_STAY_MINUTES_COLUMN].fillna(0).to_numpy(dtype=float) * 60.0
+        if REPORTED_STAY_MINUTES_COLUMN in df.columns else None)
     has_trip_key = "trip_key" in df.columns
     # Per-person trip_id maximum computed once (a groupby, NaN skipped exactly like
     # Series.max) instead of one full-frame scan per closure. The value is only a
@@ -357,6 +367,9 @@ def _append_return_home(
             travel_time = float(closure_trip_durations[i])
         else:
             travel_time = max(0.0, last_arrival - float(closure_departures[i]))
+
+        if closure_stay_s is not None:
+            last_arrival += closure_stay_s[i]
 
         if dwell_model is not None:
             dwell = dwell_model.draw(purpose, last_arrival)
