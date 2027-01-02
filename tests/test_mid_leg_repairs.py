@@ -16,10 +16,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from braunschweig.popsim import diary_facts, trips
+from braunschweig.popsim import diary_facts, enriched_adapter, trips
 from braunschweig.popsim.mid.donor import MID_WEGE_REQUIRED_COLS, load_mid_wege
 from braunschweig.popsim.mid.participation import derive_trip_class_seed
 from braunschweig.popsim.stage import config_keys
+from matsim.scenario import population
+from synthesis.output import select_person_output_columns
 
 REPO = Path(__file__).resolve().parents[1]
 RETURN, COPIES = {"return_legs_to_previous_origin": True}, {"drop_inserted_home_copies": True}
@@ -463,6 +465,24 @@ def test_business_trips_between_two_stays_at_work_leave_the_day(tmp_path, codes,
     assert wege["business_km_removed"].tolist() == pytest.approx([5.0 * own] * len(expected))
     facts = diary_facts.compute_diary_facts(wege)
     assert facts["n_business_legs_removed"].tolist() == [own]
+
+
+def test_the_dropped_business_trips_reach_the_person_outputs(tmp_path):
+    """From the trip table through the plan-source facts to persons.csv and the MATSim person fields."""
+    wege = _load(tmp_path, [(1, 5.0), (2, 7.0), (2, 9.0), (8, 5.0)], mode=4, **BUSINESS)
+    persons = pd.DataFrame({"person_id": [0, 1], "household_id": [0, 1], "source_H_ID": [10, 11], "source_P_ID": [1, 1],
+                            "source_person_id": [5, 6], "source_household_id": [3, 4]})
+    out = enriched_adapter.run(diary_facts.attach_plan_source_facts(persons, diary_facts.compute_diary_facts(wege)))
+    assert out["business_legs_count"].tolist() == [2, 0]
+    assert out["business_distance_km"].tolist() == [16.0, 0.0]
+    columns = ["business_legs_count", "business_distance_km"]
+    assert select_person_output_columns(list(out.columns), "is_urban_resident")[-2:] == columns
+    assert [field for field in population.effective_person_fields(out) if field in columns] == columns
+    assert {column for column, *_ in population.RBW_PERSON_ATTRIBUTES} >= set(columns)
+    # Without the rule no such column appears anywhere.
+    plain = _load(tmp_path, [(1, 5.0), (8, 5.0)], mode=4, **RETURN)
+    out = enriched_adapter.run(diary_facts.attach_plan_source_facts(persons, diary_facts.compute_diary_facts(plain)))
+    assert not set(columns) & set(out.columns)
 
 
 def test_a_business_round_record_is_not_touched_by_the_business_rule(tmp_path):

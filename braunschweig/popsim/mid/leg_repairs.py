@@ -64,6 +64,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from braunschweig.calibration.business_trips import (
+    BUSINESS_CODE, OWN_WORKPLACE_CODE, business_trip_between_work_stays)
 from braunschweig.calibration.work_time_classes import EVENING_ARRIVAL
 from braunschweig.popsim.plan_validation import MAX_PLAN_TIME_SECONDS
 from braunschweig.popsim.time_imputation import (
@@ -72,7 +74,6 @@ from braunschweig.popsim.trips import mid_time_seconds, rbw_leg_mask
 
 logger = logging.getLogger(__name__)
 
-OWN_WORKPLACE_CODE = 1     # W_ZWECK "Erreichen des Arbeitsplatzes"
 HOME_CODE = 8              # W_ZWECK "nach Hause"
 RETURN_CODE = 9            # W_ZWECK "Rueckweg vom vorherigen Weg"
 STARTED_ELSEWHERE = 2      # W_SO1: the first leg of the day did not start at home
@@ -80,7 +81,6 @@ START_ASKED_ABROAD = 810   # W_SO1: the person has trips abroad, the start place
 STARTED_ABROAD = (2, 3)    # W_SO2: near the border / farther abroad
 UNRECORDED_START = -1      # no W_ZWECK code: the place a day began at that was not home
 NOT_FIRST_LEG = 809        # W_SO1 / W_SO2: not asked from the second leg on
-BUSINESS_CODE = 2          # W_ZWECK "dienstlich/geschaeftlich"
 EDUCATION_CODES = (3, 11, 12)  # W_ZWECK training place or school / school / Kita
 #: Rule 7: bounds of the ratio of the two lengths that count as the same way. ASSUMPTION: the tolerance
 #: of the length comparisons of ADR-0279.
@@ -380,9 +380,7 @@ def _recode_way_home(wege: pd.DataFrame, min_stay_minutes: float) -> tuple[pd.Da
 def _drop_business_legs(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """Drop the business legs between two stays at work and keep their sum on the person (rule 8)."""
     legs = _diary_order(wege)
-    before = _before(legs, "code")
-    at_work = [OWN_WORKPLACE_CODE, BUSINESS_CODE]
-    drop = legs["code"].isin(at_work) & before.isin(at_work) & (legs["code"].eq(BUSINESS_CODE) | before.eq(BUSINESS_CODE))
+    drop = business_trip_between_work_stays(_before(legs, "code"), legs["code"])
     # One stay: the leg that opened it and the dropped legs behind it.
     stay = (~drop).cumsum()
     reaches_own = (drop & legs["code"].eq(OWN_WORKPLACE_CODE)).groupby(stay, sort=False).transform("any")

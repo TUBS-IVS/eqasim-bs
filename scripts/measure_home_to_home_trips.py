@@ -15,7 +15,9 @@ often an exact copy of a home leg occurs per survey mode; whether the timed one 
 the way out; how many first legs lead home by hour of departure; how often the mode changes between two legs
 home by the gap between them; whether the way home that begins a day ending with an evening arrival at work is as
 long as that way to work (the night shift rule); and the length and duration of the legs that lack a way out against ordinary
-ways out.
+ways out. A third table (``work_school_evidence.csv``) holds the checks behind the three rules for work and school
+(issue #901, ADR-0316): between two legs with the same code, by the time between them, how often the mode changes
+and, after a way there from home, how often the second leg is as long as the first one.
 
 This counts SURVEY diaries weighted with ``W_GEW``, not the synthetic population, which re-weights
 and re-draws them.
@@ -37,7 +39,7 @@ from braunschweig.calibration.work_time_classes import EVENING_ARRIVAL  # noqa: 
 from braunschweig.popsim import diary_facts, trips  # noqa: E402
 from braunschweig.popsim.mid.csv_format import detect_csv_separator  # noqa: E402
 from braunschweig.popsim.mid.leg_repairs import (  # noqa: E402
-    HOME_CODE, LEGS_REMOVED_COLUMN, OWN_WORKPLACE_CODE, PAPER_MODE, RETURN_CODE, STARTED_ELSEWHERE,
+    BUSINESS_CODE, BUSINESS_KM_COLUMN, BUSINESS_LEGS_COLUMN, EDUCATION_CODES, HOME_CODE, LEGS_REMOVED_COLUMN, OWN_WORKPLACE_CODE, PAPER_MODE, RETURN_CODE, STARTED_ELSEWHERE,
     repair_reported_legs)
 from braunschweig.popsim.stage import config_keys  # noqa: E402
 
@@ -50,6 +52,12 @@ STEPS = (       # (arm, repairs added in this arm), in the order the repairs run
     ("doubled_home_legs_dropped", {"drop_inserted_home_copies": True}),
     ("home_stages_merged", {"merge_home_stages": True,
                             "home_stage_max_gap_minutes": config_keys.DEFAULT_HOME_STAGE_MAX_GAP_MINUTES}),
+    ("work_and_school_stages_merged", {
+        "merge_work_and_school_stages": True,
+        "work_school_stage_max_gap_minutes": config_keys.DEFAULT_WORK_SCHOOL_STAGE_MAX_GAP_MINUTES}),
+    ("ways_home_recoded", {"recode_way_home_reported_as_work_or_school": True,
+                           "way_home_min_stay_minutes": config_keys.DEFAULT_WAY_HOME_MIN_STAY_MINUTES}),
+    ("business_trips_dropped", {"drop_business_legs_between_work_stays": True}),
     ("missing_ways_out_inserted", {"insert_missing_outbound_legs": True}),
 )
 #: The columns read (the delivery has about 190; the rest only costs memory).
@@ -172,6 +180,33 @@ def night_shift_evidence(raw: pd.DataFrame, day_start_inferred: pd.DataFrame) ->
     return pd.DataFrame(rows, columns=["check", "group", "n", "value"])
 
 
+def work_school_evidence(merged: pd.DataFrame) -> pd.DataFrame:
+    """The checks behind the rules for work and school, weekday diaries before these rules (one row per code and gap)."""
+    legs = _movement_legs(trips.restrict_to_weekday_diary_legs(merged, log_tag="[home_to_home]"))
+    day = legs.groupby(["H_ID", "P_ID"], sort=False)
+    gap = (trips.mid_time_seconds(legs, "W_SZS", "W_SZM").astype(float)
+           - trips.mid_time_seconds(legs, "W_AZS", "W_AZM").astype(float).groupby(
+               [legs["H_ID"], legs["P_ID"]], sort=False).shift(1)) / 60 % 1440
+    code, before, following = legs["W_ZWECK"], day["W_ZWECK"].shift(1), day["W_ZWECK"].shift(-1)
+    home = [HOME_CODE, RETURN_CODE]
+    from_home = (day.cumcount().eq(1) & day["W_SO1"].shift(1).ne(STARTED_ELSEWHERE)) | day["W_ZWECK"].shift(2).isin(home)
+    same_mode = legs["hvm_imp"].eq(day["hvm_imp"].shift(1))
+    same_way = (legs["wegkm_imp"] / day["wegkm_imp"].shift(1)).between(*SAME_LENGTH) & same_mode
+    rows = []
+    for name, codes in (("own_workplace", [OWN_WORKPLACE_CODE]), ("business", [BUSINESS_CODE]), ("school", list(EDUCATION_CODES))):
+        again = code.isin(codes) & code.eq(before)
+        for low, high in ((0, 6), (6, 11), (11, 21), (21, 31), (31, 61), (61, 121), (121, 181), (181, 240), (240, 300),
+                          (300, 360), (360, 1440)):
+            near = again & gap.between(low, high, inclusive="left")
+            candidate = near & from_home & ~following.isin(home)
+            rows.append({"second_leg_to": name, "minutes_from": low, "minutes_below": high, "n": int(near.sum()),
+                         "share_with_another_mode": (~same_mode)[near].mean(),
+                         "n_from_home_and_no_way_home_after": int(candidate.sum()),
+                         "share_of_those_as_long_as_the_way_there_same_mode": same_way[candidate].mean(),
+                         "share_of_those_last_of_the_day": following.isna()[candidate].mean()})
+    return pd.DataFrame(rows)
+
+
 def evidence(raw: pd.DataFrame, resolved: pd.DataFrame) -> pd.DataFrame:
     """The two checks of the module docstring as (check, group, n, value) rows, all reporting days."""
     legs = _movement_legs(raw)
@@ -226,7 +261,7 @@ def _write(table: pd.DataFrame, path: Path, note: str) -> None:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--raw", required=True, type=Path, help="directory with MiD2023_Wege.csv (local only)")
-    parser.add_argument("--out-dir", required=True, type=Path, help="folder for the two CSVs (aggregates only)")
+    parser.add_argument("--out-dir", required=True, type=Path, help="folder for the three CSVs (aggregates only)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     path = args.raw / "MiD2023_Wege.csv"
@@ -234,7 +269,8 @@ def main(argv=None) -> int:
     results, tables = [], {}
     for arm, added in STEPS:
         # One step after the other gives the table all steps give together: this IS their order.
-        wege = repair_reported_legs(wege, **added).drop(columns=LEGS_REMOVED_COLUMN, errors="ignore")
+        wege = repair_reported_legs(wege, **added).drop(
+            columns=[LEGS_REMOVED_COLUMN, BUSINESS_LEGS_COLUMN, BUSINESS_KM_COLUMN], errors="ignore")
         results.append({"arm": arm, **measure(wege)})
         tables[arm] = wege
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -245,6 +281,8 @@ def main(argv=None) -> int:
               night_shift_evidence(tables["delivery_as_is"], tables["day_start_away"])]
     _write(pd.concat(checks, ignore_index=True),
            args.out_dir / "leg_repair_evidence.csv", "All reporting days without rbW records, unweighted.")
+    _write(work_school_evidence(tables["home_stages_merged"]), args.out_dir / "work_school_evidence.csv",
+           "Weekday diaries after the repairs of ADR-0279 that run before these rules, unweighted.")
     return 0
 
 
