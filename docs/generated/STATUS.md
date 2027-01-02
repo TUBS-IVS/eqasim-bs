@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 165 | stages: 157 | datasets: 199 | ADRs: 306 | run manifests: 284
+- Features: 166 | stages: 157 | datasets: 199 | ADRs: 308 | run manifests: 288
 
 ## Population synthesis
 
@@ -79,7 +79,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [Explicit W_ZWECK purpose mapping with a coverage guard](../registry/features/explicit_w_zweck_purposes.yml) | active | ON | A/-/- | unvalidated (`smoke-control-fit-03101-2026-08-19`, `smoke-control-fit-03101-v2-2026-08-19`) | [#241](https://github.com/TUBS-IVS/eqasim-bs/issues/241) |
 | [General reporting-day absence (two-stage SrV-anchored state draw)](../registry/features/general_day_absence.yml) | active | ON | A/-/- | measured_vs_reference (`general-day-absence-arm0-100pct-2026-09-09`, `general-day-absence-arm1-100pct-2026-09-09`, `general-day-absence-arm2-100pct-2026-09-09`, `general-day-absence-arm3-100pct-2026-09-18`, `general-day-absence-arm4-100pct-2026-09-18`) | [#370](https://github.com/TUBS-IVS/eqasim-bs/issues/370) |
 | [Home-end closure with an observed dwell, counted in the seed (#367)](../registry/features/home_closure_model.yml) | active | ON | A/i/- | measured_vs_reference (`plan-structure-fix-arm3-100pct-2026-09-07`) | [#367](https://github.com/TUBS-IVS/eqasim-bs/issues/367) |
-| [MiD legs that invent home-to-home trips are repaired when the trip table is loaded (#375)](../registry/features/mid_leg_repairs.yml) | active | ON | A/i/- | unvalidated (`mid-home-to-home-legs-2026-12-22`, `mid-night-shift-day-start-2026-12-24`) | [#375](https://github.com/TUBS-IVS/eqasim-bs/issues/375) |
+| [MiD legs that invent home-to-home trips are repaired when the trip table is loaded (#375)](../registry/features/mid_leg_repairs.yml) | active | ON | A/i/- | unvalidated (`mid-home-to-home-legs-2026-12-22`, `mid-night-shift-day-start-2026-12-24`, `business-trips-as-commercial-traffic-2027-01-02`) | [#375](https://github.com/TUBS-IVS/eqasim-bs/issues/375) |
 | [Overnight travellers keep their day open instead of an invented return home (#694)](../registry/features/overnight_open_day_end.yml) | active | ON | A/-/- | measured_vs_reference (`i694-overnight-open-end-smoke-1pct-2026-11-27`) | [#694](https://github.com/TUBS-IVS/eqasim-bs/issues/694) |
 | [MiD W_ZWECK 10 "anderer Zweck" follows MiD's own main-purpose fold (leisure)](../registry/features/purpose_main_fold_code_10.yml) | active | ON | A/i/- | unvalidated | [#373](https://github.com/TUBS-IVS/eqasim-bs/issues/373) |
 | [rbW legs are movement within the work activity (#366)](../registry/features/rbw_leg_convention.yml) | active | ON | A/i/- | measured_vs_reference (`plan-structure-fix-arm3-100pct-2026-09-07`) | [#366](https://github.com/TUBS-IVS/eqasim-bs/issues/366) |
@@ -217,7 +217,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 |---|---|---|---|---|---|
 | [Cap of the car free speed of the road network (#709)](../registry/features/car_free_speed_cap.yml) | active | ON | A/A/A | unvalidated | [#709](https://github.com/TUBS-IVS/eqasim-bs/issues/709) |
 | [Carless routing re-mode](../registry/features/carless_routing_remode.yml) | active | ON | A/A/s | unvalidated |  |
-| [One file for the values of the mode choice and the simulation (#23)](../registry/features/central_model_parameters.yml) | active | ON | A/A/A | unvalidated (`central-model-parameters-1pct-2027-01-02`) | [#23](https://github.com/TUBS-IVS/eqasim-bs/issues/23) |
+| [One file for the values of the mode choice and the simulation (#23)](../registry/features/central_model_parameters.yml) | active | ON | A/A/A | unvalidated (`central-model-parameters-1pct-2027-01-02`, `one-walking-speed-prod100-2027-01-02`) | [#23](https://github.com/TUBS-IVS/eqasim-bs/issues/23) |
 | [Cost a car kilometre by the energy and upkeep of its car (#930)](../registry/features/driving_cost_per_car.yml) | active | ON | A/-/- | unvalidated (`driving-costs-2025-2027-01-01`) | [#930](https://github.com/TUBS-IVS/eqasim-bs/issues/930) |
 | [Initial mode choice before iteration 0 with free-flow travel times](../registry/features/initial_mode_choice.yml) | active | ON | A/A/A | unvalidated | [#542](https://github.com/TUBS-IVS/eqasim-bs/issues/542) |
 | [Large sites spread their car access over their parking lots or get one high-capacity link](../registry/features/large_facility_access_links.yml) | active | ON | A/A/A | unvalidated (`i465-large-facility-access-1pct-2026-10-23`) | [#465](https://github.com/TUBS-IVS/eqasim-bs/issues/465) |
@@ -228,6 +228,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [Plan feasibility check on the written population and the 30 h plan-time bound](../registry/features/plan_feasibility_check.yml) | active | ON | A/A/A | unvalidated (`i453-i443-ab-1pct-2026-10-16`, `i465-wpe-smoke-1pct-2026-10-23`, `i576-plan-check-split-prod100-2026-11-06`) | [#443](https://github.com/TUBS-IVS/eqasim-bs/issues/443) |
 | [Departing vehicles wait for the traffic already driving on a link](../registry/features/qsim_departures_yield.yml) | active | ON | A/A/A | unvalidated (`i465-large-facility-access-1pct-2026-10-23`) | [#465](https://github.com/TUBS-IVS/eqasim-bs/issues/465) |
 | [Next-day departures in the transit schedule for the 30 h simulated day](../registry/features/transit_next_day.yml) | active | ON | A/A/A | unvalidated (`i465-wpe-smoke-1pct-2026-10-23`) | [#465](https://github.com/TUBS-IVS/eqasim-bs/issues/465) |
+| [Cars overtake trucks, with travel times per mode and kinematic waves (#829)](../registry/features/truck_overtaking.yml) | active | ON | A/A/A | unvalidated (`a2-peine-ramp-detour-prod100-2027-01-02`, `truck-overtaking-1pct-2027-01-02`) | [#829](https://github.com/TUBS-IVS/eqasim-bs/issues/829) |
 | [Urban parking (BS inner ring, legacy)](../registry/features/urban_parking.yml) | supported | off | i/i/i | unvalidated |  |
 | [VRB zone fare model (compact, sourced prices)](../registry/features/vrb_zone_fare_model.yml) | EXPERIMENTAL | ON | A/s/s | unvalidated (`vrb-zone-fares-smoke-1pct-2026-09-25`, `vrb-zone-fares-routing-surcharge-1pct-2026-09-25`) | [#430](https://github.com/TUBS-IVS/eqasim-bs/issues/430) |
 
