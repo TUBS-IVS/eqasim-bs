@@ -7,7 +7,7 @@
 Extracted from the ACTUAL synpp dependency graph (`docs/registry/dag/production.json`,
 `synpp.run(dryrun=True)` over `configs/base_bs.yml` + `configs/overlays/test_100pct.yml`).
 
-Run targets: `braunschweig.analysis.analysis_suite`, `braunschweig.analysis.cordon_validation`, `braunschweig.analysis.simwrapper_export`, `braunschweig.analysis.synthesis.commute_distance_by_kreis`, `braunschweig.analysis.synthesis.departure_time_vs_srv`, `braunschweig.analysis.synthesis.plan_structure_vs_srv`, `braunschweig.analysis.synthesis.student_flows`, `braunschweig.analysis.synthesis.student_out_commuters`, `braunschweig.analysis.synthesis.students_vs_srv`, `braunschweig.analysis.synthesis.work_participation_by_kreis`, `braunschweig.analysis.synthesis.work_time_classes_vs_srv`, `braunschweig.analysis.verbindungen_validation`, `matsim.output`, `synthesis.output`; 115 stages, 401 dependencies.
+Run targets: `braunschweig.analysis.analysis_suite`, `braunschweig.analysis.cordon_validation`, `braunschweig.analysis.simwrapper_export`, `braunschweig.analysis.synthesis.commute_distance_by_kreis`, `braunschweig.analysis.synthesis.departure_time_vs_srv`, `braunschweig.analysis.synthesis.plan_structure_vs_srv`, `braunschweig.analysis.synthesis.student_flows`, `braunschweig.analysis.synthesis.student_out_commuters`, `braunschweig.analysis.synthesis.students_vs_srv`, `braunschweig.analysis.synthesis.work_participation_by_kreis`, `braunschweig.analysis.synthesis.work_time_classes_vs_srv`, `braunschweig.analysis.verbindungen_validation`, `matsim.output`, `synthesis.output`; 116 stages, 407 dependencies.
 
 ## Model-area flow (condensed)
 
@@ -66,6 +66,7 @@ flowchart LR
     education --> work
     fleet --> infrastructure
     fleet --> matsim
+    freight --> cordon
     freight --> matsim
     home --> analysis
     home --> behavior
@@ -147,6 +148,7 @@ flowchart LR
 | `braunschweig.data.census.licenses` | attributes | -- | -- | x |
 | `braunschweig.data.census.pendler` | cordon | x | x | x |
 | `braunschweig.data.census.population` | population | -- | -- | x |
+| `braunschweig.data.cordon_gate_times` | cordon | x | -- | -- |
 | `braunschweig.data.cordon_gemeinden` | cordon | x | x | -- |
 | `braunschweig.data.cordon_network` | cordon | x | x | -- |
 | `braunschweig.data.cordon_pt_gates` | cordon | x | x | -- |
