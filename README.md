@@ -226,7 +226,7 @@ survey.
 |---|---|---|
 | **Result** | 1 % of the residents with their homes, destinations and trips | All residents with their cars and daily plans, simulated weekday and dashboards |
 | **Input data** | 25 public files with 1.2 GB | 36 data sets, one of them on application and six on request (one of these only for 2025) |
-| **Programs** | Python environment, `git`, `osmconvert` | Additionally JDK 25, Maven, `osmosis`, `uv` and eqasim-java-bs |
+| **Programs** | Python environment, `git`, `osmconvert` | Additionally JDK 25, Maven, `osmosis`, `uv`, SUMO 1.25.0 or newer and eqasim-java-bs |
 | **Run time** | 34 min | 34 h for the simulation alone |
 
 Both run times were measured on the run server with 64 cores and 94 GB of memory.
@@ -246,6 +246,8 @@ python scripts/run_tests.py --check                           # "errors": [] mea
 
 The whole model additionally requires JDK 25, Maven, `osmosis`, `osmconvert` and `uv` on the PATH (details:
 [Requirements](docs/USAGE.md#requirements)).
+The roads are built with SUMO, whose files a run finds through a local overlay
+([set-up](docs/codebase/notes/sumo-road-network.md#prepare-the-tools)).
 PopulationSim has an environment of its own, which is installed once:
 
 ```bash

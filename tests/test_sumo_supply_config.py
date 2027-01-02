@@ -28,7 +28,7 @@ def test_network_overlay_stops_after_mapping_and_keeps_production_builder():
     merged = config_compose.compose(configs / "base_bs.yml", configs / "overlays/network_only.yml")
     assert merged["run"] == ["matsim.scenario.supply.processed"]
     options = merged["config"]
-    assert options["road_network_builder"] == "pt2matsim"
+    assert (options["road_network_builder"], options["sumo_network_params"]) == ("sumo", "berlin")
     assert options["pt2matsim_bus_precheck"] is True
     assert options["cache_share_export"] is False
     assert options["analysis_working_directory"] == merged["working_directory"]

@@ -25,7 +25,7 @@ TYPE_FILES_KEY = "sumo_type_files"
 CLASSPATH_KEY = "sumo_matsim_classpath"
 MINIMUM_VERSION_KEY = "sumo_minimum_version"
 # netconvert 1.24.0 crashes on the full cordon OSM, 1.25.0 converts the same file
-# (docs/codebase/notes/sumo-road-network.md "Prepare the optional tools").
+# (docs/codebase/notes/sumo-road-network.md "Prepare the tools").
 DEFAULT_MINIMUM_VERSION = "1.25.0"
 _VERSION = re.compile(r"\d+\.\d+\.\d+")
 _VERSION_TIMEOUT_SECONDS = 60

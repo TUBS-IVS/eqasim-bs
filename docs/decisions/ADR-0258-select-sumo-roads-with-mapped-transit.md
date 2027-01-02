@@ -1,5 +1,7 @@
 # ADR-0258 · 2026-12-15 · Select SUMO roads and map transit with pt2matsim
 
+Since 2 January 2027 production uses the SUMO roads ([ADR-0321](ADR-0321-production-builds-its-roads-with-sumo-and-the-berlin-models.md)). The rest of this record stands.
+
 ## Decision
 
 Keep the directed pt2matsim import with OSM enrichment as the production default (ADR-0234,

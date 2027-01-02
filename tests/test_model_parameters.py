@@ -36,7 +36,7 @@ def _config(path, *, walk="1.25", replanning="0.05", keep="0.95", threshold="0.0
         return group("strategysettings", ("strategyName", name), ("subpopulation", subpopulation), ("weight", weight))
 
     path.write_text('<?xml version="1.0" encoding="utf-8"?>\n<config>\n' + PREPARED_DMC_MODULE
-                    + module("eqasim", ("crossingPenalty", "4.2"), ("modeParametersPath", "null"))
+                    + module("eqasim", ("crossingPenalty", "0.0"), ("modeParametersPath", "null"))
                     + module("eqasim:termination", ("horizon", "10"), ("minimumIterations", "0"), ("smoothing", "20"),
                              ("threshold", threshold))
                     + module("routing", sets=mode("bike", "3.1") + mode("walk", walk)
@@ -80,7 +80,7 @@ def test_the_production_file_holds_the_values_built_into_the_jar():
         "--config:routing.teleportedModeParameters[mode=walk].beelineDistanceFactor", "1.3",
         "--config:routing.teleportedModeParameters[mode=bicycle].teleportedModeSpeed", "4.166666666666667",
         "--config:routing.teleportedModeParameters[mode=bicycle].beelineDistanceFactor", "1.3",
-        "--config:eqasim.crossingPenalty", "4.2",
+        "--config:eqasim.crossingPenalty", "0.0",
         "--config:replanning.strategysettings[strategyName=DiscreteModeChoice].weight", "0.05",
         "--config:eqasim:termination.horizon", "10",
         "--config:eqasim:termination.smoothing", "20",
@@ -150,11 +150,20 @@ def test_apply_stops_before_any_edit_when_a_value_did_not_arrive(tmp_path, fault
 
 
 def test_the_speed_model_of_berlin_and_the_crossing_penalty_exclude_each_other(tmp_path):
-    sumo = {"road_network_builder": "sumo", "sumo_network_params": "berlin", M.KEY_PATH: PRODUCTION}
+    sumo = {"road_network_builder": "sumo", "sumo_network_params": "berlin", M.KEY_PATH: None}  # None: 4.2 s
     with pytest.raises(ValueError, match="crossing_penalty_s to 0"):
         prepare._require_one_crossing_delay(_Context(tmp_path, sumo))
-    prepare._require_one_crossing_delay(_Context(tmp_path, {**sumo, "sumo_network_params": "native"}))
-    prepare._require_one_crossing_delay(_Context(tmp_path, {**sumo, "road_network_builder": "pt2matsim"}))
+    for other in ({"sumo_network_params": "native"}, {"road_network_builder": "pt2matsim"}):
+        prepare._require_one_crossing_delay(_Context(tmp_path, {**sumo, **other}))
+        with pytest.raises(ValueError, match="crossing_penalty_s above 0"):
+            prepare._require_one_crossing_delay(_Context(tmp_path, {**sumo, **other, M.KEY_PATH: PRODUCTION}))
+    prepare._require_one_crossing_delay(_Context(tmp_path, {**sumo, M.KEY_PATH: PRODUCTION}))
+
+
+def test_production_counts_the_delay_at_junctions_once(tmp_path):
+    base = yaml.safe_load((M.REPOSITORY / "configs/base_bs.yml").read_text(encoding="utf-8"))["config"]
+    assert base["road_network_builder"] == "sumo" and M.crossing_penalty_s(base[M.KEY_PATH]) == 0.0
+    prepare._require_one_crossing_delay(_Context(tmp_path, base))
 
 
 def test_the_crossing_penalty_comes_from_the_file_or_as_the_jar_has_it():

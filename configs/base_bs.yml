@@ -1801,8 +1801,11 @@ config:
   # Set false for the unmodified mapper or a frozen runtime with no router source.
   pt2matsim_bus_precheck: true
   osm_network_path: osm/germany-latest.zgb_ring.osm.pbf
-  # SUMO is opt-in and requires osm_road_enrichment. Use native and false for the unmodelled SUMO comparison.
-  road_network_builder: pt2matsim
+  # Roads from SUMO with the Berlin models of speed and capacity (ADR-0321). Requires osm_road_enrichment and, in a local
+  # overlay, sumo_type_files and sumo_matsim_classpath (docs/codebase/notes/sumo-road-network.md). The speeds contain the
+  # delay at junctions, so crossing_penalty_s of model_parameters_path is 0. pt2matsim builds the roads without SUMO and
+  # needs a penalty above 0. Use native and false for the unmodelled SUMO comparison.
+  road_network_builder: sumo
   sumo_network_params: berlin
   sumo_hbs_capacity: true
   # Linear-time connectivity check in the SUMO import JVM only. False uses the MATSim JAR.

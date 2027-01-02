@@ -2,7 +2,7 @@ stage: matsim.scenario.supply.osm
 title: Road network build
 layer: matsim
 description: >-
-  Build roads with pt2matsim (default) or SUMO. With SUMO, apply directed OSM corrections
+  Build roads with SUMO (production, ADR-0321) or pt2matsim. With SUMO, apply directed OSM corrections
   before the optional Berlin predictors and HBS capacity reductions, add transit infrastructure
   and by default omit bike-only links and their orphaned nodes at export. Apply the configured
   car free-speed cap before mapping transit. The SUMO transit supplement uses
