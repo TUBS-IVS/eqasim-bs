@@ -17,6 +17,7 @@ only assert the mock.
 """
 import importlib.util
 import os
+import re
 
 import pandas as pd
 import pytest
@@ -802,6 +803,20 @@ def _run_main(verify, monkeypatch, capsys, inputs, *argv):
     monkeypatch.setattr(sys, "argv", ["verify_braunschweig_inputs.py", *argv])
     code = verify.main()
     return code, capsys.readouterr().out
+
+
+def test_the_readme_explains_every_mark_of_the_check(tmp_path, monkeypatch, capsys):
+    """Users decide by these marks what to obtain; the README once sent them to files that no run reads."""
+    verify = _load_script()
+    command = ("--matsim", "--pipeline", "popsim_mid", "--data-path", str(tmp_path))
+    code, output = _run_main(verify, monkeypatch, capsys, verify.INPUTS, *command)
+    assert code == 1
+    marks = set(re.findall(r"^ *(\[[A-Z ?]+\])|^(--- .+ ---)$", output, re.M))
+    _, complete = _run_main(verify, monkeypatch, capsys, [], *command)
+    with open(os.path.join(_REPO_ROOT, "README.md"), encoding="utf-8") as readme:
+        step = readme.read().split("### 4. Check of the input data")[1].split("### 5.")[0]
+    printed = {tag or line for tag, line in marks} | {"[OK]", complete.splitlines()[-1]}
+    assert set(re.findall(r"`([^`\n]+)`", step)) == printed
 
 
 def test_full_sample_preflight_checks_only_the_configured_census_tables(tmp_path, monkeypatch, capsys):

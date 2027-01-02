@@ -293,14 +293,16 @@ python scripts/fetch_input_data.py --pipeline popsim_mid --dry-run
 python scripts/verify_braunschweig_inputs.py --matsim --pipeline popsim_mid
 ```
 
-The check lists every file with its status and its expected place, and it names the source of the missing ones:
+The check lists every file with its status and its expected place. At the end, a checklist names the source of every file that the run still
+needs, marked with `[ ]`. Entries with `[?]` below the line `--- optional ---` are not needed. Once nothing is missing for the run, the output
+ends with `All required Braunschweig inputs are present.`
 
 | Status | Meaning |
 |---|---|
 | `[OK]` | The file is at its place. |
-| `[MISSING]` | The file is required and has to be obtained before the run. |
-| `[GENERATED]` | The file is missing and has to be built with the script that is named there. |
-| `[RESTRICTED]` | The file is missing and available by application or request (step 3). Entries with the note "curation only" are not needed for a run. |
+| `[MISSING]` | The file is needed for the run and has to be obtained. |
+| `[GENERATED]` | The file is missing. It is built with the script or the repository that the checklist names. |
+| `[RESTRICTED]` | The file is missing and not openly available. For the files that the run needs, step 3 names the way. |
 | `[OPTIONAL]`, `[NOT NEEDED]` | The run does not depend on the file. |
 
 ### 5. Model run
@@ -341,9 +343,12 @@ We recommend 1 % of the residents for the first run, since it covers the chain f
 </p>
 
 Figure 8 shows where the time is spent. The run times refer to the [reference run](docs/runs/prod100_cold_20261205.yml), which used its own
-overlay as described above. The simulation with 58 iterations took 34 h 06 min. It used a Java heap of 68 GiB (`java_memory`), after a first attempt
-with all residents had run out of memory on the same server. If a run is interrupted, the same command continues with the first
-unfinished stage, and only the simulation itself starts again with iteration 0.
+overlay as described above. The simulation with 58 iterations took 34 h 06 min. If a run is interrupted, the same command continues with the
+first unfinished stage, and only the simulation itself starts again with iteration 0.
+
+For all residents on a machine with 94 GB of memory, we recommend a limit, which is set before the start with `export EQASIM_MEM_BUDGET=72G`.
+In the first attempt without it, Java was allowed to use 80 GiB, and the operating system stopped the simulation because the memory was used
+up. With the limit, the run reduced the share of Java to 68 GiB and finished.
 
 ### 6. Results
 

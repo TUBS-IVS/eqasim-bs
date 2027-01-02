@@ -107,7 +107,7 @@ restrictive: any output depending on MiD 2023 inherits non-commercial use
 - `environment.yml` (no DB/HTTP-service client libs)
 - `.github/workflows/tests.yml` (locked Linux/Windows Python regression gate)
 - `eqasim-data/data/braunschweig/schools/README.md` (Nominatim geocoding)
-- `README.md` ("Input data", "License")
+- `README.md` ("Input data of the whole model", "Citation and license")
 
 ---
 

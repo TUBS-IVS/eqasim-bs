@@ -154,7 +154,9 @@ python scripts/verify_braunschweig_inputs.py                                  # 
 ```
 
 `[RESTRICTED]` means "obtain via the usage agreement", `[GENERATED]` means "run
-the listed script". The metadata layer itself is verified with:
+the listed script". The checklist at the end shows which of them the run needs
+([step 4 of the README](../README.md#4-check-of-the-input-data)). The metadata
+layer itself is verified with:
 
 ```powershell
 python -m braunschweig.documentation check   # registries, config, DAG, docs
