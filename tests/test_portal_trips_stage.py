@@ -930,7 +930,8 @@ def _gate_values():
             keys.KEY_SHIFT_WINDOW_S: 7200.0, keys.KEY_SHIFT_STEP_S: 1800.0, keys.KEY_MIN_STAY_S: 1800.0,
             keys.KEY_NO_CONNECTION_WARN_SHARE: 0.05, keys.KEY_SHIFT_RETURN_EARLIER: True,
             keys.KEY_NO_CONNECTION_LAST_RESORT: "car_passenger", keys.KEY_WALK_MAX_DISTANCE_M: 5000.0,
-            keys.KEY_BICYCLE_MAX_DISTANCE_M: 30000.0}
+            keys.KEY_BICYCLE_MAX_DISTANCE_M: 30000.0,
+            "cordon_gate_choice": "straight_line"}  # travel_time: test_gate_choice_wiring.py
 
 
 def _execute_context_with_municipality_crs(tmp_path, monkeypatch, municipality_crs):

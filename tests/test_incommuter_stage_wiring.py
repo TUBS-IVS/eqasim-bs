@@ -69,7 +69,9 @@ def _context(tmp_path, **config):
         "braunschweig.political_prefix": ["03101", "03102", "03103"], "cordon_incommuter_mode_balance": False,
         "cordon_incommuter_mode_reference_by_bundesland": False, incommuters._pt_connections.KEY_ENABLED: False,
         incommuters._incommuter_classes.KEY_ENABLED: False,
-        incommuters.KEY_GATE_TIME_MODEL: incommuters.GATE_TIME_MODEL_STRAIGHT_LINE, **config})
+        incommuters.KEY_GATE_TIME_MODEL: incommuters.GATE_TIME_MODEL_STRAIGHT_LINE,
+        "cordon_gate_choice": "straight_line",  # the gate by travel time has its own tests (test_gate_choice_wiring.py)
+        **config})
     incommuters.configure(ctx)
     return ctx
 

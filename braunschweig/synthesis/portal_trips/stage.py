@@ -26,6 +26,7 @@ import numpy as np
 import pandas as pd
 
 from braunschweig import synpp_tokens
+from braunschweig.data.cordon import gate_times as _gate_times
 from braunschweig.matsim.simulation import plan_check as _plan_check
 from braunschweig.popsim import plan_validation as _plan_validation
 from braunschweig.synthesis.portal_trips import classification as _classification
@@ -63,11 +64,11 @@ REQUIRED_TRIP_COLUMNS = ("person_id", "trip_index", "preceding_purpose", "follow
                          "euclidean_distance", "departure_time", "arrival_time", "is_synthetic_closure")
 
 #: Own-package helpers whose source shapes this stage's output (hashed by validate()).
-_HELPER_MODULES = (_classification, _config_keys, _gates, _modes, _no_connection, rewrite, _timing,
+_HELPER_MODULES = (_gate_times, _classification, _config_keys, _gates, _modes, _no_connection, rewrite, _timing,
                    _plan_check, _plan_validation)
 #: Cross-package modules imported inside execute() (hashed by dotted name).
 # plan_validation and trips read the MiD day placement (issue #709 cleanup, ADR-0220).
-_DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.popsim.mid_day_placement",
+_DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.popsim.mid_day_placement", "braunschweig.data.cordon.network_times",
                                  "braunschweig.data.spatial.cordon", "braunschweig.data.cordon.network",
                                  "braunschweig.data.transit.schedule", "braunschweig.data.transit.connections",
                                  "braunschweig.data.transit.router_cache",
@@ -166,6 +167,12 @@ def configure(context):
     context.stage("braunschweig.data.cordon_network")
     context.stage("braunschweig.data.external_secondary_points")
     context.stage("data.spatial.municipalities")
+    # The road gate of a stay by travel time on the nationwide network (#829, ADR-0320), else by straight line.
+    if (_gate_times.validate_gate_choice(context.config(_gate_times.KEY_GATE_CHOICE, _gate_times.DEFAULT_GATE_CHOICE))
+            == _gate_times.TRAVEL_TIME):
+        _gate_times.validate_max_fallback_share(context.config(_gate_times.KEY_MAX_FALLBACK_SHARE,
+                                                               _gate_times.DEFAULT_MAX_FALLBACK_SHARE))
+        context.stage("braunschweig.data.cordon_gate_times")
     context.stage("matsim.scenario.supply.processed")
     # #574: the pt gate candidates and the router check come from the cut timetable MATSim runs on.
     context.stage(CUT_SCHEDULE_STAGE)
@@ -419,7 +426,8 @@ def _stay_fallback_gates(origin_xy, point_xy, exits, needed):
 def build_portal_trips(*, trips, persons, df_home, df_work, df_education, gates, links, external_points,
                        schedule, cut_schedule, hub_stop_ids, router, pt_gate_modes, gate_settings, cordon_polygon,
                        threshold_m, tolerance, warn_share, fallback_warn_share, seed,
-                       soft_mode_max_distance_m=None):
+                       soft_mode_max_distance_m=None, gate_times=None,
+                       gate_time_max_fallback_share=_gate_times.DEFAULT_MAX_FALLBACK_SHARE):
     """Pure entry point: classify, merge stays, draw points, choose gates, time, fix modes, rewrite.
 
     Coordinates are metres in the CRS of ``df_home``; times are seconds. ``warn_share`` bounds the
@@ -441,6 +449,9 @@ def build_portal_trips(*, trips, persons, df_home, df_work, df_education, gates,
     A pt stay without an admissible gate is resolved by ``no_connection.resolve_no_connection`` (whole-tour
     mode switch, time shift, kept with its nearest directional exit stop); every outcome is counted in the
     report and WARNed above ``no_connection_warn_share``.
+
+    ``gate_times`` (``braunschweig.data.cordon.gate_times.GateTimes``) gives every road stay the gate with the shortest car
+    time there and back (#829); None keeps the smallest straight-line detour. ``road_gate_choice`` counts both.
 
     A stay whose return trip is the plan repair's invented home closure (``is_synthetic_closure`` True) ends the
     day outside (#570): ``classification.drop_closure_returns`` drops that trip right after the stays are found,
@@ -530,7 +541,14 @@ def build_portal_trips(*, trips, persons, df_home, df_work, df_education, gates,
     modes, trips, pt_gates, pt_report = _resolve_pt_stays(
         stays, trips, modes, availability, origin_xy, point_xy, outbound_positions, schedule, cut_schedule,
         hub_stop_ids, router, pt_gate_modes, gate_settings, df_home.crs)
-    gate_rows = _gates.choose_gates(origin_xy, point_xy, modes["mode"].to_numpy(), road_gates, pt_gates)
+    road_choice = None
+    if gate_times is not None:
+        def road_choice(origin, point, fallback):
+            gate_ids, report["road_gate_choice"] = _gate_times.choose(
+                gate_times, point, origin, fallback, max_fallback_share=gate_time_max_fallback_share,
+                label="trips beyond the ring")
+            return gate_ids
+    gate_rows = _gates.choose_gates(origin_xy, point_xy, modes["mode"].to_numpy(), road_gates, pt_gates, road_choice)
     gate_xy = gate_rows[["x", "y"]].to_numpy(dtype=float)
     outbound = _timing.outbound_arrivals(stays, trips, origin_xy, gate_xy, point_xy)
     times = pd.concat([_timing.reentry_times(stays, trips, gate_xy, point_xy, origin_xy,
@@ -794,6 +812,10 @@ def execute(context):
         threads=int(context.config("matsim_threads") or context.config("processes")),
         work_dir=os.path.join(context.path(), ROUTER_WORK_DIR_NAME)), label="portal pt gates")
     df_work, df_education = context.stage("synthesis.population.spatial.primary.locations")
+    gate_choice = {}
+    if context.config(_gate_times.KEY_GATE_CHOICE) == _gate_times.TRAVEL_TIME:
+        gate_choice = {"gate_times": context.stage("braunschweig.data.cordon_gate_times"),
+                       "gate_time_max_fallback_share": float(context.config(_gate_times.KEY_MAX_FALLBACK_SHARE))}
     out = build_portal_trips(
         trips=trips, persons=context.stage(PERSONS_STAGE), df_home=df_home, df_work=df_work,
         df_education=df_education, gates=gates, links=links, external_points=external_points, schedule=schedule,
@@ -813,6 +835,7 @@ def execute(context):
         soft_mode_max_distance_m={"walk": float(context.config(KEY_WALK_MAX_DISTANCE_M)),
                                   "bicycle": float(context.config(KEY_BICYCLE_MAX_DISTANCE_M))},
         cordon_polygon=cordon_polygon,
+        **gate_choice,
         threshold_m=float(context.config(KEY_MAX_ROUTABLE_DISTANCE_M)),
         tolerance=float(context.config(KEY_EXTERNAL_POINT_DISTANCE_TOLERANCE)),
         warn_share=float(context.config(KEY_MODE_SUBSTITUTION_WARN_SHARE)),
