@@ -152,18 +152,18 @@ def test_apply_stops_before_any_edit_when_a_value_did_not_arrive(tmp_path, fault
 def test_the_speed_model_of_berlin_and_the_crossing_penalty_exclude_each_other(tmp_path):
     sumo = {"road_network_builder": "sumo", "sumo_network_params": "berlin", M.KEY_PATH: None}  # None: 4.2 s
     with pytest.raises(ValueError, match="crossing_penalty_s to 0"):
-        prepare._require_one_crossing_delay(_Context(tmp_path, sumo))
+        prepare._configure_one_crossing_delay(_Context(tmp_path, sumo))
     for other in ({"sumo_network_params": "native"}, {"road_network_builder": "pt2matsim"}):
-        prepare._require_one_crossing_delay(_Context(tmp_path, {**sumo, **other}))
+        prepare._configure_one_crossing_delay(_Context(tmp_path, {**sumo, **other}))
         with pytest.raises(ValueError, match="crossing_penalty_s above 0"):
-            prepare._require_one_crossing_delay(_Context(tmp_path, {**sumo, **other, M.KEY_PATH: PRODUCTION}))
-    prepare._require_one_crossing_delay(_Context(tmp_path, {**sumo, M.KEY_PATH: PRODUCTION}))
+            prepare._configure_one_crossing_delay(_Context(tmp_path, {**sumo, **other, M.KEY_PATH: PRODUCTION}))
+    prepare._configure_one_crossing_delay(_Context(tmp_path, {**sumo, M.KEY_PATH: PRODUCTION}))
 
 
 def test_production_counts_the_delay_at_junctions_once(tmp_path):
     base = yaml.safe_load((M.REPOSITORY / "configs/base_bs.yml").read_text(encoding="utf-8"))["config"]
     assert base["road_network_builder"] == "sumo" and M.crossing_penalty_s(base[M.KEY_PATH]) == 0.0
-    prepare._require_one_crossing_delay(_Context(tmp_path, base))
+    prepare._configure_one_crossing_delay(_Context(tmp_path, base))
 
 
 def test_the_crossing_penalty_comes_from_the_file_or_as_the_jar_has_it():
