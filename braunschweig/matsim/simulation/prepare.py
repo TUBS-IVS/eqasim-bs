@@ -38,7 +38,7 @@ from braunschweig.data.transit import cut_schedule, schedule as transit_schedule
 from braunschweig.data.vrb import fare_config_xml, fare_model_export, line_scopes
 from braunschweig.matsim import config_modules, initial_mode_choice
 from braunschweig.matsim.scenario import (osm_lane_movements, osm_road_attributes, osm_road_conditions,
-                                         osm_road_runtime, osm_road_source)
+                                         osm_road_runtime, osm_road_source, sumo_config)
 from braunschweig.matsim.simulation import (cordon_subpopulation, driving_costs, frozen_pt_walk_lift,
                                            household_vehicles, loop_mode_rule, mode_choice_reach, model_parameters,
                                            plan_check, road_dynamics)
@@ -68,7 +68,7 @@ _HELPER_MODULES = (delegate, eqasim, fare_config_xml, fare_model_export, line_sc
                    config_modules, plan_check, frozen_pt_walk_lift, initial_mode_choice, cordon_subpopulation,
                    cut_schedule, transit_schedule, loop_mode_rule, household_vehicles, osm_lane_movements,
                    osm_road_attributes, osm_road_conditions, osm_road_runtime, osm_road_source, driving_costs, cost_switch,
-                   model_parameters, road_dynamics)
+                   model_parameters, road_dynamics, sumo_config)
 
 #: A collapsed pt trip (its pt leg shortened by the cut) is walked when the kept stop sequence cannot serve it (eqasim
 #: cutter, #574, ADR-0186). ASSUMPTION: a walked share above 5 % of one collapsed case is worth a warning; it is a
@@ -353,6 +353,7 @@ def configure(context):
     initial_mode_choice.configure(context)
     # The values of the mode choice and the simulation from one file (ADR-0318), checked here.
     parameters = model_parameters.configure(context)
+    _configure_one_crossing_delay(context)
     # Same-facility leisure trips only walk or bicycle in the mode choice (#679, ADR-0207); off declares only the key.
     loop_mode_rule.configure(context)
     # Overtaking of trucks, queue growth and travel times per mode in the MATSim run (#829, ADR-0319).
@@ -448,11 +449,27 @@ def _check_parking_parameters(snapshot_date, terminal_stay_rule, minimum_stay_mi
         raise ValueError(f"parking_tariff_snapshot_date: {error}; {fix}") from error
 
 
+def _configure_one_crossing_delay(context):
+    """Refuse the Berlin speed model of the SUMO network together with the crossing penalty: it lowers the speed of a link
+    for the delay at its junction, so the delay would count twice (ADR-0320)."""
+    if context.config(sumo_config.BUILDER_KEY, sumo_config.PT2MATSIM) != sumo_config.SUMO:
+        return
+    penalty_s = model_parameters.crossing_penalty_s(context.config(model_parameters.KEY_PATH))
+    if context.config(sumo_config.PARAMS_KEY, "berlin") == "berlin" and penalty_s > 0.0:
+        raise ValueError(f"{sumo_config.PARAMS_KEY}: berlin already lowers the speeds for the delay at junctions, but every "
+                         f"crossing also costs {penalty_s:g} s: set crossing_penalty_s to 0 in a copy of the file that "
+                         f"{model_parameters.KEY_PATH} names, or use {sumo_config.PARAMS_KEY}: native")
+
+
 def execute(context):
     parameters_path = context.config(model_parameters.KEY_PATH)
     parameters = None if parameters_path is None else model_parameters.load(parameters_path)
     options = {}
-    if parameters is not None:
+    if parameters is None:
+        log.warning("[matsim.simulation.prepare] %s names no file, so the jar is not checked: one from before ADR-0320 plans "
+                    "car trips without the crossing penalty, with which the commuters from outside depart",
+                    model_parameters.KEY_PATH)
+    else:
         model_parameters.require_support_in_jar(
             Path(context.path("matsim.runtime.eqasim")) / context.stage("matsim.runtime.eqasim"))
         # Before the plans are routed, because walking and cycling speeds are among the values.

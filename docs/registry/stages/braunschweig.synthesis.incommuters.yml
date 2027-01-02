@@ -24,7 +24,7 @@ description: 'Generates the cordon-crossing worker agents from BA Pendleratlas f
   Since ADR-0191 the donor is drawn weighted, by commute length and by the income level of the origin Kreis
   (braunschweig.data.cordon.donor_draw, braunschweig.incommuters.donor_min_effective_pool, ASSUMPTION), and the
   agent carries its donor household; report key donor_draw. Since ADR-0217 (issue #709) a driving in-commuter
-  departs by free-flow times on the pre-cut car network (braunschweig.data.cordon.network_times; the model switch,
+  departs by free-flow times with the time lost at crossings (ADR-0320) on the pre-cut car network (braunschweig.data.cordon.network_times; the model switch,
   its default and parameters, including the time-of-day surcharge, are owned by ADR-0217 and configs/base_bs.yml);
   the stage therefore requests
   matsim.scenario.supply.processed also with the pt check off, writes the fallback counts to incommuters_report.json
@@ -89,6 +89,7 @@ inputs:
 - fleet_site_marques
 features:
 - central_model_parameters
+- planned_car_times_with_crossing_penalty
 - cordon_mode_balancer
 - einpendler_injection
 - fleet_realism_upgrade
@@ -108,6 +109,7 @@ features:
 - gate_choice_by_travel_time
 decisions:
 - ADR-0322
+- ADR-0320
 - ADR-0318
 - ADR-0028
 - ADR-0029

@@ -47,12 +47,14 @@ input_pipelines:
   lsn_universities: []
 features:
 - central_model_parameters
+- planned_car_times_with_crossing_penalty
 - student_incommuters
 - student_flows
 - incommuter_donor_demographics
 - incommuter_time_chronology
 - student_incommuter_homes
 decisions:
+- ADR-0320
 - ADR-0318
 - ADR-0120
 - ADR-0146

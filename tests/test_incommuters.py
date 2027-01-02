@@ -2332,7 +2332,9 @@ def test_execute_times_the_driving_in_commuters_on_the_network_and_writes_report
     n = len(frames["persons"])
     assert n > 0
     # the stage's default hourly surcharge: the donor arrives at 08:00, inside the peak window (ASSUMPTION)
-    assert (_first_trips(frames)["departure_time"] == _GT_WORK_ARRIVAL_S - 1.197 * _GT_NETWORK_TIME_S).all()
+    # and two links lead into w1, where the way from gate_0000 ends (4.2 s, the penalty built into the jar)
+    assert _first_trips(frames)["departure_time"].to_numpy() == pytest.approx(
+        _GT_WORK_ARRIVAL_S - 1.197 * (_GT_NETWORK_TIME_S + 4.2))
     report = json.loads((tmp_path / "out" / "incommuters_report.json").read_text(encoding="utf-8"))["gate_time"]
     assert report["n_driving_by_hourly_factor"] == {"1.197": n} and len(report["hourly_factors"]) == 24
     assert (report["model"], report["network_file"], len(report["network_sha256"])) == (
@@ -2360,7 +2362,7 @@ def test_execute_times_the_driving_in_commuters_on_the_network_and_writes_report
     row = pairs.iloc[0]
     assert (row["gate_id"], row["entry_link_id"], row["start_rule"], row["entry_kind"], row["requested_district"],
             row["realised_district"], row["snap_link_id"], row["final_entry_mode"], row["time_s"], row["reason"]) == (
-        "gate_0000", "in_a", "entry_end", "gate", "03101", "03101", "a1", "car", 1200.0, "ok")
+        "gate_0000", "in_a", "entry_end", "gate", "03101", "03101", "a1", "car", 1204.2, "ok")
 
 
 def test_the_report_counts_the_sources_and_the_model_series_of_the_cars(monkeypatch, tmp_path):

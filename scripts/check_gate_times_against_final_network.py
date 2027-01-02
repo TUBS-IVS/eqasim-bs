@@ -27,8 +27,8 @@ Usage::
         --report <incommuters_report.json> --final-network <prepared network.xml.gz> --out-dir <dir>
         [--population <population.xml.gz the preparation stage wrote>]
 
-The snap rule (``max_snap_distance_m``, ``snap_excluded_highway_parts``) is read from the stage's report, so the check
-snaps exactly as the stage did and no second copy of those values exists. A ``same`` outcome means both searches
+The snap rule (``max_snap_distance_m``, ``snap_excluded_highway_parts``) and the crossing penalty are read from the
+stage's report, so the check searches exactly as the stage did and no second copy of those values exists. A ``same`` outcome means both searches
 agree for the stage's snapped link; it does not mean the simulation's workplace sits on that link: the facility
 placement of the preparation picks the link by its midpoint. With ``--population`` the check compares each pair's
 snapped link with the link of the person's work activity in that file (``prepared_work_link_id``,
@@ -64,7 +64,8 @@ TABLE_COLUMNS = ["gate_id", "realised_district", "n_driving_with_time", "n_same"
 
 
 def read_snap_rule(report_path: str) -> dict:
-    """``max_snap_distance_m`` and ``snap_excluded_highway_parts`` of the stage's ``incommuters_report.json``."""
+    """``max_snap_distance_m``, ``snap_excluded_highway_parts`` and ``crossing_penalty_s`` of the stage's
+    ``incommuters_report.json``. A report from before ADR-0320 names no penalty: its times have none, so it is 0."""
     import json  # noqa: PLC0415
 
     with open(report_path, encoding="utf-8") as handle:
@@ -73,16 +74,17 @@ def read_snap_rule(report_path: str) -> dict:
     if missing:
         raise ValueError(f"[check_gate_times] {os.path.basename(report_path)} has no {missing} under gate_time: it was "
                          "not written by the network gate time model")
-    return {key: gate_time[key] for key in ("max_snap_distance_m", "snap_excluded_highway_parts")}
+    return {**{key: gate_time[key] for key in ("max_snap_distance_m", "snap_excluded_highway_parts")},
+            "crossing_penalty_s": gate_time.get("crossing_penalty_s", 0.0)}
 
 
 def search_final_network(pairs: pd.DataFrame, network_path: str, *, max_snap_distance_m: float,
-                         snap_excluded_highway_parts) -> pd.DataFrame:
+                         snap_excluded_highway_parts, crossing_penalty_s: float = 0.0) -> pd.DataFrame:
     """The same pairs searched on ``network_path`` with the stage's snap rule: ``final_time_s``, ``final_reason``,
     ``final_entry_link_id``, ``final_snap_link_id`` per pair (index of ``pairs``). A gate whose entry link the cut
     removed starts on the car link nearest to its point (``gate_x``/``gate_y`` columns) under ``BOTH_ENDS`` (the
     nearest link may be the outbound twin) and is counted as ``remapped``."""
-    node_xy, links = T.read_car_link_times(network_path)
+    node_xy, links = T.read_car_link_times(network_path, crossing_penalty_s=crossing_penalty_s)
     per_gate = pairs.drop_duplicates("gate_id").set_index("gate_id")
     gate_points = ({g: (float(r.gate_x), float(r.gate_y)) for g, r in per_gate.iterrows()}
                    if {"gate_x", "gate_y"} <= set(pairs.columns) else None)

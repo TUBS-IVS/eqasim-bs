@@ -163,6 +163,16 @@ def test_the_walking_values_of_the_connection_check_enter_the_cache_token(tmp_pa
     assert "walking" not in incommuters.validate(_context(tmp_path, **{_SWITCH: False, check: False}))
 
 
+def test_the_crossing_penalty_of_the_gate_times_enters_the_cache_token(tmp_path, monkeypatch):
+    from braunschweig import synpp_tokens
+    from braunschweig.synthesis import incommuters
+
+    monkeypatch.setattr(synpp_tokens, "input_file_sha256", lambda *_args: "archive")
+    network = {incommuters.KEY_GATE_TIME_MODEL: incommuters.GATE_TIME_MODEL_NETWORK}
+    assert incommuters.validate(_context(tmp_path, **{_SWITCH: False, **network}))["crossing_penalty_s"] == 4.2
+    assert "crossing_penalty_s" not in incommuters.validate(_context(tmp_path, **{_SWITCH: False}))
+
+
 def test_weight_table_enters_the_cache_token(tmp_path, monkeypatch):
     from braunschweig import synpp_tokens
     from braunschweig.synthesis import incommuters
@@ -322,8 +332,9 @@ def test_the_stage_times_the_drivers_on_the_direct_way_and_reports_the_share(tmp
         return travel_s, (home_choice.points(frames, 0) == home_choice.OUTER).all(axis=1), report, pairs
 
     travel_s, outer, report, pairs = run()
-    # the default surcharge of the 08:00 arrival; 1000 s more from OUTER
-    assert travel_s == pytest.approx(1.197 * (800.0 + 1000.0 * outer))
+    # the default surcharge of the 08:00 arrival; 1000 s more from OUTER; two links lead into the node of the workplace
+    assert travel_s == pytest.approx(1.197 * (800.0 + 4.2 + 1000.0 * outer))
+    assert report["crossing_penalty_s"] == 4.2
     assert (report["direct"]["n_direct_way"], report["direct"]["n_driving"]) == (200, 200)
     assert list(pairs.columns) == incommuters.GATE_TIMES_COLUMNS + [
         "direct_time_s", "direct_reason", "direct_home_gap_m", "direct_work_gap_m"]

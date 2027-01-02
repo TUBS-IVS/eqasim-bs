@@ -3406,6 +3406,8 @@ def validate(context):
     if context.config("cordon_enabled") and context.config(_pt_connections.KEY_ENABLED):
         from braunschweig.data.transit import connections  # noqa: PLC0415
         token["walking"] = connections.walk_token(context)
+    if context.config("cordon_enabled") and context.config(KEY_GATE_TIME_MODEL) == GATE_TIME_MODEL_NETWORK:
+        token["crossing_penalty_s"] = gate_time_crossing_penalty_s(context)
     if bool(context.config("cordon_enabled")) and _site_floor_shares_on(context):
         floor_paths = _floor_table_paths(context)
         _read_site_floor_shares(floor_paths)
@@ -3681,6 +3683,9 @@ def configure_gate_time(context):
     max_unresolved = context.config(KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE, DEFAULT_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE)
     if not 0.0 <= float(max_unresolved) <= 1.0:
         raise ValueError(f"{KEY_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE} must be in [0, 1], got {max_unresolved}")
+    from braunschweig.matsim.simulation import model_parameters  # noqa: PLC0415
+    # Volatile: only the crossing penalty in the file counts here, and it enters validate() by its value.
+    context.config(model_parameters.KEY_PATH, model_parameters.DEFAULT_PATH, volatile=True)
     context.stage("matsim.scenario.supply.processed")
     # The region (union of the municipalities): the region and ring speeds of the workplace and home access gaps, and
     # the selection's extent.
@@ -3692,6 +3697,14 @@ def configure_gate_time(context):
                        _gate_facility_links.DEFAULT_MINIMUM_CAPACITY_VEH_PER_H)
         context.config("cordon_gate_facility_link_maximum_distance_m", _gate_facility_links.DEFAULT_MAXIMUM_DISTANCE_M)
         context.config("cordon_network_buffer_fraction", 0.10)
+
+
+def gate_time_crossing_penalty_s(context) -> float:
+    """Seconds a car loses at a crossing, in the gate times as in the simulation (ADR-0320); part of the cache token of
+    the stages that call :func:`configure_gate_time`, where the key of the file is volatile."""
+    from braunschweig.matsim.simulation import model_parameters  # noqa: PLC0415
+
+    return model_parameters.crossing_penalty_s(context.config(model_parameters.KEY_PATH))
 
 
 def _gate_time_lookup(context, gates):
@@ -3706,7 +3719,8 @@ def _gate_time_lookup(context, gates):
     supply = context.stage("matsim.scenario.supply.processed")
     network_path = os.path.join(context.path("matsim.scenario.supply.processed"), supply["network_path"])
     # One parse serves the times and the gate entry link selection (selection_links: the selection's link schema).
-    node_xy, links = _network_times.read_car_link_times(network_path)
+    crossing_penalty_s = gate_time_crossing_penalty_s(context)
+    node_xy, links = _network_times.read_car_link_times(network_path, crossing_penalty_s=crossing_penalty_s)
     region = context.stage("data.spatial.municipalities").geometry.union_all()
     # The region speed v_region for the access gap of workplaces, once per run from this network (ADR-0217). Every
     # driving agent has a workplace, so it is always computed with the network model.
@@ -3760,6 +3774,7 @@ def _gate_time_lookup(context, gates):
     source = {"model": model, "network_file": os.path.basename(network_path),
               "network_sha256": synpp_tokens.input_file_sha256(network_path, "pre-cut car network"),
               "n_network_nodes": int(len(node_xy)), "n_car_links": int(len(links)), **unresolved,
+              "crossing_penalty_s": crossing_penalty_s,
               # The snap rule the check script reads back, so no second copy of these values exists.
               "max_snap_distance_m": max_snap_distance_m,
               "max_home_snap_distance_m": lookup.max_home_snap_distance_m,

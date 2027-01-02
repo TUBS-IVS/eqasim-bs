@@ -234,7 +234,7 @@ only fixes the initial plan. Verified by
 (implied outbound speed is the constant `gate_speed_kmh / detour` for all agents).
 
 With `braunschweig.students.flows_enabled` on, a driver with a home in the ring departs instead by the free-flow
-network time of the direct way home to campus, with the factor, hourly factors, access gaps and limits of the external
+network time of the direct way home to campus, with the time lost at crossings (ADR-0320), the factor, hourly factors, access gaps and limits of the external
 employees (switch `braunschweig.student_incommuters.direct_home_education_time_enabled`; conditions: ADR-0289). Everyone else, and public transport
 days, keep the flat speed above. The counts of the home draw and of the direct time are in
 `student_incommuters_report.json` (blocks and limit: ADR-0289, decision 5). Figures: the

@@ -104,14 +104,18 @@ _KEEP = _Setting(SHARE, 0.0, 1.0, "replanning", "weight", ("strategysettings", "
 #: Walking as the jar sets it without the file (RunAdaptConfig in eqasim-java-bs).
 JAR_WALK_SPEED_KM_H = 4.5
 JAR_WALK_DETOUR_FACTOR = 1.3
+#: Time a car loses at a crossing as the jar sets it without the file (RunAdaptConfig in eqasim-java-bs).
+JAR_CROSSING_PENALTY_S = 4.2
 #: The Java criterion halves these lengths.
 _EVEN = ("termination_horizon_iterations", "termination_smoothing_iterations")
 
-#: The classes that take over the values and the method each of them calls for it since ADR-0318. A comparison of the
+#: The classes that take over the values and a name each of them uses for it: the first two since ADR-0318, the third, by
+#: which the router plans with the crossing penalty, since ADR-0320. A comparison of the
 #: config is not enough: while the file holds the values built into the jar, an older jar writes the same config.
 JAR_SUPPORT = {
     "org/eqasim/core/components/config/ConfigAdapter.class": b"applyConfiguration",
     "org/eqasim/braunschweig/mode_choice/BraunschweigModeChoiceModule.class": b"getInputFileURL",
+    "org/eqasim/core/components/traffic/EqasimTrafficModule.class": b"PlannedTravelTimeProvider",
 }
 
 
@@ -213,6 +217,11 @@ def walking(path) -> tuple[float, float]:
     return values["walk_speed_km_h"] / 3.6, float(values["walk_detour_factor"])
 
 
+def crossing_penalty_s(path) -> float:
+    """Seconds a car loses at a crossing, from the file, or as built into the jar for None (ADR-0320)."""
+    return JAR_CROSSING_PENALTY_S if path is None else float(load(path).simulation["crossing_penalty_s"])
+
+
 def configure(context) -> ModelParameters | None:
     """Declare the key and check the file, so that a fault stops the pipeline before it computes anything."""
     path = context.config(KEY_PATH, DEFAULT_PATH)
@@ -254,7 +263,7 @@ def require_support_in_jar(jar_path) -> None:
             if name not in names or method not in jar.read(name):
                 missing.append(f"{name} ({method.decode()})")
     if missing:
-        raise RuntimeError(f"{KEY_PATH} is set, but the eqasim-java-bs jar {jar_path} is older than ADR-0318 and lacks "
+        raise RuntimeError(f"{KEY_PATH} is set, but the eqasim-java-bs jar {jar_path} is older than ADR-0318 or ADR-0320 and lacks "
                            f"{', '.join(missing)}: update eqasim-java-bs and build it again")
 
 

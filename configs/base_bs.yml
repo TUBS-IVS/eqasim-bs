@@ -1780,7 +1780,7 @@ config:
   # Relative to the repository. null: the values built into the jar.
   model_parameters_path: configs/model_parameters.yml
   # eqasim's standalone mode choice runs at the end of the prepare stage on the final population with free-flow
-  # travel times, before iteration 0 (ADR-0178, #542). It replaces the first-replanning strategy of ADR-0155.
+  # travel times that contain the time lost at crossings (ADR-0320), before iteration 0 (ADR-0178, #542). It replaces the first-replanning strategy of ADR-0155.
   # The key braunschweig.initial_mode_choice.weight is retired and refused.
   braunschweig.initial_mode_choice.enabled: true
   # Same-facility leisure trips (strolls placed at their start and the way home after them, #679) and the trip into
@@ -1816,6 +1816,7 @@ config:
   pt2matsim_bus_precheck: true
   osm_network_path: osm/germany-latest.zgb_ring.osm.pbf
   # SUMO is opt-in and requires osm_road_enrichment. Use native and false for the unmodelled SUMO comparison.
+  # A scenario on SUMO roads with berlin needs a file with crossing_penalty_s: 0 in model_parameters_path (ADR-0320).
   road_network_builder: pt2matsim
   sumo_network_params: berlin
   sumo_hbs_capacity: true

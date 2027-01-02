@@ -4,7 +4,7 @@ area: matsim
 description: >-
   Every agent of the final population except the excluded subpopulations (below) chooses its modes once with the
   production discrete mode choice model
-  BEFORE MATSim iteration 0, with free-flow car travel times, the way eqasim intends its upfront mode choice
+  BEFORE MATSim iteration 0, with free-flow car travel times that contain the time lost at crossings (ADR-0320), the way eqasim intends its upfront mode choice
   (ADR-0178, issue #542; supersedes the first-replanning strategy of ADR-0155). As the last step of
   braunschweig.matsim.simulation.prepare before the plan check, after the routing, the cordon cut, the freight
   injection and the VRB fare and parking inputs, braunschweig.matsim.initial_mode_choice.run calls eqasim's
@@ -27,7 +27,7 @@ description: >-
   walk-only trip with routingMode pt as pt-as-walk (plan_check.summarise, extended with this feature). The stage
   raises when the persons of the output differ from the input (eqasim removed persons with no
   feasible alternative) or an output is missing, and logs under [initial mode choice] and writes to
-  initial_mode_choice.json the persons before/after, the trips, the share of trips whose mode changed, the mode
+  initial_mode_choice.json the persons before/after, the crossing penalty of the config (crossing_penalty_s), the trips, the share of trips whose mode changed, the mode
   shares before and after (every person whose id does not start with pt_ or freight_, the in-commuters included:
   their numeric ids from make_incommuter_ids pass the analysis filter, and with the cordon their trips are
   unchanged by construction, so share_mode_changed counts them in the denominator) and the Java wall

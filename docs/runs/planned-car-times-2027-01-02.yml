@@ -1,0 +1,64 @@
+id: planned-car-times-2027-01-02
+date: '2027-01-02'
+repository:
+  commit: 13b54db8caaa0a7a2169e09e09b14e75f51f0f5f
+  branch: fix/i772-run-output-tables
+  notes: >-
+    The Python code of this commit did not run, only the two Java builds: eqasim-java-bs 25d9be39bbfb35b61bf10650019a713b38c5bebc before and
+    64c4cb9f63ac76b87666fd52e535b179cdd06304 after the change.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Prepared scenario of the household car run at 1 % (i846), with overtaking, kinematic waves and separate travel times, roads of pt2matsim and a
+    crossing penalty of 4.2 s. Iterations 0 to 10. The start plans were routed before the change in both runs.
+sampling:
+  rate: 0.01
+  scope: Residents, commuters from outside and freight of the region
+pipeline:
+  targets:
+  - matsim.simulation.run
+  notes: RunSimulation was started directly on the prepared files, without synpp.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: >-
+    The effect on the first mode choice and on the departures of the commuters from outside is not measured.
+environment: 'Windows 11, JDK 25.0.4, 5 threads and 4 in the QSim per run, both runs at the same time'
+validation:
+- metric: Values in the table of planned and driven times, car legs of iteration 10
+  reference: departures and arrivals in the events of the same run
+  result: >-
+    Before, 65.7 % of 18,152 car legs had no driven time and 0.2 % the time of their own drive. After, all 18,122 have the time of their own drive.
+  artifact: docs/runs/artifacts/planned-car-times-2027-01-02/planned_against_driven.json
+- metric: Driven minus planned time of the car legs in iteration 10
+  reference: the run before the change
+  result: >-
+    All legs, median 591 s before and 260 s after, sum of driven to planned times 2.43 and 1.66. Legs routed in this iteration, 579 s and 207 s, 2.06
+    and 1.44. The rest remains because most plans are older than the change and a sample of 1 % has small link capacities.
+  artifact: docs/runs/artifacts/planned-car-times-2027-01-02/planned_against_driven.json
+- metric: The same comparison in the last full run
+  reference: prod100_cold_20261205, iteration 57, planned times of its table joined with output_legs.csv.gz by the number of the car leg
+  result: >-
+    1,959,444 car legs, driven minus planned 6 s in the median and 106 s on average, sum of driven to planned times 1.09. The gap is larger when roads are
+    empty, for example 58 s in the median for departures from 2 to 3 h. So at 100 % most links have an observed time.
+  notes: Before the change. Calculated on the server with full_run_gap.py.
+  artifact: docs/runs/artifacts/planned-car-times-2027-01-02/full_run_gap.json
+- metric: Last row of the table of the termination criterion
+  reference: the iteration in which the controller stopped
+  result: Iteration 10 in the run after the change, iteration 9 before.
+features:
+  note: planned_car_times_with_crossing_penalty
+artifacts:
+- docs/runs/artifacts/planned-car-times-2027-01-02/full_run_gap.json
+- docs/runs/artifacts/planned-car-times-2027-01-02/full_run_gap.py
+- docs/runs/artifacts/planned-car-times-2027-01-02/planned_against_driven.json
+- docs/runs/artifacts/planned-car-times-2027-01-02/planned_against_driven.py
+issues:
+- '#772'
+- '#23'
+decisions:
+- ADR-0320
+source: >-
+  python planned_against_driven.py <output folder of MATSim> 10 <label>, once per run at 1 %, and python full_run_gap.py <output folder of MATSim> 57 for
+  the full run.

@@ -5,7 +5,8 @@ description: >-
   The home departure of the driving car in-commuters is the donor's work arrival minus the travel time. With
   braunschweig.incommuters.gate_time_model = network_free_flow (the default in configs/base_bs.yml) both parts
   of that time (gate to workplace, and for a real home in the ring home to gate) are free-flow shortest-path
-  times on the pre-cut car network (braunschweig.data.cordon.network_times), scaled by one factor and by an
+  times on the pre-cut car network (braunschweig.data.cordon.network_times), with the time lost at crossings as in the
+  simulation (ADR-0320), scaled by one factor and by an
   hourly table (ASSUMPTION parameters, not calibrated, ADR-0217). A driver with a real home in the ring departs by the
   free-flow time of the direct way home to workplace instead (switch braunschweig.incommuters.direct_home_work_time_enabled,
   on by default, ADR-0262); the way over the gate is its fallback. straight_line_speed reproduces the former rule
