@@ -16,7 +16,7 @@ A straight line does not know that a motorway is faster than a primary road. Lon
 
 1. Both groups take the gate with the shortest free-flow car time there and back. The time runs from the home (or the destination) outside over the gate to the place inside.
 2. The times come from the main-road network of Germany and its neighbours that the long-haul trucks use (data record `german_wide_freight_v3`). Speeds are capped like those of the simulated network (`car_max_freespeed_kmh`).
-3. A commuter from beyond the ring has only a home Kreis. A Gemeinde of this Kreis is drawn by population, with a generator of its own, so no other draw changes.
+3. A commuter from beyond the ring has only a home Kreis. A Gemeinde of this Kreis is drawn by population, with a generator of its own. The mode of a commuter is drawn with the distance from the gate, as before. With other gates other commuters drive, also among those with a home in the ring, but about as many as before.
 4. Commuters with a home in the ring keep ADR-0261: they start at their real home, and the simulation finds their way itself.
 5. Some ways cross the border of the region more than once, for example on the A7 near Hildesheim. All gates on such a way have the same time. The last crossing before the place inside is taken, because from there on the way lies in the simulated network. The stretch inside the region before it is not simulated. Of the two carriageways of one road the larger capacity decides.
 6. The former rules stay for a place without a main road within 20 km or without a way, counted and logged. Above `cordon_gate_time_max_fallback_share` the stage stops. `cordon_gate_choice: straight_line` brings the former rules back for everybody.

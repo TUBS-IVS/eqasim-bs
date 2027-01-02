@@ -1037,7 +1037,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             n - n_from_home, 100.0 * (n - n_from_home) / n)
 
     # 2'') Gate of the persons from beyond the ring by travel time on the nationwide network (ADR-0322). The gate drawn from
-    # the Kreis in step 1 stays for a person without a time. Own generator: every other draw is unchanged.
+    # the Kreis in step 1 stays for a person without a time. Own generator. The mode draw below reads the distance from the
+    # gate, so it gives other persons the car, also in the ring.
     gate_choice = None
     if gate_times is not None:
         far = np.flatnonzero(~has_origin) if origin_weights is not None else np.flatnonzero(
@@ -3213,7 +3214,8 @@ def _empty_frames(crs, bound_s=None):
 #: shared plan repairs, ``mikrozensus.reference`` maps an origin ARS to the Bundesland whose
 #: mode reference is applied, and ``constants`` carries ``ROUTED_DETOUR_FACTOR``, with which
 #: every straight-line distance here is converted.
-_HELPER_MODULES = (_gate_choice, worker_days, _home_choice, _plans, _constants, _demand, _donor_draw, _gate_assignment, _mode_balancer,
+_HELPER_MODULES = (_gate_choice, worker_days,
+                   _home_choice, _plans, _constants, _demand, _donor_draw, _gate_assignment, _mode_balancer,
                    _mode_reference, _mikrozensus_reference, _pt_connections, _day_end_margin,
                    _pt_reachability, _network_times, _gate_facility_links, _incommuter_classes, _site_floors,
                    _night_return, _registered_proportions)
@@ -3786,7 +3788,8 @@ def check_unresolved_gates(selection, max_unresolved_share) -> dict:
 def _write_gate_time_outputs(context, frames, source):
     """``incommuters_report.json`` (the gate time model, its source and fallback counts; with the classes of the
     commuters from outside also their report ``shift_classes``, ADR-0219; with the homes drawn from the workplace also
-    ``home_choice``, ADR-0261; with the gates by travel time also ``gate_choice``, ADR-0322; with the settings of ADR-0290 and ADR-0291 also ``fleet``, the counts of the car draw) and,
+    ``home_choice``, ADR-0261; with the gates by travel time also ``gate_choice``, ADR-0322;
+    with the settings of ADR-0290 and ADR-0291 also ``fleet``, the counts of the car draw) and,
     with the network model, ``incommuter_gate_times.csv`` (one row per agent) in ``context.path()`` (ADR-0217)."""
     import json  # noqa: PLC0415
 
