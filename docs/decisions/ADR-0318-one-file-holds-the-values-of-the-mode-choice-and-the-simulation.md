@@ -1,6 +1,6 @@
 # ADR-0318 · 2027-01-02 · One file holds the values of the mode choice and the simulation
 
-- **Status:** accepted (2027-01-02, asked for by the model owner). It moves values and changes none.
+- **Status:** accepted (2027-01-02, asked for by the model owner). It moves values and changes one: the walking speed of the connection checks (decision 7).
 - **Related:** issue [#23](https://github.com/TUBS-IVS/eqasim-bs/issues/23) (calibration of the mode choice), [ADR-0313](ADR-0313-a-car-kilometre-costs-the-energy-and-upkeep-of-its-car.md) (driving costs), [ADR-0315](ADR-0315-the-reference-income-of-the-cost-term-comes-from-the-region.md) (reference income). State: feature record `central_model_parameters`.
 
 ## Context
@@ -14,7 +14,7 @@ The constants, the values of time and the cost coefficient of the mode choice we
 3. Mode choice values travel as a parameter file beside the config, which eqasim-java already supports. Java now resolves its path relative to the config, so that it can move with the scenario into the archive.
 4. The values of the simulation travel as `--config:` options to the Java step that adapts the MATSim config. This is before the plans are routed, because walking and cycling speeds are among them. The stage compares the final config with the file and stops when a value did not arrive. An older jar is refused before the preparation starts, by the methods it lacks: while the file holds the values built into the jar, the comparison could not tell them apart.
 5. Freight agents are rerouted at the replanning share of the residents. Java had the same number twice.
-6. With `model_parameters_path: null` the values built into the jar apply, as before.
+6. With `model_parameters_path: null` the values built into the jar apply, as before in the mode choice and the simulation. The connection checks of decision 7 then also walk at the speed of the jar, so this does not bring back their 1.2 m/s.
 7. The checks of public transport connections (border trips, outside tours and commuters from outside) walk as the simulation does, with the speed and detour factor of the file (owner's decision of 2027-01-02). They had a speed of their own, 1.2 m/s, copied from a default that our Java adapter replaces by 1.25 m/s. Only these two values, not the file as a whole, make the day plans be computed again, so a step of the calibration leaves them as they are. Effect: run manifest `docs/runs/one-walking-speed-prod100-2027-01-02.yml`.
 8. The switch `mode_choice: true` is refused together with the file. That mode choice runs before the config names the file and would use the values built into the jar.
 

@@ -37,6 +37,7 @@ code:
 - braunschweig/data/transit/schedule.py
 - braunschweig/data/transit/connections.py
 - braunschweig/data/transit/router_cache.py
+- braunschweig/matsim/simulation/model_parameters.py
 pipelines:
   popsim_mid: active
   popsim_open: not_used
