@@ -22,7 +22,11 @@ How large the gap is depends on the sample, since a small sample leaves most lin
 
 ## Which links count as a crossing
 
-The rule is the one the simulation has, and this decision does not change it: every link whose end node has more than one incoming link of any mode. `DefaultCrossingPenalty` means to exempt the major road, but compares a link with itself, so no link is exempt. A motorway loses the time at every merge, and a two-way road at a node between two sections. Whether to correct that is open. It changes the speeds of the simulation itself, and the value of the penalty was taken over together with this rule.
+This decision keeps the simulation's rule. `DefaultCrossingPenalty` counts incoming links of all modes. Its capacity comparison includes the link itself, so every approach to a node with more than one incoming link qualifies. This includes motorway merges and nodes between two sections of a two-way road. Changing that rule would affect simulated travel times and remains a separate decision.
+
+The [Île-de-France model](https://github.com/eqasim-org/eqasim-java/commit/d4a55d9e412fd9131bfa9ac583649aac41c07807) introduced 4.2 s as a calibration result without identifying the calibration data. At the time, only car links with the highest incoming capacity at their downstream node qualified, and only if another incoming link had lower capacity.
+
+[Bavaria](https://github.com/eqasim-org/eqasim-java/commit/e8ebc668b640b17fa0bdb1a35f4b863cd5a072fe) carried that value forward. [Braunschweig](https://github.com/TUBS-IVS/eqasim-java-bs/commit/c4d3518f68f5c5db02e6184f6bc81a2648a11ba8) inherited both the value and the earlier rule from Bavaria. The [upgrade to eqasim-java 2.2.0](https://github.com/TUBS-IVS/eqasim-java-bs/commit/78883e6666a67079ef1a7d83483833178887fcd9) broadened the rule and kept the 4.2 s. The original calibration does not establish whether 4.2 s fits the broader rule in Braunschweig.
 
 ## Rejected
 
